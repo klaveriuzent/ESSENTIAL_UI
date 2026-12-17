@@ -93,9 +93,11 @@ const SIZES: Record<ButtonSize, { box: string; px: string; square: string; icon:
   large: { box: 'h-10 gap-2 text-base', px: 'px-4', square: 'w-10', icon: '[&_svg]:size-[1.15rem]' },
 };
 
-/** Classes of the inner parts (spinner, icon, label). */
+/** Classes of the inner parts (spinner, icon, label, and the fill of a press-and-hold button). */
 export const BUTTON_PARTS = {
   spinner: 'inline-flex shrink-0 animate-spin',
+  // grows while the button is held, behind the content (clip and color: holdFillStyle in Button/hold.ts)
+  hold: 'pointer-events-none absolute inset-0 -z-10',
   icon: 'inline-flex shrink-0 items-center',
   // an icon next to the text ("Sort <ChevronDownIcon />") sits on the same line, centered, with the button's own gap
   label: 'inline-flex items-center gap-[inherit]',
@@ -117,12 +119,14 @@ export interface ButtonLookOptions {
   iconOnly?: boolean;
   block?: boolean;
   loading?: boolean;
+  /** press-and-hold button: room for the fill, no long-press menu on touch */
+  hold?: boolean;
 }
 
 /**
  * Root classes and inline style of a button.
  */
-export function buttonLook({ type = 'default', danger = false, variant: variantProp, color: colorProp, size = 'middle', shape = 'default', iconOnly = false, block = false, loading = false }: ButtonLookOptions = {}): {
+export function buttonLook({ type = 'default', danger = false, variant: variantProp, color: colorProp, size = 'middle', shape = 'default', iconOnly = false, block = false, loading = false, hold = false }: ButtonLookOptions = {}): {
   className: string;
   style: Record<string, string> | undefined;
 } {
@@ -143,7 +147,8 @@ export function buttonLook({ type = 'default', danger = false, variant: variantP
     iconOnly ? s.square : variant === 'link' ? 'px-0' : s.px,
     shape === 'circle' ? 'rounded-full' : shape === 'round' ? 'rounded-full' : 'rounded-md',
     block && 'w-full',
-    loading && 'cursor-wait opacity-80'
+    loading && 'cursor-wait opacity-80',
+    hold && 'relative isolate touch-manipulation overflow-hidden [-webkit-touch-callout:none]'
   );
   return { className, style: customColor ? { '--btn-color': customColor, '--btn-text': textOn(customColor) } : undefined };
 }

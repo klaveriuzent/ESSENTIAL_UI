@@ -135,6 +135,9 @@ export class EuiModal extends EuiElement {
   // Internal state
   /** shown (the open look) */
   declare _visible: boolean;
+  /** shown look applied: one frame after opening, so the enter animation plays */
+  declare _entered: boolean;
+  declare _enterFrame: number;
   /** in the page: open, or closing */
   declare _mounted: boolean;
   /** waiting for an ok waitUntil() promise */
@@ -165,6 +168,8 @@ export class EuiModal extends EuiElement {
     super();
     /** shown (the open look) */
     this._visible = false;
+    this._entered = false;
+    this._enterFrame = 0;
     /** in the page: open, or closing */
     this._mounted = false;
     /** waiting for an ok waitUntil() promise */
@@ -184,8 +189,19 @@ export class EuiModal extends EuiElement {
       this._mounted = true;
       if (this._root && this._root.parentNode !== document.body) document.body.append(this._root);
       this._attachSlots();
+      // first frame with the hidden look, then the shown one
+      this._entered = false;
+      cancelAnimationFrame(this._enterFrame);
+      this._enterFrame = requestAnimationFrame(() => {
+        this._enterFrame = requestAnimationFrame(() => {
+          this._entered = true;
+          if (this._visible && this._root?.isConnected) this._draw(this.props as ElementProps<typeof EuiModal>);
+        });
+      });
     } else if (!open && this._visible) {
       this._visible = false;
+      this._entered = false;
+      cancelAnimationFrame(this._enterFrame);
       this._release?.();
       this._release = null;
       clearTimeout(this._timer);
@@ -197,9 +213,11 @@ export class EuiModal extends EuiElement {
 
   override disconnected(): void {
     clearTimeout(this._timer);
+    cancelAnimationFrame(this._enterFrame);
     this._release?.();
     this._release = null;
     this._visible = false;
+    this._entered = false;
     this._mounted = false;
     this._root?.remove();
     this._detachSlots();
@@ -295,7 +313,7 @@ export class EuiModal extends EuiElement {
     const textFooter = !slottedFooter && typeof p.footer === 'string' ? p.footer : null;
     const noFooter = !slottedFooter && (p.footer === null || p.footer === false);
     const showClose = !!p.closable && p.closeIcon !== false && p.closeIcon !== null;
-    const look = modalLook({ visible: this._visible, centered: p.centered, variant: p.variant, hasTitle, showClose, noFooter, width: p.width });
+    const look = modalLook({ visible: this._visible && this._entered, centered: p.centered, variant: p.variant, hasTitle, showClose, noFooter, width: p.width });
 
     // overlay root: fixed over the page, hidden between openings, with the provider's theme
     setAttrs(root, { class: this._mounted ? null : 'hidden' });

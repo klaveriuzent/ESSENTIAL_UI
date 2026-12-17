@@ -98,6 +98,9 @@ export class EuiDrawer extends EuiElement {
 
   // Internal state (set in the constructor and _build)
   declare _visible: boolean;
+  /** shown look applied: one frame after opening, so the slide-in transition plays */
+  declare _entered: boolean;
+  declare _enterFrame: number;
   declare _mounted: boolean;
   declare _release: (() => void) | null;
   declare _timer: ReturnType<typeof setTimeout> | undefined;
@@ -124,6 +127,8 @@ export class EuiDrawer extends EuiElement {
   constructor() {
     super();
     this._visible = false;
+    this._entered = false;
+    this._enterFrame = 0;
     this._mounted = false;
     this._release = null;
     this._timer = undefined;
@@ -141,8 +146,19 @@ export class EuiDrawer extends EuiElement {
       if (this._root && this._root.parentNode !== document.body) document.body.append(this._root);
       for (const name of SLOTS) this.slotTarget(name, this._targets?.[name] as HTMLElement);
       this._timer = setTimeout(() => this.emit('after-open-change', { open: true } satisfies OpenChangeDetail), DRAWER_DURATION);
+      // first frame with the hidden look, then the shown one
+      this._entered = false;
+      cancelAnimationFrame(this._enterFrame);
+      this._enterFrame = requestAnimationFrame(() => {
+        this._enterFrame = requestAnimationFrame(() => {
+          this._entered = true;
+          if (this._visible && this._root?.isConnected) this._draw(this.props as DrawerProps);
+        });
+      });
     } else if (!open && this._visible) {
       this._visible = false;
+      this._entered = false;
+      cancelAnimationFrame(this._enterFrame);
       this._release?.();
       this._release = null;
       clearTimeout(this._timer);
@@ -157,9 +173,11 @@ export class EuiDrawer extends EuiElement {
 
   override disconnected(): void {
     clearTimeout(this._timer);
+    cancelAnimationFrame(this._enterFrame);
     this._release?.();
     this._release = null;
     this._visible = false;
+    this._entered = false;
     this._mounted = false;
     this._root?.remove();
     for (const name of SLOTS) this.slotTarget(name, null);
@@ -249,7 +267,7 @@ export class EuiDrawer extends EuiElement {
     const slottedFooter = this.hasSlotted('footer');
     const hasFooter = !!p.footer || slottedFooter;
     const showClose = !!p.closable && p.closeIcon !== false && p.closeIcon !== null;
-    const look = drawerLook({ visible: this._visible, placement: p.placement, size: p.size, width: p.width, height: p.height });
+    const look = drawerLook({ visible: this._visible && this._entered, placement: p.placement, size: p.size, width: p.width, height: p.height });
 
     setAttrs(root, { class: this._mounted ? null : 'hidden' });
     setStyle(root, { position: 'fixed', inset: 0, zIndex: p.zIndex, pointerEvents: mask ? undefined : 'none', ...themeVars(this.config.theme) });

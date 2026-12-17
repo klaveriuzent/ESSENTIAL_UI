@@ -14,16 +14,15 @@ export const DRAWER_DURATION = 300;
 /** Default stacking order of the overlay root. */
 export const DRAWER_Z_INDEX = 1000;
 
-const PLACEMENT: Record<DrawerPlacement, { panel: string; hidden: string; start: string; horizontal: boolean }> = {
-  // 'start' = the same hidden look for the enter animation (CSS @starting-style)
-  right: { panel: 'inset-y-0 right-0', hidden: 'translate-x-full', start: 'starting:translate-x-full', horizontal: true },
-  left: { panel: 'inset-y-0 left-0', hidden: '-translate-x-full', start: 'starting:-translate-x-full', horizontal: true },
-  top: { panel: 'inset-x-0 top-0', hidden: '-translate-y-full', start: 'starting:-translate-y-full', horizontal: false },
-  bottom: { panel: 'inset-x-0 bottom-0', hidden: 'translate-y-full', start: 'starting:translate-y-full', horizontal: false },
+const PLACEMENT: Record<DrawerPlacement, { panel: string; hidden: string; horizontal: boolean }> = {
+  right: { panel: 'inset-y-0 right-0', hidden: 'translate-x-full', horizontal: true },
+  left: { panel: 'inset-y-0 left-0', hidden: '-translate-x-full', horizontal: true },
+  top: { panel: 'inset-x-0 top-0', hidden: '-translate-y-full', horizontal: false },
+  bottom: { panel: 'inset-x-0 bottom-0', hidden: 'translate-y-full', horizontal: false },
 };
 
 export interface DrawerLookOptions {
-  /** open (shown classes) or closing (hidden classes) */
+  /** shown classes, or hidden ones (closing, and the first frame of opening so the slide-in plays) */
   visible?: boolean;
   placement?: DrawerPlacement;
   /** default 378px, large 736px */
@@ -58,10 +57,10 @@ export function drawerLook({ visible = true, placement = 'right', size = 'defaul
     root: cx(
       'absolute flex flex-col bg-surface text-ink shadow-2xl outline-none transition-transform duration-300 ease-out dark:bg-surface-dark dark:text-ink-dark',
       p.panel,
-      visible ? cx('translate-x-0 translate-y-0', p.start) : p.hidden
+      visible ? 'translate-x-0 translate-y-0' : p.hidden
     ),
     rootStyle: { ...sizeStyle, pointerEvents: 'auto' },
-    mask: cx('absolute inset-0 bg-black/45 transition-opacity duration-300', visible ? 'opacity-100 starting:opacity-0' : 'opacity-0'),
+    mask: cx('absolute inset-0 bg-black/45 transition-opacity duration-300', visible ? 'opacity-100' : 'opacity-0'),
     header: 'flex shrink-0 items-center gap-3 border-b border-line px-6 py-4 dark:border-line-dark',
     close:
       '-ml-1.5 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:hover:text-ink-dark dark:text-ink-dark/65 dark:hover:bg-white/10',

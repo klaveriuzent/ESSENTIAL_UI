@@ -2,7 +2,8 @@
 // SwipeAction: data-slot on every part, classNames / styles per part, className over a default class,
 // rest props on the root, ConfigProvider `components` presets, and the new props.
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { createRef } from 'react';
 import userEvent from '@testing-library/user-event';
 import ConfigProvider from '@/components/ConfigProvider/ConfigProvider.tsx';
 import AISummary from '@/components/AISummary/AISummary.tsx';
@@ -441,5 +442,33 @@ describe('SwipeAction', () => {
     expect(part(b, 'swipe-action-action').tabIndex).toBe(0);
     expect(part(b, 'swipe-action-content').className).toContain('px-6');
     expect(part(b, 'swipe-action-content').className).not.toContain('px-4');
+  });
+
+  it('a tap on the outer action of a long-swipe side flies out first; inner actions and swipeOut()', () => {
+    vi.useFakeTimers();
+    try {
+      const onAction = vi.fn();
+      const ref = createRef();
+      const { container } = render(<SwipeAction ref={ref} rightActions={right} onAction={onAction} />);
+      const [hold, no] = parts(container, 'swipe-action-action');
+      fireEvent.click(hold); // inner action: runs at once
+      expect(onAction).toHaveBeenLastCalledWith(right[0], 'right');
+      fireEvent.click(no); // outer action: the content flies out, then it runs
+      expect(onAction).toHaveBeenCalledTimes(1);
+      expect(part(container, 'swipe-action-content').className).toContain('ease-in');
+      act(() => vi.advanceTimersByTime(220));
+      expect(onAction).toHaveBeenLastCalledWith(right[1], 'right');
+      act(() => ref.current.swipeOut('right'));
+      expect(onAction).toHaveBeenCalledTimes(2);
+      act(() => vi.advanceTimersByTime(220));
+      expect(onAction).toHaveBeenCalledTimes(3);
+      // without a long swipe on that side, a tap runs at once
+      const once = vi.fn();
+      const { container: c2 } = render(<SwipeAction rightActions={right} fullSwipe="left" onAction={once} />);
+      fireEvent.click(parts(c2, 'swipe-action-action')[1]);
+      expect(once).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

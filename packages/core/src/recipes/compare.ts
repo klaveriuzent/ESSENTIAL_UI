@@ -13,6 +13,13 @@ export const COMPARE_ROOT = 'relative isolate block overflow-hidden';
 export const COMPARE_AFTER = 'relative h-full w-full [&>img]:block [&>img]:h-full [&>img]:w-full [&>img]:object-cover [&>video]:block [&>video]:h-full [&>video]:w-full [&>video]:object-cover';
 export const COMPARE_BEFORE = cx('absolute inset-0 z-[1]', COMPARE_AFTER.replace('relative ', ''));
 
+/**
+ * Glide of the divider and the clipped layer when the position jumps (buttons, a controlled value,
+ * the keyboard). Off while dragging or following the pointer, so the line stays under it.
+ */
+export const compareMotion = (animate: boolean): string =>
+  animate ? 'transition-[left,top,clip-path] duration-300 ease-out motion-reduce:transition-none' : '';
+
 /** The line at the divider; it lets clicks through except on its handle. */
 export const compareDividerClass = (layout: CompareLayout): string =>
   cx(
@@ -20,14 +27,23 @@ export const compareDividerClass = (layout: CompareLayout): string =>
     layout === 'vertical' ? 'inset-x-0 h-0.5 -translate-y-1/2' : 'inset-y-0 w-0.5 -translate-x-1/2'
   );
 
-/** The round handle on the line: the slider people drag or move with the keyboard. */
-export const compareHandleClass = (layout: CompareLayout, dragging: boolean): string =>
-  cx(
-    'pointer-events-auto absolute top-1/2 left-1/2 flex size-9 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border border-black/10 bg-white text-ink shadow-md outline-none transition-transform',
-    'focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 [&_svg]:size-4',
-    layout === 'vertical' ? 'cursor-ns-resize flex-col' : 'cursor-ew-resize',
-    dragging && 'scale-110'
-  );
+/**
+ * The slider people drag or move with the keyboard: a clear strip along the whole line (the line itself
+ * is what you grab, nothing covers the content), or with `handle` on a round handle with arrows.
+ */
+export const compareHandleClass = (layout: CompareLayout, dragging: boolean, handle = false): string =>
+  handle
+    ? cx(
+        'pointer-events-auto absolute top-1/2 left-1/2 flex size-9 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border border-black/10 bg-white text-ink shadow-md outline-none transition-transform',
+        'focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 [&_svg]:size-4',
+        layout === 'vertical' ? 'cursor-ns-resize flex-col' : 'cursor-ew-resize',
+        dragging && 'scale-110'
+      )
+    : cx(
+        'pointer-events-auto absolute touch-none outline-none transition-colors hover:bg-white/25 focus-visible:bg-primary/40',
+        layout === 'vertical' ? 'inset-x-0 top-1/2 h-4 -translate-y-1/2 cursor-ns-resize' : 'inset-y-0 left-1/2 w-4 -translate-x-1/2 cursor-ew-resize',
+        dragging && 'bg-white/25'
+      );
 
 /** A corner label ("Before" / "After"); it fades when the divider is about to cover it. */
 export const compareLabelClass = (side: 'before' | 'after', layout: CompareLayout, hidden: boolean): string =>

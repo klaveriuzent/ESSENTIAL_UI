@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
+import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { compareClip, compareKey, comparePercent, pointerPercent } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
 import type { CompareLayout } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
-import { COMPARE_AFTER, COMPARE_BEFORE, COMPARE_ROOT, compareDividerClass, compareHandleClass, compareLabelClass, compareLabelHidden } from '@klaveriuzent/essential-ui-core/recipes/compare.js';
+import { COMPARE_AFTER, COMPARE_BEFORE, COMPARE_ROOT, compareDividerClass, compareHandleClass, compareLabelClass, compareLabelHidden, compareMotion } from '@klaveriuzent/essential-ui-core/recipes/compare.js';
 import type { ComparePart } from '@klaveriuzent/essential-ui-core/recipes/compare.js';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
@@ -29,6 +30,8 @@ export interface CompareProps extends Omit<HTMLAttributes<HTMLDivElement>, 'clas
   trigger?: 'drag' | 'hover';
   /** Step of the arrow keys (percent). @default 1 */
   step?: number;
+  /** Show a round handle with arrows on the divider. Off: only the line, which you drag itself, so nothing covers the content. @default false */
+  handle?: boolean;
   /** Label in the corner of the before side, e.g. "2024". */
   beforeLabel?: ReactNode;
   /** Label in the corner of the after side, e.g. "2026". */
@@ -58,6 +61,7 @@ export default function Compare(props: CompareProps) {
     layout = 'horizontal',
     trigger = 'drag',
     step = 1,
+    handle = false,
     beforeLabel,
     afterLabel,
     height,
@@ -109,6 +113,8 @@ export default function Compare(props: CompareProps) {
   };
 
   const pos = `${value}%`;
+  // glide to a new position (buttons, value, keys); none while dragging or following the pointer
+  const motion = compareMotion(!dragging && trigger !== 'hover');
   const label = (side: 'before' | 'after', text: ReactNode) =>
     text == null || text === '' ? null : (
       <span aria-hidden="true" {...slot('label', compareLabelClass(side, layout, compareLabelHidden(side, value)))}>
@@ -124,10 +130,10 @@ export default function Compare(props: CompareProps) {
       onPointerMove={trigger === 'hover' ? fromPointer : undefined}
     >
       <div {...slot('after', COMPARE_AFTER)}>{after}</div>
-      <div {...slot('before', COMPARE_BEFORE, { clipPath: compareClip(value, layout) })}>{before}</div>
+      <div {...slot('before', cx(COMPARE_BEFORE, motion), { clipPath: compareClip(value, layout) })}>{before}</div>
       {label('before', beforeLabel)}
       {label('after', afterLabel)}
-      <div {...slot('divider', compareDividerClass(layout), vertical ? { top: pos } : { left: pos })}>
+      <div {...slot('divider', cx(compareDividerClass(layout), motion), vertical ? { top: pos } : { left: pos })}>
         <div
           role="slider"
           tabIndex={0}
@@ -142,9 +148,9 @@ export default function Compare(props: CompareProps) {
           onPointerUp={stop}
           onPointerCancel={stop}
           onKeyDown={onKey}
-          {...slot('handle', compareHandleClass(layout, dragging))}
+          {...slot('handle', compareHandleClass(layout, dragging, handle))}
         >
-          {vertical ? (
+          {!handle ? null : vertical ? (
             <>
               <icons.ChevronUp aria-hidden="true" />
               <icons.ChevronDown aria-hidden="true" />

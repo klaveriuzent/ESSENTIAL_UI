@@ -3,8 +3,8 @@ import { createPortal } from '../ConfigProvider/portal.tsx';
 import { createRoot } from 'react-dom/client';
 import { CircleAlert, CircleCheck, CircleX, Info, X } from '../../lib/icons.tsx';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
-import { CONFIRM_ICONS, CONFIRM_WIDTH, MODAL_CLOSE_ICON, MODAL_Z_INDEX, confirmLook, modalLook } from '@klaveriuzent/essential-ui-core/recipes/modal.js';
-import { useOverlay, usePresence } from '../../lib/overlay.ts';
+import { CONFIRM_ICONS, CONFIRM_WIDTH, MODAL_CLOSE_ICON, MODAL_DURATION, MODAL_Z_INDEX, confirmLook, modalLook } from '@klaveriuzent/essential-ui-core/recipes/modal.js';
+import { useEntered, useOverlay, usePresence } from '../../lib/overlay.ts';
 import Button from '../Button/Button.tsx';
 import { ConfigContext, useComponentLocale } from '../ConfigProvider/context.ts';
 import { getDetachedIcons, useIcons } from '../ConfigProvider/icons.ts';
@@ -247,7 +247,9 @@ function Modal(props: ModalProps) {
   const { X } = useIcons(ICONS);
   const okText = okTextProp ?? locale.okText;
   const cancelText = cancelTextProp ?? locale.cancelText;
-  const { mounted, visible } = usePresence(open);
+  const { mounted } = usePresence(open, MODAL_DURATION);
+  // opening: hidden look on the first frame, then rise in, so the animation plays
+  const entered = useEntered(open);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const everOpened = useRef(false);
@@ -275,7 +277,7 @@ function Modal(props: ModalProps) {
   );
   const footerNode = typeof footer === 'function' ? footer(defaultFooter, { OkBtn, CancelBtn }) : footer === undefined ? defaultFooter : footer;
   const noFooter = footerNode === null || footerNode === false;
-  const look = modalLook({ visible, centered, variant, hasTitle: !!title, showClose, noFooter, width });
+  const look = modalLook({ visible: entered, centered, variant, hasTitle: !!title, showClose, noFooter, width });
 
   const panel = (
     <div

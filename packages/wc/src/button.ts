@@ -5,14 +5,31 @@
  *   <eui-button href="/orders" target="_blank">Orders</eui-button>
  * The root part is a native <button> (or <a> with href), so keyboard use, focus, form submit and
  * screen readers work as usual. An icon is a built-in name (icon="plus") or any element with
- * slot="icon". Parts: root, icon, label, spinner (data-slot="button", "button-icon", ...).
+ * slot="icon". Parts: root, icon, label, spinner, hold (data-slot="button", "button-icon", ...).
+ * Press and hold: hold="1000" (ms), a bare hold (1000 ms), or JSON settings such as
+ *   hold='{"duration":1500,"direction":"up","color":"#fff6","release":"drain","holdingText":"Hold… {seconds}s","vibrate":false}'.
+ * Only a complete hold lets the click through; a fill shows the progress. Works with the pointer and
+ * by holding Enter / Space. Events: hold-start, hold-cancel ({ percent }), hold-progress ({ percent }).
  */
 import { BUTTON_PARTS, buttonLook } from '@klaveriuzent/essential-ui-core/recipes/button.js';
+import { createHold, holdFillStyle, holdSettings, holdState, holdText } from '@klaveriuzent/essential-ui-core/Button/hold.js';
+import type { Hold, HoldOptions, HoldSettings } from '@klaveriuzent/essential-ui-core/Button/hold.js';
 import { Loader2 } from '@klaveriuzent/essential-ui-core/icons.js';
 import { EuiElement } from './base.ts';
-import type { ElementProps, PropDefs } from './base.ts';
+import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
 import { icon as builtInIcon } from './icons.ts';
+
+/** detail of the hold-cancel and hold-progress events */
+export interface HoldPercentDetail {
+  /** 0 to 100 */
+  percent: number;
+}
+
+/** The hold attribute / property as an object: HoldOptions plus the text while held ({percent}, {seconds}). */
+export interface EuiButtonHold extends HoldOptions {
+  holdingText?: string;
+}
 
 /** Props of an <eui-button> as one object, e.g. the okButtonProps / cancelButtonProps of a modal. */
 export type EuiButtonProps = Partial<ElementProps<typeof EuiButton>>;
@@ -20,6 +37,11 @@ export type EuiButtonProps = Partial<ElementProps<typeof EuiButton>>;
 export class EuiButton extends EuiElement {
   static override part = 'button';
   static override preset = 'Button';
+  static override events = {
+    'hold-start': 'null',
+    'hold-cancel': "import('./button.js').HoldPercentDetail",
+    'hold-progress': "import('./button.js').HoldPercentDetail",
+  } satisfies EventDefs;
   static override props = {
     type: { type: 'string', default: 'default', tsType: "'primary' | 'default' | 'dashed' | 'text' | 'link'" },
     danger: { type: 'boolean', default: false },
@@ -32,6 +54,7 @@ export class EuiButton extends EuiElement {
     disabled: { type: 'boolean', default: false },
     block: { type: 'boolean', default: false },
     htmlType: { type: 'string', attribute: 'html-type', default: 'button', tsType: "'button' | 'submit' | 'reset'" },
+    hold: { type: 'json', tsType: "number | boolean | import('./button.js').EuiButtonHold" },
     href: { type: 'string' },
     target: { type: 'string' },
     rel: { type: 'string' },
@@ -58,6 +81,7 @@ export class EuiButton extends EuiElement {
   declare disabled: boolean;
   declare block: boolean;
   declare htmlType: 'button' | 'submit' | 'reset';
+  declare hold: number | boolean | EuiButtonHold | undefined;
   declare href: string | undefined;
   declare target: string | undefined;
   declare rel: string | undefined;
@@ -77,19 +101,79 @@ export class EuiButton extends EuiElement {
   /** the built-in icon drawn for `icon`, and its name */
   declare _builtIn: SVGSVGElement | null | undefined;
   declare _iconName: string | undefined;
+  /** press-and-hold: the fill, the text shown while held, the hold, and the click let through once it is complete */
+  declare _fill: HTMLSpanElement;
+  declare _holdLabel: HTMLSpanElement;
+  declare _hold: Hold | undefined;
+  declare _holdDone: boolean;
 
   override connected(): void {
     // While loading, a click does nothing: it stops here, before the inner button and the app's
-    // listeners, and a submit button does not submit its form.
+    // listeners, and a submit button does not submit its form. With hold only the click of a
+    // completed hold gets through.
     if (!this._guard) {
       this._guard = (e) => {
-        if (this.prop('loading') && e.target !== this) {
+        const held = !!this._settings() && !this._holdDone;
+        if ((this.prop('loading') || held) && e.target !== this) {
           e.preventDefault();
           e.stopPropagation();
         }
       };
       this.addEventListener('click', this._guard, true);
     }
+  }
+
+  override disconnected(): void {
+    this._hold?.reset();
+  }
+
+  /** The hold settings of the current props, or null without hold. */
+  _settings(): HoldSettings | null {
+    return holdSettings(this.prop('hold'));
+  }
+
+  _engine(): Hold {
+    if (!this._hold) {
+      this._hold = createHold(() => this._settings() ?? holdSettings(true)!, {
+        onChange: () => this.requestUpdate(),
+        onStart: () => this.emit('hold-start'),
+        onCancel: (percent) => this.emit('hold-cancel', { percent } satisfies HoldPercentDetail),
+        onProgress: (percent) => this.emit('hold-progress', { percent } satisfies HoldPercentDetail),
+        onComplete: () => {
+          this._holdDone = true;
+          this._el?.click();
+          this._holdDone = false;
+        },
+      });
+    }
+    return this._hold;
+  }
+
+  /** Listeners of the hold on the root part (they do nothing without hold). */
+  _holdListeners(el: HTMLElement): void {
+    const holdable = () => !!this._settings();
+    const press = () => {
+      if (holdable() && !this.prop('disabled') && !this.prop('loading')) this._engine().press();
+    };
+    const letGo = () => this._hold?.release();
+    el.addEventListener('pointerdown', (e) => {
+      if ((e as PointerEvent).button === 0) press();
+    });
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) el.addEventListener(type, letGo);
+    el.addEventListener('keydown', (e) => {
+      const k = e as KeyboardEvent;
+      if (!holdable() || (k.key !== 'Enter' && k.key !== ' ')) return;
+      k.preventDefault(); // no click from the key itself
+      if (!k.repeat) press();
+    });
+    el.addEventListener('keyup', (e) => {
+      const k = e as KeyboardEvent;
+      if (!holdable() || (k.key !== 'Enter' && k.key !== ' ')) return;
+      k.preventDefault();
+      letGo();
+    });
+    // a long press on touch opens no menu
+    el.addEventListener('contextmenu', (e) => holdable() && e.preventDefault());
   }
 
   override render(p: ElementProps<typeof EuiButton>): void {
@@ -100,6 +184,9 @@ export class EuiButton extends EuiElement {
       this._label = this._label ?? h('span');
       this._iconBox = this._iconBox ?? h('span');
       this._spinner = this._spinner ?? h('span', {}, [svgIcon(Loader2)]);
+      this._fill = this._fill ?? h('span', { attrs: { 'aria-hidden': 'true' } });
+      this._holdLabel = this._holdLabel ?? h('span');
+      this._holdListeners(this._el);
       this.own(this._el, old ?? null);
       this.drop(old);
       this.slotTarget('default', this._label);
@@ -119,15 +206,27 @@ export class EuiButton extends EuiElement {
     const hasLabel = this.hasSlotted('default');
     const iconOnly = (hasIcon || p.loading) && !hasLabel;
     const size = p.size ?? this.config.componentSize ?? 'middle';
-    const look = buttonLook({ type: p.type, danger: p.danger, variant: p.variant, color: p.color, size, shape: p.shape, iconOnly, block: p.block, loading: p.loading });
+    const settings = holdSettings(p.hold);
+    const hold = !!settings;
+    if (!hold || p.disabled || p.loading) this._hold?.reset();
+    const progress = this._hold?.progress ?? 0;
+    // the text while held (from the hold object), in place of the label
+    const holdingText = p.hold && typeof p.hold === 'object' ? (p.hold as EuiButtonHold).holdingText : undefined;
+    const showHoldText = !!settings && !!this._hold?.holding && typeof holdingText === 'string' && hasLabel;
+    const look = buttonLook({ type: p.type, danger: p.danger, variant: p.variant, color: p.color, size, shape: p.shape, iconOnly, block: p.block, loading: p.loading, hold });
     this.applyPart(el, part('root', look.className, look.style));
 
-    // children in order: spinner or icon, then the label
-    const kids = [p.loading ? this._spinner : hasIcon ? this._iconBox : null, hasLabel ? this._label : null].filter(Boolean) as HTMLSpanElement[];
-    for (const k of [this._spinner, this._iconBox, this._label]) if (!kids.includes(k) && k.parentNode === el) el.removeChild(k);
+    // children in order: the hold fill, spinner or icon, then the label
+    const kids = [hold ? this._fill : null, p.loading ? this._spinner : hasIcon ? this._iconBox : null, showHoldText ? this._holdLabel : hasLabel ? this._label : null].filter(Boolean) as HTMLSpanElement[];
+    for (const k of [this._fill, this._spinner, this._iconBox, this._label, this._holdLabel]) if (!kids.includes(k) && k.parentNode === el) el.removeChild(k);
     kids.forEach((k, i) => {
       if (el.childNodes[i] !== k) el.insertBefore(k, el.childNodes[i] ?? null);
     });
+    if (settings) this.applyPart(this._fill, part('hold', BUTTON_PARTS.hold, holdFillStyle(progress, settings.direction, settings.color)));
+    if (settings && showHoldText) {
+      this.applyPart(this._holdLabel, part('label', BUTTON_PARTS.label));
+      this._holdLabel.textContent = holdText(holdingText as string, holdState(progress, settings.duration));
+    }
     if (p.loading) this.applyPart(this._spinner, part('spinner', BUTTON_PARTS.spinner));
     if (hasIcon) this.applyPart(this._iconBox, part('icon', BUTTON_PARTS.icon));
     if (hasLabel) this.applyPart(this._label, part('label', BUTTON_PARTS.label));

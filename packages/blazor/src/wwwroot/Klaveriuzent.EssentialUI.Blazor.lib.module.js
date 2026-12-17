@@ -11,7 +11,7 @@
 import './essential-ui-wc.js';
 
 // keep in step with EventHandlers in EuiEvents.cs
-const EVENTS = ['change', 'input', 'open-change', 'close', 'after-close', 'search', 'tab-click', 'edit', 'ok', 'cancel', 'selection-change', 'row-click', 'collapse', 'reload', 'after-open-change', 'press-enter', 'send', 'retry', 'load-more', 'copied', 'navigate'];
+const EVENTS = ['change', 'input', 'open-change', 'close', 'after-close', 'search', 'tab-click', 'edit', 'ok', 'cancel', 'selection-change', 'row-click', 'collapse', 'reload', 'after-open-change', 'press-enter', 'send', 'retry', 'load-more', 'copied', 'navigate', 'hold-start', 'hold-cancel', 'hold-progress'];
 
 /** The detail as plain JSON data: DOM nodes and functions are left out. */
 function plain(detail) {

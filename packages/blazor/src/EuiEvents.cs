@@ -42,6 +42,9 @@ public class EuiEventArgs : EventArgs
 [EventHandler("oneuiloadmore", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
 [EventHandler("oneuicopied", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
 [EventHandler("oneuinavigate", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
+[EventHandler("oneuiholdstart", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
+[EventHandler("oneuiholdcancel", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
+[EventHandler("oneuiholdprogress", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
 public static class EventHandlers
 {
 }

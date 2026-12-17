@@ -79,6 +79,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     dark; put the `eui-light` class on any element to keep it light.
   - AppHeader `subHeader`: a second row under the header for anything (a Breadcrumb, the page title, tabs),
     sticky with it; new parts `bar` and `sub`. Without it the header is unchanged.
+- Button `hold` (React, Web Components, Vue, Blazor): press and hold before the click goes through, for
+  actions that are hard to undo. `hold={1000}` (ms), `true`, or settings: `duration`, `direction` (`right`,
+  `left`, `up`, `down`, `center`), `color`, `release` (`reset`, `pause`, `drain`), `holdingText` (with
+  `{percent}` / `{seconds}`, or a function in React), `vibrate`, `onStart`, `onCancel(percent)`,
+  `onProgress(percent)`. Works with the pointer and by holding Enter / Space; new part `hold`. Web
+  Components: `hold` attribute (number or JSON) and `hold-start`, `hold-cancel`, `hold-progress` events;
+  Blazor: `Hold` (`ButtonHold`, or a number) and `OnHoldStart`, `OnHoldCancel`, `OnHoldProgress`.
+- Compare `handle` (React, Web Components): shows the round handle with arrows again (see Changed).
+- SwipeAction (React): the ref has `swipeOut(side)`, which flies the content out to that side and runs its
+  outer action as a long swipe does, e.g. for Approve / Reject buttons outside the row.
+- Core: `Button/hold.js` (`holdSettings`, `createHold`, `holdFillStyle`, `holdText`), `compareMotion` in
+  `recipes/compare.js`.
 - Core: `recipes/divider.js`, `recipes/typography.js`, `recipes/segmented.js`, `recipes/flex.js`,
   `recipes/list.js`, `Affix/affix.js`, `recipes/selection-bar.js`, `CommandPalette/command.js`,
   `recipes/command-palette.js`, `Form/draft.js`, `DocumentViewer/viewer.js`, `recipes/document-viewer.js`,
@@ -90,10 +102,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Docs: an "On this page" outline beside the content on wide screens (built with Anchor): each component on
   the page, its examples and its API, with the part being read marked while scrolling.
 
+### Changed
+
+- Compare: by default only the divider line shows; the round handle with arrows no longer covers the
+  content. The line itself is dragged (a clear strip along it) and takes the keyboard focus; `handle` brings
+  the round handle back. When the position jumps (buttons, a controlled `value`, arrow keys) the divider
+  glides to it; while dragging or with `trigger="hover"` it stays under the pointer.
+- SwipeAction: tapping the outer action of a side with `fullSwipe` flies the content out first, as a long
+  swipe does, then runs it.
+- Modal: the enter animation also rises a little, and open / close take 250 ms (was 200 ms).
+
 ### Fixed
 
 - Button: an icon after the text in the label (e.g. `Sort <ChevronDownIcon />`) dropped to a second
   line; it now sits on the same line, centered, with the button's gap.
+- BottomSheet, Drawer and Modal: the enter animation now plays every time they open (it was skipped, e.g.
+  on a second opening or in browsers without `@starting-style`); BottomSheet rises from the bottom, Drawer
+  slides in from its side. Web Components Drawer and Modal too.
+- SwipeAction: a rounded row (e.g. a card) keeps its corners while swiped; the action behind it reaches under
+  the content, so its rounded corners show no gap.
 - Splitter: panels now shrink and grow with their container. Before, they kept the sizes measured first, so a
   Splitter that got narrower ran past its edge.
 

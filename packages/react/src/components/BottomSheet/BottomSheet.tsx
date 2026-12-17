@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
-import { useOverlay, usePresence } from '../../lib/overlay.ts';
+import { useEntered, useOverlay, usePresence } from '../../lib/overlay.ts';
 import { useComponentLocale, useThemeVars } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { velocityOf } from '@klaveriuzent/essential-ui-core/SwipeAction/swipeUtils.js';
@@ -150,7 +150,9 @@ export default function BottomSheet(props: BottomSheetProps) {
   const themeVars = useThemeVars();
   const inline = getContainer === false;
   const contained = getContainer !== undefined; // in place or in a given element: fill it, not the window
-  const { mounted, visible } = usePresence(open, 320);
+  const { mounted } = usePresence(open, 320);
+  // opening: below the edge on the first frame, then rise to the snap, so the transition plays
+  const entered = useEntered(open);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -169,7 +171,6 @@ export default function BottomSheet(props: BottomSheetProps) {
   useEffect(() => {
     if (open) setInnerSnap(defaultSnap);
   }, [open, defaultSnap]);
-
   const close = (e?: BottomSheetCloseEvent) => dismissible && onClose?.(e);
   useOverlay(open, { onEscape: close, keyboard: keyboard && dismissible, panelRef, trapFocus: mask, lockScroll: mask && !contained });
 
@@ -181,7 +182,7 @@ export default function BottomSheet(props: BottomSheetProps) {
 
   if (!mounted) return null;
 
-  const shown = !visible ? 0 : (dragH ?? snaps[index] ?? 0);
+  const shown = !entered ? 0 : (dragH ?? snaps[index] ?? 0);
   const atTop = index === snaps.length - 1 && dragH == null;
   const panelH = Math.max(top, shown);
   // while closing, keep the last height so the content does not squash as it slides away

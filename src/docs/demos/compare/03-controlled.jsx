@@ -1,8 +1,8 @@
 /**
  * title: Posisi terkendali
  * title.en: Controlled position
- * description: value dan onChange memegang posisi pembatas dari luar, mis. tombol "Sebelum / Tengah / Sesudah" atau posisi yang disimpan. Untuk video, taruh <video> di before dan after lalu samakan currentTime keduanya (putar, jeda, dan seek dari satu kontrol) agar frame yang dibandingkan selalu sama.
- * description.en: value and onChange hold the divider position from outside, e.g. "Before / Middle / After" buttons or a saved position. For videos, put a <video> in before and after and keep their currentTime equal (play, pause and seek from one control) so the frames compared always match.
+ * description: value dan onChange memegang posisi pembatas dari luar, mis. tombol "Sebelum / Tengah / Sesudah" atau posisi yang disimpan. Saat posisi berubah dari luar (atau lewat tombol panah) pembatas meluncur halus ke tempat barunya; saat diseret, pembatas langsung menempel di kursor. Untuk video, taruh <video> di before dan after lalu samakan currentTime keduanya (putar, jeda, dan seek dari satu kontrol) agar frame yang dibandingkan selalu sama.
+ * description.en: value and onChange hold the divider position from outside, e.g. "Before / Middle / After" buttons or a saved position. When the position changes from outside (or with the arrow keys) the divider glides to its new place; while dragged it stays right under the pointer. For videos, put a <video> in before and after and keep their currentTime equal (play, pause and seek from one control) so the frames compared always match.
  */
 import { useState } from 'react';
 import { Button, Compare, Space } from '@/components';

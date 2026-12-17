@@ -1,4 +1,4 @@
-// A drawn map of one estate block, in 2024 (land cleared) and 2026 (planted, with roads): same size,
+// A drawn map of one area, in 2024 (land cleared) and 2026 (planted, with roads): same size,
 // same river and boundary, so the two layers line up exactly under Compare.
 const BLOCKS = ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C1', 'C2', 'C3', 'C4'];
 
@@ -34,8 +34,6 @@ export function EstateMap({ year = 2024 }) {
           })}
           {/* block roads */}
           <path d="M70 300 H730 M400 40 V300" stroke="#b08850" strokeWidth="8" />
-          <rect x="600" y="390" width="70" height="40" fill="#e9e3d6" stroke="#8a6d3b" />
-          <text x="635" y="415" textAnchor="middle" fontSize="12" fill="#5c4a2a">TPH</text>
         </>
       ) : (
         <>
@@ -49,7 +47,7 @@ export function EstateMap({ year = 2024 }) {
         </>
       )}
       <text x="80" y="425" fontSize="14" fill="#5c4a2a">
-        Blok Sungai Rejo · {year}
+        Area contoh · {year}
       </text>
     </svg>
   );

@@ -54,6 +54,32 @@ public enum ButtonShape
     Round,
 }
 
+/// <summary>Which way the fill of a press-and-hold button grows.</summary>
+public enum HoldDirection
+{
+    /// <summary>Toward the right edge.</summary>
+    Right,
+    /// <summary>Toward the left edge.</summary>
+    Left,
+    /// <summary>Toward the top edge.</summary>
+    Up,
+    /// <summary>Toward the bottom edge.</summary>
+    Down,
+    /// <summary>Out from the middle.</summary>
+    Center,
+}
+
+/// <summary>What a press-and-hold button does when let go early.</summary>
+public enum HoldRelease
+{
+    /// <summary>The fill runs back to empty quickly.</summary>
+    Reset,
+    /// <summary>The fill stays; the next press goes on from there.</summary>
+    Pause,
+    /// <summary>The fill runs back at the holding speed.</summary>
+    Drain,
+}
+
 /// <summary>Native type of the inner button.</summary>
 public enum ButtonHtmlType
 {
@@ -512,6 +538,8 @@ public static class EuiEnum
         ButtonType t => t switch { ButtonType.Primary => "primary", ButtonType.Dashed => "dashed", ButtonType.Text => "text", ButtonType.Link => "link", _ => "default" },
         ButtonVariant v => v switch { ButtonVariant.Solid => "solid", ButtonVariant.Dashed => "dashed", ButtonVariant.Filled => "filled", ButtonVariant.Text => "text", ButtonVariant.Link => "link", _ => "outlined" },
         ButtonShape s => s switch { ButtonShape.Circle => "circle", ButtonShape.Round => "round", _ => "default" },
+        HoldDirection d => d switch { HoldDirection.Left => "left", HoldDirection.Up => "up", HoldDirection.Down => "down", HoldDirection.Center => "center", _ => "right" },
+        HoldRelease r => r switch { HoldRelease.Pause => "pause", HoldRelease.Drain => "drain", _ => "reset" },
         ButtonHtmlType h => h switch { ButtonHtmlType.Submit => "submit", ButtonHtmlType.Reset => "reset", _ => "button" },
         TagVariant v => v switch { TagVariant.Outlined => "outlined", TagVariant.Solid => "solid", TagVariant.Dot => "dot", _ => "filled" },
         TagShape s => s switch { TagShape.Round => "round", _ => "default" },

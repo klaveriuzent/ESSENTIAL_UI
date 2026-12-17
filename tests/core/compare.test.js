@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { compareClip, compareKey, comparePercent, pointerPercent } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
-import { compareDividerClass, compareHandleClass, compareLabelClass, compareLabelHidden } from '@klaveriuzent/essential-ui-core/recipes/compare.js';
+import { compareDividerClass, compareHandleClass, compareMotion, compareLabelClass, compareLabelHidden } from '@klaveriuzent/essential-ui-core/recipes/compare.js';
 
 describe('Compare core', () => {
   it('comparePercent clamps, reads strings, falls back', () => {
@@ -51,7 +51,12 @@ describe('Compare core', () => {
     assert.ok(compareDividerClass('vertical').includes('h-0.5'));
     assert.ok(compareHandleClass('horizontal', false).includes('cursor-ew-resize'));
     assert.ok(compareHandleClass('vertical', true).includes('cursor-ns-resize'));
-    assert.ok(compareHandleClass('vertical', true).includes('scale-110'));
+    assert.ok(compareHandleClass('vertical', true, true).includes('scale-110'));
+    assert.ok(compareHandleClass('horizontal', false).includes('inset-y-0'));
+    assert.ok(!compareHandleClass('horizontal', false).includes('rounded-full'));
+    assert.ok(compareHandleClass('horizontal', false, true).includes('rounded-full'));
+    assert.ok(compareMotion(true).includes('duration-300'));
+    assert.equal(compareMotion(false), '');
     assert.ok(compareLabelClass('after', 'horizontal', false).includes('right-2'));
     assert.ok(compareLabelClass('after', 'vertical', true).includes('bottom-2'));
     assert.ok(compareLabelClass('after', 'vertical', true).includes('opacity-0'));

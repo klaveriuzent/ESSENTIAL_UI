@@ -4,7 +4,7 @@ import { X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { DRAWER_DURATION, DRAWER_Z_INDEX, drawerLook } from '@klaveriuzent/essential-ui-core/recipes/drawer.js';
-import { useOverlay, usePresence } from '../../lib/overlay.ts';
+import { useEntered, useOverlay, usePresence } from '../../lib/overlay.ts';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -132,6 +132,8 @@ export default function Drawer(props: DrawerProps) {
   const { X } = useIcons(ICONS);
   const locale = useComponentLocale('Drawer', DEFAULT_LOCALE, localeProp);
   const { mounted, visible } = usePresence(open, DRAWER_DURATION);
+  // opening: hidden look on the first frame, then slide in, so the transition plays
+  const entered = useEntered(open);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const everOpened = useRef(false);
@@ -154,7 +156,7 @@ export default function Drawer(props: DrawerProps) {
   const keepAlive = !(destroyOnHidden ?? destroyOnClose) && everOpened.current;
   if ((!mounted && !keepAlive) || typeof document === 'undefined') return null; // server render: portal needs document.body
 
-  const look = drawerLook({ visible, placement, size, width, height });
+  const look = drawerLook({ visible: entered, placement, size, width, height });
   const showClose = closable && closeIcon !== false && closeIcon !== null;
 
   const panel = (

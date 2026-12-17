@@ -1,7 +1,7 @@
 // Customization contract for Button and Tag: className / style / classNames / styles, data-slot on every
 // part, ConfigProvider `components` presets, and the CSS color / shape props.
-import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render } from '@testing-library/react';
 import ConfigProvider from '@/components/ConfigProvider/ConfigProvider.tsx';
 import Button from '@/components/Button/Button.tsx';
 import Tag from '@/components/Tag/Tag.tsx';
@@ -117,6 +117,87 @@ describe('Button', () => {
     expect(b.className).toContain('h-10');
     expect(b.className).toContain('rounded-md');
     expect(part(b, 'button-label').className).toContain('not-italic');
+  });
+
+  it('hold: only a complete hold clicks; a short press, a plain click and Enter do nothing', () => {
+    vi.useFakeTimers();
+    try {
+      const onClick = vi.fn();
+      const { container } = render(
+        <Button hold={1000} classNames={{ hold: 'bg-danger' }} onClick={onClick}>
+          Tahan
+        </Button>
+      );
+      const btn = container.querySelector('button');
+      const fill = part(container, 'button-hold');
+      expect(fill.className).toContain('bg-danger');
+      expect(fill.style.clipPath).toBe('inset(0 100% 0 0)');
+      expect(btn.className).toContain('overflow-hidden');
+      fireEvent.click(btn);
+      expect(onClick).not.toHaveBeenCalled();
+      // let go early: the fill runs back, nothing runs
+      fireEvent.pointerDown(btn, { button: 0 });
+      act(() => vi.advanceTimersByTime(600));
+      expect(fill.style.clipPath).not.toBe('inset(0 100% 0 0)');
+      fireEvent.pointerUp(btn);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(fill.style.clipPath).toBe('inset(0 100% 0 0)');
+      expect(onClick).not.toHaveBeenCalled();
+      // hold to the end
+      fireEvent.pointerDown(btn, { button: 0 });
+      act(() => vi.advanceTimersByTime(1100));
+      expect(onClick).toHaveBeenCalledTimes(1);
+      fireEvent.pointerUp(btn);
+      fireEvent.click(btn); // the click after letting go is not a second action
+      expect(onClick).toHaveBeenCalledTimes(1);
+      // keyboard: hold Enter
+      fireEvent.keyDown(btn, { key: 'Enter' });
+      act(() => vi.advanceTimersByTime(1100));
+      fireEvent.keyUp(btn, { key: 'Enter' });
+      expect(onClick).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('hold settings: direction, color, holdingText and the callbacks', () => {
+    vi.useFakeTimers();
+    try {
+      const onStart = vi.fn();
+      const onCancel = vi.fn();
+      const onProgress = vi.fn();
+      const { container } = render(
+        <Button hold={{ duration: 1000, direction: 'up', color: 'red', release: 'pause', holdingText: 'Tahan {percent}%', vibrate: false, onStart, onCancel, onProgress }}>
+          Hapus
+        </Button>
+      );
+      const btn = container.querySelector('button');
+      const fill = part(container, 'button-hold');
+      expect(fill.style.background).toBe('red');
+      fireEvent.pointerDown(btn, { button: 0 });
+      expect(onStart).toHaveBeenCalledTimes(1);
+      act(() => vi.advanceTimersByTime(500));
+      expect(part(container, 'button-label').textContent).toMatch(/^Tahan \d+%$/);
+      expect(fill.style.clipPath).toMatch(/^inset\(\d/);
+      expect(onProgress).toHaveBeenCalled();
+      fireEvent.pointerLeave(btn);
+      expect(onCancel).toHaveBeenCalledTimes(1);
+      expect(part(container, 'button-label').textContent).toBe('Hapus');
+      // pause: the fill stays where it was
+      const clip = fill.style.clipPath;
+      act(() => vi.advanceTimersByTime(500));
+      expect(fill.style.clipPath).toBe(clip);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('without hold there is no fill and a click runs at once', () => {
+    const onClick = vi.fn();
+    const { container } = render(<Button onClick={onClick}>Klik</Button>);
+    expect(part(container, 'button-hold')).toBeNull();
+    fireEvent.click(container.querySelector('button'));
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });
 

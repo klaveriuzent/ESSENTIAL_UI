@@ -37,6 +37,8 @@ export interface SwipeActionRef {
   open: (side: SwipeSide) => void;
   /** Slides back */
   close: () => void;
+  /** Flies the content out to a side and runs that side's outer action, as a long swipe does */
+  swipeOut: (side: SwipeSide) => void;
 }
 
 /** Parts of a SwipeAction (classNames / styles keys; data-slot="swipe-action-<part>"). */
@@ -59,7 +61,7 @@ export interface SwipeActionProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   onOpenChange?: (side: SwipeSide | null) => void;
   /** Cannot be swiped. @default false */
   disabled?: boolean;
-  /** Control from outside: { open(side), close() } */
+  /** Control from outside: { open(side), close(), swipeOut(side) } */
   ref?: Ref<SwipeActionRef>;
   /** Texts: actions (name of the action group for screen readers) */
   locale?: ComponentLocaleProp<'SwipeAction'>;
@@ -103,6 +105,14 @@ const buzz = () => {
   }
 };
 
+/** Width of an action group: its buttons side by side (the part reaching under the content is not counted). */
+function groupWidth(el: HTMLElement | null): number {
+  if (!el) return 0;
+  let w = 0;
+  for (const child of Array.from(el.children)) w += (child as HTMLElement).offsetWidth;
+  return w;
+}
+
 /**
  * A row or card that slides sideways to uncover actions, e.g. swipe right to approve, left to reject.
  * Works with touch and mouse drag; keyboard users Tab to the actions (the row slides open to show
@@ -118,7 +128,7 @@ const buzz = () => {
  * @param {(action, side) => void} onAction    any action ran (tap or full swipe)
  * @param {(side|null) => void} onOpenChange   a side was uncovered or closed
  * @param {boolean} disabled
- * @param ref    { open(side), close() }
+ * @param ref    { open(side), close(), swipeOut(side) }: swipeOut flies out and runs the outer action
  * @param {object} classNames / styles   class / style per part: root, actions (each side's group, with
  *                                       data-side="left" / "right"), action, action-icon, action-text, content
  *                                       (data-slot="swipe-action-<part>")
@@ -164,8 +174,8 @@ export default function SwipeAction(props: SwipeActionProps) {
   useLayoutEffect(() => {
     const measure = () =>
       setSizes({
-        left: leftRef.current?.scrollWidth ?? 0,
-        right: rightRef.current?.scrollWidth ?? 0,
+        left: groupWidth(leftRef.current),
+        right: groupWidth(rightRef.current),
         width: rootRef.current?.offsetWidth ?? 0,
       });
     measure();
@@ -193,13 +203,32 @@ export default function SwipeAction(props: SwipeActionProps) {
     report(side);
   };
 
-  useImperativeHandle(ref, () => ({ open, close }));
-
   const run = (action: SwipeActionItem, side: SwipeSide) => {
     action.onClick?.();
     onAction?.(action, side);
     if (closeOnAction) close();
   };
+
+  // fly out to a side, then run its outer action (a long swipe, a tap on that action, or swipeOut())
+  const flyOut = (side: SwipeSide) => {
+    if (leaving) return;
+    const list = side === 'left' ? leftActions : rightActions;
+    const action = side === 'left' ? list[0] : list[list.length - 1];
+    setFull(false);
+    if (!action) return close();
+    setLeaving(side);
+    setX(side === 'left' ? sizes.width : -sizes.width);
+    setTimeout(
+      () => {
+        setLeaving(null);
+        run(action, side);
+        if (!closeOnAction) open(side);
+      },
+      reducedMotion() ? 0 : 220
+    );
+  };
+
+  useImperativeHandle(ref, () => ({ open, close, swipeOut: flyOut }));
 
   // tap outside closes an open row
   useEffect(() => {
@@ -253,23 +282,8 @@ export default function SwipeAction(props: SwipeActionProps) {
     setTimeout(() => (swallowClick.current = false), 0);
     const v = e.type === 'pointerup' ? velocityOf(d.samples) : 0;
     const outcome = settle(x, v, geometry);
-    if (outcome.type === 'trigger') {
-      const list = outcome.side === 'left' ? leftActions : rightActions;
-      const action = outcome.side === 'left' ? list[0] : list[list.length - 1];
-      setFull(false);
-      if (!action) return close();
-      // fly out, then run the action
-      setLeaving(outcome.side);
-      setX(outcome.side === 'left' ? sizes.width : -sizes.width);
-      setTimeout(
-        () => {
-          setLeaving(null);
-          run(action, outcome.side);
-          if (!closeOnAction) open(outcome.side);
-        },
-        reducedMotion() ? 0 : 220
-      );
-    } else if (outcome.type === 'open') {
+    if (outcome.type === 'trigger') flyOut(outcome.side);
+    else if (outcome.type === 'open') {
       setFull(false);
       open(outcome.side);
     } else close();
@@ -299,6 +313,9 @@ export default function SwipeAction(props: SwipeActionProps) {
     if (!actions.length) return null;
     const shown = side === 'left' ? Math.max(0, x) : Math.max(0, -x);
     const isFull = full || leaving === side;
+    // the action next to the content (the outer one on a full swipe) reaches under it, so a rounded
+    // content corner shows the action's color behind it instead of a notch
+    const inner = isFull ? (side === 'left' ? 0 : actions.length - 1) : side === 'left' ? actions.length - 1 : 0;
     return (
       <div
         ref={side === 'left' ? leftRef : rightRef}
@@ -321,7 +338,8 @@ export default function SwipeAction(props: SwipeActionProps) {
               type="button"
               tabIndex={disabled ? -1 : 0}
               onFocus={onActionFocus(side)}
-              onClick={() => run(a, side)}
+              // the outer action of a long-swipe side flies out as the long swipe does
+              onClick={() => (outer && fullSides[side] ? flyOut(side) : run(a, side))}
               data-slot="swipe-action-action"
               className={tw(
                 slot.cls(
@@ -329,7 +347,8 @@ export default function SwipeAction(props: SwipeActionProps) {
                   cx(
                     'flex min-w-18 cursor-pointer flex-col items-center justify-center gap-1 px-3 text-xs font-medium transition-[flex-grow,filter] duration-200 outline-none hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-inset motion-reduce:transition-none',
                     (a.color ? COLORS[a.color] : undefined) ?? COLORS.default,
-                    outer ? 'grow' : 'grow-0'
+                    outer ? 'grow' : 'grow-0',
+                    i === inner && cx("relative before:absolute before:inset-y-0 before:w-6 before:bg-inherit before:content-['']", side === 'left' ? 'before:left-full' : 'before:right-full')
                   )
                 ),
                 a.className,
@@ -356,7 +375,7 @@ export default function SwipeAction(props: SwipeActionProps) {
         {...slot(
           'content',
           cx(
-            'relative z-[1] min-h-0 flex-1 touch-pan-y bg-surface select-none dark:bg-surface-dark',
+            'relative z-[1] min-h-0 flex-1 touch-pan-y rounded-[inherit] bg-surface select-none dark:bg-surface-dark',
             !dragging && 'transition-transform duration-300 ease-[cubic-bezier(0.2,0.9,0.3,1.2)] motion-reduce:transition-none',
             leaving && 'duration-200 ease-in'
           ),

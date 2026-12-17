@@ -32,6 +32,30 @@ export function usePresence(open: boolean, duration = 200): { mounted: boolean; 
 }
 
 /**
+ * True one frame after `open` turns true, false as soon as it turns false. For panels that slide in
+ * with an inline transform (or are already in the DOM, hidden): paint the hidden look first, then the
+ * shown one, so the transition plays every time and on browsers without @starting-style.
+ */
+export function useEntered(open: boolean): boolean {
+  const [entered, setEntered] = useState(false);
+  useEffect(() => {
+    if (!open) {
+      setEntered(false);
+      return undefined;
+    }
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setEntered(true));
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
+  }, [open]);
+  return open && entered;
+}
+
+/**
  * Esc handling for popups (Select list, Dropdown, Popover, ...). They share the layer stack with
  * Modal / Drawer, so Esc in a popup inside a Modal closes only the popup. onEscape is optional:
  * popups that handle Esc in their own onKeyDown still register, so the layers below ignore it.

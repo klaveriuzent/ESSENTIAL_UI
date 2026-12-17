@@ -38,7 +38,13 @@ describe('<eui-compare>', () => {
     expect(slider.getAttribute('role')).toBe('slider');
     expect(slider.getAttribute('aria-valuenow')).toBe('50');
     expect(slider.getAttribute('aria-label')).toBe('Comparison position');
+    // by default only the line; handle adds the round handle with arrows
+    expect(slider.querySelectorAll('svg').length).toBe(0);
+    expect(slider.className).not.toContain('rounded-full');
+    el.handle = true;
+    await settle(el);
     expect(slider.querySelectorAll('svg').length).toBe(2);
+    expect(slider.className).toContain('rounded-full');
     const labels = [...el.querySelectorAll('[data-slot="compare-label"]')];
     expect(labels.map((l) => l.textContent)).toEqual(['2024', '2026']);
     expect(labels.every((l) => !l.hidden)).toBe(true);

@@ -28,7 +28,7 @@ const esc = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Es
 afterEach(async () => {
   document.body.innerHTML = '';
   document.body.style.overflow = '';
-  await tick(250);
+  await tick(300);
 });
 
 describe('<eui-modal>', () => {
@@ -165,7 +165,7 @@ describe('<eui-modal>', () => {
     expect(changes).toEqual([false]);
     expect(dialog().className).toContain('opacity-0');
     expect(afterClose).not.toHaveBeenCalled();
-    await tick(250);
+    await tick(300);
     expect(afterClose).toHaveBeenCalledTimes(1);
     expect(popup().className).toBe('hidden');
     expect(popup().querySelector('input[name="q"]')).not.toBeNull();
@@ -175,7 +175,7 @@ describe('<eui-modal>', () => {
     const el = await mount('<eui-modal open destroy-on-hidden><input name="q"></eui-modal>');
     el.close();
     await settle(el);
-    await tick(250);
+    await tick(300);
     expect(popup()).toBeNull();
     expect(document.querySelector('input[name="q"]')).toBeNull();
     el.show();
@@ -329,7 +329,7 @@ describe('confirm / info / success / warning / error', () => {
     ok.querySelector('button').click();
     await settle(el);
     expect(onOk).toHaveBeenCalledTimes(1);
-    await tick(250);
+    await tick(300);
     expect(afterClose).toHaveBeenCalledTimes(1);
     expect(document.querySelector('eui-modal')).toBeNull();
     expect(popup()).toBeNull();

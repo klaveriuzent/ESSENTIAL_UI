@@ -7,7 +7,7 @@
  * Two versions of the same view on top of each other (a map, aerial photo or video before and after),
  * with a divider to slide between them. Both layers keep the same size and position.
  * Props: value (controlled, percent 0-100), default-value (default 50), layout (horizontal | vertical),
- * trigger (drag | hover), step (arrow keys, default 1), before-label, after-label, height (JSON: number =
+ * trigger (drag | hover), step (arrow keys, default 1), handle (round handle with arrows; default off = only the line), before-label, after-label, height (JSON: number =
  * px, or a CSS length), locale.
  * Slots: before, after. Parts: root, before, after, divider, handle, label (data-slot="compare", ...).
  * Events: change ({ value }).
@@ -15,7 +15,8 @@
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '@klaveriuzent/essential-ui-core/icons.js';
 import { compareClip, compareKey, comparePercent, pointerPercent } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
 import type { CompareLayout } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
-import { COMPARE_AFTER, COMPARE_BEFORE, COMPARE_ROOT, compareDividerClass, compareHandleClass, compareLabelClass, compareLabelHidden } from '@klaveriuzent/essential-ui-core/recipes/compare.js';
+import { COMPARE_AFTER, COMPARE_BEFORE, COMPARE_ROOT, compareDividerClass, compareHandleClass, compareLabelClass, compareLabelHidden, compareMotion } from '@klaveriuzent/essential-ui-core/recipes/compare.js';
+import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
@@ -37,6 +38,7 @@ export class EuiCompare extends EuiElement {
     layout: { type: 'string', default: 'horizontal', tsType: "'horizontal' | 'vertical'" },
     trigger: { type: 'string', default: 'drag', tsType: "'drag' | 'hover'" },
     step: { type: 'number', default: 1 },
+    handle: { type: 'boolean', default: false },
     beforeLabel: { type: 'string', attribute: 'before-label' },
     afterLabel: { type: 'string', attribute: 'after-label' },
     height: { type: 'json', tsType: 'number | string' },
@@ -49,6 +51,7 @@ export class EuiCompare extends EuiElement {
   declare layout: 'horizontal' | 'vertical';
   declare trigger: 'drag' | 'hover';
   declare step: number;
+  declare handle: boolean;
   declare beforeLabel: string | undefined;
   declare afterLabel: string | undefined;
   declare height: number | string | undefined;
@@ -64,6 +67,7 @@ export class EuiCompare extends EuiElement {
   declare _handle: HTMLDivElement;
   declare _current: number | undefined;
   declare _dragging: boolean;
+  /** what the handle's icons were drawn for: the layout, or 'none' */
   declare _icons: string | undefined;
 
   /** The position shown: the value prop, else the one moved to, else default-value. */
@@ -140,22 +144,25 @@ export class EuiCompare extends EuiElement {
     const vertical = layout === 'vertical';
     const value = this._value;
     const pos = `${value}%`;
+    // glide to a new position (buttons, value, keys); none while dragging or following the pointer
+    const motion = compareMotion(!this._dragging && this.prop('trigger') !== 'hover');
     const height = p.height;
 
     this.applyPart(root, part('root', COMPARE_ROOT, height == null || height === '' ? undefined : { height: typeof height === 'number' ? `${height}px` : String(height) }));
     this.applyPart(this._after, part('after', COMPARE_AFTER));
-    this.applyPart(this._before, part('before', COMPARE_BEFORE, { clipPath: compareClip(value, layout) }));
-    this.applyPart(this._divider, part('divider', compareDividerClass(layout), vertical ? { top: pos } : { left: pos }));
-    this.applyPart(this._handle, part('handle', compareHandleClass(layout, this._dragging)));
+    this.applyPart(this._before, part('before', cx(COMPARE_BEFORE, motion), { clipPath: compareClip(value, layout) }));
+    this.applyPart(this._divider, part('divider', cx(compareDividerClass(layout), motion), vertical ? { top: pos } : { left: pos }));
+    this.applyPart(this._handle, part('handle', compareHandleClass(layout, this._dragging, !!p.handle)));
     setAttrs(this._handle, {
       'aria-label': texts.label,
       'aria-orientation': layout,
       'aria-valuenow': String(Math.round(value)),
       'aria-valuetext': `${Math.round(value)}%`,
     });
-    if (this._icons !== layout) {
-      this._icons = layout;
-      this._handle.replaceChildren(...(vertical ? [svgIcon(ChevronUp), svgIcon(ChevronDown)] : [svgIcon(ChevronLeft), svgIcon(ChevronRight)]));
+    const icons = p.handle ? layout : 'none';
+    if (this._icons !== icons) {
+      this._icons = icons;
+      this._handle.replaceChildren(...(icons === 'none' ? [] : vertical ? [svgIcon(ChevronUp), svgIcon(ChevronDown)] : [svgIcon(ChevronLeft), svgIcon(ChevronRight)]));
     }
 
     const labels: [HTMLSpanElement, 'before' | 'after', unknown][] = [

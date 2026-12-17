@@ -1,8 +1,8 @@
 /**
  * title: Peta sebelum dan sesudah
  * title.en: Map before and after
- * description: Geser pegangan bulat (atau fokuskan lalu tekan panah, PageUp/PageDown, Home, End) untuk membandingkan peta blok tahun 2024 dengan 2026. before tampil di kiri, after di kanan; keduanya selalu sama ukuran dan posisinya sehingga batas blok dan sungai tepat berimpit. layout="vertical" menaruh before di atas. Label di pojok memudar saat pembatas hampir menutupinya.
- * description.en: Drag the round handle (or focus it and press the arrows, PageUp/PageDown, Home, End) to compare the block map of 2024 with 2026. before shows on the left, after on the right; both always keep the same size and position, so the block boundary and the river line up exactly. layout="vertical" puts before on top. The corner labels fade when the divider is about to cover them.
+ * description: Seret garis pembatas (atau fokuskan lalu tekan panah, PageUp/PageDown, Home, End) untuk membandingkan peta blok tahun 2024 dengan 2026. before tampil di kiri, after di kanan; keduanya selalu sama ukuran dan posisinya sehingga batas blok dan sungai tepat berimpit. layout="vertical" menaruh before di atas. Label di pojok memudar saat pembatas hampir menutupinya.
+ * description.en: Drag the divider line (or focus it and press the arrows, PageUp/PageDown, Home, End) to compare the block map of 2024 with 2026. before shows on the left, after on the right; both always keep the same size and position, so the block boundary and the river line up exactly. layout="vertical" puts before on top. The corner labels fade when the divider is about to cover them.
  * control: layout = horizontal* | vertical
  */
 import { Compare } from '@/components';

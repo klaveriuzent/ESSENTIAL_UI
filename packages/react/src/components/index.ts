@@ -436,7 +436,7 @@ export type { BarcodePart, BarcodeProps } from './Barcode/Barcode.tsx';
 export type { BottomSheetCloseEvent, BottomSheetPart, BottomSheetProps, SnapPoint } from './BottomSheet/BottomSheet.tsx';
 export type { BreadcrumbItem, BreadcrumbPart, BreadcrumbProps } from './Breadcrumb/Breadcrumb.tsx';
 export type { BudgetAmounts, BudgetMeterColors, BudgetMeterListItem, BudgetMeterListPart, BudgetMeterListProps, BudgetMeterPart, BudgetMeterProps, BudgetSegmentKey } from './BudgetMeter/BudgetMeter.tsx';
-export type { ButtonPart, ButtonProps, ButtonShape, ButtonSize, ButtonThemeColor, ButtonType, ButtonVariant } from './Button/Button.tsx';
+export type { ButtonHold, ButtonPart, ButtonProps, ButtonShape, ButtonSize, ButtonThemeColor, ButtonType, ButtonVariant, HoldDirection, HoldRelease, HoldState } from './Button/Button.tsx';
 export type { CalendarCellInfo, CalendarEvent, CalendarHeaderInfo, CalendarMode, CalendarPart, CalendarProps } from './Calendar/Calendar.tsx';
 export type { CardColor, CardPart, CardProps, CardTool, CardVariant } from './Card/Card.tsx';
 export type { CarouselPart, CarouselProps, CarouselRef } from './Carousel/Carousel.tsx';

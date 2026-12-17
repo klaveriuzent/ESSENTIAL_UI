@@ -27,6 +27,17 @@ describe('Compare', () => {
     expect([...root.querySelectorAll('[data-slot="compare-label"]')].map((l) => l.textContent)).toEqual(['2024', '2026']);
   });
 
+  it('by default only the line: a clear strip with no icons; handle adds the round handle with arrows', () => {
+    const { rerender } = render(<Compare />);
+    const slider = screen.getByRole('slider');
+    expect(slider.querySelectorAll('svg').length).toBe(0);
+    expect(slider.className).toContain('inset-y-0');
+    expect(slider.className).not.toContain('rounded-full');
+    rerender(<Compare handle />);
+    expect(slider.querySelectorAll('svg').length).toBe(2);
+    expect(slider.className).toContain('rounded-full');
+  });
+
   it('keyboard moves it; onChange; labels fade near the edge', () => {
     const onChange = vi.fn();
     const { container } = render(<Compare defaultValue={12} step={2} beforeLabel="A" onChange={onChange} />);
@@ -48,7 +59,7 @@ describe('Compare', () => {
 
   it('dragging the handle follows the pointer; moving without a press does nothing', () => {
     const onChange = vi.fn();
-    const { container } = render(<Compare onChange={onChange} />);
+    const { container } = render(<Compare handle onChange={onChange} />);
     box(part(container, 'compare'));
     const slider = screen.getByRole('slider');
     fireEvent.pointerMove(slider, { clientX: 40, clientY: 0 });

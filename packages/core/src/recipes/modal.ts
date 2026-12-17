@@ -7,13 +7,13 @@
 import { cx } from '../cx.ts';
 
 /** Close animation length in ms (the leave classes stay this long before the overlay is removed). */
-export const MODAL_DURATION = 200;
+export const MODAL_DURATION = 250;
 
 /** Default stacking order of the overlay root. */
 export const MODAL_Z_INDEX = 1000;
 
 export interface ModalLookOptions {
-  /** open (shown classes) or closing (hidden classes) */
+  /** shown classes, or hidden ones (closing, and the first frame of opening so the enter animation plays) */
   visible?: boolean;
   /** vertically centered */
   centered?: boolean;
@@ -49,11 +49,11 @@ export function modalLook({ visible = true, centered = false, variant = 'section
     root: cx(
       'relative mx-auto rounded-lg bg-surface',
       centered && 'my-auto',
-      'text-ink shadow-xl outline-none transition-[opacity,transform] duration-200 dark:bg-surface-dark dark:text-ink-dark',
-      visible ? 'scale-100 opacity-100 starting:scale-95 starting:opacity-0' : 'scale-95 opacity-0'
+      'text-ink shadow-xl outline-none transition-[opacity,transform,translate,scale] duration-250 ease-out dark:bg-surface-dark dark:text-ink-dark',
+      visible ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-4 scale-95 opacity-0'
     ),
     rootStyle: { width, maxWidth: '100%' },
-    mask: cx('absolute inset-0 bg-black/45 transition-opacity duration-200', visible ? 'opacity-100 starting:opacity-0' : 'opacity-0'),
+    mask: cx('absolute inset-0 bg-black/45 transition-opacity duration-250', visible ? 'opacity-100' : 'opacity-0'),
     // centered uses my-auto on the panel, not items-center: a tall panel then scrolls from its top
     // instead of overflowing above the scroll box where it cannot be reached
     wrapper: cx('absolute inset-0 overflow-y-auto px-4', centered ? 'flex py-8' : 'pt-[100px] pb-8'),

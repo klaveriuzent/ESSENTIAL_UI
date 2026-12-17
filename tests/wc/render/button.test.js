@@ -148,6 +148,51 @@ describe('<eui-button>', () => {
     expect(deep.querySelector('button').className).toContain('bg-danger');
     expect(out.querySelector('button').className).not.toContain('bg-primary');
   });
+
+  it('hold: only a complete hold lets the click through; settings, text and events', async () => {
+    const el = await mount('<eui-button hold="80">Tahan</eui-button>');
+    const onClick = vi.fn();
+    el.addEventListener('click', onClick);
+    const btn = el.querySelector('button');
+    const fill = el.querySelector('[data-slot="button-hold"]');
+    expect(fill).not.toBeNull();
+    expect(fill.style.clipPath).toBe('inset(0 100% 0 0)');
+    expect(btn.className).toContain('overflow-hidden');
+    btn.click();
+    expect(onClick).not.toHaveBeenCalled();
+    btn.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+    await new Promise((r) => setTimeout(r, 40));
+    btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(onClick).not.toHaveBeenCalled();
+    btn.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+
+    // settings as JSON: color, direction, text while held; events
+    const events = [];
+    for (const name of ['hold-start', 'hold-cancel']) el.addEventListener(name, (e) => events.push([name, e.detail]));
+    el.setAttribute('hold', JSON.stringify({ duration: 400, direction: 'center', color: 'red', holdingText: 'Tahan {percent}%', vibrate: false }));
+    await settle(el);
+    expect(fill.style.background).toBe('red');
+    btn.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+    await new Promise((r) => setTimeout(r, 100));
+    await settle(el);
+    expect(btn.textContent).toMatch(/^Tahan \d+%$/);
+    expect(fill.style.clipPath).toMatch(/^circle\(/);
+    btn.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
+    await settle(el);
+    expect(btn.textContent).toBe('Tahan');
+    expect(events.map((e) => e[0])).toEqual(['hold-start', 'hold-cancel']);
+    expect(typeof events[1][1].percent).toBe('number');
+
+    el.removeAttribute('hold');
+    await settle(el);
+    expect(el.querySelector('[data-slot="button-hold"]')).toBeNull();
+    btn.click();
+    expect(onClick).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('content slots (frameworks rendering into the element)', () => {

@@ -10,6 +10,7 @@ export default function Demo() {
   return (
     <div className="flex flex-col gap-5">
       <Radio.Group
+        aria-label="Priority"
         defaultValue="normal"
         options={[
           { label: 'Normal', value: 'normal' },
@@ -17,7 +18,7 @@ export default function Demo() {
         ]}
         classNames={{ item: 'rounded-md px-2 py-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]' }}
       />
-      <Radio.Group defaultValue="week" optionType="button" buttonStyle="solid" classNames={{ item: 'px-5' }}>
+      <Radio.Group aria-label="Period" defaultValue="week" optionType="button" buttonStyle="solid" classNames={{ item: 'px-5' }}>
         <Radio.Button value="day">Day</Radio.Button>
         <Radio.Button value="week">Week</Radio.Button>
         <Radio.Button value="month">Month</Radio.Button>

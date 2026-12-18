@@ -18,14 +18,14 @@ export default function Demo() {
 
   return (
     <div className="space-y-4">
-      <Radio.Group options={options} value={value} onChange={(e) => setValue(e.target.value)} />
+      <Radio.Group aria-label="Report period" options={options} value={value} onChange={(e) => setValue(e.target.value)} />
       <div>
-        <Radio.Group options={options} value={value} onChange={(e) => setValue(e.target.value)} optionType="button" />
+        <Radio.Group aria-label="Report period" options={options} value={value} onChange={(e) => setValue(e.target.value)} optionType="button" />
       </div>
       <div>
-        <Radio.Group options={options} value={value} onChange={(e) => setValue(e.target.value)} optionType="button" buttonStyle="solid" />
+        <Radio.Group aria-label="Report period" options={options} value={value} onChange={(e) => setValue(e.target.value)} optionType="button" buttonStyle="solid" />
       </div>
-      <Radio.Group options={[...options, { label: 'Yearly (disabled)', value: 'yearly', disabled: true }]} defaultValue="daily" />
+      <Radio.Group aria-label="Report period" options={[...options, { label: 'Yearly (disabled)', value: 'yearly', disabled: true }]} defaultValue="daily" />
       <p className="text-sm text-ink/65 dark:text-ink-dark/65">value: {JSON.stringify(value)}</p>
     </div>
   );

@@ -1,6 +1,6 @@
 {
   "name": "@klaveriuzent/essential-ui-core",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Framework-free core of ESSENTIAL UI: theme CSS, class recipes, class merging, icons and business logic (tax, approval routing, filters, dates, tables). No dependencies.",
   "license": "MIT",
   "repository": {

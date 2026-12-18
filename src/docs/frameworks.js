@@ -34,7 +34,7 @@ export const PACKAGES = [
     name: '@klaveriuzent/essential-ui',
     label: 'React',
     registry: 'npm (GitHub Packages)',
-    version: '0.6.0',
+    version: '0.7.0',
     status: 'stable',
     file: 'packages/react/package.json',
     what: { id: 'Semua komponen sebagai komponen React.', en: 'Every component as a React component.' },
@@ -44,7 +44,7 @@ export const PACKAGES = [
     name: '@klaveriuzent/essential-ui-core',
     label: 'Core',
     registry: 'npm (GitHub Packages)',
-    version: '0.6.0',
+    version: '0.7.0',
     status: 'stable',
     file: 'packages/core/package.json',
     what: {
@@ -57,7 +57,7 @@ export const PACKAGES = [
     name: '@klaveriuzent/essential-ui-wc',
     label: 'Web Components',
     registry: 'npm (GitHub Packages)',
-    version: '0.6.0',
+    version: '0.7.0',
     status: 'new',
     file: 'packages/wc/package.json',
     what: {
@@ -70,7 +70,7 @@ export const PACKAGES = [
     name: 'Klaveriuzent.EssentialUI.Blazor',
     label: 'Blazor',
     registry: 'NuGet (GitHub Packages)',
-    version: '0.6.0',
+    version: '0.7.0',
     status: 'new',
     file: 'packages/blazor/src/EssentialUI.Blazor.csproj',
     what: {
@@ -83,7 +83,7 @@ export const PACKAGES = [
     name: '@klaveriuzent/essential-ui-vue',
     label: 'Vue 3',
     registry: 'npm (GitHub Packages)',
-    version: '0.6.0',
+    version: '0.7.0',
     status: 'new',
     file: 'packages/vue/package.json',
     what: {

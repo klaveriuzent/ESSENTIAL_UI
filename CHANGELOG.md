@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-18
+
 ### Added
 - React only for now (Web Components, Vue and Blazor later):
   - Divider: a line between content, with an optional title (`orientation` / `titlePlacement`,
@@ -374,17 +376,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Transfer (docs): ticks stay when the search changes, and the move button moves every ticked item,
     including ones the search hides; this is now written down. TreeSelect: Backspace inside the open tree
     was checked and does not remove a tag (regression test added).
+  - Table `virtual` (React): rows above the view measured taller or shorter than guessed no longer make
+    the visible rows jump; the scroll position moves with them, as in `<eui-table virtual>`.
+  - Tabs (React): a tab sets `aria-controls` only when its panel is in the page, so screen readers are no
+    longer pointed at a pane that was never opened or was destroyed.
+  - Docs: the Progress and Radio demos give every progress bar and radio group a name (`aria-label`).
 
 ### Known issues
 
-Still open after the audit of 2026-12-18. Move an entry to "Fixed" when it is solved.
+Still open in this release (from the audits of 2026-12-18).
 
 - Web Components, Vue, Blazor: 35 of the React components exist there; the other 79 (Menu / layout, Upload,
   TimePicker, the business components, ...) are React only.
 - Web Components Table: no arrow-key row navigation; with `virtual`, pagination still applies (use
-  `pagination: false`). React Table `virtual`: rows measured taller or shorter than guessed can shift the
-  scroll position a little. Blazor `EuiTable` works out which rows are on the browser's page only from
-  `change` events.
+  `pagination: false`). Blazor `EuiTable` works out which rows are on the browser's page only from `change`
+  events.
 - New Web Components elements vs React: Tooltip doesn't pass `id` / `aria-*` to the bubble, Blazor takes one
   `Trigger` (also Dropdown and Popover); Blazor Pagination has no `ItemRender` (the element builds its
   buttons in the browser on every page change, and Blazor Server can't answer from .NET in time); Message `icon` takes a node
@@ -402,6 +408,11 @@ Still open after the audit of 2026-12-18. Move an entry to "Fixed" when it is so
   on demand).
 - Vue: one-way `:open="true"` can't reopen a modal the user closed (Vue sees no change); use `v-model:open`.
 - SCurveSchedule: zoom scales the period columns only (row height and font stay, on purpose).
+- Accessibility warnings (`npm run a11y -- --warnings`, about 270, no errors): Select, TreeSelect and
+  AutoComplete set `aria-controls` while the popup is closed; tables in EditableGrid, PrintLayout,
+  Descriptions, ThreeWayMatch, VendorScorecard and Table have no name option; progress bars and radio
+  groups in the templates have no name; `<eui-tabs>` always sets `aria-controls`. Text over gradients can't
+  be measured by the check and needs a look by eye.
 - SCurveSchedule Excel chart: not yet opened in real Excel / LibreOffice (only checked by XML tools); the
   `SUMIF` path for very large schedules with progress is unverified in LibreOffice.
 
@@ -860,7 +871,8 @@ assistants.
 ### Fixed
 - Priority 1–3 UI bugs from the component audit; keyboard and screen reader improvements.
 
-[Unreleased]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/klaveriuzent/ESSENTIAL_UI/releases/tag/v0.4.0

@@ -19,7 +19,7 @@
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
 
     <PackageId>Klaveriuzent.EssentialUI.Blazor</PackageId>
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
     <Authors>klaveriuzent</Authors>
     <Description>ESSENTIAL UI for Blazor: typed Razor components (EuiButton, EuiConfigProvider, ...) over the ESSENTIAL UI Web Components, for business apps such as purchasing and approvals. Works with static SSR, Server, WebAssembly and Auto render modes.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

@@ -1,6 +1,6 @@
 {
   "name": "@klaveriuzent/essential-ui",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "React components of ESSENTIAL UI, a UI library for business apps (purchasing, approvals) built on Tailwind CSS v4. The same library is also available as essential-ui-core, essential-ui-wc, essential-ui-vue and Klaveriuzent.EssentialUI.Blazor.",
   "license": "MIT",
   "repository": {
@@ -55,6 +55,6 @@
   },
   "dependencies": {
     "@fontsource-variable/source-sans-3": "^5.3.1",
-    "@klaveriuzent/essential-ui-core": "0.6.0"
+    "@klaveriuzent/essential-ui-core": "0.7.0"
   }
 }

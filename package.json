@@ -1,6 +1,6 @@
 {
   "name": "essential-ui-project",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "ESSENTIAL UI, a UI library for business apps (purchasing, approvals) built on Tailwind CSS v4, for React, Web Components, Vue and Blazor. This is the project root (docs site, scripts, tests); the packages are in packages/.",
   "license": "MIT",

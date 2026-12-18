@@ -1,6 +1,6 @@
 {
   "name": "@klaveriuzent/essential-ui-wc",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "ESSENTIAL UI as Web Components (<eui-button>, <eui-card>, ...): plain custom elements without a framework, for server-rendered pages (ASP.NET Razor / Blazor, Laravel, Django), Angular, Svelte, Vue or plain HTML.",
   "license": "MIT",
   "repository": {
@@ -51,7 +51,7 @@
     "./dist/*.js"
   ],
   "dependencies": {
-    "@klaveriuzent/essential-ui-core": "0.6.0"
+    "@klaveriuzent/essential-ui-core": "0.7.0"
   },
   "engines": {
     "node": "^22.13.0 || >=24.0.0"

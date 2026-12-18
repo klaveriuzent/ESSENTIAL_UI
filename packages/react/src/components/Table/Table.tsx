@@ -23,7 +23,7 @@ import { selectAllKeys } from '@klaveriuzent/essential-ui-core/recipes/selection
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { downloadBytes, writeXlsx } from '@klaveriuzent/essential-ui-core/xlsx/xlsx.js';
-import { averageHeight, buildOffsets, visibleRange } from '@klaveriuzent/essential-ui-core/Table/virtualUtils.js';
+import { averageHeight, buildOffsets, indexAt, visibleRange } from '@klaveriuzent/essential-ui-core/Table/virtualUtils.js';
 import {
   aggregate,
   columnKey,
@@ -1502,6 +1502,27 @@ export default function Table<T extends object = Record<string, unknown>>(props:
     frame.current = requestAnimationFrame(readView);
   };
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  // scroll anchoring: rows measured taller / shorter than assumed (or a new guess) above the first row
+  // in view would move it; the scroll position moves with them instead. Only when the same rows are
+  // laid out again (a new data source, sort, filter or expand gives new items and is left alone).
+  const lastLayout = useRef<{ items: BodyItem<T>[]; offsets: Float64Array } | null>(null);
+  useLayoutEffect(() => {
+    const prev = lastLayout.current;
+    lastLayout.current = offsets ? { items, offsets } : null;
+    const el = scrollRef.current;
+    if (!offsets || !prev || !el || prev.items !== items || prev.offsets === offsets) return;
+    if (prev.offsets.length !== offsets.length || view.top <= 0) return;
+    const y = view.top - view.head;
+    if (y <= 0) return;
+    const first = indexAt(prev.offsets, y);
+    const delta = offsets[first] - prev.offsets[first];
+    if (Math.abs(delta) < 1) return;
+    el.scrollTop += delta;
+    const top = view.top + delta;
+    setView((v) => (v.top === top ? v : { ...v, top }));
+    // runs when the layout (offsets) changes; view is read as of that layout
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offsets, items]);
   useLayoutEffect(() => {
     if (!isVirtual) return undefined;
     readView();

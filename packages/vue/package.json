@@ -1,6 +1,6 @@
 {
   "name": "@klaveriuzent/essential-ui-vue",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "ESSENTIAL UI for Vue 3: Vue components (EuiButton, EuiInput, EuiTable, ...) over the ESSENTIAL UI Web Components, with v-model, named slots, typed props and a plugin. Works with Vite and Nuxt.",
   "license": "MIT",
   "repository": {
@@ -47,7 +47,7 @@
     "vue": "^3.4.0"
   },
   "dependencies": {
-    "@klaveriuzent/essential-ui-wc": "0.6.0"
+    "@klaveriuzent/essential-ui-wc": "0.7.0"
   },
   "engines": {
     "node": "^22.13.0 || >=24.0.0"

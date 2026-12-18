@@ -281,7 +281,8 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
                 role="tab"
                 id={tabId(item.key)}
                 aria-selected={active}
-                aria-controls={panelId(item.key)}
+                // only point at a panel that is in the DOM (unvisited / destroyed panes are not rendered)
+                aria-controls={active || (!destroy && visited.has(item.key)) ? panelId(item.key) : undefined}
                 data-active={active || undefined}
                 tabIndex={active ? 0 : -1}
                 disabled={item.disabled}

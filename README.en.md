@@ -67,11 +67,11 @@ the [Frameworks & Packages](https://klaveriuzent.github.io/ESSENTIAL_UI/#/framew
 
 | Package | For | Registry | Version | Status |
 |---|---|---|---|---|
-| [`@klaveriuzent/essential-ui`](packages/react/README.md) | React (and Preact through `preact/compat`): every component | npm (GitHub Packages) | 0.6.0 | Stable |
-| `@klaveriuzent/essential-ui-core` | Framework-free core: theme, icons, locale texts, business logic | npm (GitHub Packages) | 0.6.0 | Stable |
-| [`@klaveriuzent/essential-ui-wc`](packages/wc/README.md) | Web Components `<eui-*>`: plain HTML, ASP.NET Razor Pages / MVC, Angular, Vue, Svelte, Laravel, Django, HTMX | npm (GitHub Packages) | 0.6.0 | New |
-| [`Klaveriuzent.EssentialUI.Blazor`](packages/blazor/README.md) | Blazor: typed Razor components (`EuiButton`, `EuiTable`, ...) | NuGet (GitHub Packages) | 0.6.0 | New |
-| [`@klaveriuzent/essential-ui-vue`](packages/vue/README.md) | Vue 3 / Nuxt: Vue components (`EuiButton`, `EuiTable`, ...) with `v-model`, slots, events and types | npm (GitHub Packages) | 0.6.0 | New |
+| [`@klaveriuzent/essential-ui`](packages/react/README.md) | React (and Preact through `preact/compat`): every component | npm (GitHub Packages) | 0.7.0 | Stable |
+| `@klaveriuzent/essential-ui-core` | Framework-free core: theme, icons, locale texts, business logic | npm (GitHub Packages) | 0.7.0 | Stable |
+| [`@klaveriuzent/essential-ui-wc`](packages/wc/README.md) | Web Components `<eui-*>`: plain HTML, ASP.NET Razor Pages / MVC, Angular, Vue, Svelte, Laravel, Django, HTMX | npm (GitHub Packages) | 0.7.0 | New |
+| [`Klaveriuzent.EssentialUI.Blazor`](packages/blazor/README.md) | Blazor: typed Razor components (`EuiButton`, `EuiTable`, ...) | NuGet (GitHub Packages) | 0.7.0 | New |
+| [`@klaveriuzent/essential-ui-vue`](packages/vue/README.md) | Vue 3 / Nuxt: Vue components (`EuiButton`, `EuiTable`, ...) with `v-model`, slots, events and types | npm (GitHub Packages) | 0.7.0 | New |
 | Angular, Svelte | Dedicated packages, in that order | npm | - | Planned |
 
 Until the dedicated packages ship, Angular and Svelte use the Web Components. The versions in this table are

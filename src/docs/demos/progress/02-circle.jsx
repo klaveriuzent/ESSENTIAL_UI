@@ -10,12 +10,12 @@ import { Progress } from '@/components';
 export default function Demo({ variant = 'bold' }) {
   return (
     <div className="flex flex-wrap items-center gap-6">
-      <Progress variant={variant} type="circle" percent={75} />
-      <Progress variant={variant} type="circle" percent={70} status="exception" />
-      <Progress variant={variant} type="circle" percent={100} />
-      <Progress variant={variant} type="dashboard" percent={68} />
-      <Progress variant={variant} type="circle" percent={42} size="small" />
-      <Progress variant={variant} type="circle" percent={92} size={100} format={(p) => <span className="text-sm leading-tight">{p}%<br />budget</span>} />
+      <Progress aria-label="Upload progress" variant={variant} type="circle" percent={75} />
+      <Progress aria-label="Upload progress" variant={variant} type="circle" percent={70} status="exception" />
+      <Progress aria-label="Upload progress" variant={variant} type="circle" percent={100} />
+      <Progress aria-label="Upload progress" variant={variant} type="dashboard" percent={68} />
+      <Progress aria-label="Upload progress" variant={variant} type="circle" percent={42} size="small" />
+      <Progress aria-label="Upload progress" variant={variant} type="circle" percent={92} size={100} format={(p) => <span className="text-sm leading-tight">{p}%<br />budget</span>} />
     </div>
   );
 }

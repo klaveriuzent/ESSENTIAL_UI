@@ -12,9 +12,9 @@ export default function Demo({ type = 'inner', align = 'end' }) {
   return (
     <div className="max-w-xl space-y-4">
       {[6, 35, 72, 100].map((p) => (
-        <Progress key={p} percent={p} percentPosition={{ type, align }} />
+        <Progress key={p} aria-label="Task progress" percent={p} percentPosition={{ type, align }} />
       ))}
-      <Progress percent={58} size="small" percentPosition={{ type, align }} status="active" />
+      <Progress aria-label="Goods received" percent={58} size="small" percentPosition={{ type, align }} status="active" />
     </div>
   );
 }

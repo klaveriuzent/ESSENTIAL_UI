@@ -712,6 +712,13 @@ export const idID = {
     save: 'Simpan',
     cancel: 'Batal',
     editHint: 'Klik sel untuk mengubah; geser sel biru untuk memindah pekerjaan, atau tarik ujungnya untuk mengubah tanggal',
+    zoom: 'Perbesaran',
+    zoomIn: 'Perbesar',
+    zoomOut: 'Perkecil',
+    zoomReset: (percent: string) => `Perbesaran ${percent}, kembalikan ke 100%`,
+    zoomFit: 'Sesuaikan lini waktu dengan lebar',
+    legend: 'Kurva',
+    summary: 'Ringkasan progres',
   },
   Select: { notFound: 'Tidak ada data', clear: 'Hapus', remove: (label: string) => `Hapus ${label}` },
   SelectionBar: {

@@ -495,7 +495,7 @@ export type { PiePart, PieProps } from './Chart/Pie.tsx';
 export type { RadarGridShape, RadarPart, RadarProps } from './Chart/Radar.tsx';
 export type { SankeyPart, SankeyProps } from './Chart/Sankey.tsx';
 export type { SCurveFromTasksOptions, SCurvePart, SCurvePoint, SCurveProps, SCurveStatus, SCurveTask, SCurveTaskRow } from './Chart/SCurve.tsx';
-export type { DeviationAlert, DeviationLevel, SCurveSchedulePart, SCurveScheduleProps, ScheduleEarnedValue, ScheduleForecast, ScheduleHoliday, ScheduleItem, ScheduleLayout, ScheduleMilestone, SchedulePeriod, ScheduleRow } from './Chart/SCurveSchedule.tsx';
+export type { DeviationAlert, DeviationLevel, SCurveSchedulePart, SCurveScheduleProps, ScheduleCurve, ScheduleEarnedValue, ScheduleForecast, ScheduleHoliday, ScheduleItem, ScheduleLayout, ScheduleLegendOptions, ScheduleMilestone, SchedulePeriod, ScheduleRow, ScheduleSummaryInfo, ScheduleSummaryItem, ScheduleSummaryOptions } from './Chart/SCurveSchedule.tsx';
 export type { ScatterPart, ScatterProps } from './Chart/Scatter.tsx';
 export type { PopconfirmClickEvent, PopconfirmPart, PopconfirmProps } from './Popconfirm/Popconfirm.tsx';
 export type { BubbleAliasProps, FloatingArrowAttrs, FloatingPanelAttrs, FloatingTriggerProp, FloatingTriggerProps, FloatingTriggerType, Placement, PopoverPart, PopoverProps } from './Popover/Popover.tsx';

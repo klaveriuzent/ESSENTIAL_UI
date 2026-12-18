@@ -13,6 +13,7 @@ import type {
   ScheduleRow,
 } from '@klaveriuzent/essential-ui-core/Chart/sCurveSchedule.js';
 import { dayNumber } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
+import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import {
   SCHEDULE_BAR,
   SCHEDULE_BAR_CELL,
@@ -24,7 +25,12 @@ import {
   SCHEDULE_HEAD,
   SCHEDULE_HOVER_BAND,
   SCHEDULE_LEGEND,
+  SCHEDULE_LEGEND_OFF,
+  SCHEDULE_LEGEND_OVERLAY,
+  SCHEDULE_LEGEND_ROW,
   SCHEDULE_ROOT,
+  SCHEDULE_SUMMARY,
+  SCHEDULE_SUMMARY_PLACE,
   SCHEDULE_SCROLL,
   SCHEDULE_TABLE,
   SCHEDULE_TIP,
@@ -32,12 +38,16 @@ import {
   SCHEDULE_TOGGLE,
   scheduleHeadClass,
   scheduleLeadClass,
+  scheduleLegendItemClass,
   schedulePeriodClass,
   scheduleLevelClass,
 } from '@klaveriuzent/essential-ui-core/recipes/s-curve-schedule.js';
 import type { SCurveSchedulePart } from '@klaveriuzent/essential-ui-core/recipes/s-curve-schedule.js';
 import { downloadBytes, writeXlsx } from '@klaveriuzent/essential-ui-core/xlsx/xlsx.js';
 import { ChevronRight, ChevronsUpDown, Download, createIcon } from '../../lib/icons.tsx';
+import { ArrowLeftRight, ZoomIn, ZoomOut } from '../../lib/icons.tsx';
+import { flushSync } from 'react-dom';
+import { canStepZoom, clampZoom, fitZoom, scheduleMonthLabel, scheduleZoomDetail, stepZoom, zoomLevels as sortZoomLevels, zoomScrollLeft, zoomedColumnWidth } from '@klaveriuzent/essential-ui-core/Chart/scheduleZoom.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
@@ -58,6 +68,58 @@ export type {
   ScheduleRow,
   SCurveSchedulePart,
 };
+
+/** A curve of the drawing, as the legend names it. */
+export type ScheduleCurve = 'plan' | 'baseline' | 'actual' | 'forecast';
+
+/** Where the legend goes, and whether its entries hide / show their curve. */
+export interface ScheduleLegendOptions {
+  /**
+   * 'top-end' in the bar next to the buttons, 'top' its own row above the table, 'bottom' below the table,
+   * 'overlay' a small box over the curve area (in the corner given by corner).
+   * @default 'top-end'
+   */
+  position?: 'top-end' | 'top' | 'bottom' | 'overlay';
+  /** The corner of the curve area for position 'overlay'. @default 'top-start' */
+  corner?: 'top-start' | 'top-end' | 'bottom-start' | 'bottom-end';
+  /** Click an entry to hide or show its curve. @default true */
+  interactive?: boolean;
+}
+
+/** One summary piece: actual vs plan, the deviation level, the expected finish, the earned value line. */
+export type ScheduleSummaryItem = 'progress' | 'level' | 'finish' | 'earnedValue';
+
+/** The numbers behind the summary (what a summary render gets). */
+export interface ScheduleSummaryInfo {
+  /** Cumulative actual (%) at the last report; null before the first. */
+  actual: number | null;
+  /** Cumulative plan (%) at the last report. */
+  plan: number | null;
+  /** actual − plan (percentage points; below 0 = behind). */
+  gap: number | null;
+  /** The deviation level (null with deviationAlert false or no report). */
+  level: DeviationLevel | null;
+  /** Index of the last reported period (-1 before the first). */
+  reported: number;
+  /** Expected finish date (YYYY-MM-DD) at the pace so far; null without forecast. */
+  finishDate: string | null;
+  /** Periods late (> 0) or early (< 0) against the plan's end; null without forecast. */
+  delay: number | null;
+  /** The delay as text, e.g. "2 weeks late" ('' when on time). */
+  delayText: string;
+  /** Earned value (with actualCost / budget or item values), else null. */
+  earnedValue: ScheduleEarnedValue | null;
+}
+
+/** Where the summary goes and what it shows. */
+export interface ScheduleSummaryOptions {
+  /** 'top' in the bar above the table, 'bottom' below the table. @default 'top' */
+  position?: 'top' | 'bottom';
+  /** The pieces to show, in their usual order. @default every piece */
+  items?: readonly ScheduleSummaryItem[];
+  /** Draw it yourself: gets the numbers and the default content (return null to show nothing). */
+  render?: (info: ScheduleSummaryInfo, node: ReactNode) => ReactNode;
+}
 
 export interface SCurveScheduleProps extends Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'style' | 'title'>, PartProps<SCurveSchedulePart> {
   /** Work items: { name, weight or value, start, end } or headings { name, children }; plan gives an item's own weight per period. */
@@ -138,6 +200,38 @@ export interface SCurveScheduleProps extends Omit<HTMLAttributes<HTMLDivElement>
   editable?: boolean;
   /** Called with the changed items after an edit (pass them back as items to keep them). */
   onItemsChange?: (items: ScheduleItem[]) => void;
+  /**
+   * Zoom of the timeline (controlled): the period columns are columnWidth × zoom wide (1 = 100%); the left
+   * columns stay as they are. Narrow columns shorten their dates and keep the cell numbers for screen readers
+   * and the tooltip. Not used with fit, nor when printing or in the Excel file.
+   */
+  zoom?: number;
+  /** The zoom at first (uncontrolled). @default 1 */
+  defaultZoom?: number;
+  /** Called with the new zoom from the buttons, Ctrl/⌘ + + / - / 0, Ctrl/⌘ + wheel, or fitting to the width. */
+  onZoomChange?: (zoom: number) => void;
+  /**
+   * The zoom buttons above the table (−, the zoom in % that resets to 100%, +, and fit to width) and the
+   * Ctrl/⌘ shortcuts. Off with fit, which already scales the whole schedule.
+   * @default true
+   */
+  zoomable?: boolean;
+  /** The zoom steps of − and +. @default [0.5, 0.75, 1, 1.25, 1.5, 2] */
+  zoomLevels?: readonly number[];
+  /**
+   * The curve legend (Plan, Original plan, Actual, Forecast): false hides it; an object places it
+   * ({ position: 'top-end' | 'top' | 'bottom' | 'overlay', corner }) and interactive: false keeps its entries
+   * from hiding their curve. A hidden curve stays hidden when printed; the Excel file always has every number.
+   * @default { position: 'top-end', interactive: true }
+   */
+  legend?: boolean | ScheduleLegendOptions;
+  /**
+   * The summary: actual vs plan with the deviation level, the expected finish, and the earned value line.
+   * false hides it; an object moves it under the table (position: 'bottom'), picks its pieces (items) or
+   * draws it (render(info, node)). The Excel file always has the full summary.
+   * @default { position: 'top' }
+   */
+  summary?: boolean | ScheduleSummaryOptions;
   /** Texts. */
   locale?: Partial<typeof DEFAULT_LOCALE>;
 }
@@ -187,9 +281,23 @@ const DEFAULT_LOCALE = {
   save: 'Save',
   cancel: 'Cancel',
   editHint: 'Click a cell to edit; drag the blue cells to move the work, or their ends to change the dates',
+  legend: 'Curves',
+  summary: 'Progress summary',
+  zoom: 'Zoom',
+  zoomIn: 'Zoom in',
+  zoomOut: 'Zoom out',
+  zoomReset: (percent: string) => `Zoom ${percent}, reset to 100%`,
+  zoomFit: 'Fit the timeline to the width',
 };
 
 const ICONS_SIZE = 14;
+// the month header's forms when the zoomed-out columns are narrow (see scheduleMonthLabel)
+const MONTH_FORMS: Record<'long' | 'short' | 'narrow' | 'none', Intl.DateTimeFormatOptions | null> = {
+  long: { month: 'long', year: 'numeric' },
+  short: { month: 'short', year: '2-digit' },
+  narrow: { month: 'short' },
+  none: null,
+};
 // the folded pair of ChevronsUpDown, for "collapse all"
 const ChevronsDownUp = /* @__PURE__ */ createIcon('ChevronsDownUp', [
   ['path', { d: 'm7 20 5-5 5 5' }],
@@ -220,7 +328,7 @@ function EarnedValueLine({
     </span>
   );
   return (
-    <span className="order-last flex basis-full flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+    <span className="flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
       {part(locale.plannedValue, money(ev.planned))}
       {part(locale.earnedValue, money(ev.earned))}
       {ev.cpi !== null && part(locale.actualCost, money(ev.cost))}
@@ -236,6 +344,61 @@ function EarnedValueLine({
           </span>
         </span>
       )}
+    </span>
+  );
+}
+
+/** The zoom buttons of the toolbar: −, the zoom in % (back to 100%), + and fit to width. */
+function ZoomControls({
+  zoom,
+  levels,
+  fitting,
+  locale,
+  onZoom,
+  onFit,
+}: {
+  zoom: number;
+  levels: readonly number[];
+  fitting: boolean;
+  locale: typeof DEFAULT_LOCALE;
+  onZoom: (zoom: number) => void;
+  onFit: () => void;
+}) {
+  const percent = `${Math.round(zoom * 100)}%`;
+  const reset = locale.zoomReset(percent);
+  return (
+    <span role="group" aria-label={locale.zoom} className="inline-flex items-center rounded-md border border-line print:hidden dark:border-line-dark">
+      <Button
+        size="small"
+        type="text"
+        aria-label={locale.zoomOut}
+        title={locale.zoomOut}
+        disabled={!canStepZoom(zoom, -1, levels)}
+        icon={<ZoomOut size={ICONS_SIZE} aria-hidden="true" />}
+        onClick={() => onZoom(stepZoom(zoom, -1, levels))}
+      />
+      <Button size="small" type="text" aria-label={reset} title={reset} className="min-w-12 tabular-nums" onClick={() => onZoom(clampZoom(1, levels))}>
+        {percent}
+      </Button>
+      <Button
+        size="small"
+        type="text"
+        aria-label={locale.zoomIn}
+        title={locale.zoomIn}
+        disabled={!canStepZoom(zoom, 1, levels)}
+        icon={<ZoomIn size={ICONS_SIZE} aria-hidden="true" />}
+        onClick={() => onZoom(stepZoom(zoom, 1, levels))}
+      />
+      <Button
+        size="small"
+        type="text"
+        aria-label={locale.zoomFit}
+        title={locale.zoomFit}
+        aria-pressed={fitting}
+        className={fitting ? 'bg-primary/10 text-primary-strong dark:bg-primary/20 dark:text-primary-light' : undefined}
+        icon={<ArrowLeftRight size={ICONS_SIZE} aria-hidden="true" />}
+        onClick={onFit}
+      />
     </span>
   );
 }
@@ -284,6 +447,13 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     fit = false,
     editable = false,
     onItemsChange,
+    zoom: zoomProp,
+    defaultZoom = 1,
+    onZoomChange,
+    zoomable = true,
+    zoomLevels: zoomLevelsProp,
+    legend = true,
+    summary = true,
     locale: localeProp,
     className,
     style,
@@ -416,6 +586,98 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     if (box && svg) svg.style.clipPath = `inset(0 0 0 ${box.scrollLeft + leadWidth}px)`;
   };
   useLayoutEffect(clipCurve);
+
+  // zoom: the period columns get wider or narrower (not with fit, which scales everything, nor in print)
+  const zoomOn = zoomable && !fit;
+  const levelsKey = zoomLevelsProp?.join(',') ?? '';
+  const levels = useMemo(() => sortZoomLevels(levelsKey ? levelsKey.split(',').map(Number) : undefined), [levelsKey]);
+  const [innerZoom, setInnerZoom] = useState(() => clampZoom(defaultZoom, levels));
+  const [printing, setPrinting] = useState(false);
+  const [fitting, setFitting] = useState(false);
+  const zoom = zoomOn ? clampZoom(zoomProp ?? innerZoom, levels) : 1;
+  const colW = printing ? columnWidth : zoomedColumnWidth(columnWidth, zoom);
+  // narrower than columnWidth: dates and numbers shorten to what fits
+  const detail = colW < columnWidth ? scheduleZoomDetail(colW, precision) : null;
+  const zoomNow = useRef({ zoom, colW });
+  zoomNow.current = { zoom, colW };
+  // the spot to keep under the pointer while the columns change width
+  const anchor = useRef<{ scrollLeft: number; pointer: number; before: number } | null>(null);
+  const setZoom = (next: number, pointer?: number) => {
+    const z = clampZoom(next, levels);
+    if (Math.abs(z - zoomNow.current.zoom) < 1e-6) return;
+    const box = scrollRef.current;
+    // by default the middle of the visible part of the timeline stays put
+    anchor.current = box ? { scrollLeft: box.scrollLeft, pointer: pointer ?? leadWidth + Math.max(0, box.clientWidth - leadWidth) / 2, before: zoomNow.current.colW } : null;
+    if (zoomProp === undefined) setInnerZoom(z);
+    onZoomChange?.(z);
+  };
+  const setZoomRef = useRef(setZoom);
+  setZoomRef.current = setZoom;
+  const zoomBy = (direction: 1 | -1 | 0, pointer?: number) => {
+    setFitting(false);
+    setZoomRef.current(direction === 0 ? clampZoom(1, levels) : stepZoom(zoomNow.current.zoom, direction, levels), pointer);
+  };
+  const zoomByRef = useRef(zoomBy);
+  zoomByRef.current = zoomBy;
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    const box = scrollRef.current;
+    anchor.current = null;
+    if (!a || !box) return;
+    box.scrollLeft = zoomScrollLeft({ ...a, lead: leadWidth, after: colW });
+    clipCurve();
+  }, [colW]); // eslint-disable-line react-hooks/exhaustive-deps
+  // fit to width: the zoom that fills the box with the periods, kept while the box changes size
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    if (!fitting || !zoomOn || !box) return;
+    const update = () => setZoomRef.current(fitZoom(box.clientWidth - leadWidth - AXIS - 2, periods.length, columnWidth, levels));
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [fitting, zoomOn, leadWidth, periods.length, columnWidth, levels]);
+  // Ctrl/⌘ + + / - / 0 with the focus inside the schedule, Ctrl/⌘ + wheel over the table (around the pointer);
+  // printing uses the plain column width
+  useEffect(() => {
+    const box = scrollRef.current;
+    const root = box?.closest<HTMLElement>('[data-slot="s-curve-schedule"]') ?? box?.parentElement;
+    if (!zoomOn || !box || !root) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const direction = e.key === '+' || e.key === '=' ? 1 : e.key === '-' || e.key === '_' ? -1 : e.key === '0' ? 0 : null;
+      if (direction === null) return;
+      e.preventDefault();
+      zoomByRef.current(direction);
+    };
+    let wheel = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault(); // not the browser's page zoom
+      wheel += e.deltaY;
+      if (Math.abs(wheel) < 40) return; // a pinch on a touchpad comes in small steps
+      const direction = wheel < 0 ? 1 : -1;
+      wheel = 0;
+      zoomByRef.current(direction, e.clientX - box.getBoundingClientRect().left);
+    };
+    const onBeforePrint = () => flushSync(() => setPrinting(true));
+    const onAfterPrint = () => setPrinting(false);
+    root.addEventListener('keydown', onKey);
+    box.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => {
+      root.removeEventListener('keydown', onKey);
+      box.removeEventListener('wheel', onWheel);
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+    };
+  }, [zoomOn]);
+  const zoomControls = zoomOn && (
+    <ZoomControls zoom={zoom} levels={levels} fitting={fitting} locale={locale} onZoom={(z) => (setFitting(false), setZoom(z))} onFit={() => setFitting((f) => !f)} />
+  );
+
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const colRefs = useRef<(HTMLTableCellElement | null)[]>([]);
   const [geo, setGeo] = useState<Geometry | null>(null);
@@ -471,7 +733,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     const ro = new ResizeObserver(measure);
     ro.observe(table);
     return () => ro.disconnect();
-  }, [periods, rows, curve, visibleKey]);
+  }, [periods, rows, curve, visibleKey, colW]);
 
   const scaleMax = Math.max(100, layout.totalWeight);
   const hasActual = layout.actualCumulative.some((v) => v !== null);
@@ -488,6 +750,53 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   const ahead = useMemo(() => (forecast ? scheduleForecast(layout) : null), [forecast, layout]);
   const earned = useMemo(() => scheduleEarnedValue(layout, { actualCost, budget }), [layout, actualCost, budget]);
   const before = useMemo(() => baselineCumulative(layout, baseline, { step, holidays }), [layout, baseline, step, holidays]);
+  // the legend: where it goes, and the curves its entries have hidden
+  const legendOpts: ScheduleLegendOptions | null = legend === false ? null : legend === true ? {} : legend;
+  const legendAt = legendOpts?.position ?? 'top-end';
+  const legendInteractive = legendOpts?.interactive !== false;
+  const [hiddenCurves, setHiddenCurves] = useState<ReadonlySet<ScheduleCurve>>(() => new Set());
+  const showCurve = (c: ScheduleCurve) => !legendInteractive || !hiddenCurves.has(c);
+  const toggleCurve = (c: ScheduleCurve) =>
+    setHiddenCurves((prev) => {
+      const next = new Set(prev);
+      if (next.has(c)) next.delete(c);
+      else next.add(c);
+      return next;
+    });
+  // the overlay legend's offsets from the root's edges: inside the curve area, clear of the sticky header,
+  // the fixed columns, the footer rows and the scrollbars; narrow = no room beside the fixed columns
+  const [overlayBox, setOverlayBox] = useState<{ top: number; bottom: number; left: number; right: number; narrow: boolean } | null>(null);
+  const overlayOn = !!legendOpts && legendAt === 'overlay' && curve;
+  const overlayLead = leftOf[leads.length - 1] + leads[leads.length - 1].width;
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    const root = box?.parentElement;
+    if (!overlayOn || !box || !root) return;
+    const measure = () => {
+      const scale = fitBox?.scale ?? 1;
+      const GAP = 8;
+      const head = geo ? geo.top * scale : 0;
+      const foot = geo ? (geo.height - geo.bottom) * scale : 0;
+      const barX = box.offsetHeight - box.clientHeight - 2 * box.clientTop; // a horizontal scrollbar
+      const barY = box.offsetWidth - box.clientWidth - 2 * box.clientLeft;
+      // a table narrower than its box: the curve area ends where the table does (before the % column)
+      const spare = geo && geo.width * scale < box.clientWidth ? box.clientWidth - geo.width * scale + AXIS * scale : 0;
+      const next = {
+        top: box.offsetTop + box.clientTop + head + GAP,
+        bottom: root.clientHeight - (box.offsetTop + box.offsetHeight) + box.clientTop + barX + foot + GAP,
+        left: box.offsetLeft + box.clientLeft + overlayLead * scale + GAP,
+        right: root.clientWidth - (box.offsetLeft + box.offsetWidth) + box.clientLeft + barY + spare + GAP,
+        narrow: box.clientWidth > 0 && box.clientWidth - overlayLead * scale < 220,
+      };
+      setOverlayBox((o) => (o && JSON.stringify(o) === JSON.stringify(next) ? o : next));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [overlayOn, geo, fitBox, overlayLead]);
   const unit = locale.durationUnit[step];
   // an item's progress against its own plan by the last report (blank while it is not due to start)
   const rowTone = (r: ScheduleRow) => {
@@ -609,15 +918,15 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
           <rect x={cols[hover.index][0]} y={top} width={cols[hover.index][1] - cols[hover.index][0]} height={bottom - top} className={SCHEDULE_HOVER_BAND} />
         )}
         {marks}
-        {before.length > 0 && <path d={path(before)} fill="none" stroke={BASELINE_COLOR} strokeWidth={1.5} strokeLinejoin="round" />}
-        <path d={path(layout.planCumulative)} fill="none" stroke={PLAN_COLOR} strokeWidth={2} strokeLinejoin="round" />
-        {hasActual && (
+        {before.length > 0 && showCurve('baseline') && <path d={path(before)} fill="none" stroke={BASELINE_COLOR} strokeWidth={1.5} strokeLinejoin="round" />}
+        {showCurve('plan') && <path d={path(layout.planCumulative)} fill="none" stroke={PLAN_COLOR} strokeWidth={2} strokeLinejoin="round" />}
+        {hasActual && showCurve('actual') && (
           <>
             <path d={path(actualVals)} fill="none" stroke={ACTUAL_COLOR} strokeWidth={2.5} strokeLinejoin="round" />
             {actualVals.map((v, i) => (v === null ? null : <circle key={i} cx={cols[i][1]} cy={y(v)} r={3} fill={ACTUAL_COLOR} />))}
           </>
         )}
-        {ahead && ahead.values.some((v, i) => v !== null && i >= ahead.elapsed) && (
+        {ahead && showCurve('forecast') && ahead.values.some((v, i) => v !== null && i >= ahead.elapsed) && (
           <path
             d={ahead.values.reduce<string>((d, v, i) => (v === null ? d : `${d}${d ? 'L' : 'M'}${cols[i][1]},${y(v)}`), '')}
             fill="none"
@@ -659,7 +968,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
       if (!target.closest('[class*="cursor-grab"]')) return; // only the blue cells move
       e.preventDefault(); // no text selection while dragging
       const edge = target.closest('[data-edge]')?.getAttribute('data-edge');
-      dragRef.current = { key: r.key, mode: edge === 'start' || edge === 'end' ? edge : 'move', x: e.clientX, width: e.currentTarget.getBoundingClientRect().width || columnWidth, delta: 0 };
+      dragRef.current = { key: r.key, mode: edge === 'start' || edge === 'end' ? edge : 'move', x: e.clientX, width: e.currentTarget.getBoundingClientRect().width || colW, delta: 0 };
       e.currentTarget.setPointerCapture?.(e.pointerId);
     },
     onPointerMove: (e: React.PointerEvent<HTMLTableCellElement>) => {
@@ -787,7 +1096,17 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     maxWidth: leads[i].width,
     ...extra,
   });
-  const periodStyle: CSSProperties = { width: columnWidth, minWidth: columnWidth, maxWidth: columnWidth };
+  const periodStyle: CSSProperties = { width: colW, minWidth: colW, maxWidth: colW };
+  // a number that does not fit a narrow column stays for screen readers (the tooltip and title show it)
+  const narrowCell = detail ? (detail.values ? ' overflow-hidden whitespace-nowrap' : ' min-h-4') : '';
+  const cellText = (text: string) => (detail && !detail.values ? <span className="sr-only">{text}</span> : text);
+  // a header too long for a narrow column: a shorter form (or none) on screen, the full text in title and for screen readers
+  const short = (full: string, opts: Intl.DateTimeFormatOptions | null, format: (o: Intl.DateTimeFormatOptions) => string) => (
+    <span title={full}>
+      {opts && <span aria-hidden="true">{format(opts)}</span>}
+      <span className="sr-only">{full}</span>
+    </span>
+  );
   const lastLead = leads.length;
 
   const footRows: { key: string; label: string; values: readonly (number | null)[]; tone?: (v: number, i: number) => string }[] = [
@@ -811,68 +1130,137 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
       : []),
   ];
 
-  const swatch = (color: string, dashed = false) => (
-    <svg width="18" height="6" aria-hidden="true">
+  const swatch = (color: string, dashed = false, off = false) => (
+    <svg width="18" height="6" aria-hidden="true" className={off ? 'opacity-40' : undefined}>
       <line x1="0" x2="18" y1="3" y2="3" stroke={color} strokeWidth="2.5" strokeDasharray={dashed ? '4 3' : undefined} />
     </svg>
   );
 
+  // the summary: the status line (progress, level, expected finish) and the earned value line
+  const summaryOpts: ScheduleSummaryOptions | null = summary === false ? null : summary === true ? {} : summary;
+  const summaryAt = summaryOpts?.position === 'bottom' ? 'bottom' : 'top';
+  const summaryHas = (piece: ScheduleSummaryItem) => !summaryOpts?.items || summaryOpts.items.includes(piece);
+  const summaryBlock = (() => {
+    if (!summaryOpts) return null;
+    const muted = 'text-ink/65 dark:text-ink-dark/65';
+    const progressPart = status && summaryHas('progress') && (
+      <>
+        <span className={muted}>{locale.actual} </span>
+        <b>{fmt(status.actual)}%</b>
+        <span className={muted}> · {locale.plan} </span>
+        <b>{fmt(status.plan)}%</b>
+        <span className={status.gap < -1e-9 ? 'text-danger-strong dark:text-danger-light' : status.gap > 1e-9 ? 'text-success-strong dark:text-success-light' : ''}>
+          {' '}
+          ({status.gap > 0 ? '+' : ''}
+          {fmt(status.gap)}%)
+        </span>
+      </>
+    );
+    const levelPart = status?.level && summaryHas('level') && (
+      <span className={cx(progressPart && 'ms-2', 'rounded px-1.5 py-px text-xs font-semibold', scheduleLevelClass(status.level))}>{locale.level[status.level]}</span>
+    );
+    const finishPart = status && ahead && summaryHas('finish') && (
+      <span className={muted}>
+        {progressPart || levelPart ? ' · ' : ''}
+        {locale.finish(dateText(ahead.finishDate, { day: 'numeric', month: 'short', year: 'numeric' }))}
+        {delayText(ahead) && ` (${delayText(ahead)})`}
+      </span>
+    );
+    const line = (progressPart || levelPart || finishPart) && (
+      <span className="tabular-nums">
+        {progressPart}
+        {levelPart}
+        {finishPart}
+      </span>
+    );
+    const evLine = earned && summaryHas('earnedValue') && <EarnedValueLine ev={earned} money={money} ratio={fmtRatio} locale={locale} />;
+    const node = line || evLine ? (
+      <>
+        {line}
+        {evLine}
+      </>
+    ) : null;
+    const info: ScheduleSummaryInfo = {
+      actual: status?.actual ?? null,
+      plan: status?.plan ?? null,
+      gap: status?.gap ?? null,
+      level: status?.level ?? null,
+      reported: layout.reported - 1,
+      finishDate: ahead?.finishDate ?? null,
+      delay: ahead?.delay ?? null,
+      delayText: ahead ? delayText(ahead) : '',
+      earnedValue: earned,
+    };
+    const content = summaryOpts.render ? summaryOpts.render(info, node) : node;
+    if (content === null || content === undefined || content === false) return null;
+    // a status region: an edit that changes the numbers is read out (politely); hovering never changes it
+    return (
+      <div role="status" aria-label={locale.summary} data-position={summaryAt} {...slot('summary', cx(SCHEDULE_SUMMARY, SCHEDULE_SUMMARY_PLACE[summaryAt]))}>
+        {content}
+      </div>
+    );
+  })();
+
+  // the legend: one entry per curve drawn; with interactive (the default) each entry hides / shows its curve
+  const curveEntries: { key: ScheduleCurve; label: string; color: string; dashed?: boolean }[] = curve
+    ? [
+        { key: 'plan', label: locale.plan, color: PLAN_COLOR },
+        ...(before.length > 0 ? [{ key: 'baseline' as const, label: locale.baseline, color: BASELINE_COLOR }] : []),
+        ...(hasActual ? [{ key: 'actual' as const, label: locale.actual, color: ACTUAL_COLOR }] : []),
+        ...(ahead ? [{ key: 'forecast' as const, label: locale.forecast, color: ACTUAL_COLOR, dashed: true }] : []),
+      ]
+    : [];
+  // an overlay needs room beside the fixed columns; on a narrow screen it becomes a row above the table
+  const legendPlace = legendAt === 'overlay' && overlayBox?.narrow ? 'top' : legendAt;
+  const legendBlock = (() => {
+    if (!legendOpts || !curveEntries.length) return null;
+    let place = '';
+    let placeStyle: CSSProperties | undefined;
+    if (legendPlace === 'top' || legendPlace === 'bottom') place = SCHEDULE_LEGEND_ROW[legendPlace];
+    else if (legendPlace === 'overlay') {
+      const corner = legendOpts.corner ?? 'top-start';
+      const o = overlayBox ?? { top: 0, bottom: 0, left: 0, right: 0, narrow: false };
+      place = SCHEDULE_LEGEND_OVERLAY;
+      placeStyle = {
+        ...(corner.startsWith('top') ? { top: o.top } : { bottom: o.bottom }),
+        ...(corner.endsWith('start') ? { left: o.left } : { right: o.right }),
+      };
+    }
+    return (
+      <ul aria-label={locale.legend} data-position={legendPlace} {...slot('legend', cx(SCHEDULE_LEGEND, place), placeStyle)}>
+        {curveEntries.map((c) => {
+          const off = legendInteractive && hiddenCurves.has(c.key);
+          return (
+            <li key={c.key} data-curve={c.key} {...slot('legend-item', off ? SCHEDULE_LEGEND_OFF : '')}>
+              {legendInteractive ? (
+                <button type="button" aria-pressed={!off} onClick={() => toggleCurve(c.key)} className={scheduleLegendItemClass(true, off)}>
+                  {swatch(c.color, c.dashed, off)} {c.label}
+                </button>
+              ) : (
+                <span className={scheduleLegendItemClass(false, false)}>
+                  {swatch(c.color, c.dashed)} {c.label}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  })();
+
   return (
-    <div {...rest} {...slot('root', SCHEDULE_ROOT)}>
+    <div {...rest} {...slot('root', cx(SCHEDULE_ROOT, legendPlace === 'overlay' && legendBlock && 'relative'))}>
       <div {...slot('bar', SCHEDULE_BAR)}>
         {title ? <div className={SCHEDULE_TITLE}>{title}</div> : <span className="me-auto" />}
-        {status && (
-          <span className="order-last basis-full tabular-nums">
-            <span className="text-ink/65 dark:text-ink-dark/65">{locale.actual} </span>
-            <b>{fmt(status.actual)}%</b>
-            <span className="text-ink/65 dark:text-ink-dark/65"> · {locale.plan} </span>
-            <b>{fmt(status.plan)}%</b>
-            <span
-              className={
-                status.gap < -1e-9 ? ' text-danger-strong dark:text-danger-light' : status.gap > 1e-9 ? ' text-success-strong dark:text-success-light' : ''
-              }
-            >
-              {' '}
-              ({status.gap > 0 ? '+' : ''}
-              {fmt(status.gap)}%)
-            </span>
-            {status.level && <span className={`ms-2 rounded px-1.5 py-px text-xs font-semibold ${scheduleLevelClass(status.level)}`}>{locale.level[status.level]}</span>}
-            {ahead && (
-              <span className="text-ink/65 dark:text-ink-dark/65">
-                {' · '}
-                {locale.finish(dateText(ahead.finishDate, { day: 'numeric', month: 'short', year: 'numeric' }))}
-                {delayText(ahead) && ` (${delayText(ahead)})`}
-              </span>
-            )}
-          </span>
-        )}
-        {earned && <EarnedValueLine ev={earned} money={money} ratio={fmtRatio} locale={locale} />}
+        {summaryAt === 'top' && summaryBlock}
         {editable && <span className="order-last basis-full text-xs text-ink/65 print:hidden dark:text-ink-dark/65">{locale.editHint}</span>}
         {rows.length > 0 && Math.abs(layout.totalWeight - 100) > 10 ** -precision / 2 && (
           <span role="status" className="order-last basis-full text-xs font-medium text-danger-strong dark:text-danger-light">
             ⚠ {locale.weightTotal(fmt(layout.totalWeight))}
           </span>
         )}
-        {curve && (
-          <span className={SCHEDULE_LEGEND}>
-            {swatch(PLAN_COLOR)} {locale.plan}
-          </span>
-        )}
-        {curve && before.length > 0 && (
-          <span className={SCHEDULE_LEGEND}>
-            {swatch(BASELINE_COLOR)} {locale.baseline}
-          </span>
-        )}
-        {curve && hasActual && (
-          <span className={SCHEDULE_LEGEND}>
-            {swatch(ACTUAL_COLOR)} {locale.actual}
-          </span>
-        )}
-        {curve && ahead && (
-          <span className={SCHEDULE_LEGEND}>
-            {swatch(ACTUAL_COLOR, true)} {locale.forecast}
-          </span>
-        )}
+        {legendPlace === 'top-end' && legendBlock}
+        {zoomControls}
         {groupKeys.length > 0 && (
           // one button: closes every group while any is open, else opens them all
           <Button
@@ -891,6 +1279,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
           </Button>
         )}
       </div>
+      {legendPlace === 'top' && legendBlock}
       <div
         ref={scrollRef}
         onScroll={clipCurve}
@@ -919,7 +1308,9 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
                 ))}
                 {months.map((m) => (
                   <th key={m.month} scope="colgroup" colSpan={m.span} className={scheduleHeadClass(false)}>
-                    {dateText(`${m.month}-01`, { month: 'long', year: 'numeric' })}
+                    {detail
+                      ? short(dateText(`${m.month}-01`, { month: 'long', year: 'numeric' }), MONTH_FORMS[scheduleMonthLabel(m.span * colW)], (o) => dateText(`${m.month}-01`, o))
+                      : dateText(`${m.month}-01`, { month: 'long', year: 'numeric' })}
                   </th>
                 ))}
                 <th rowSpan={3} aria-hidden="true" className={scheduleHeadClass(false)} style={{ width: AXIS, minWidth: AXIS }}>
@@ -928,10 +1319,20 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
               </tr>
               <tr>
                 {periods.map((p) => (
-                  <th key={p.index} data-period={p.index} scope="col" className={`${scheduleHeadClass(false)} font-normal whitespace-nowrap`} style={periodStyle}>
-                    {dateText(p.start, { day: '2-digit', month: 'short' })}
-                    <br />
-                    {dateText(p.end, { day: '2-digit', month: 'short' })}
+                  <th key={p.index} data-period={p.index} scope="col" className={`${scheduleHeadClass(false)} font-normal whitespace-nowrap${detail ? ' overflow-hidden' : ''}`} style={periodStyle}>
+                    {detail && detail.dates !== 'range' ? (
+                      short(
+                        `${dateText(p.start, { day: '2-digit', month: 'short' })} – ${dateText(p.end, { day: '2-digit', month: 'short' })}`,
+                        detail.dates === 'day' ? { day: '2-digit' } : null,
+                        (o) => dateText(p.start, o),
+                      )
+                    ) : (
+                      <>
+                        {dateText(p.start, { day: '2-digit', month: 'short' })}
+                        <br />
+                        {dateText(p.end, { day: '2-digit', month: 'short' })}
+                      </>
+                    )}
                   </th>
                 ))}
               </tr>
@@ -1033,15 +1434,18 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
                           {...(editHere ? cellEditProps(r, p.index, planned && run !== null) : {})}
                         >
                           {planned && (
-                            <div className={`${closed ? SCHEDULE_GROUP_CELL : SCHEDULE_BAR_CELL}${run ? ' relative touch-none select-none cursor-grab' : ''}`}>
-                              {fmt(v)}
+                            <div
+                              className={`${closed ? SCHEDULE_GROUP_CELL : SCHEDULE_BAR_CELL}${run ? ' relative touch-none select-none cursor-grab' : ''}${narrowCell}`}
+                              title={detail && !detail.values ? fmt(v) : undefined}
+                            >
+                              {cellText(fmt(v))}
                               {run && p.index === run[0] && <span data-edge="start" aria-hidden="true" className={`${SCHEDULE_EDGE} start-0`} />}
                               {run && p.index === run[1] && <span data-edge="end" aria-hidden="true" className={`${SCHEDULE_EDGE} end-0`} />}
                             </div>
                           )}
                           {done !== null && done !== undefined && (
-                            <div className={SCHEDULE_ACTUAL_CELL} title={locale.actual}>
-                              {fmt(done)}
+                            <div className={`${SCHEDULE_ACTUAL_CELL}${narrowCell}`} title={detail && !detail.values ? `${locale.actual} ${fmt(done)}` : locale.actual}>
+                              {cellText(fmt(done))}
                             </div>
                           )}
                         </td>
@@ -1061,8 +1465,8 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
                   {periods.map((p) => {
                     const v = f.values[p.index];
                     return (
-                      <td key={p.index} data-period={p.index} className={`${schedulePeriodClass({ foot: true })} px-0.5 py-1 ${v !== null && f.tone ? f.tone(v, p.index) : ''}`}>
-                        {fmt(v)}
+                      <td key={p.index} data-period={p.index} className={`${schedulePeriodClass({ foot: true })} px-0.5 py-1 ${v !== null && f.tone ? f.tone(v, p.index) : ''}${detail ? ' overflow-hidden whitespace-nowrap' : ''}`}>
+                        {cellText(fmt(v))}
                       </td>
                     );
                   })}
@@ -1093,6 +1497,9 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
           )}
         </div>
       </div>
+      {legendPlace === 'overlay' && legendBlock}
+      {legendPlace === 'bottom' && legendBlock}
+      {summaryAt === 'bottom' && summaryBlock}
     </div>
   );
 }

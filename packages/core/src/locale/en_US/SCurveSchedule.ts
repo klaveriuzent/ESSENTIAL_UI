@@ -46,4 +46,11 @@ export default {
   save: 'Save',
   cancel: 'Cancel',
   editHint: 'Click a cell to edit; drag the blue cells to move the work, or their ends to change the dates',
+  legend: 'Curves',
+  summary: 'Progress summary',
+  zoom: 'Zoom',
+  zoomIn: 'Zoom in',
+  zoomOut: 'Zoom out',
+  zoomReset: (percent: string) => `Zoom ${percent}, reset to 100%`,
+  zoomFit: 'Fit the timeline to the width',
 } satisfies NonNullable<LocalePack['SCurveSchedule']>;

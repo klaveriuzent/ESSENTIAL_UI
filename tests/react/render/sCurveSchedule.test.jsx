@@ -245,3 +245,112 @@ describe('SCurveSchedule Excel export', () => {
     expect([...without.keys()].some((n) => n.includes('chart'))).toBe(false);
   });
 });
+
+describe('SCurveSchedule legend and summary', () => {
+  const base = { items, holidays, actual: [10, 20], today: '2027-01-12', precision: 1 };
+  const q = (c, part) => c.querySelector(`[data-slot="s-curve-schedule-${part}"]`);
+  const bar = (c) => q(c, 'bar');
+  const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('by default: the legend and the summary sit in the bar, as parts with data-slot', () => {
+    const { container } = render(<SCurveSchedule {...base} classNames={{ legend: 'my-legend', 'legend-item': 'my-item', summary: 'my-summary' }} />);
+    const legend = q(container, 'legend');
+    const summary = q(container, 'summary');
+    expect(bar(container).contains(legend)).toBe(true);
+    expect(bar(container).contains(summary)).toBe(true);
+    expect(legend.getAttribute('data-position')).toBe('top-end');
+    expect(legend.className).toContain('my-legend');
+    expect(legend.getAttribute('aria-label')).toBe('Curves');
+    const entries = [...legend.querySelectorAll('[data-slot="s-curve-schedule-legend-item"]')];
+    expect(entries.map((e) => e.getAttribute('data-curve'))).toEqual(['plan', 'actual', 'forecast']);
+    expect(entries[0].className).toContain('my-item');
+    expect(summary.getAttribute('role')).toBe('status');
+    expect(summary.className).toContain('my-summary');
+    expect(summary.textContent).toContain('Actual 30.0% · Plan 53.3% (-23.3%)');
+    expect(summary.textContent).toMatch(/Expected finish/);
+  });
+
+  it('places the legend on its own row above or below the table, or over the curve', () => {
+    const { container, rerender } = render(<SCurveSchedule {...base} legend={{ position: 'top' }} />);
+    const scroll = () => q(container, 'scroll');
+    let legend = q(container, 'legend');
+    expect(bar(container).contains(legend)).toBe(false);
+    expect(after(legend, scroll())).toBe(true);
+    rerender(<SCurveSchedule {...base} legend={{ position: 'bottom' }} />);
+    legend = q(container, 'legend');
+    expect(after(scroll(), legend)).toBe(true);
+    expect(legend.getAttribute('data-position')).toBe('bottom');
+    rerender(<SCurveSchedule {...base} legend={{ position: 'overlay', corner: 'bottom-end' }} />);
+    legend = q(container, 'legend');
+    expect(legend.getAttribute('data-position')).toBe('overlay');
+    expect(legend.className).toContain('absolute');
+    expect(legend.style.bottom).not.toBe('');
+    expect(legend.style.right).not.toBe('');
+    expect(legend.style.top).toBe('');
+    expect(container.firstChild.className).toContain('relative');
+  });
+
+  it('hides the legend with false, and without a curve', () => {
+    const { container, rerender } = render(<SCurveSchedule {...base} legend={false} />);
+    expect(q(container, 'legend')).toBeNull();
+    expect(container.querySelectorAll('[data-slot="s-curve-schedule-curve"] path')).toHaveLength(3);
+    rerender(<SCurveSchedule {...base} curve={false} legend={{ position: 'bottom' }} />);
+    expect(q(container, 'legend')).toBeNull();
+  });
+
+  it('a legend entry hides and shows its curve; interactive: false keeps plain text', () => {
+    const { container, getByRole, rerender } = render(<SCurveSchedule {...base} />);
+    const paths = () => container.querySelectorAll('[data-slot="s-curve-schedule-curve"] path');
+    const actual = getByRole('button', { name: 'Actual' });
+    expect(actual.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(actual);
+    expect(actual.getAttribute('aria-pressed')).toBe('false');
+    expect(paths()).toHaveLength(2); // plan, forecast
+    expect(container.querySelectorAll('[data-slot="s-curve-schedule-curve"] circle')).toHaveLength(0);
+    expect(actual.closest('li').className).toContain('print:hidden');
+    fireEvent.click(getByRole('button', { name: 'Plan' }));
+    expect(paths()).toHaveLength(1);
+    fireEvent.click(actual);
+    expect(paths()).toHaveLength(2);
+    // the table keeps every number
+    expect(container.querySelectorAll('tfoot tr')).toHaveLength(5);
+    rerender(<SCurveSchedule {...base} legend={{ interactive: false }} />);
+    expect(q(container, 'legend').querySelector('button')).toBeNull();
+    expect(paths()).toHaveLength(3); // nothing stays hidden
+  });
+
+  it('moves the summary under the table, picks its pieces, or hides it', () => {
+    const { container, rerender } = render(<SCurveSchedule {...base} budget={1000} summary={{ position: 'bottom' }} />);
+    let summary = q(container, 'summary');
+    expect(bar(container).contains(summary)).toBe(false);
+    expect(after(q(container, 'scroll'), summary)).toBe(true);
+    expect(summary.getAttribute('data-position')).toBe('bottom');
+    expect(summary.textContent).toContain('Earned value');
+    rerender(<SCurveSchedule {...base} budget={1000} summary={{ items: ['level', 'finish'] }} />);
+    summary = q(container, 'summary');
+    expect(summary.textContent).not.toContain('Actual 30.0%');
+    expect(summary.textContent).not.toContain('Earned value');
+    expect(summary.textContent).toMatch(/^Critical · Expected finish/);
+    rerender(<SCurveSchedule {...base} summary={{ items: ['earnedValue'] }} />);
+    expect(q(container, 'summary')).toBeNull(); // nothing to show: no region at all
+    rerender(<SCurveSchedule {...base} summary={false} />);
+    expect(q(container, 'summary')).toBeNull();
+    expect(container.textContent).not.toContain('Expected finish');
+  });
+
+  it('a render function draws the summary from its numbers', () => {
+    const render1 = vi.fn((info, node) => (
+      <span>
+        Done {info.actual}% of {info.plan.toFixed(1)}% ({info.level}) {info.delayText} {node ? 'with default' : ''}
+      </span>
+    ));
+    const { container } = render(<SCurveSchedule {...base} summary={{ render: render1 }} />);
+    const info = render1.mock.calls[0][0];
+    expect(info).toMatchObject({ actual: 30, gap: expect.any(Number), level: 'critical', reported: 1, earnedValue: null });
+    expect(info.finishDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(info.delay).toBeGreaterThan(0);
+    expect(q(container, 'summary').textContent).toMatch(/^Done 30% of 53\.3% \(critical\) .+ weeks? late with default$/);
+    const { container: c2 } = render(<SCurveSchedule {...base} summary={{ render: () => null }} />);
+    expect(q(c2, 'summary')).toBeNull();
+  });
+});

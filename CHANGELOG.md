@@ -145,6 +145,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - LoadingBar `percent`: real progress (0-100) when it is known, e.g. files loaded out of all. The bar follows
   it at one steady pace (no rush at the start, no jump at the end), creeps slowly while it waits, fills the
   rest within half a second when done, and reports `aria-valuenow`. Core `approach()` / `finishMs()`.
+- SCurveSchedule zoom: `zoom` / `defaultZoom` / `onZoomChange` / `zoomable` / `zoomLevels` (default 50–200 %)
+  scale the period columns. Toolbar buttons (−, the % to reset, +, fit to width), Ctrl/⌘ + `+` / `-` / `0`,
+  and Ctrl/⌘ + wheel zooming around the pointer. The curve, today line, milestones, tooltip and cell
+  dragging stay aligned at every level; narrow columns shorten their dates and month names (numbers stay
+  in the cell's title and for screen readers). Zoom is not used with `fit`, when printing, or in the Excel
+  export. Core `Chart/scheduleZoom.js`.
+- SCurveSchedule `legend`: in the toolbar (default), above or below the table, or a box over the curve in a
+  chosen corner (`{ position: 'overlay', corner }`), or hidden; clicking an entry hides / shows its curve
+  (`aria-pressed`; `interactive: false` for plain text).
+- SCurveSchedule `summary`: the progress summary above or below the table, with chosen pieces (`items`:
+  progress, level, finish, earnedValue), or drawn by the app with `render(info, node)`. New parts
+  `summary`, `legend`, `legend-item`; new types `ScheduleCurve`, `ScheduleLegendOptions`,
+  `ScheduleSummaryItem`, `ScheduleSummaryInfo`, `ScheduleSummaryOptions`. New demo "Legend and summary".
 - Docs: a progress bar along the top of the window while a page's examples load (real progress: examples
   loaded out of all). If they fail, a message with "Try again" and "Reload the page" replaces the
   placeholders; after a new deploy the open tab reloads once by itself to get the new files.
@@ -265,6 +278,10 @@ Still open after the audit of 2026-12-18. Move an entry to "Fixed" when it is so
 - Apps that bundle the Web Components themselves still get the whole icon set (only the dist file loads it
   on demand).
 - Vue: one-way `:open="true"` can't reopen a modal the user closed (Vue sees no change); use `v-model:open`.
+- SCurveSchedule: hidden curves can't be controlled from outside yet (no `hidden` / `onHiddenChange`), and
+  the tooltip still lists hidden curves. The overlay legend and the narrow-screen fallback were not yet
+  checked in a real browser; in print a scrollbar gap of up to ~17 px can show at its bottom corners. Zoom
+  scales the period columns only (row height and font stay).
 - SCurveSchedule Excel chart: not yet opened in real Excel / LibreOffice (only checked by XML tools); the
   `SUMIF` path for very large schedules with progress is unverified in LibreOffice.
 

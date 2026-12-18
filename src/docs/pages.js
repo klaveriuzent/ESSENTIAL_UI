@@ -1353,6 +1353,19 @@ const entries = [
           ],
           ['onItemsChange', { id: 'Dipanggil dengan items yang sudah diubah setelah tiap perubahan (berikan kembali sebagai items untuk menyimpannya)', en: 'Called with the changed items after each edit (pass them back as items to keep them)' }, '(items: ScheduleItem[]) => void', '-'],
           [
+            'zoom',
+            {
+              id: 'Perbesaran lini waktu (dikendalikan): kolom periode selebar columnWidth × zoom (1 = 100%); kolom kiri tetap. Tombol − dan + di atas tabel melangkah antar level (nonaktif di ujungnya), angka % mengembalikan ke 100%, dan tombol ⇔ menyesuaikan lebar kolom supaya semua periode muat di wadahnya (tetap mengikuti saat wadahnya berubah ukuran). Ctrl/⌘ + + / - / 0 saat fokus di dalam jadwal, dan Ctrl/⌘ + roda tetikus di atas tabel memperbesar di sekitar kursor. Kolom yang sempit menyingkat tanggalnya dan menyembunyikan angka sel (tetap ada untuk pembaca layar, title, dan tooltip). Kurva, garis hari ini, milestone, tooltip, dan geser sel (editable) tetap sejajar di setiap level. Tidak berlaku dengan fit, saat dicetak, maupun di file Excel',
+              en: 'Zoom of the timeline (controlled): period columns are columnWidth × zoom wide (1 = 100%); the left columns stay. The − and + buttons above the table step through the levels (disabled at the ends), the % resets to 100%, and the ⇔ button fits the columns so every period fits the container (and keeps fitting as it resizes). Ctrl/⌘ + + / - / 0 while the focus is inside the schedule, and Ctrl/⌘ + mouse wheel over the table zooms around the pointer. Narrow columns shorten their dates and hide the cell numbers (kept for screen readers, the title and the tooltip). The curve, today line, milestones, tooltip and cell dragging (editable) stay aligned at every level. Not used with fit, when printing or in the Excel file',
+            },
+            'number',
+            '-',
+          ],
+          ['defaultZoom', { id: 'Perbesaran awal (tidak dikendalikan)', en: 'The zoom at first (uncontrolled)' }, 'number', '1'],
+          ['onZoomChange', { id: 'Dipanggil dengan perbesaran baru dari tombol, pintasan Ctrl/⌘, roda tetikus, atau sesuaikan lebar', en: 'Called with the new zoom from the buttons, the Ctrl/⌘ shortcuts, the wheel, or fit to width' }, '(zoom: number) => void', '-'],
+          ['zoomable', { id: 'Tombol perbesaran dan pintasannya; mati dengan fit, yang sudah memperkecil seluruh jadwal', en: 'The zoom buttons and shortcuts; off with fit, which already scales the whole schedule' }, 'boolean', 'true'],
+          ['zoomLevels', { id: 'Langkah perbesaran tombol − dan +', en: 'The zoom steps of − and +' }, 'number[]', '[0.5, 0.75, 1, 1.25, 1.5, 2]'],
+          [
             'expandedRowKeys',
             {
               id: 'Kunci kategori yang terbuka (dikendalikan). Klik nama kategori untuk menutup / membukanya; kategori tertutup menampilkan jumlah bobot pekerjaannya per periode. Kuncinya ScheduleItem.key atau posisinya, mis. "1" atau "3.2". Satu tombol ikon di atas tabel menutup semua kategori (atau membuka semuanya bila semua tertutup)',
@@ -1410,12 +1423,30 @@ const entries = [
             'true',
           ],
           [
+            'legend',
+            {
+              id: 'Keterangan kurva (Rencana, Rencana awal, Realisasi, Prakiraan). false menyembunyikannya. position: top-end di baris judul sebelah tombol (bawaan), top baris sendiri di atas tabel, bottom di bawah tabel, overlay kotak kecil di atas area kurva dengan corner top-start (bawaan), top-end, bottom-start, atau bottom-end; kotaknya tidak menutupi kepala tabel, kolom kiri, dan baris total, dan di layar sempit pindah ke baris di atas tabel. Klik satu keterangan untuk menyembunyikan / menampilkan kurvanya (aria-pressed); interactive: false membuatnya teks biasa. Kurva yang disembunyikan juga tidak ikut dicetak; tabel, tooltip, dan file Excel tetap berisi semua angka',
+              en: 'The curve legend (Plan, Original plan, Actual, Forecast). false hides it. position: top-end in the title bar next to the buttons (default), top its own row above the table, bottom below the table, overlay a small box over the curve area with corner top-start (default), top-end, bottom-start or bottom-end; the box stays clear of the header, the left columns and the total rows, and on a narrow screen moves to a row above the table. Click an entry to hide / show its curve (aria-pressed); interactive: false makes it plain text. A hidden curve is left out of the printout too; the table, the tooltip and the Excel file keep every number',
+            },
+            "boolean | { position?: 'top-end' | 'top' | 'bottom' | 'overlay', corner?: 'top-start' | 'top-end' | 'bottom-start' | 'bottom-end', interactive?: boolean }",
+            "{ position: 'top-end', interactive: true }",
+          ],
+          [
+            'summary',
+            {
+              id: 'Ringkasan progres: realisasi dan rencana dengan selisihnya, level deviasi, perkiraan selesai, dan baris nilai uang. false menyembunyikannya. position: top di baris judul (bawaan) atau bottom di bawah tabel (juga saat dicetak); items memilih bagian yang tampil: progress, level, finish, earnedValue. render(info, node) menggambar sendiri dari angkanya (actual, plan, gap, level, reported, finishDate, delay, delayText, earnedValue) dengan node = isi bawaan; kembalikan null untuk tidak menampilkan apa pun. Ringkasan adalah wilayah status (role="status"), jadi perubahan karena pengeditan dibacakan pembaca layar. File Excel tetap berisi ringkasan lengkap',
+              en: 'The progress summary: actual and plan with their gap, the deviation level, the expected finish, and the earned value line. false hides it. position: top in the title bar (default) or bottom below the table (also when printed); items picks the pieces to show: progress, level, finish, earnedValue. render(info, node) draws it yourself from the numbers (actual, plan, gap, level, reported, finishDate, delay, delayText, earnedValue) with node = the default content; return null to show nothing. The summary is a status region (role="status"), so a change from editing is read out by screen readers. The Excel file always has the full summary',
+            },
+            "boolean | { position?: 'top' | 'bottom', items?: ('progress' | 'level' | 'finish' | 'earnedValue')[], render?: (info, node) => ReactNode }",
+            "{ position: 'top' }",
+          ],
+          [
             'locale',
             { id: 'Teks komponen ini; bisa juga diatur untuk semua lewat ConfigProvider', en: "This component's texts; can also be set for all of them through ConfigProvider" },
-            '{ no, name, weight, value, duration, durationUnit, period(n), planPerPeriod, planCumulative, actualPerPeriod, actualCumulative, deviation, plan, actual, today, export, sheet, chartTitle, expandAll, collapseAll, progress, level: { ok, warning, critical }, forecast, finish(date), late(amount), early(amount), baseline, baselineCumulative, weightTotal(total), plannedValue, earnedValue, actualCost, spiHint, cpiHint, estimate, overBudget, underBudget, edit(name), startPeriod, endPeriod, progressAt, save, cancel, editHint }',
+            '{ no, name, weight, value, duration, durationUnit, period(n), planPerPeriod, planCumulative, actualPerPeriod, actualCumulative, deviation, plan, actual, today, export, sheet, chartTitle, expandAll, collapseAll, progress, level: { ok, warning, critical }, forecast, finish(date), late(amount), early(amount), baseline, baselineCumulative, weightTotal(total), plannedValue, earnedValue, actualCost, spiHint, cpiHint, estimate, overBudget, underBudget, edit(name), startPeriod, endPeriod, progressAt, save, cancel, editHint, legend, summary, zoom, zoomIn, zoomOut, zoomReset(percent), zoomFit }',
             '-',
           ],
-          ...custom('s-curve-schedule', ['bar', 'scroll', 'table', 'head', 'row', 'cell', 'foot', 'curve', 'tooltip']),
+          ...custom('s-curve-schedule', ['bar', 'summary', 'legend', 'legend-item', 'scroll', 'table', 'head', 'row', 'cell', 'foot', 'curve', 'tooltip']),
         ],
       },
       {

@@ -5,12 +5,32 @@
 import { cx } from '../cx.ts';
 
 /** Parts (classNames / styles keys; data-slot="s-curve-schedule-<part>"). */
-export type SCurveSchedulePart = 'root' | 'bar' | 'scroll' | 'table' | 'head' | 'row' | 'cell' | 'foot' | 'curve' | 'tooltip';
+export type SCurveSchedulePart = 'root' | 'bar' | 'summary' | 'legend' | 'legend-item' | 'scroll' | 'table' | 'head' | 'row' | 'cell' | 'foot' | 'curve' | 'tooltip';
 
 export const SCHEDULE_ROOT = 'text-ink dark:text-ink-dark';
 export const SCHEDULE_BAR = 'mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm';
 export const SCHEDULE_TITLE = 'me-auto text-base font-semibold';
-export const SCHEDULE_LEGEND = 'flex items-center gap-1.5 text-xs text-ink/70 dark:text-ink-dark/70';
+/** The legend: one entry per curve. */
+export const SCHEDULE_LEGEND = 'flex flex-wrap items-center gap-x-4 gap-y-1 text-xs';
+/** Where the legend sits outside the bar: its own row above or below the table. */
+export const SCHEDULE_LEGEND_ROW = { top: 'mb-2', bottom: 'mt-2' } as const;
+/** The legend as a small box over the curve area (placed by the component). */
+export const SCHEDULE_LEGEND_OVERLAY =
+  'absolute z-[12] max-w-[calc(100%-1rem)] rounded-md border border-line bg-surface/95 px-2 py-1 shadow-sm dark:border-line-dark dark:bg-surface-dark/95';
+/** A legend entry: a button that hides / shows its curve, or plain text when the legend is not interactive. */
+export function scheduleLegendItemClass(interactive: boolean, off: boolean): string {
+  return cx(
+    'inline-flex items-center gap-1.5 text-ink/70 dark:text-ink-dark/70',
+    interactive && 'cursor-pointer rounded px-0.5 hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:hover:text-ink-dark',
+    // a hidden curve: struck through (the text keeps its contrast)
+    off && 'line-through'
+  );
+}
+/** A legend entry whose curve is hidden: left out of the printout, like its curve. */
+export const SCHEDULE_LEGEND_OFF = 'print:hidden';
+/** The summary (progress, level, expected finish, earned value): lines in the bar, or under the table. */
+export const SCHEDULE_SUMMARY = 'flex flex-col gap-y-2 text-sm';
+export const SCHEDULE_SUMMARY_PLACE = { top: 'order-last basis-full', bottom: 'mt-3' } as const;
 export const SCHEDULE_SCROLL =
   'relative overflow-auto rounded-lg border border-line bg-surface dark:border-line-dark dark:bg-surface-dark print:max-h-none print:overflow-visible';
 export const SCHEDULE_TABLE = 'relative table-fixed border-separate border-spacing-0 text-[11px] leading-tight';

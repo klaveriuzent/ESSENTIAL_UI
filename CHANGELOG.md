@@ -333,6 +333,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     again after a click (Blazor `Checked`); `<eui-config-provider>` keeps the app's own inline style and
     properties set before the element was defined.
   - Web Components: renaming the `slot` attribute of content already slotted moves it to its new slot.
+- Fixed from the visual check of every demo (375 / 1280 px, light / dark; new `npm run qa:visual`, which
+  looks for console errors, failed requests, overflow, cut-off labels and overlapping controls):
+  - InputOTP: the boxes get narrower instead of overflowing when the row is wider than its container (e.g.
+    8 boxes on a phone).
+  - Input and InputNumber (also Web Components): with addons, the field gets narrower on small screens, so
+    the addons stay in view.
+  - FlowDiagram: in a narrow editor, the issues badge moves below the toolbar instead of covering its
+    buttons.
+  - Charts: a chart no longer keeps its container wide after the window gets narrower.
+  - Docs: overflowing or overlapping demos at 375 px (Carousel, Cascader, DatePicker, Input, InputNumber,
+    InputOTP, Upload, LineItems, DocumentViewer, Tooltip placement grid).
 
 ### Known issues
 

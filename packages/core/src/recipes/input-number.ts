@@ -39,6 +39,8 @@ export function inputNumberBox({ size = 'middle', status, disabled, variant, con
   const s = FIELD_SIZES[size] ?? FIELD_SIZES.middle;
   return cx(
     'group/field relative flex w-full items-center gap-2 overflow-hidden',
+    // between addons the box may get narrower than its input, so the addons stay in view on small screens
+    (addonBefore || addonAfter) && 'min-w-0',
     s.h,
     controls === 'sides' ? null : controls === 'stacked' ? s.pl : s.px,
     s.text,

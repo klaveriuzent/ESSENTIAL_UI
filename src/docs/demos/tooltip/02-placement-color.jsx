@@ -17,18 +17,21 @@ const grid = [
 export default function Demo() {
   return (
     <div className="space-y-6">
-      <div className="inline-grid grid-cols-5 gap-2">
-        {grid.flat().map((p, i) =>
-          p ? (
-            <Tooltip key={p} title={`placement="${p}"`} placement={p}>
-              <Button size="small" className="w-24">
-                {p}
-              </Button>
-            </Tooltip>
-          ) : (
-            <span key={i} />
-          )
-        )}
+      {/* the 5 × 5 grid is wider than a phone: it scrolls sideways in its own box instead of the page */}
+      <div className="max-w-full overflow-x-auto p-1">
+        <div className="grid w-max grid-cols-[repeat(5,6rem)] gap-2">
+          {grid.flat().map((p, i) =>
+            p ? (
+              <Tooltip key={p} title={`placement="${p}"`} placement={p}>
+                <Button size="small" className="w-24">
+                  {p}
+                </Button>
+              </Tooltip>
+            ) : (
+              <span key={i} />
+            )
+          )}
+        </div>
       </div>
       <div className="flex flex-wrap gap-2">
         {['primary', 'success', 'warning', 'danger', '#7c3aed'].map((c) => (

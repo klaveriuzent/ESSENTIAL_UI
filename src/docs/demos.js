@@ -80,6 +80,8 @@ export function loadDemo(id) {
         };
       })
     );
+    // a failed load (offline, or a file gone after a new deploy) is not kept: the next try loads again
+    cache.get(id).catch(() => cache.delete(id));
   }
   return cache.get(id);
 }
@@ -87,8 +89,19 @@ export function loadDemo(id) {
 /** Demo ids of one component (demo folder), in file-name order. */
 export const demoIdsFor = (page) => ids.filter((id) => id.startsWith(`${page}/`));
 
-/** Loads all demos of several components at once: { [component]: demo[] }. */
-export async function loadDemosFor(pageIds) {
-  const entries = await Promise.all(pageIds.map(async (p) => [p, await Promise.all(demoIdsFor(p).map(loadDemo))]));
+/**
+ * Loads all demos of several components at once: { [component]: demo[] }.
+ * onProgress(done, total) is called as each demo arrives (for a progress bar).
+ */
+export async function loadDemosFor(pageIds, onProgress) {
+  const total = pageIds.reduce((n, p) => n + demoIdsFor(p).length, 0);
+  let done = 0;
+  onProgress?.(0, total);
+  const one = (id) =>
+    loadDemo(id).then((demo) => {
+      onProgress?.(++done, total);
+      return demo;
+    });
+  const entries = await Promise.all(pageIds.map(async (p) => [p, await Promise.all(demoIdsFor(p).map(one))]));
   return Object.fromEntries(entries);
 }

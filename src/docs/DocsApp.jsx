@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Anchor, HistoryIcon, MoonIcon, Skeleton, SparklesIcon, SunIcon } from '@/components';
+import { Alert, Anchor, Button, HistoryIcon, LoadingBar, MoonIcon, Skeleton, SparklesIcon, SunIcon } from '@/components';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import Demo from './Demo.jsx';
 import FrameworkUsage from './FrameworkUsage.jsx';
@@ -14,6 +14,14 @@ import pkg from '../../package.json';
 const UI = {
   examples: { id: 'Contoh', en: 'Examples' },
   loadingDemo: { id: 'Memuat contoh', en: 'Loading example' },
+  loadingDemos: { id: 'Memuat contoh halaman ini', en: 'Loading the examples on this page' },
+  demosFailed: { id: 'Contoh di halaman ini gagal dimuat.', en: 'The examples on this page could not be loaded.' },
+  demosFailedHint: {
+    id: 'Periksa koneksi internet, lalu coba lagi. Bila situs baru saja diperbarui, muat ulang halaman.',
+    en: 'Check the internet connection and try again. If the site was just updated, reload the page.',
+  },
+  retry: { id: 'Coba lagi', en: 'Try again' },
+  reload: { id: 'Muat ulang halaman', en: 'Reload the page' },
   onThisPage: { id: 'Di halaman ini', en: 'On this page' },
   apiHead: { id: ['Prop', 'Keterangan', 'Tipe', 'Default'], en: ['Prop', 'Description', 'Type', 'Default'] },
   language: { id: 'Bahasa', en: 'Language' },
@@ -43,28 +51,83 @@ function useRoute() {
 
 const loadedDemos = new Map(); // 'button,form' -> { button: demo[], form: demo[] }
 
-/** Demos of the given components, loaded on first use; null while loading. */
+// A file of the old build that is gone after a new deploy (the open tab still asks for it).
+const isStaleFile = (err) => /dynamically imported module|Importing a module script failed|error loading dynamically/i.test(String(err?.message ?? err));
+const RELOADED = 'eui-docs-reloaded';
+
+/** After a new deploy, reload once so the tab gets the new files; false when it just did. */
+function reloadOnce() {
+  try {
+    const last = Number(sessionStorage.getItem(RELOADED) ?? 0);
+    if (Date.now() - last < 30_000) return false;
+    sessionStorage.setItem(RELOADED, String(Date.now()));
+  } catch {
+    return false; // no storage: don't risk a reload loop
+  }
+  location.reload();
+  return true;
+}
+
+/**
+ * Demos of the given components, loaded on first use:
+ * { demos (null while loading), progress (0-100), error, retry }.
+ */
 function usePageDemos(componentIds) {
   const key = componentIds.join(',');
   const [, rerender] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    setError(null);
     if (!key || loadedDemos.has(key)) return undefined;
     let alive = true;
-    loadDemosFor(componentIds).then((demos) => {
-      loadedDemos.set(key, demos);
-      if (alive) rerender((n) => n + 1);
-    });
+    setProgress(0);
+    loadDemosFor(componentIds, (done, total) => alive && setProgress(total ? (done / total) * 100 : 100))
+      .then((demos) => {
+        loadedDemos.set(key, demos);
+        if (alive) rerender((n) => n + 1);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        if (isStaleFile(err) && reloadOnce()) return;
+        setError(err);
+      });
     return () => {
       alive = false;
     };
     // componentIds is a new array every render; key is what matters
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return key ? (loadedDemos.get(key) ?? null) : {};
+  }, [key, attempt]);
+  const demos = key ? (loadedDemos.get(key) ?? null) : {};
+  return { demos, progress, error, retry: () => setAttempt((n) => n + 1) };
+}
+
+/** Failed demos: what happened and a way out, in place of the cards. */
+function DemosFailed({ onRetry }) {
+  const { t } = useLang();
+  return (
+    <Alert
+      type="warning"
+      showIcon
+      message={t(UI.demosFailed)}
+      description={t(UI.demosFailedHint)}
+      action={
+        <div className="flex flex-wrap gap-2">
+          <Button size="small" type="primary" onClick={onRetry}>
+            {t(UI.retry)}
+          </Button>
+          <Button size="small" onClick={() => location.reload()}>
+            {t(UI.reload)}
+          </Button>
+        </div>
+      }
+    />
+  );
 }
 
 /** Starts loading a page's demos early, e.g. when the pointer moves over its menu item. */
-const prefetch = (p) => p.sections && loadDemosFor(p.sections.map((s) => s.id));
+const prefetch = (p) => p.sections && loadDemosFor(p.sections.map((s) => s.id)).catch(() => {}); // errors show when the page opens
 
 /**
  * Demo cards drawn with the library's own Skeleton while the demos load: the preview area and the toolbar
@@ -259,7 +322,7 @@ export default function DocsApp() {
   // A plain page is one untitled section; combined pages list several components.
   const sections = page.sections ?? [{ id: page.id, api: page.api }];
   const combined = sections.length > 1;
-  const demos = usePageDemos(Content ? [] : sections.map((s) => s.id));
+  const { demos, progress, error: demosError, retry } = usePageDemos(Content ? [] : sections.map((s) => s.id));
 
   // Old links to a single component (#/inputnumber) scroll to its section, once the demos above it are in.
   const demosReady = demos !== null;
@@ -271,6 +334,8 @@ export default function DocsApp() {
 
   return (
     <div className="min-h-screen bg-white dark:bg-surface-dark text-gray-800 dark:text-gray-200">
+      {/* along the top of the window while the page's demos load: real progress (demos loaded / all) */}
+      <LoadingBar loading={!demos && !demosError} percent={progress} delay={150} aria-label={t(UI.loadingDemos)} />
       <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-gray-200 dark:border-white/10 bg-white/90 dark:bg-surface-dark/90 px-4 backdrop-blur md:gap-4 md:px-6">
         <a href="#/" className="shrink-0 font-semibold whitespace-nowrap text-gray-900 dark:text-gray-100">
           ESSENTIAL UI
@@ -365,6 +430,8 @@ export default function DocsApp() {
                     <h3 className={cx('mb-4 font-semibold text-gray-900 dark:text-gray-100', combined ? 'text-xl' : 'mt-10 text-2xl')}>{t(UI.examples)}</h3>
                     {demos ? (
                       demos[sec.id]?.map((d) => <Demo key={d.id} demo={d} />)
+                    ) : demosError ? (
+                      sec === sections[0] && <DemosFailed onRetry={retry} />
                     ) : (
                       <DemoPlaceholders count={demoIdsFor(sec.id).length} />
                     )}

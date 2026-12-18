@@ -289,6 +289,20 @@ describe('Skeleton', () => {
 });
 
 describe('LoadingBar', () => {
+  it('with percent: a determinate progressbar that follows the real value', () => {
+    const { container } = render(<LoadingBar loading percent={40} />);
+    const root = part(container, 'loading-bar');
+    expect(root.getAttribute('aria-valuemin')).toBe('0');
+    expect(root.getAttribute('aria-valuemax')).toBe('100');
+    expect(Number(root.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
+    expect(part(container, 'loading-bar-bar').style.transition).toBe('none'); // frames move it, not a transition
+  });
+
+  it('without percent: no aria-valuenow (indeterminate)', () => {
+    const { container } = render(<LoadingBar loading />);
+    expect(part(container, 'loading-bar').hasAttribute('aria-valuenow')).toBe(false);
+  });
+
   it('marks bar and glow; className / style / rest reach the root', () => {
     const { container } = render(
       <LoadingBar loading id="l1" className="z-10" style={{ top: 56 }} classNames={{ bar: 'rounded-full' }} styles={{ glow: { display: 'none' } }} />

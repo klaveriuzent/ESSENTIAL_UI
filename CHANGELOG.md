@@ -142,6 +142,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   unchanged; `npm run gen:locale` writes both). Shared recipes for Checkbox, Radio, Switch, InputNumber,
   Spin, Empty, Tooltip and Message (React uses them too; same classes).
 - Web Components: `loadIcons()` loads the full icon set ahead of time.
+- LoadingBar `percent`: real progress (0-100) when it is known, e.g. files loaded out of all. The bar follows
+  it at one steady pace (no rush at the start, no jump at the end), creeps slowly while it waits, fills the
+  rest within half a second when done, and reports `aria-valuenow`. Core `approach()` / `finishMs()`.
+- Docs: a progress bar along the top of the window while a page's examples load (real progress: examples
+  loaded out of all). If they fail, a message with "Try again" and "Reload the page" replaces the
+  placeholders; after a new deploy the open tab reloads once by itself to get the new files.
 
 ### Changed
 
@@ -237,6 +243,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     PDF that is really a page is not shown and gets no "open in new tab" link. Remote PDFs depend on the
     server's Content-Type (documented).
   - Splitter: the first pointer move counts even when it arrives in the same batch as the press.
+  - Docs: the example placeholders could stay forever when loading failed (e.g. an open tab asking for files
+    removed by a new deploy); a failed load was also kept in the cache, so going back did not help.
 
 ### Known issues
 

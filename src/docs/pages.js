@@ -3407,6 +3407,7 @@ const entries = [
           ['height', { id: 'Tebal garis (px)', en: 'Line thickness (px)' }, 'number', '3'],
           ['color', { id: 'Warna garis', en: 'Line color' }, 'string', "'var(--color-primary)'"],
           ['delay', { id: 'Tunggu (ms) sebelum tampil, agar loading yang sangat cepat tidak berkedip', en: "Wait (ms) before showing, so very quick loads don't flash" }, 'number', '0'],
+          ['percent', { id: 'Progres sungguhan (0-100) bila diketahui, misalnya jumlah file yang sudah dimuat dari semuanya. Bar mengikutinya dengan laju yang rata (tidak melesat di awal, tidak melompat di akhir) dan merayap pelan saat menunggu. Tanpa ini bar menebak: cepat di awal, makin lama makin pelan', en: 'Real progress (0-100) when known, e.g. files loaded out of all. The bar follows it at one steady pace (no rush at the start, no jump at the end) and creeps slowly while it waits. Without it the bar guesses: fast at first, slower and slower' }, 'number', '-'],
           ['aria-label', { id: 'Nama untuk pembaca layar', en: 'Name for screen readers' }, 'string', "'Loading'"],
           ...custom('loading-bar', ['bar', 'glow']),
         ],

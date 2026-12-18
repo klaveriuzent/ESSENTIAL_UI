@@ -185,7 +185,7 @@ export class EuiElement extends Base {
   declare classNames: PartClassNames | undefined;
   declare styles: PartStyles | undefined;
 
-  /** values set as properties */
+  /** values set as properties (a write is followed by requestUpdate(), which drops the resolved props) */
   declare _own: Record<string, unknown>;
   /** values read from consumed attributes */
   declare _consumed: Record<string, unknown>;
@@ -202,6 +202,11 @@ export class EuiElement extends Base {
   declare _pending: Promise<void> | null;
   declare _internal: number;
   declare _observer: MutationObserver | undefined;
+  /** the resolved props, until something they depend on changes (see _invalidate) */
+  declare _cache: Record<string, unknown> | null | undefined;
+  declare _cfg: ResolvedConfig | null | undefined;
+  /** JSON attributes already parsed: name -> [attribute text, value] */
+  declare _json: Map<string, [string | null, unknown]>;
 
   static get observedAttributes(): string[] {
     const all = { ...BASE_PROPS, ...this.props };
@@ -233,6 +238,7 @@ export class EuiElement extends Base {
     super();
     this._own = {};
     this._consumed = {};
+    this._json = new Map();
     this._slotMap = new Map();
     this._managed = new WeakSet();
     this._dropped = new WeakSet();
@@ -274,6 +280,7 @@ export class EuiElement extends Base {
   }
 
   attributeChangedCallback(name: string): void {
+    this._invalidate();
     if (this._internal) return;
     const def = this._defForAttribute(name);
     if (def?.[1].consume && this.hasAttribute(name)) this._consumeAttributes();
@@ -307,33 +314,56 @@ export class EuiElement extends Base {
   prop<K extends keyof this & string>(name: K): this[K];
   prop(name: string): unknown;
   prop(name: string): unknown {
-    return this.props[name];
+    return this._resolve()[name];
   }
 
   /** All props, with the preset from configure() / <eui-config-provider> under them. */
   get props(): Record<string, unknown> {
+    return { ...this._resolve() };
+  }
+
+  /** Drops the resolved props and settings: the next read works them out again. */
+  _invalidate(): void {
+    this._cache = null;
+    this._cfg = null;
+  }
+
+  /** A JSON attribute's value, parsed once per attribute text. */
+  _parseJson(attr: string): unknown {
+    const raw = this.getAttribute(attr);
+    if (this._json.get(attr)?.[0] !== raw) this._json.set(attr, [raw, PARSE.json(raw)]);
+    return this._json.get(attr)?.[1];
+  }
+
+  // Resolved once and kept until a property, attribute, preset or provider changes: prop() is also
+  // read in pointer and click handlers.
+  _resolve(): Record<string, unknown> {
+    if (this._cache) return this._cache;
     const C = this.constructor as typeof EuiElement;
     const all = { ...BASE_PROPS, ...C.props };
     const own: Record<string, unknown> = {};
     for (const [name, def] of Object.entries(all)) {
       let value = Object.prototype.hasOwnProperty.call(this._own, name) ? this._own[name] : undefined;
-      if (value === undefined && def.attribute !== false) value = def.consume ? this._consumed[name] : PARSE[def.type](this.getAttribute(def.attribute || kebab(name)));
+      if (value === undefined && def.attribute !== false) {
+        const attr = def.attribute || kebab(name);
+        value = def.consume ? this._consumed[name] : def.type === 'json' ? this._parseJson(attr) : PARSE[def.type](this.getAttribute(attr));
+      }
       if (value !== undefined) own[name] = value;
     }
     const cls = this.getAttribute('class');
     if (cls) own.className = cls;
     const style = this._hostStyle();
     if (style) own.style = style;
-    const config = configFor(this);
+    const config = this.config;
     const preset = C.basePresets.reduce<Record<string, unknown> | undefined>((acc, key) => mergeProps(config.components[key], acc ?? {}), C.preset ? config.components[C.preset] : undefined);
     const merged: Record<string, unknown> = mergeProps(preset, own);
     for (const [name, def] of Object.entries(all)) if (merged[name] === undefined && def.default !== undefined) merged[name] = def.default;
-    return merged;
+    return (this._cache = merged);
   }
 
   /** The settings that apply to this element (global configure() plus surrounding providers). */
   get config(): ResolvedConfig {
-    return configFor(this);
+    return (this._cfg ??= configFor(this));
   }
 
   /**
@@ -361,6 +391,8 @@ export class EuiElement extends Base {
 
   /** Schedules a render (batched in a microtask). */
   requestUpdate(): void {
+    // every change goes through here (props, attributes, configure(), providers, connecting)
+    this._invalidate();
     if (this._queued) return;
     this._queued = true;
     this._pending = Promise.resolve().then(() => {

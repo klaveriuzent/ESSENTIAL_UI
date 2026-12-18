@@ -1,14 +1,34 @@
+using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Rendering;
 
 namespace EssentialUI.Blazor;
 
 /// <summary>
-/// Shared parameters of <see cref="EuiDatePicker"/> and <see cref="EuiRangePicker"/>.
+/// Shared parameters of <see cref="EuiDatePicker"/> and <see cref="EuiRangePicker"/>. Inside an
+/// <c>EditForm</c>, <c>@bind-Value</c> also names the field: a change validates it, and while it has
+/// validation messages the picker shows <c>status="error"</c>.
 /// </summary>
-public abstract class EuiPickerBase : EuiComponentBase
+public abstract class EuiPickerBase : EuiComponentBase, IDisposable
 {
+    /// <summary>Follows the bound field of the surrounding <c>EditForm</c>.</summary>
+    private protected readonly EuiFieldValidation Validation;
+
+    /// <summary>Creates the picker.</summary>
+    protected EuiPickerBase() => Validation = new(() => _ = InvokeAsync(StateHasChanged));
+
+    /// <summary>The <c>EditForm</c>'s edit context, if any.</summary>
+    [CascadingParameter] private protected EditContext? CascadedEditContext { get; set; }
+
+    /// <summary>Stops listening to the edit context.</summary>
+    public void Dispose()
+    {
+        Validation.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
     /// <summary>Earliest date that can be picked, 'YYYY-MM-DD'.</summary>
     [Parameter] public string? Min { get; set; }
 
@@ -67,7 +87,7 @@ public abstract class EuiPickerBase : EuiComponentBase
         a.Add("max", Max);
         a.AddState("allow-clear", AllowClear);
         a.Add("size", Size);
-        a.Add("status", Status);
+        a.Add("status", Validation.Invalid ? FieldStatus.Error : Status);
         a.Add("disabled", Disabled);
         a.Add("variant", Variant);
         a.Add("popup-class-name", PopupClassName);
@@ -113,6 +133,9 @@ public sealed class EuiDatePicker : EuiPickerBase
     /// <summary>A date was picked, typed or cleared: the new value (for <c>@bind-Value</c>).</summary>
     [Parameter] public EventCallback<string?> ValueChanged { get; set; }
 
+    /// <summary>The bound field (set by <c>@bind-Value</c>), for validation inside an <c>EditForm</c>.</summary>
+    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+
     /// <summary>The first value (uncontrolled).</summary>
     [Parameter] public string? DefaultValue { get; set; }
 
@@ -127,6 +150,9 @@ public sealed class EuiDatePicker : EuiPickerBase
 
     /// <summary>The value changed: value and the shown text.</summary>
     [Parameter] public EventCallback<DateChangeEventArgs> OnChange { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet() => Validation.Update(CascadedEditContext, ValueExpression);
 
     /// <inheritdoc />
     protected override void AddAttributes(EuiAttributes a)
@@ -145,6 +171,7 @@ public sealed class EuiDatePicker : EuiPickerBase
         if (!EuiDetail.TryGet(e.Detail, "value", out _)) return;
         var value = EuiDetail.Str(e.Detail, "value");
         await ValueChanged.InvokeAsync(value);
+        Validation.NotifyChanged();
         await OnChange.InvokeAsync(new DateChangeEventArgs(value, EuiDetail.Str(e.Detail, "dateString") ?? ""));
     }
 }
@@ -172,6 +199,9 @@ public sealed class EuiRangePicker : EuiPickerBase
     /// <summary>A range was picked, typed or cleared: the new value (for <c>@bind-Value</c>).</summary>
     [Parameter] public EventCallback<DateRange?> ValueChanged { get; set; }
 
+    /// <summary>The bound field (set by <c>@bind-Value</c>), for validation inside an <c>EditForm</c>.</summary>
+    [Parameter] public Expression<Func<DateRange?>>? ValueExpression { get; set; }
+
     /// <summary>The first value (uncontrolled).</summary>
     [Parameter] public DateRange? DefaultValue { get; set; }
 
@@ -189,6 +219,9 @@ public sealed class EuiRangePicker : EuiPickerBase
 
     /// <summary>The range changed.</summary>
     [Parameter] public EventCallback<RangeChangeEventArgs> OnChange { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet() => Validation.Update(CascadedEditContext, ValueExpression);
 
     /// <inheritdoc />
     protected override void AddAttributes(EuiAttributes a)
@@ -216,6 +249,7 @@ public sealed class EuiRangePicker : EuiPickerBase
         DateRange? value = parts.Count == 2 ? new DateRange(parts[0], parts[1]) : null;
         var texts = EuiDetail.TryGet(e.Detail, "dateStrings", out var ds) ? EuiDetail.Strings(ds) : [];
         await ValueChanged.InvokeAsync(value);
+        Validation.NotifyChanged();
         await OnChange.InvokeAsync(new RangeChangeEventArgs(value, texts.Count > 0 ? texts[0] : "", texts.Count > 1 ? texts[1] : ""));
     }
 }

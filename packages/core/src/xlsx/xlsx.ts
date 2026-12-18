@@ -6,6 +6,7 @@
  *   A cell can also be { value?, formula?, style? }: a formula ('SUM(C2:C9)') and a look (bold, colors,
  *   alignment, border, number format).
  *   columns: [{ width?, numFmt? }] per column, e.g. { width: 18, numFmt: '#,##0' }.
+ *   charts: [{ from, to, xml }] native charts over the cells (xml from xlsxChart.ts).
  * Read: readXlsx(bytes, { sheet?, maxRows?, maxCols?, ... }) -> Promise<{ sheetNames, sheet, rows }>
  *   rows: arrays of values; numbers stay numbers, cells formatted as dates become Date objects.
  *   Files past the size limits throw a readable Error instead of filling the memory.
@@ -15,6 +16,8 @@ import { unzip, utf8, zip } from './zip.ts';
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const PKG = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const CHART = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
 
 export type CellValue = string | number | boolean | Date | null | undefined;
 
@@ -75,10 +78,30 @@ export interface XlsxSheet {
   /** Row heights in points by row index (0 = the first row). */
   rowHeights?: (number | null | undefined)[];
   page?: XlsxPage;
+  /**
+   * Charts on the sheet: chart XML (e.g. from xlsxChart()) placed over the cells from `from` to `to`
+   * ([column, row], 0-based). References without a sheet name in it point at this sheet.
+   */
+  charts?: { from: [number, number]; to: [number, number]; xml: string }[];
 }
 
 const PAPER: Record<NonNullable<XlsxPage['paper']>, number> = { Letter: 1, Legal: 5, A3: 8, A4: 9, A5: 11 };
 const isCell = (v: unknown): v is XlsxCell => typeof v === 'object' && v !== null && !(v instanceof Date);
+/** NaN, ±Infinity and invalid Dates are written as empty cells. */
+const isBad = (v: unknown): boolean => (typeof v === 'number' && !Number.isFinite(v)) || (v instanceof Date && Number.isNaN(v.getTime()));
+/** The most characters a cell holds. */
+const MAX_TEXT = 32767;
+/**
+ * Cell text as written: at most 32,767 characters, and text that looks like an _xHHHH_ escape kept literal
+ * (its "_" written as _x005F_).
+ */
+const cellText = (v: unknown): string => {
+  let s = String(v);
+  if (s.length > MAX_TEXT) s = s.slice(0, /[\uD800-\uDBFF]/.test(s[MAX_TEXT - 1]) ? MAX_TEXT - 1 : MAX_TEXT);
+  return s.replace(/_(?=x[0-9A-Fa-f]{4}_)/g, '_x005F_');
+};
+/** A chart reference to the sheet it is on (filled in by writeXlsx with the sheet's final name). */
+export const THIS_SHEET = '\u0001';
 const argb = (hex: string): string => `FF${hex.replace('#', '').toUpperCase().padStart(6, '0').slice(-6)}`;
 
 /**
@@ -205,10 +228,21 @@ export async function writeXlsx(sheets: XlsxSheet[], options: { compress?: boole
   const styleOf = (code: string): number => xfOf({ numFmt: code });
   const dateStyle = styleOf('yyyy-mm-dd');
 
+  // sheet names: no [ ] : * ? / \, no apostrophe at either end, at most 31 characters, unique (any case), not "History"
+  const taken = new Set(['history']);
+  const extra: { name: string; data: string }[] = [];
+  const types: string[] = [];
+  const relsXml = (list: string[][]) =>
+    `${XML}<Relationships xmlns="${PKG}">${list.map(([type, target], k) => `<Relationship Id="rId${k + 1}" Type="${REL}/${type}" Target="${target}"/>`).join('')}</Relationships>`;
+  let chartNo = 0;
+  let drawingNo = 0;
   const used = sheets.map((sheet, si) => {
-    const name = String(sheet.name ?? `Sheet${si + 1}`)
-      .replace(/[[\]:*?/\\]/g, ' ')
-      .slice(0, 31);
+    const clean = (s: string) => s.slice(0, 31).replace(/^'+|'+$/g, '');
+    const given = clean(String(sheet.name ?? '').replace(/[[\]:*?/\\]/g, ' '));
+    const base = given.trim() ? given : `Sheet${si + 1}`;
+    let name = base;
+    for (let k = 2; taken.has(name.toLowerCase()); k++) name = `${clean(base.slice(0, 31 - ` (${k})`.length))} (${k})`;
+    taken.add(name.toLowerCase());
     const colStyles = (sheet.columns ?? []).map((c) => (c?.numFmt ? styleOf(c.numFmt) : 0));
     const rowsXml: string[] = [];
     sheet.rows.forEach((row, ri) => {
@@ -223,18 +257,18 @@ export async function writeXlsx(sheets: XlsxSheet[], options: { compress?: boole
           if (!st.numFmt && raw.value instanceof Date) st.numFmt = 'yyyy-mm-dd';
           const s = Object.keys(st).length ? xfOf(st) : 0;
           const sAttr = s ? ` s="${s}"` : '';
-          const v = raw.value;
+          const v = isBad(raw.value) ? null : raw.value;
           const f = raw.formula ? `<f>${escapeXml(raw.formula.replace(/^=/, ''))}</f>` : '';
           if (typeof v === 'number' && Number.isFinite(v)) cells.push(`<c r="${ref}"${sAttr}>${f}<v>${v}</v></c>`);
           else if (typeof v === 'boolean') cells.push(`<c r="${ref}" t="b"${sAttr}>${f}<v>${v ? 1 : 0}</v></c>`);
           else if (v instanceof Date && !Number.isNaN(v.getTime())) cells.push(`<c r="${ref}"${sAttr}>${f}<v>${toSerial(v)}</v></c>`);
           else if (v !== null && v !== undefined && v !== '')
-            cells.push(f ? `<c r="${ref}" t="str"${sAttr}>${f}<v>${escapeXml(v)}</v></c>` : `<c r="${ref}" t="s"${sAttr}><v>${sst(String(v))}</v></c>`);
+            cells.push(f ? `<c r="${ref}" t="str"${sAttr}>${f}<v>${escapeXml(cellText(v))}</v></c>` : `<c r="${ref}" t="s"${sAttr}><v>${sst(cellText(v))}</v></c>`);
           else if (f || s) cells.push(`<c r="${ref}"${sAttr}>${f}</c>`);
           return;
         }
         const v = raw;
-        if (v === null || v === undefined || v === '') return;
+        if (v === null || v === undefined || v === '' || isBad(v)) return;
         if (typeof v === 'number' && Number.isFinite(v)) {
           const s = bold ? 1 : colStyles[ci] || 0;
           cells.push(`<c r="${ref}"${s ? ` s="${s}"` : ''}><v>${v}</v></c>`);
@@ -244,7 +278,7 @@ export async function writeXlsx(sheets: XlsxSheet[], options: { compress?: boole
           const s = colStyles[ci] || dateStyle;
           cells.push(`<c r="${ref}" s="${s}"><v>${toSerial(v)}</v></c>`);
         } else {
-          cells.push(`<c r="${ref}" t="s"${bold ? ' s="1"' : ''}><v>${sst(String(v))}</v></c>`);
+          cells.push(`<c r="${ref}" t="s"${bold ? ' s="1"' : ''}><v>${sst(cellText(v))}</v></c>`);
         }
       });
       const ht = sheet.rowHeights?.[ri];
@@ -265,6 +299,32 @@ export async function writeXlsx(sheets: XlsxSheet[], options: { compress?: boole
         : '';
     const merges = (sheet.merges ?? []).filter((m) => /^[A-Z]+\d+:[A-Z]+\d+$/.test(m));
     const page = sheet.page;
+    let drawing = '';
+    if (sheet.charts?.length) {
+      const d = ++drawingNo;
+      const sheetRef = escapeXml(`'${name.replace(/'/g, "''")}'`);
+      const at = (tag: string, [c, r]: [number, number]) => `<xdr:${tag}><xdr:col>${c}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:${tag}>`;
+      const anchors = sheet.charts.map((ch, k) => {
+        const no = chartNo + k + 1;
+        extra.push({ name: `xl/charts/chart${no}.xml`, data: ch.xml.split(THIS_SHEET).join(sheetRef) });
+        types.push(`<Override PartName="/xl/charts/chart${no}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`);
+        return (
+          `<xdr:twoCellAnchor>${at('from', ch.from)}${at('to', ch.to)}<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${k + 2}" name="Chart ${k + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
+          `<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${CHART}"><c:chart xmlns:c="${CHART}" r:id="rId${k + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`
+        );
+      });
+      const charts = sheet.charts.map(() => ['chart', `../charts/chart${++chartNo}.xml`]);
+      extra.push(
+        { name: `xl/worksheets/_rels/sheet${si + 1}.xml.rels`, data: relsXml([['drawing', `../drawings/drawing${d}.xml`]]) },
+        {
+          name: `xl/drawings/drawing${d}.xml`,
+          data: `${XML}<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${REL}">${anchors.join('')}</xdr:wsDr>`,
+        },
+        { name: `xl/drawings/_rels/drawing${d}.xml.rels`, data: relsXml(charts) }
+      );
+      types.push(`<Override PartName="/xl/drawings/drawing${d}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`);
+      drawing = '<drawing r:id="rId1"/>';
+    }
     const xml =
       `${XML}<worksheet xmlns="${NS}" xmlns:r="${REL}">` +
       (page?.fitToWidth ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : '') +
@@ -279,6 +339,7 @@ export async function writeXlsx(sheets: XlsxSheet[], options: { compress?: boole
             page.fitToWidth ? ' fitToWidth="1" fitToHeight="0"' : ''
           }/>`
         : '') +
+      drawing +
       '</worksheet>';
     return { name, xml };
   });
@@ -305,7 +366,7 @@ export async function writeXlsx(sheets: XlsxSheet[], options: { compress?: boole
     '</sheets></workbook>';
   const n = used.length;
   const workbookRels =
-    `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `${XML}<Relationships xmlns="${PKG}">` +
     used.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
     `<Relationship Id="rId${n + 1}" Type="${REL}/styles" Target="styles.xml"/>` +
     `<Relationship Id="rId${n + 2}" Type="${REL}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`;
@@ -317,10 +378,9 @@ export async function writeXlsx(sheets: XlsxSheet[], options: { compress?: boole
     used.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') +
     '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
     '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>' +
+    types.join('') +
     '</Types>';
-  const rootRels =
-    `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
-    `<Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const rootRels = relsXml([['officeDocument', 'xl/workbook.xml']]);
 
   return zip(
     [
@@ -331,6 +391,7 @@ export async function writeXlsx(sheets: XlsxSheet[], options: { compress?: boole
       { name: 'xl/styles.xml', data: styles },
       { name: 'xl/sharedStrings.xml', data: sharedStrings },
       ...used.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: s.xml })),
+      ...extra,
     ],
     options
   );
@@ -347,7 +408,7 @@ const unescapeXml = (s: string): string =>
       return code <= 0x10ffff ? String.fromCodePoint(code) : '�';
     })
     // _xHHHH_ escapes for characters XML cannot hold (e.g. carriage returns)
-    .replace(/_x([0-9A-F]{4})_/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+    .replace(/_x([0-9A-F]{4})_/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
 
 /*
  * Forward-only XML scanning with indexOf: every search starts where the last one ended, and an element
@@ -444,6 +505,15 @@ const textOf = (xml: string): string => {
   return s;
 };
 
+/** A local Date of an ISO date / time ('2026-01-05', '2026-01-05T08:30:00'), else the text. */
+const isoDate = (s: string): Date | string => {
+  const m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?)?)?/.exec(s);
+  if (!m) return s;
+  const [, y, mo, d, h = 0, mi = 0, sec = 0, frac = '0'] = m;
+  const date = new Date(+y, +mo - 1, +d, +h, +mi, +sec, Math.round(Number(`0.${frac}`) * 1000));
+  return Number.isNaN(date.getTime()) ? s : date;
+};
+
 /** Options for readXlsx. */
 export interface ReadXlsxOptions {
   /** Sheet name or 0-based index (default the first). */
@@ -530,7 +600,8 @@ export async function readXlsx(
       const body = cm.body;
       const raw = firstBody(body, 'v');
       let value: ReadCellValue = null;
-      if (a.t === 's') value = shared[Number(raw)] ?? '';
+      if (a.t === 's') value = raw === undefined ? null : (shared[Number(raw)] ?? '');
+      else if (a.t === 'd') value = raw === undefined ? null : isoDate(unescapeXml(raw));
       else if (a.t === 'inlineStr') value = textOf(body);
       else if (a.t === 'str') value = raw === undefined ? '' : unescapeXml(raw);
       else if (a.t === 'b') value = raw === '1';

@@ -58,3 +58,11 @@ describe('formatCountdown', () => {
     assert.equal(formatCountdown(-500), '00:00:00');
   });
 });
+
+describe('formatCountdown milliseconds', () => {
+  it('SSS is the milliseconds part, three digits', () => {
+    assert.equal(formatCountdown(5500, 'SSS'), '500');
+    assert.equal(formatCountdown(5007, 'ss.SSS'), '05.007');
+    assert.equal(formatCountdown(5040, 'SS'), '04');
+  });
+});

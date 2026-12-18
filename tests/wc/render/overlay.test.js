@@ -335,9 +335,10 @@ describe('confirm / info / success / warning / error', () => {
     expect(popup()).toBeNull();
   });
 
-  it('info has only OK; Esc runs OK; update() changes the content; classic variant', async () => {
+  it('info has only OK; Esc only closes (onCancel, not onOk); update() changes the content; classic variant', async () => {
     const onOk = vi.fn();
-    const handle = info({ title: 'Saved', content: 'Done', onOk, variant: 'classic' });
+    const onCancel = vi.fn();
+    const handle = info({ title: 'Saved', content: 'Done', onOk, onCancel, variant: 'classic' });
     const el = document.querySelector('eui-modal');
     await settle(el);
     expect(dialog().querySelectorAll('[data-slot="modal-footer"] eui-button').length).toBe(1);
@@ -346,7 +347,8 @@ describe('confirm / info / success / warning / error', () => {
     await settle(el);
     expect(dialog().textContent).toContain('Updated');
     esc();
-    expect(onOk).toHaveBeenCalledTimes(1);
+    expect(onOk).not.toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   it('a promise from onOk shows the spinner; rejection keeps it open; destroy() closes', async () => {

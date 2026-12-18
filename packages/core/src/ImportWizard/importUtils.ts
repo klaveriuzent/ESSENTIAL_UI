@@ -154,8 +154,15 @@ export function templateSheet(
   };
 }
 
-/** Text of a file whose encoding is not known: UTF-8, or Windows-1252 when that is not valid UTF-8. */
+/**
+ * Text of a file whose encoding is not known: a byte order mark picks UTF-8 or UTF-16 (LE / BE);
+ * without one UTF-8, or Windows-1252 when that is not valid UTF-8.
+ */
 export function decodeText(bytes: AllowSharedBufferSource): string {
+  const head = ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, Math.min(3, bytes.byteLength)) : new Uint8Array(bytes, 0, Math.min(3, bytes.byteLength));
+  const bom = head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf ? 'utf-8' : head[0] === 0xff && head[1] === 0xfe ? 'utf-16le' : head[0] === 0xfe && head[1] === 0xff ? 'utf-16be' : '';
+  // the decoder drops the mark itself
+  if (bom) return new TextDecoder(bom).decode(bytes);
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {

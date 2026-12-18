@@ -7,8 +7,10 @@
  * Pages rendered statically (no interactivity) do not run Blazor's script: add
  *   <script type="module" src="_content/Klaveriuzent.EssentialUI.Blazor/essential-ui-wc.js"></script>
  * to App.razor (or the layout) so the elements still come alive.
+ *
+ * openDialog / closeDialog serve IEuiDialogs (EuiDialogs.cs), which imports this module.
  */
-import './essential-ui-wc.js';
+import { modal } from './essential-ui-wc.js';
 
 // keep in step with EventHandlers in EuiEvents.cs
 const EVENTS = ['change', 'input', 'open-change', 'close', 'after-close', 'search', 'tab-click', 'edit', 'ok', 'cancel', 'selection-change', 'row-click', 'collapse', 'reload', 'after-open-change', 'press-enter', 'send', 'retry', 'load-more', 'copied', 'navigate', 'hold-start', 'hold-cancel', 'hold-progress'];
@@ -34,6 +36,30 @@ function register(blazor) {
       createEventArgs: (e) => ({ detail: e instanceof CustomEvent ? plain(e.detail) : null, isCustom: e instanceof CustomEvent }),
     });
   }
+}
+
+// open dialogs of IEuiDialogs by id: { handle, done }
+const dialogs = new Map();
+
+/** Opens a dialog (type: confirm, info, success, warning, error); resolves true for OK, false otherwise. */
+export function openDialog(id, type, json) {
+  const config = JSON.parse(json);
+  const open = modal[type] ?? modal.confirm;
+  return new Promise((resolve) => {
+    const done = (ok) => {
+      if (dialogs.delete(id)) resolve(ok);
+    };
+    const handle = open({ ...config, onOk: () => done(true), onCancel: () => done(false) });
+    dialogs.set(id, { handle, done });
+  });
+}
+
+/** Closes a dialog from .NET (cancelled, or the session ended): it resolves false. */
+export function closeDialog(id) {
+  const dialog = dialogs.get(id);
+  if (!dialog) return;
+  dialog.handle.destroy();
+  dialog.done(false);
 }
 
 // Blazor Web App (.NET 8 and later)

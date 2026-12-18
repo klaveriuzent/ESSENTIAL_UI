@@ -719,6 +719,7 @@ export const enUS = {
     today: 'Today',
     export: 'Download Excel',
     sheet: 'S-curve',
+    chartTitle: 'S-curve',
     expandAll: 'Expand all',
     collapseAll: 'Collapse all',
     progress: 'Progress (%)',

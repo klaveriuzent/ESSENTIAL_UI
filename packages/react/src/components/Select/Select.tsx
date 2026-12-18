@@ -310,7 +310,7 @@ export default function Select<O extends SelectOptionType = SelectOptionType>(pr
   const clear = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     const next = multiple ? [] : undefined;
-    setValue(multiple ? [] : null);
+    setValue(next);
     onChange?.(next, multiple ? [] : undefined);
   };
 

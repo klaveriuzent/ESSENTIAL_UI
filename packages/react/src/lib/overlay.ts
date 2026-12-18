@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { escapeLayer, openOverlay } from '@klaveriuzent/essential-ui-core/overlay.js';
+import { escapeLayer, lockScroll, openLayer, unlockScroll } from '@klaveriuzent/essential-ui-core/overlay.js';
+import { trapTab } from '@klaveriuzent/essential-ui-core/focus.js';
 
 // plain DOM parts live in the core package; re-exported for the components that import them from here
 export { inNestedPopup, lockScroll, unlockScroll } from '@klaveriuzent/essential-ui-core/overlay.js';
@@ -87,11 +88,40 @@ export interface UseOverlayOptions {
  * lockScroll = false leaves the page scrollable (e.g. a Drawer without a mask).
  */
 export function useOverlay(open: boolean, { onEscape, keyboard = true, panelRef, trapFocus = true, lockScroll: lock = true }: UseOverlayOptions): void {
-  const escapeRef = useRef(onEscape);
-  escapeRef.current = onEscape;
+  // Options are read from refs: changing keyboard / mask while open must not re-open the overlay
+  // (that would move focus back to the panel and push it above popups opened inside it).
+  const live = useRef({ onEscape, keyboard, panelRef, trapFocus });
+  live.current = { onEscape, keyboard, panelRef, trapFocus };
 
   useEffect(() => {
     if (!open) return undefined;
-    return openOverlay(() => panelRef?.current, { onEscape: (e) => escapeRef.current?.(e), keyboard, trapFocus, lockScroll: lock });
-  }, [open, keyboard, panelRef, trapFocus, lock]);
+    const getPanel = () => live.current.panelRef?.current;
+    const layer = openLayer();
+    const previouslyFocused = document.activeElement;
+    getPanel()?.focus({ preventScroll: true });
+
+    const onKey = (e: KeyboardEvent) => {
+      if (!layer.isTop()) return;
+      if (e.key === 'Escape' && live.current.keyboard) {
+        e.stopPropagation();
+        live.current.onEscape?.(e);
+      } else if (live.current.trapFocus) {
+        trapTab(e, getPanel());
+      }
+    };
+    document.addEventListener('keydown', onKey);
+
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      layer.close();
+      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus({ preventScroll: true });
+    };
+  }, [open]);
+
+  // the scroll lock follows its own option, so turning it on or off leaves the rest alone
+  useEffect(() => {
+    if (!open || !lock) return undefined;
+    lockScroll();
+    return unlockScroll;
+  }, [open, lock]);
 }

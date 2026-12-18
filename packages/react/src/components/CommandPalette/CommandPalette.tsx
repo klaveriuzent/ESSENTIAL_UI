@@ -96,6 +96,8 @@ const DEFAULT_LOCALE = {
 };
 
 const ICONS = { Loader2, Search };
+// stable empty list, so `ranked` is not recomputed while there is no answer
+const NO_ITEMS: CommandPaletteItem[] = [];
 
 /** Bolds the part of the label that matched. */
 function Marked({ text, range, className }: { text: string; range: [number, number] | null; className: string }) {
@@ -180,22 +182,27 @@ export default function CommandPalette(props: CommandPaletteProps) {
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [open]);
 
-  // results from `search`, 200 ms after typing stops; a newer query drops the answer of an older one
-  const [found, setFound] = useState<CommandPaletteItem[]>([]);
+  // results from `search`, 200 ms after typing stops; a newer query drops the answer of an older one.
+  // `search` is read from a ref, so an inline function (new on every render) does not restart the wait.
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  const hasSearch = !!search;
+  const [answer, setAnswer] = useState<{ query: string; list: CommandPaletteItem[] }>({ query: '', list: [] });
   const [searching, setSearching] = useState(false);
   useEffect(() => {
-    if (!search || !open || !query.trim()) {
-      setFound([]);
+    const q = query.trim();
+    if (!hasSearch || !open || !q) {
+      setAnswer({ query: '', list: [] });
       setSearching(false);
       return undefined;
     }
     let live = true;
     setSearching(true);
     const t = setTimeout(() => {
-      Promise.resolve(search(query.trim())).then(
+      Promise.resolve(searchRef.current?.(q)).then(
         (list) => {
           if (!live) return;
-          setFound(Array.isArray(list) ? list : []);
+          setAnswer({ query: q, list: Array.isArray(list) ? list : [] });
           setSearching(false);
         },
         () => live && setSearching(false)
@@ -205,7 +212,9 @@ export default function CommandPalette(props: CommandPaletteProps) {
       live = false;
       clearTimeout(t);
     };
-  }, [query, open, search]);
+  }, [query, open, hasSearch]);
+  // only the answer to the query in the box counts: an older one can't be picked while a newer one loads
+  const found = answer.query === query.trim() ? answer.list : NO_ITEMS;
 
   const ranked = useMemo(() => {
     const own = rankCommands(items, query, limit);

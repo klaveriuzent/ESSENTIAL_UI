@@ -73,6 +73,8 @@ export { formatAmount, formatPercent } from './BudgetMeter/amount.ts';
 export type { AmountFormatOptions } from './BudgetMeter/amount.ts';
 export { downloadBytes, readCsv, readXlsx, writeXlsx } from './xlsx/xlsx.ts';
 export type { CellValue, ReadCellValue, ReadXlsxOptions, XlsxSheet } from './xlsx/xlsx.ts';
+export { xlsxChart } from './xlsx/xlsxChart.ts';
+export type { XlsxChartOptions, XlsxChartSeries } from './xlsx/xlsxChart.ts';
 export { mergeFilters, parseQuery } from './SmartFilter/smartFilterUtils.ts';
 export type { ParsedQuery, ParseQueryOptions, QueryToken, SmartFilterField, SmartFilterOption, SmartFilterPart } from './SmartFilter/smartFilterUtils.ts';
 export { validateFlow } from './FlowDiagram/flow.ts';

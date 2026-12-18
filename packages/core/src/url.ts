@@ -6,7 +6,7 @@
 
 /** The URL as the browser reads its scheme: leading control characters / spaces and every tab or newline removed. */
 // eslint-disable-next-line no-control-regex -- matching the control characters browsers skip is the point
-const normalize = (url: unknown): string => String(url).replace(/^[\u0000- ]+/, '').replace(/[\t\n\r]/g, '');
+export const normalizeUrl = (url: unknown): string => String(url).replace(/^[\u0000- ]+/, '').replace(/[\t\n\r]/g, '');
 
 const SCRIPT = /^(javascript|vbscript):/i;
 const DATA = /^data:/i;
@@ -24,7 +24,7 @@ export type UrlKind = 'link' | 'resource';
  */
 export function isUnsafeUrl(url: unknown, kind: UrlKind = 'link'): boolean {
   if (url === null || url === undefined) return false;
-  const u = normalize(url);
+  const u = normalizeUrl(url);
   return SCRIPT.test(u) || (kind === 'link' && DATA.test(u));
 }
 

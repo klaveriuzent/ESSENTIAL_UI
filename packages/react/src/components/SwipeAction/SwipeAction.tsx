@@ -158,7 +158,13 @@ export default function SwipeAction(props: SwipeActionProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
-  const [x, setX] = useState(0);
+  const [x, setXState] = useState(0);
+  // the live offset: a release can come before the render of the last move
+  const xRef = useRef(0);
+  const setX = (next: number) => {
+    xRef.current = next;
+    setXState(next);
+  };
   const [dragging, setDragging] = useState(false);
   const [sizes, setSizes] = useState({ left: 0, right: 0, width: 0 });
   const [full, setFull] = useState(false);
@@ -166,6 +172,10 @@ export default function SwipeAction(props: SwipeActionProps) {
   const drag = useRef<SwipeDrag | null>(null);
   const openSide = useRef<SwipeSide | null>(null);
   const swallowClick = useRef(false);
+  const flyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // a fly-out still running when the row unmounts must not run its action
+  useEffect(() => () => clearTimeout(flyTimer.current), []);
 
   const fullSides: FullSwipe = fullSwipe === true ? { left: true, right: true } : fullSwipe ? { [fullSwipe]: true } : {};
   const geometry = { ...sizes, fullSwipe: fullSides, fullRatio };
@@ -218,7 +228,7 @@ export default function SwipeAction(props: SwipeActionProps) {
     if (!action) return close();
     setLeaving(side);
     setX(side === 'left' ? sizes.width : -sizes.width);
-    setTimeout(
+    flyTimer.current = setTimeout(
       () => {
         setLeaving(null);
         run(action, side);
@@ -281,7 +291,7 @@ export default function SwipeAction(props: SwipeActionProps) {
     swallowClick.current = true;
     setTimeout(() => (swallowClick.current = false), 0);
     const v = e.type === 'pointerup' ? velocityOf(d.samples) : 0;
-    const outcome = settle(x, v, geometry);
+    const outcome = settle(xRef.current, v, geometry);
     if (outcome.type === 'trigger') flyOut(outcome.side);
     else if (outcome.type === 'open') {
       setFull(false);

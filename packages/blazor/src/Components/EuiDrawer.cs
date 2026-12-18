@@ -16,6 +16,8 @@ namespace EssentialUI.Blazor;
 /// <see cref="OnClose"/> or <see cref="OpenChanged"/> is bound the element does not close by itself:
 /// it calls <see cref="OnClose"/> and then <see cref="OpenChanged"/>(false) (with only
 /// <see cref="OnClose"/> the app closes it by setting <see cref="Open"/> to false).
+/// When the element closes itself, the component follows (and raises <see cref="OpenChanged"/>), so
+/// the next render with <see cref="Open"/> true opens it again, also without <c>@bind-Open</c>.
 /// The overlay renders into &lt;body&gt;: put a form inside the drawer rather than around it.
 /// Parts: root, mask, header, close, title, extra, body, footer.
 /// </summary>
@@ -99,10 +101,16 @@ public sealed class EuiDrawer : EuiComponentBase
     /// <inheritdoc />
     protected override IEnumerable<string> PreventDefaultEvents => OnClose.HasDelegate || OpenChanged.HasDelegate ? ["euiclose"] : [];
 
+    // what the element shows: the app's Open, until the element opens or closes itself
+    private bool _open;
+
+    /// <inheritdoc />
+    protected override void OnParametersSet() => _open = Open;
+
     /// <inheritdoc />
     protected override void AddAttributes(EuiAttributes a)
     {
-        a.Add("open", Open);
+        a.Add("open", _open);
         a.Add("title", Title);
         a.Add("placement", Placement);
         a.Add("size", Size);
@@ -119,10 +127,17 @@ public sealed class EuiDrawer : EuiComponentBase
         a.Add("z-index", ZIndex);
         a.AddJson("locale", Locale);
         if (OnClose.HasDelegate || OpenChanged.HasDelegate) AddHandler(a, "euiclose", HandleClose);
-        if (OpenChanged.HasDelegate)
-            AddHandler(a, "euiopenchange", e => EuiDetail.Bool(e.Detail, "open") is bool v && v != Open ? OpenChanged.InvokeAsync(v) : Task.CompletedTask);
+        AddHandler(a, "euiopenchange", HandleOpenChange);
         if (OnAfterOpenChange.HasDelegate)
             AddHandler(a, "euiafteropenchange", e => EuiDetail.Bool(e.Detail, "open") is bool v ? OnAfterOpenChange.InvokeAsync(v) : Task.CompletedTask);
+    }
+
+    // the element opened or closed itself: follow it, so setting Open to true again opens it again
+    private Task HandleOpenChange(EuiEventArgs e)
+    {
+        if (EuiDetail.Bool(e.Detail, "open") is not bool v) return Task.CompletedTask;
+        _open = v;
+        return v != Open ? OpenChanged.InvokeAsync(v) : Task.CompletedTask;
     }
 
     private async Task HandleClose(EuiEventArgs e)

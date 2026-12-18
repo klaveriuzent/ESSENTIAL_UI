@@ -5,17 +5,18 @@
  * like Vue:
  *   - props: read from the element's `static props`. Plain values (text, numbers, booleans) are
  *     written as attributes, so they are also in the server-rendered HTML (Nuxt); objects, arrays and
- *     functions are set as properties. `class`, `style`, `id`, `aria-*` and other attributes fall
+ *     functions are set as properties. On the server (where properties are not rendered) plain-data
+ *     objects and arrays of JSON props are written as JSON attributes instead, which the element reads. `class`, `style`, `id`, `aria-*` and other attributes fall
  *     through to the element, which copies class and style onto its root part.
  *   - slots: the default slot is the element's content; a named Vue slot (#title, #extra, a tab key,
  *     ...) is passed as that element slot: each element or component in it gets slot="name", text is
  *     wrapped in a <span slot="name">.
- *   - events: the element's own CustomEvents are emitted again with their detail and the original
+ *   - events: the element's own CustomEvents (its `static events`) are emitted again with their detail and the original
  *     event: @change="(detail, event) => ...". event.preventDefault() still works for cancelable ones.
  *     Events of nested elements (a select inside a card) are not taken for the outer one.
  *   - v-model: per component (`models`), e.g. v-model on <EuiInput>, v-model:open on <EuiModal>.
  */
-import { Comment, Fragment, Text, cloneVNode, defineComponent, getCurrentInstance, h, ref } from 'vue';
+import { Comment, Fragment, Text, cloneVNode, defineComponent, getCurrentInstance, h, inject, nextTick, ref, ssrContextKey } from 'vue';
 import type { DefineComponent, Prop, PropType as VuePropType, VNode } from 'vue';
 
 /** How an element prop is written: the `type` of a `static props` entry. */
@@ -79,10 +80,15 @@ export interface ModelConfig {
    * state alone decides (a checkable tag that would toggle itself)
    */
   controlled?: boolean;
+  /**
+   * the element shows the bound value only (text fields): under v-model (not .lazy) the value is set
+   * as a property, and typed text the app does not take is put back after the update
+   */
+  hold?: boolean;
 }
 
 export interface ComponentConfig {
-  /** the element's CustomEvents, emitted again */
+  /** the element's CustomEvents, emitted again (default: every event in the element's `static events`) */
   events?: string[];
   models?: ModelConfig[];
   /** extra handling of an event (modal / drawer closing under v-model:open) */
@@ -114,6 +120,16 @@ export interface EuiExposed {
  */
 export type EuiComponent = DefineComponent<Record<string, unknown>, EuiExposed> & { readonly __eui: EuiComponentMeta };
 
+/** True for a value that JSON keeps as it is: plain data, no functions, nodes, dates or class instances. */
+function jsonSafe(value: unknown): boolean {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every(jsonSafe);
+  if (typeof value !== 'object') return false;
+  const proto = Object.getPrototypeOf(value);
+  return (proto === Object.prototype || proto === null) && Object.values(value as object).every((v) => v === undefined || jsonSafe(v));
+}
+
 /** Children of a named slot, each marked with slot="name". */
 function slotted(name: string, nodes: VNode[]): VNode[] {
   const out: VNode[] = [];
@@ -139,7 +155,7 @@ function slotted(name: string, nodes: VNode[]): VNode[] {
 export function euiComponent(name: string, tag: string, Element: ElementClass, config: ComponentConfig = {}): EuiComponent {
   const defs: Record<string, PropDef> = { ...BASE_PROPS, ...(Element.props ?? {}) };
   const models = config.models ?? [];
-  const events = config.events ?? [];
+  const events = config.events ?? Object.keys(Element.events ?? {});
   const modelProps = new Set(models.map((m) => m.prop));
 
   const props: Record<string, Prop<unknown>> = {};
@@ -162,6 +178,8 @@ export function euiComponent(name: string, tag: string, Element: ElementClass, c
     setup(p, { slots, emit, expose }) {
       const host = ref<HTMLElement | null>(null);
       const vm = getCurrentInstance();
+      // server rendering (renderToString provides an SSR context): properties are not written there
+      const ssr = inject(ssrContextKey, null) != null;
       /** True when the parent listens to `name` (incl. v-model's update:x). */
       // Vue keeps listeners on the vnode as onOk / onOpenChange, and v-model:open as onUpdate:open
       const bound = (eventName: string): boolean => {
@@ -178,18 +196,30 @@ export function euiComponent(name: string, tag: string, Element: ElementClass, c
       };
       expose(exposed);
 
+      const isLazy = (m: ModelConfig): boolean => Boolean(m.prop === 'modelValue' && (p.modelModifiers as { lazy?: boolean } | undefined)?.lazy && m.lazyEvent);
+      /** v-model of a held model: its value is a property, put back when the app does not take a change */
+      const holding = (m: ModelConfig): boolean => Boolean(m.hold) && !ssr && !isLazy(m) && p[m.prop] !== undefined && bound(`update:${m.prop}`);
+
       const listener = (eventName: string) => (event: Event): void => {
         // the element's own CustomEvent only: native events of inner parts and events bubbling up from
         // nested <eui-*> elements are not this component's
         if (!(event instanceof CustomEvent) || event.target !== host.value) return;
         const detail = event.detail as EventDetail;
         for (const m of models) {
-          const lazy = m.prop === 'modelValue' && (p.modelModifiers as { lazy?: boolean } | undefined)?.lazy && m.lazyEvent;
-          const trigger = lazy ? m.lazyEvent : m.event;
+          const trigger = isLazy(m) ? m.lazyEvent : m.event;
           if (trigger !== eventName) continue;
           const listening = bound(`update:${m.prop}`);
           if (m.controlled && listening && event.cancelable) event.preventDefault();
+          const held = holding(m);
           emit(`update:${m.prop}`, m.read ? m.read(detail) : detail?.value);
+          if (held) {
+            // after Vue's update: a value the app kept (rejected or unchanged) replaces the typed text
+            void nextTick(() => {
+              const el = host.value as (HTMLElement & { value?: unknown }) | null;
+              const want = p[m.prop];
+              if (el && want !== undefined && el.value !== (want == null ? '' : String(want))) el.value = want;
+            });
+          }
         }
         config.handle?.({ event, name: eventName, emit, bound });
         if (events.includes(eventName)) emit(eventName, detail, event);
@@ -201,7 +231,12 @@ export function euiComponent(name: string, tag: string, Element: ElementClass, c
       return () => {
         let values: Record<string, unknown> = {};
         for (const prop of Object.keys(defs)) if (!modelProps.has(prop) && p[prop] !== undefined) values[prop] = p[prop];
-        for (const m of models) if (p[m.prop] !== undefined) values[m.element] = p[m.prop];
+        const asProperty = new Set<string>();
+        for (const m of models) {
+          if (p[m.prop] === undefined) continue;
+          values[m.element] = p[m.prop];
+          if (holding(m)) asProperty.add(m.element);
+        }
         if (config.mapProps) values = config.mapProps(values);
 
         const data: Record<string, unknown> = { ref: host, ...listeners };
@@ -209,9 +244,11 @@ export function euiComponent(name: string, tag: string, Element: ElementClass, c
           const def = defs[prop];
           const attr = def && def.attribute !== false ? def.attribute || kebab(prop) : null;
           const plain = value === null || ['string', 'number', 'boolean'].includes(typeof value);
-          if (attr && plain) {
+          if (attr && plain && !asProperty.has(prop)) {
             // ^ forces the attribute; "false" is the element's spelling of an explicit false
             data[`^${attr}`] = value === true ? '' : value === false ? 'false' : value === null ? null : String(value);
+          } else if (ssr && attr && def?.type === 'json' && jsonSafe(value)) {
+            data[`^${attr}`] = JSON.stringify(value);
           } else {
             data[`.${prop}`] = value;
           }

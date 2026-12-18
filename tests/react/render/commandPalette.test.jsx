@@ -65,4 +65,53 @@ describe('CommandPalette', () => {
       vi.useRealTimers();
     }
   });
+
+  it('an inline search with a parent that re-renders often still runs after the pause', async () => {
+    vi.useFakeTimers();
+    try {
+      const calls = [];
+      const view = (tick) => (
+        <CommandPalette items={items} defaultOpen hotkey={false} data-tick={tick} search={(q) => (calls.push(q), [{ key: 'PO-7', label: `PO ${q}` }])} />
+      );
+      const { rerender } = render(view(0));
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: '777' } });
+      // the parent re-renders every 100 ms, faster than the 200 ms wait
+      for (let i = 1; i <= 4; i++) {
+        await act(async () => {
+          vi.advanceTimersByTime(100);
+        });
+        rerender(view(i));
+      }
+      expect(calls).toEqual(['777']);
+      expect(screen.getByRole('option', { name: /PO 777/ })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('results of an older query are dropped while a newer one loads', async () => {
+    vi.useFakeTimers();
+    try {
+      const onSelect = vi.fn();
+      const search = vi.fn(async (q) => [{ key: `doc-${q}`, label: `Dokumen ${q}` }]);
+      render(<CommandPalette items={[]} defaultOpen hotkey={false} search={search} onSelect={onSelect} />);
+      const input = screen.getByRole('combobox');
+      fireEvent.change(input, { target: { value: 'aa' } });
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(screen.getByRole('option', { name: /Dokumen aa/ })).toBeTruthy();
+      fireEvent.change(input, { target: { value: 'bb' } });
+      expect(screen.queryByRole('option', { name: /Dokumen aa/ })).toBeNull();
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onSelect).not.toHaveBeenCalled();
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+      });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ key: 'doc-bb' }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

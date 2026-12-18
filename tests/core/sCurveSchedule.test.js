@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { baselineCumulative, criticalContractLevel, deviationLevel, milestoneReach, scheduleEarnedValue, scheduleXlsxSheet, setProgressAt, shiftScheduleDate, updateScheduleItem, letterCode, romanNumeral, scheduleCode, scheduleForecast, scheduleLayout, scheduleSheet } from '@klaveriuzent/essential-ui-core/Chart/sCurveSchedule.js';
-import { readXlsx, writeXlsx } from '@klaveriuzent/essential-ui-core/xlsx/xlsx.js';
+import { colIndex, readXlsx, writeXlsx } from '@klaveriuzent/essential-ui-core/xlsx/xlsx.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
@@ -273,10 +273,10 @@ describe('scheduleXlsxSheet', () => {
     assert.equal(cell(10, 8).style.fill, '#FEF3C7');
     // foot: plan per period, plan cum, before, actual, actual cum, deviation
     assert.equal(cell(12, 0).value, 'Plan');
-    assert.equal(cell(12, 6).formula, 'G8+G10');
+    assert.equal(cell(12, 6).formula, 'SUM(G8,G10)');
     assert.equal(cell(13, 6).formula, 'F13+G12');
     assert.equal(cell(14, 5).value, 30);
-    assert.equal(cell(15, 5).formula, 'F9+F11');
+    assert.equal(cell(15, 5).formula, 'SUM(F9,F11)');
     assert.equal(cell(16, 6).formula, 'F16+G15');
     assert.equal(cell(17, 6).formula, 'G16-G13');
     assert.equal(cell(17, 6).style.fill, '#FFE3E3');
@@ -290,6 +290,131 @@ describe('scheduleXlsxSheet', () => {
     const back = await readXlsx(await writeXlsx([sheet]));
     assert.equal(back.rows[12][6], layout.planCumulative[1]);
     close(back.rows[16][6], layout.deviation[1]);
+  });
+});
+
+/**
+ * The value of every formula cell of a sheet from scheduleXlsxSheet, by a small evaluator of what it writes:
+ * cell and range references, SUM, SUMIF(range, "<>", range), + and -.
+ */
+function evaluate(sheet) {
+  const memo = new Map();
+  const at = (ref) => {
+    const m = /^\$?([A-Z]+)\$?(\d+)$/.exec(ref);
+    return [Number(m[2]) - 1, colIndex(m[1])];
+  };
+  const raw = (r, c) => sheet.rows[r]?.[c];
+  const blank = (r, c) => {
+    const x = raw(r, c);
+    return x === null || x === undefined || (typeof x === 'object' && !x.formula && (x.value === null || x.value === undefined || x.value === ''));
+  };
+  const value = (r, c) => {
+    const key = `${r},${c}`;
+    if (memo.has(key)) return memo.get(key);
+    const x = raw(r, c);
+    let v = 0;
+    if (x && typeof x === 'object' && x.formula) v = expr(x.formula);
+    else if (typeof (x?.value ?? x) === 'number') v = x?.value ?? x;
+    memo.set(key, v);
+    return v;
+  };
+  const cellsOf = (ref) => {
+    const [a, b = a] = ref.split(':');
+    const [r1, c1] = at(a);
+    const [r2, c2] = at(b);
+    const out = [];
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) out.push([r, c]);
+    return out;
+  };
+  const args = (s) => {
+    const out = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '(') depth++;
+      else if (s[i] === ')') depth--;
+      else if (s[i] === ',' && !depth) {
+        out.push(s.slice(start, i));
+        start = i + 1;
+      }
+    }
+    return [...out, s.slice(start)];
+  };
+  // terms joined by + and - outside parentheses
+  function expr(f) {
+    let total = 0;
+    let sign = 1;
+    let depth = 0;
+    let start = 0;
+    const term = (t) => {
+      const fn = /^(SUM|SUMIF)\((.*)\)$/.exec(t);
+      if (!fn) return cellsOf(t).reduce((s, [r, c]) => s + value(r, c), 0);
+      const a = args(fn[2]);
+      if (fn[1] === 'SUM') return a.reduce((s, x) => s + expr(x), 0);
+      assert.equal(a[1], '"<>"');
+      const crit = cellsOf(a[0]);
+      return cellsOf(a[2]).reduce((s, [r, c], k) => s + (blank(...crit[k]) ? 0 : value(r, c)), 0);
+    };
+    for (let i = 0; i <= f.length; i++) {
+      const ch = f[i];
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      else if ((ch === '+' || ch === '-' || ch === undefined) && !depth) {
+        total += sign * term(f.slice(start, i));
+        sign = ch === '-' ? -1 : 1;
+        start = i + 1;
+      }
+    }
+    return total;
+  }
+  return value;
+}
+
+describe('scheduleXlsxSheet formulas', () => {
+  const texts = {
+    no: 'No', name: 'Item', weight: 'Weight', value: 'Value', duration: 'Dur', period: (n) => `W${n}`,
+    planPerPeriod: 'Plan', planCumulative: 'Plan cum', actualPerPeriod: 'Actual', actualCumulative: 'Actual cum', deviation: 'Dev',
+  };
+  /** 2,000 leaves in 200 headings (one nested), spread over 20 weeks. */
+  const big = (progress) =>
+    Array.from({ length: 200 }, (_, g) => ({
+      name: `Group ${g + 1}`,
+      children: Array.from({ length: 10 }, (_, k) => {
+        const leaf = { name: `Item ${g}.${k}`, weight: 0.05, start: `2027-01-${String(4 + ((g + k) % 3) * 7).padStart(2, '0')}`, end: '2027-03-21', ...(progress ? { progress: [10, 30, 50] } : {}) };
+        return k === 9 ? { name: 'Sub', children: [leaf] } : leaf;
+      }),
+    }));
+  const formulas = (sheet) => sheet.rows.flatMap((row, r) => row.flatMap((c, i) => (c?.formula ? [{ r, i, f: c.formula, v: c.value }] : [])));
+
+  for (const progress of [false, true]) {
+    it(`stays under the formula length limit with 2,000 items${progress ? ' and their actual rows' : ''}`, () => {
+      const layout = scheduleLayout(big(progress));
+      assert.equal(layout.rows.filter((r) => !r.group).length, 2000);
+      const sheet = scheduleXlsxSheet(layout, texts);
+      const all = formulas(sheet);
+      assert.ok(all.length > 400);
+      for (const { f } of all) assert.ok(f.length < 8192, `${f.length} characters`);
+      // the sums give the same numbers as the cached values
+      const value = evaluate(sheet);
+      for (const { r, i, v } of all) if (typeof v === 'number') close(value(r, i), v, 1e-6);
+      const pp = sheet.rows.findIndex((row) => row[0]?.value === 'Plan');
+      assert.match(sheet.rows[pp][5].formula, progress ? /^SUMIF\(\$C\$7:\$C\$\d+,"<>",F7:F\d+\)$/ : /^SUM\(F8:F\d+\)$/);
+      if (progress) assert.match(sheet.rows[pp + 2][5].formula, /^SUM\(F7:F\d+\)-F\d+$/);
+    });
+  }
+
+  it('merges neighbouring rows into ranges and keeps small sums readable', () => {
+    const items = [
+      { name: 'G', children: [{ name: 'A', weight: 30, start: '2027-01-04' }, { name: 'B', weight: 30, start: '2027-01-04' }, { name: 'S', children: [{ name: 'C', weight: 10, start: '2027-01-11' }] }, { name: 'D', weight: 30, start: '2027-01-11' }] },
+    ];
+    const sheet = scheduleXlsxSheet(scheduleLayout(items), texts);
+    // G (7), A (8), B (9), S (10), C (11), D (12): G sums its direct items, S once
+    assert.equal(sheet.rows[6][2].formula, 'SUM(C8:C10,C12)');
+    assert.equal(sheet.rows[9][2].formula, 'C11');
+    // per period: the heading rows are blank there, so the leaves make one range
+    assert.equal(sheet.rows[12][5].formula, 'SUM(F8:F12)');
+    const value = evaluate(sheet);
+    for (const { r, i, v } of formulas(sheet)) close(value(r, i), v);
   });
 });
 

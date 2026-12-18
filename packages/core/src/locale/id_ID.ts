@@ -685,6 +685,7 @@ export const idID = {
     today: 'Hari ini',
     export: 'Unduh Excel',
     sheet: 'Kurva S',
+    chartTitle: 'Kurva S',
     expandAll: 'Buka semua',
     collapseAll: 'Tutup semua',
     progress: 'Progres (%)',

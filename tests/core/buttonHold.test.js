@@ -135,3 +135,18 @@ describe('Button hold core', () => {
     assert.equal(calls.complete, 0);
   });
 });
+
+describe('holdState and holdFillStyle limits', () => {
+  it('reports 100 only when complete', () => {
+    assert.equal(holdState(0.999, 1000).percent, 99);
+    assert.equal(holdState(0.29, 1000).percent, 29);
+    assert.equal(holdState(1, 1000).percent, 100);
+    assert.equal(holdState(1.5, 1000).percent, 100);
+    assert.equal(holdState(-0.2, 1000).percent, 0);
+  });
+  it('keeps the fill within 0..1', () => {
+    assert.equal(holdFillStyle(1.5, 'center').clipPath, 'circle(71% at 50% 50%)');
+    assert.equal(holdFillStyle(-1, 'center').clipPath, 'circle(0% at 50% 50%)');
+    assert.equal(holdFillStyle(2).clipPath, 'inset(0 0% 0 0)');
+  });
+});

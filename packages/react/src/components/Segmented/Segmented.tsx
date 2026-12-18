@@ -95,6 +95,8 @@ export default function Segmented<V extends SegmentedValue = SegmentedValue>(pro
   // the thumb slides between the measured positions of the options
   const rootRef = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<CSSProperties | null>(null);
+  // measure again when the options change (order, text labels); other label changes reach the ResizeObserver
+  const optionsKey = options.map((o) => `${String(o.value)}:${typeof o.label === 'string' || typeof o.label === 'number' ? o.label : ''}`).join('|');
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
@@ -107,8 +109,10 @@ export default function Segmented<V extends SegmentedValue = SegmentedValue>(pro
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(place);
     ro.observe(root);
+    // an option whose label changed size moves the thumb too, even when the group keeps its size
+    root.querySelectorAll(':scope > label').forEach((item) => ro.observe(item));
     return () => ro.disconnect();
-  }, [current, options.length, vertical, block, size]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current, optionsKey, vertical, block, size]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = (v: SegmentedValue) => {
     if (v === current) return;

@@ -210,3 +210,38 @@ describe('SCurveSchedule fit and print', () => {
     expect(onItemsChange).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('SCurveSchedule Excel export', () => {
+  /** Clicks the download button and returns the parts of the .xlsx it saves. */
+  const download = async (ui) => {
+    const blobs = [];
+    const create = URL.createObjectURL;
+    const revoke = URL.revokeObjectURL;
+    URL.createObjectURL = (b) => (blobs.push(b), 'blob:test');
+    URL.revokeObjectURL = () => {};
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      const { getByRole, unmount } = render(ui);
+      fireEvent.click(getByRole('button', { name: /Excel/ }));
+      await vi.waitFor(() => expect(blobs.length).toBe(1));
+      unmount();
+    } finally {
+      URL.createObjectURL = create;
+      URL.revokeObjectURL = revoke;
+    }
+    const { unzip, utf8 } = await import('@klaveriuzent/essential-ui-core/xlsx/zip.js');
+    const files = await unzip(new Uint8Array(await blobs[0].arrayBuffer()));
+    return new Map([...files].map(([n, b]) => [n, utf8(b)]));
+  };
+
+  it('adds a native chart with the localized title, unless chart: false', async () => {
+    const withChart = await download(<SCurveSchedule items={items} actual={[10, 20]} exportable locale={{ chartTitle: 'Progress curve' }} />);
+    const chart = withChart.get('xl/charts/chart1.xml');
+    expect(chart).toContain('<a:t>Progress curve</a:t>');
+    expect(chart).toContain("<c:f>'S-curve'!$A$");
+    expect(new DOMParser().parseFromString(chart, 'application/xml').querySelector('parsererror')).toBeNull();
+    expect(withChart.get('xl/worksheets/sheet1.xml')).toContain('<drawing r:id="rId1"/>');
+    const without = await download(<SCurveSchedule items={items} exportable={{ chart: false }} />);
+    expect([...without.keys()].some((n) => n.includes('chart'))).toBe(false);
+  });
+});

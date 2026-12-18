@@ -56,17 +56,23 @@ export const getValue = (record: unknown, dataIndex: DataIndex | undefined): unk
 export const columnKey = (col: TableUtilColumn<never>, i: number): string =>
   col.key ?? (col.dataIndex !== undefined ? toPath(col.dataIndex).join('.') : `col-${i}`);
 
-/** Default comparison for `sorter: true`: numbers numerically, everything else as text. */
+/** Default comparison for `sorter: true`: numbers numerically, Dates by time, everything else as text. */
 // one collator for every comparison: building one per call (localeCompare with options) makes
 // sorting tens of thousands of rows take seconds
 let COLLATOR: Intl.Collator | undefined;
 const collator = () => (COLLATOR ??= new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }));
 
+// null, undefined, '', NaN and an invalid Date are blank: they sort last
+const isBlank = (v: unknown): boolean =>
+  v === null || v === undefined || v === '' || (typeof v === 'number' && Number.isNaN(v)) || (v instanceof Date && Number.isNaN(v.getTime()));
+
 export function defaultCompare(a: unknown, b: unknown): number {
   if (a === b) return 0;
-  if (a === null || a === undefined || a === '') return 1;
-  if (b === null || b === undefined || b === '') return -1;
+  const blankA = isBlank(a);
+  const blankB = isBlank(b);
+  if (blankA || blankB) return blankA && blankB ? 0 : blankA ? 1 : -1;
   if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
   if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
   return collator().compare(String(a), String(b));
 }
@@ -154,12 +160,24 @@ export function aggregate<R>(rows: R[], column: TableUtilColumn<R>): unknown {
   return undefined;
 }
 
+/** A Date as local 'YYYY-MM-DD', plus ' HH:mm' (':ss' when set) when it is not midnight; '' when invalid. */
+function dateText(d: Date): string {
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n: number): string => String(n).padStart(2, '0');
+  const day = `${String(d.getFullYear()).padStart(4, '0')}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  const h = d.getHours();
+  const m = d.getMinutes();
+  const sec = d.getSeconds();
+  if (!h && !m && !sec) return day;
+  return `${day} ${p(h)}:${p(m)}${sec ? `:${p(sec)}` : ''}`;
+}
+
 /** Plain value of a cell for export / print: column.exportValue, else the raw value (objects become ''). */
 export function exportCell<R>(record: R, column: TableUtilColumn<R>, index: number): string | number | boolean | bigint {
   const raw = getValue(record, column.dataIndex);
   const v = column.exportValue ? column.exportValue(raw, record, index) : raw;
   if (v === null || v === undefined) return '';
-  if (v instanceof Date) return v.toISOString();
+  if (v instanceof Date) return dateText(v);
   // non-objects: in practice strings, numbers, booleans (a function or symbol value is passed through as before)
   return typeof v === 'object' ? '' : (v as string | number | boolean | bigint);
 }
@@ -219,7 +237,8 @@ export function toCsv<R>(columns: readonly TableUtilColumn<R>[], rows: readonly 
   const cols = exportColumns(columns);
   const quote = (v: unknown): string => {
     const t = csvSafe(v);
-    return /[",\n\r;]/.test(t) || t !== t.trim() ? `"${t.replace(/"/g, '""')}"` : t;
+    // quote on the actual separator too (a tab, say), as well as ',' and ';' for either Excel setting
+    return /[",\n\r;]/.test(t) || (separator !== '' && t.includes(separator)) || t !== t.trim() ? `"${t.replace(/"/g, '""')}"` : t;
   };
   const lines = [cols.map((c) => quote(c.exportTitle ?? titleText(c))).join(separator)];
   rows.forEach((r, i) => lines.push(cols.map((c) => quote(exportCell(r, c, i))).join(separator)));

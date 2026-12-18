@@ -1,8 +1,10 @@
+using System.Linq.Expressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 
 namespace EssentialUI.Blazor;
 
@@ -29,13 +31,20 @@ namespace EssentialUI.Blazor;
 /// never the browser's copy of an option.
 /// With a value binding the value is always written, so the app's value drives the select; hidden
 /// inputs carry it in a native form post (one per value in multiple mode).
+/// Inside an <c>EditForm</c>, <c>@bind-Value</c> / <c>@bind-Values</c> also name the field: a change
+/// validates it, and while it has validation messages the select shows <c>status="error"</c>.
 /// Not available from .NET (JavaScript functions): optionRender, popupRender, tagRender, a custom
 /// filterOption, a column's render.
 /// Parts: root, value, placeholder, tag, search, arrow, clear, popup, header, list, group, option, empty.
 /// </summary>
 /// <typeparam name="TOption">The option type.</typeparam>
-public sealed class EuiSelect<TOption> : EuiComponentBase
+public sealed class EuiSelect<TOption> : EuiComponentBase, IDisposable
 {
+    private readonly EuiFieldValidation _validation;
+
+    /// <summary>Creates the select.</summary>
+    public EuiSelect() => _validation = new(() => _ = InvokeAsync(StateHasChanged));
+
     /// <inheritdoc />
     protected override string TagName => "eui-select";
 
@@ -59,6 +68,14 @@ public sealed class EuiSelect<TOption> : EuiComponentBase
 
     /// <summary>The values changed (<see cref="Multiple"/>), for <c>@bind-Values</c>.</summary>
     [Parameter] public EventCallback<IReadOnlyList<string>> ValuesChanged { get; set; }
+
+    /// <summary>The bound field (set by <c>@bind-Value</c>), for validation inside an <c>EditForm</c>.</summary>
+    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+
+    /// <summary>The bound field (set by <c>@bind-Values</c>), for validation inside an <c>EditForm</c>.</summary>
+    [Parameter] public Expression<Func<IReadOnlyList<string>>>? ValuesExpression { get; set; }
+
+    [CascadingParameter] private EditContext? CascadedEditContext { get; set; }
 
     /// <summary>The first value (uncontrolled, single mode).</summary>
     [Parameter] public string? DefaultValue { get; set; }
@@ -150,6 +167,16 @@ public sealed class EuiSelect<TOption> : EuiComponentBase
     private JsonTypeInfo<TOption> TypeInfo => EuiJson.Resolve(OptionTypeInfo, nameof(OptionTypeInfo));
 
     /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (Multiple) _validation.Update(CascadedEditContext, ValuesExpression);
+        else _validation.Update(CascadedEditContext, ValueExpression);
+    }
+
+    /// <summary>Stops listening to the edit context.</summary>
+    public void Dispose() => _validation.Dispose();
+
+    /// <inheritdoc />
     protected override void AddAttributes(EuiAttributes a)
     {
         _byValue = null;
@@ -199,7 +226,7 @@ public sealed class EuiSelect<TOption> : EuiComponentBase
         a.Add("popup-class-name", PopupClassName);
         a.AddJson("popup-style", PopupStyle);
         a.Add("size", Size);
-        a.Add("status", Status);
+        a.Add("status", _validation.Invalid ? FieldStatus.Error : Status);
         a.Add("disabled", Disabled);
         a.Add("variant", Variant);
         a.Add("name", Name);
@@ -220,6 +247,7 @@ public sealed class EuiSelect<TOption> : EuiComponentBase
         IReadOnlyList<string> values = raw.ValueKind == JsonValueKind.Array ? EuiDetail.Strings(raw) : EuiDetail.Text(raw) is { } one ? [one] : [];
         if (Multiple) await ValuesChanged.InvokeAsync(values);
         else await ValueChanged.InvokeAsync(values.Count > 0 ? values[0] : null);
+        _validation.NotifyChanged();
         if (OnChange.HasDelegate)
         {
             var options = new List<TOption>();

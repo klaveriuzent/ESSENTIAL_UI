@@ -255,8 +255,8 @@ export class EuiSelect extends EuiElement {
 
   set value(v: SelectValue | undefined) {
     this._own.value = v;
-    this._setFromProp(v);
     this.requestUpdate();
+    this._setFromProp(v);
   }
 
   _setFromProp(v: unknown): void {

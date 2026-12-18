@@ -349,7 +349,11 @@ function ConfirmDialog({ config, open, close }: { config: ModalFuncConfig & { ty
   const TypeIcon = icons[CONFIRM_ICONS[type]];
   const typeIcon = icon ?? (TypeIcon && <TypeIcon />);
 
+  // set at once (state lags a render), so OK pressed again while onOk is pending runs nothing (and Esc waits)
+  const busy = useRef(false);
   const ok = async () => {
+    if (busy.current) return;
+    busy.current = true;
     const result = onOk?.() as PromiseLike<unknown> | undefined;
     if (result && typeof result.then === 'function') {
       setLoading(true);
@@ -357,6 +361,7 @@ function ConfirmDialog({ config, open, close }: { config: ModalFuncConfig & { ty
         await result;
         close();
       } catch {
+        busy.current = false;
         setLoading(false); // a rejected promise keeps the dialog open
       }
     } else {
@@ -382,7 +387,10 @@ function ConfirmDialog({ config, open, close }: { config: ModalFuncConfig & { ty
           </Button>
         </>
       }
-      onCancel={withCancel ? cancel : ok}
+      // Esc only closes (as Cancel; never runs onOk), and waits while onOk is pending
+      onCancel={() => {
+        if (!busy.current) cancel();
+      }}
       afterClose={config.afterClose}
       variant={variant}
       className={config.className}

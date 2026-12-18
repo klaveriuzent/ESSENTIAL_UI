@@ -364,6 +364,21 @@ public enum ModalVariant
     Classic,
 }
 
+/// <summary>Kind of a dialog of <see cref="IEuiDialogs"/>: its icon and buttons.</summary>
+public enum DialogType
+{
+    /// <summary>A question with OK and Cancel.</summary>
+    Confirm,
+    /// <summary>Information, OK only.</summary>
+    Info,
+    /// <summary>Something went well, OK only.</summary>
+    Success,
+    /// <summary>A warning, OK only.</summary>
+    Warning,
+    /// <summary>Something went wrong, OK only.</summary>
+    Error,
+}
+
 /// <summary>What asked the modal to close.</summary>
 public enum ModalCancelTrigger
 {
@@ -578,6 +593,7 @@ public static class EuiEnum
         PaginationSize s => s switch { PaginationSize.Small => "small", _ => "default" },
         PaginationAlign a => a switch { PaginationAlign.Start => "start", PaginationAlign.Center => "center", _ => "end" },
         ModalVariant v => v switch { ModalVariant.Classic => "classic", _ => "sectioned" },
+        DialogType t => t switch { DialogType.Info => "info", DialogType.Success => "success", DialogType.Warning => "warning", DialogType.Error => "error", _ => "confirm" },
         ModalCancelTrigger t => t switch { ModalCancelTrigger.Close => "close", ModalCancelTrigger.Mask => "mask", ModalCancelTrigger.Escape => "escape", _ => "cancel" },
         DrawerPlacement p => p switch { DrawerPlacement.Left => "left", DrawerPlacement.Top => "top", DrawerPlacement.Bottom => "bottom", _ => "right" },
         DrawerSize s => s switch { DrawerSize.Large => "large", _ => "default" },

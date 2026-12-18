@@ -91,10 +91,12 @@ export interface SCurveScheduleProps extends Omit<HTMLAttributes<HTMLDivElement>
   /**
    * A "Download Excel" button. The sheet has the title, the colored table (plan blue, actual orange, holidays
    * yellow, deviation by level), totals and running totals as formulas, the summary below, frozen headers, and
-   * prints on A3 landscape. The curve itself is not in the file. title / subtitle override the sheet's top lines.
+   * prints on A3 landscape, and under it a native Excel chart: plan and actual per period as columns, their
+   * running totals (and the original plan, dashed) as lines on a 0–100 % axis; chart: false leaves it out.
+   * title / subtitle override the sheet's top lines.
    * @default false
    */
-  exportable?: boolean | { fileName?: string; title?: string; subtitle?: string };
+  exportable?: boolean | { fileName?: string; title?: string; subtitle?: string; chart?: boolean };
   /** Keys of the open groups (controlled); a closed group shows the sum of its items per period. Keys are ScheduleItem.key or the position, e.g. "1" or "3.2". */
   expandedRowKeys?: readonly string[];
   /** Groups open at first. @default every group */
@@ -158,6 +160,7 @@ const DEFAULT_LOCALE = {
   today: 'Today',
   export: 'Download Excel',
   sheet: 'S-curve',
+  chartTitle: 'S-curve',
   expandAll: 'Expand all',
   collapseAll: 'Collapse all',
   progress: 'Progress (%)',
@@ -770,6 +773,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
       monthLabel: (m) => dateText(`${m}-01`, { month: 'long', year: 'numeric' }),
       rangeLabel: (a, b) => `${dateText(a, { day: '2-digit', month: 'short' })} – ${dateText(b, { day: '2-digit', month: 'short' })}`,
       notes,
+      chart: opts.chart !== false && { title: locale.chartTitle },
     });
     const bytes = await writeXlsx([sheet]);
     const name = opts.fileName ? opts.fileName : `${locale.sheet}.xlsx`;

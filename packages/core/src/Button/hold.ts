@@ -63,14 +63,18 @@ export function holdSettings(hold: unknown): HoldSettings | null {
   };
 }
 
+// progress kept to 0..1 (NaN counts as 0)
+const clamp01 = (progress: number): number => Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+
 /**
  * Inline style of the fill at a progress (0..1): a clip that grows the chosen way, in the chosen color.
  */
 export function holdFillStyle(progress: number, direction: HoldDirection = 'right', color?: string): { clipPath: string; background: string } {
-  const rest = `${Math.round((1 - Math.min(1, Math.max(0, progress))) * 10000) / 100}%`;
+  const p = clamp01(progress);
+  const rest = `${Math.round((1 - p) * 10000) / 100}%`;
   const clipPath =
     direction === 'center'
-      ? `circle(${Math.round(progress * 7100) / 100}% at 50% 50%)` // 71% reaches the corners
+      ? `circle(${Math.round(p * 7100) / 100}% at 50% 50%)` // 71% reaches the corners
       : direction === 'left'
         ? `inset(0 0 0 ${rest})`
         : direction === 'up'
@@ -89,8 +93,16 @@ export interface HoldState {
   remaining: number;
 }
 
+// whole percent rounded down, so 100 only once the hold is complete (not at 0.995); the small
+// epsilon keeps float noise such as 0.29 * 100 = 28.999... at 29
+const percentOf = (progress: number): number => {
+  const p = clamp01(progress);
+  return p >= 1 ? 100 : Math.min(99, Math.floor(p * 100 + 1e-9));
+};
+
 export function holdState(progress: number, duration: number): HoldState {
-  return { percent: Math.round(progress * 100), remaining: Math.round(((1 - progress) * duration) / 100) / 10 };
+  const p = clamp01(progress);
+  return { percent: percentOf(p), remaining: Math.round(((1 - p) * duration) / 100) / 10 };
 }
 
 /** A text template with {percent} and {seconds} filled in, e.g. 'Hold… {seconds}s'. */
@@ -136,7 +148,7 @@ export function createHold(settings: () => HoldSettings, cb: HoldCallbacks): Hol
 
   const report = () => {
     cb.onChange(progress, holding);
-    const p = Math.round(progress * 100);
+    const p = percentOf(progress);
     if (p !== percent) {
       percent = p;
       cb.onProgress?.(p);
@@ -191,7 +203,7 @@ export function createHold(settings: () => HoldSettings, cb: HoldCallbacks): Hol
     release() {
       if (!holding) return;
       holding = false;
-      cb.onCancel?.(Math.round(progress * 100));
+      cb.onCancel?.(percentOf(progress));
       cb.onChange(progress, false);
       last = -1;
       stop();

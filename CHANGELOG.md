@@ -101,6 +101,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - CI: the accessibility check also runs every demo in the dark theme.
 - Docs: an "On this page" outline beside the content on wide screens (built with Anchor): each component on
   the page, its examples and its API, with the part being read marked while scrolling.
+- SCurveSchedule: the Excel export now includes a native Excel S-curve chart (plan and actual weight per
+  period as columns, cumulative plan, actual and original plan as lines on a 0–100 % axis). It reads the
+  sheet's own rows, so it redraws when numbers are edited; the actual line stops at the last reported period.
+  `exportable={{ chart: false }}` leaves it out. New locale key `chartTitle`.
+- Core: `xlsxChart()` and `XlsxSheet.charts` for native column and line charts in `writeXlsx`;
+  `scheduleXlsxSheet` option `chart`.
+- Blazor: fields work with `EditForm`: `@bind-Value` validates the field on change and shows
+  `status="error"` while it has validation messages (Input family, Select incl. `@bind-Values`, DatePicker,
+  RangePicker).
+- Blazor: `IEuiDialogs` service (registered by `AddEssentialUI()`) with `ConfirmAsync`, `InfoAsync`,
+  `SuccessAsync`, `WarningAsync`, `ErrorAsync` and `ShowAsync`, returning the answer as `Task<bool>`.
+- Blazor: `EuiTable` `CacheData` reuses the rows' and columns' JSON while the same `DataSource` and
+  `Columns` objects are passed (large lists, parents that re-render often); `Refresh()` writes them again.
 
 ### Changed
 
@@ -111,6 +124,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SwipeAction: tapping the outer action of a side with `fullSwipe` flies the content out first, as a long
   swipe does, then runs it.
 - Modal: the enter animation also rises a little, and open / close take 250 ms (was 200 ms).
+- Modal.confirm / info / success / warning / error (React and Web Components): Esc only closes the dialog,
+  as Cancel does (`onCancel` runs). It no longer runs `onOk` when there is no Cancel button, and it waits
+  while `onOk` is pending.
+- Vue: `v-model` on EuiInput, InputPassword, InputSearch and Textarea is fully controlled: text the app
+  rejects or changes is put back.
+- Vue: every component takes its events from its element, so wrappers and elements can't drift apart.
+- Web Components: element props are resolved once per change instead of on every read (faster pointer, click
+  and table handlers).
+- CI: the Web Components bundle budget is 105 kB gzip (was 104) for the fixes in this release.
 
 ### Fixed
 
@@ -131,6 +153,67 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   in CI, added on 2026-12-11, failed on these from the start; all demos now pass in both themes.
 - CI: the size budgets for Button (6 → 8 kB gzip) and Table (52 → 54 kB) are raised on purpose for Button
   `hold`, which had made the build job fail since 2026-12-17.
+- Fixed from the 2026-12-18 audit:
+  - Table: sorting orders Date values by time; NaN and invalid Dates sort last like empty cells, also in
+    descending order.
+  - Table CSV export: dates are written as local `YYYY-MM-DD` (plus `HH:mm[:ss]` when not midnight) instead
+    of UTC, an invalid Date becomes an empty cell instead of stopping the export, and values containing the
+    chosen separator (e.g. tab) are quoted.
+  - Table: ending a column resize by lost pointer capture or by unmounting restores the cursor and removes
+    the drag listeners.
+  - ImportWizard: UTF-8 and UTF-16 (LE / BE) files with a byte order mark are read correctly.
+  - LineItems: amounts round the same way as `roundAmount` (half away from zero, without float noise), so
+    LineItems and TaxSummary agree (1.005 → 1.01, -2.5 → -3).
+  - `writeXlsx`: empty, reserved ("History") and duplicate sheet names are fixed up; NaN, Infinity and
+    invalid dates are written as empty cells; text that looks like `_xHHHH_` survives a round trip; text
+    over 32,767 characters is cut. `readXlsx` reads ISO date cells and empty text cells (null).
+  - SCurveSchedule Excel export: totals use range sums, so schedules with thousands of items stay under
+    Excel's 8,192-character formula limit.
+  - DatePicker: `parseISO` / `toISO` handle years below 100 (0050 no longer becomes 1950).
+  - `formatCountdown`: `SSS` shows the milliseconds zero-padded to 3 digits (5500 → "500").
+  - Button hold: the percent reaches 100 only when the hold completes; the fill style clamps progress.
+  - Modal, Drawer, BottomSheet: changing `keyboard`, `mask` or `dismissible` while open no longer steals
+    focus from inputs, briefly releases the scroll lock, or makes Esc close the dialog instead of a popup
+    opened inside it.
+  - Modal.confirm and friends: OK pressed again while `onOk` is pending no longer runs it a second time.
+  - DocumentViewer: `data:` URLs hidden by tabs or control characters are blocked, and text files are shown
+    in a sandboxed frame.
+  - CommandPalette: an inline `search` function runs even while the parent re-renders, and results of an
+    older query can't be picked while a newer one is loading.
+  - Form `draft`: the last changes are saved when the form unmounts or the page is hidden, a pending save
+    stays under its own key when `key` changes, and `restore: 'auto'` calls `onRestore` once in StrictMode.
+  - SwipeAction: a long swipe no longer runs its action after the row is unmounted, and a fast swipe
+    settles where the finger was released.
+  - Select: clearing a single select stores the same empty value it reports to onChange.
+  - Compare: with `trigger="hover"`, dragging the handle calls onChange once per move instead of twice.
+  - Segmented: the thumb follows option label changes even when the number of options stays the same.
+  - Splitter: a collapsed panel stays collapsed when other panels are added or removed.
+  - Affix: changing `target` moves the scroll listeners to the new scroll area.
+  - Vue: `EuiButton` emits `hold-start`, `hold-cancel` and `hold-progress`.
+  - Vue SSR: plain-data object props (items, options, dataSource, …) are written as JSON attributes, so
+    Tabs, Select, Table and Anchor are no longer empty in server-rendered HTML.
+  - Web Components: `show()` on a modal or drawer rendered with `open="false"` opens it.
+  - Blazor: `EuiModal` / `EuiDrawer` follow the element when it closes itself and raise `OpenChanged`, so
+    setting `Open` to true again reopens them.
+
+### Known issues
+
+Found in the audit of 2026-12-18 and not solved yet. Move an entry to "Fixed" when it is solved.
+
+- DocumentViewer: a file whose name or type says PDF is shown in an unsandboxed frame (the browser's PDF
+  viewer does not run in a sandbox), even if the file is really HTML.
+- Web Components, Vue, Blazor: 19 of the React components exist there; the other 95 (Form, Checkbox, Switch,
+  Tooltip, Message, Pagination, the business components, ...) are React only.
+- Web Components Table: no expandable rows, summary, virtual scroll, resizable columns or export; no slotted
+  cells, so Blazor `TableColumn` has no cell template (needs `slotTarget` per cell in `table.ts`).
+- Blazor `EuiSelect`: values are text only; a typed `EuiSelectOf<TOption, TValue>` is proposed.
+- Web Components bundle: about 16 kB could be saved by loading only the locale texts the elements use
+  (~5.7 kB) and loading the full icon set on first use of an unknown `icon` name (~10.9 kB).
+- Vue: one-way `:open="true"` can't reopen a modal the user closed (Vue sees no change); use `v-model:open`.
+- Blazor: one-way `Open="true"` (no `OpenChanged`) reopens the modal on every re-render of the parent.
+- Splitter: a first pointer move ignored at drag start was suspected but could not be reproduced.
+- SCurveSchedule Excel chart: not yet opened in real Excel / LibreOffice (only checked by XML tools); the
+  `SUMIF` path for very large schedules with progress is unverified in LibreOffice.
 
 ## [0.6.0] - 2026-12-10
 

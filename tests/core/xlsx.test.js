@@ -228,3 +228,52 @@ describe('writeXlsx looks, formulas and page', () => {
     assert.ok(files.get('xl/styles.xml').includes('<fills count="2">'));
   });
 });
+
+describe('writeXlsx edge cases', () => {
+  it('cleans sheet names: empty, apostrophes, History, duplicates in any case, 31 characters', async () => {
+    const names = ['', "'Quoted'", 'history', 'Data', 'DATA', 'x'.repeat(40), 'X'.repeat(40), 'a/b', '[]', 'Sheet1'];
+    const bytes = await writeXlsx(names.map((name) => ({ name, rows: [[1]] })));
+    const { sheetNames } = await readXlsx(bytes);
+    assert.deepEqual(sheetNames, ['Sheet1', 'Quoted', 'history (2)', 'Data', 'DATA (2)', 'x'.repeat(31), `${'X'.repeat(27)} (2)`, 'a b', 'Sheet9', 'Sheet1 (2)']);
+    for (const n of sheetNames) assert.ok(n.length <= 31);
+    assert.equal((await readXlsx(await writeXlsx([{ name: "''", rows: [] }]))).sheetNames[0], 'Sheet1');
+  });
+
+  it('writes NaN, Infinity and invalid dates as empty cells', async () => {
+    const bad = new Date('nope');
+    const bytes = await writeXlsx([{ rows: [[NaN, Infinity, -Infinity, bad, 1], [{ value: NaN, style: { bold: true } }, { value: bad }, { value: Infinity, formula: 'A1' }]] }]);
+    const sheet = nodeUnzip(bytes).get('xl/worksheets/sheet1.xml');
+    assert.ok(!/NaN|Infinity|Invalid/.test(sheet + nodeUnzip(bytes).get('xl/sharedStrings.xml')));
+    const back = await readXlsx(bytes);
+    assert.deepEqual(back.rows[0], [null, null, null, null, 1]);
+    assert.deepEqual(back.rows[1].slice(0, 2), [null, null]);
+  });
+
+  it('keeps text that looks like an _xHHHH_ escape', async () => {
+    const texts = ['_x0041_', 'a_x00e9_b', '_x005F_', 'x_x000D_'];
+    const bytes = await writeXlsx([{ rows: [texts, [{ value: '_x0041_', formula: '"_x0041_"' }]] }]);
+    assert.ok(nodeUnzip(bytes).get('xl/sharedStrings.xml').includes('_x005F_x0041_'));
+    const back = await readXlsx(bytes);
+    assert.deepEqual(back.rows[0], texts);
+    assert.equal(back.rows[1][0], '_x0041_');
+  });
+
+  it('cuts text to the 32,767 characters a cell holds', async () => {
+    const back = await readXlsx(await writeXlsx([{ rows: [['a'.repeat(40000), `${'b'.repeat(32766)}😀`]] }]));
+    assert.equal(back.rows[0][0].length, 32767);
+    assert.equal(back.rows[0][1], 'b'.repeat(32766)); // a character is not cut in half
+  });
+
+  it('reads ISO date cells and shared-string cells without a value', async () => {
+    const files = await unzip(await writeXlsx([{ rows: [[1]] }]));
+    const sheet = new TextDecoder()
+      .decode(files.get('xl/worksheets/sheet1.xml'))
+      .replace(/<sheetData>.*<\/sheetData>/, '<sheetData><row r="1"><c r="A1" t="d"><v>2026-03-05T08:30:00</v></c><c r="B1" t="d"><v>2026-03-05</v></c><c r="C1" t="s"/><c r="D1" t="d"><v>soon</v></c></row></sheetData>');
+    const bytes = await zip([...files].map(([name, data]) => ({ name, data: name === 'xl/worksheets/sheet1.xml' ? sheet : data })));
+    const [row] = (await readXlsx(bytes)).rows;
+    assert.deepEqual(row[0], new Date(2026, 2, 5, 8, 30));
+    assert.deepEqual(row[1], new Date(2026, 2, 5));
+    assert.equal(row[2], null);
+    assert.equal(row[3], 'soon');
+  });
+});

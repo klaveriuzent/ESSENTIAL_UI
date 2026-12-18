@@ -132,13 +132,17 @@ export default function Splitter(props: SplitterProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [avail, setAvail] = useState(0); // px for the panels (container minus the dividers)
   const [inner, setInner] = useState<number[] | null>(null);
-  const [collapsed, setCollapsed] = useState<Record<number, number>>({}); // panel index -> size before it was collapsed
+  // panel key -> size before it was collapsed; by key, so it stays with its panel when others come or go
+  const [collapsed, setCollapsed] = useState<Record<string, number>>({});
+  const ids = panels.map((p, i) => String(p.key ?? i));
+  const idOf = (i: number) => ids[i] ?? String(i);
+  const isCollapsed = (i: number) => idOf(i) in collapsed;
   const [drag, setDrag] = useState<number | null>(null); // index of the divider being dragged
   const dragStart = useRef<{ pos: number; sizes: number[] } | null>(null);
   const sizesRef = useRef<number[] | null>(null);
 
   const { min, max } = limitsOf(panels, avail);
-  const locked = panels.map((_, i) => i in collapsed);
+  const locked = panels.map((_, i) => isCollapsed(i));
   const sizes = controlled && avail ? initialSizes(panels.map((p) => ({ ...p, defaultSize: p.size })), avail) : inner;
   sizesRef.current = sizes;
 
@@ -162,7 +166,14 @@ export default function Splitter(props: SplitterProps) {
     // read now: the updater below runs later, after lastAvail has already moved on
     const before = lastAvail.current;
     setInner((prev) => {
-      if (!prev || prev.length !== n) return initialSizes(panels, avail);
+      if (!prev || prev.length !== n) {
+        // new panels: start over, but panels still collapsed stay folded
+        let next = initialSizes(panels, avail);
+        panels.forEach((_, i) => {
+          if (isCollapsed(i) && n > 1) next = collapse(next, i, i < n - 1 ? i + 1 : i - 1);
+        });
+        return next;
+      }
       if (before === avail) return prev;
       return rescale(prev, avail, limitsOf(panels, avail).min, limitsOf(panels, avail).max, locked);
     });
@@ -194,7 +205,7 @@ export default function Splitter(props: SplitterProps) {
     const next = moveDivider(dragStart.current.sizes, d, delta, min, max);
     // dragging a collapsed panel open un-collapses it
     if (Object.keys(collapsed).length) {
-      const still = Object.fromEntries(Object.entries(collapsed).filter(([i]) => next[Number(i)] === 0));
+      const still = Object.fromEntries(Object.entries(collapsed).filter(([id]) => next[ids.indexOf(id)] === 0));
       if (Object.keys(still).length !== Object.keys(collapsed).length) setCollapsed(still);
     }
     commit(next);
@@ -221,20 +232,20 @@ export default function Splitter(props: SplitterProps) {
   const toggleCollapse = (i: number, neighbour: number) => {
     if (!sizes) return;
     let next: number[];
-    let nextCollapsed: Record<number, number>;
-    if (i in collapsed) {
-      next = expand(sizes, i, collapsed[i], neighbour, min);
+    let nextCollapsed: Record<string, number>;
+    if (isCollapsed(i)) {
+      next = expand(sizes, i, collapsed[idOf(i)], neighbour, min);
       nextCollapsed = { ...collapsed };
-      delete nextCollapsed[i];
+      delete nextCollapsed[idOf(i)];
     } else {
       next = collapse(sizes, i, neighbour);
-      nextCollapsed = { ...collapsed, [i]: sizes[i] };
+      nextCollapsed = { ...collapsed, [idOf(i)]: sizes[i] };
     }
     setCollapsed(nextCollapsed);
     commit(next);
     onResizeEnd?.(next);
     onCollapse?.(
-      panels.map((_, k) => k in nextCollapsed),
+      ids.map((id) => id in nextCollapsed),
       next
     );
   };
@@ -283,15 +294,15 @@ export default function Splitter(props: SplitterProps) {
 
   const arrow = (towardStart: boolean) => (vertical ? (towardStart ? ChevronUp : ChevronDown) : towardStart ? ChevronLeft : ChevronRight);
   const collapseButton = (i: number, neighbour: number, towardStart: boolean) => {
-    const isCollapsed = i in collapsed;
+    const folded = isCollapsed(i);
     // collapsed: the arrow points away, to pull the panel back out
-    const Icon = arrow(isCollapsed ? !towardStart : towardStart);
+    const Icon = arrow(folded ? !towardStart : towardStart);
     return (
       <button
         type="button"
         tabIndex={-1}
-        aria-label={isCollapsed ? locale.expand : locale.collapse}
-        title={isCollapsed ? locale.expand : locale.collapse}
+        aria-label={folded ? locale.expand : locale.collapse}
+        title={folded ? locale.expand : locale.collapse}
         onPointerDown={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
         onClick={() => toggleCollapse(i, neighbour)}
@@ -303,11 +314,11 @@ export default function Splitter(props: SplitterProps) {
           vertical ? 'h-5 w-7' : 'h-7 w-5',
           // hidden ones let the pointer through, so a drag can start anywhere on the divider;
           // touch screens have no hover, so there they always show
-          isCollapsed
+          folded
             ? 'opacity-100'
             : 'pointer-events-none opacity-0 group-hover/divider:pointer-events-auto group-hover/divider:opacity-100 group-focus-visible/divider:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100',
           // a collapsed panel at either end leaves the divider on the edge: move the button inside
-          isCollapsed && (i === 0 ? (vertical ? 'translate-y-3' : 'translate-x-3') : i === n - 1 ? (vertical ? '-translate-y-3' : '-translate-x-3') : '')
+          folded && (i === 0 ? (vertical ? 'translate-y-3' : 'translate-x-3') : i === n - 1 ? (vertical ? '-translate-y-3' : '-translate-x-3') : '')
         ))}
       >
         <Icon className="size-3.5" strokeWidth={2.5} />
@@ -317,13 +328,13 @@ export default function Splitter(props: SplitterProps) {
 
   const out: ReactElement[] = [];
   panels.forEach((p, i) => {
-    const isCollapsed = i in collapsed;
+    const folded = isCollapsed(i);
     out.push(
       <div
         key={p.key ?? `p${i}`}
-        inert={isCollapsed || undefined}
-        aria-hidden={isCollapsed || undefined}
-        {...slot('panel', cx('relative min-h-0 min-w-0 overflow-auto', isCollapsed && 'overflow-hidden', p.className), panelStyle(p, i))}
+        inert={folded || undefined}
+        aria-hidden={folded || undefined}
+        {...slot('panel', cx('relative min-h-0 min-w-0 overflow-auto', folded && 'overflow-hidden', p.className), panelStyle(p, i))}
         style={{ ...slot.sty('panel', panelStyle(p, i)), ...p.style }}
       >
         {p.children}

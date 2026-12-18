@@ -39,4 +39,15 @@ describe('DocumentViewer', () => {
     expect(screen.getByText('This address cannot be shown.')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Download' })).toBeNull();
   });
+
+  it('blocks data: pages hidden by tabs or control characters; text files load sandboxed', () => {
+    const { rerender } = render(<DocumentViewer files={[{ key: 'a', name: 'a.txt', url: 'da\tta:text/html,<script>parent.x=1</script>' }]} />);
+    expect(document.querySelector('iframe')).toBeNull();
+    rerender(<DocumentViewer files={[{ key: 'b', name: 'b.txt', url: '\u0001data:text/html,<script>parent.x=1</script>' }]} />);
+    expect(document.querySelector('iframe')).toBeNull();
+    rerender(<DocumentViewer files={[{ key: 'c', name: 'c.txt', url: 'https://files.example/c.txt' }]} />);
+    expect(document.querySelector('iframe').getAttribute('sandbox')).toBe('');
+    rerender(<DocumentViewer files={[{ key: 'd', name: 'd.pdf', url: 'https://files.example/d.pdf' }]} />);
+    expect(document.querySelector('iframe').hasAttribute('sandbox')).toBe(false);
+  });
 });

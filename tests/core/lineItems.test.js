@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { amountOf, newLineKey, totals } from '@klaveriuzent/essential-ui-core/LineItems/lineItems.js';
+import { roundAmount } from '@klaveriuzent/essential-ui-core/TaxSummary/tax.js';
 
 describe('LineItems totals', () => {
   const rows = [
@@ -51,5 +52,14 @@ describe('LineItems totals', () => {
     assert.equal(amountOf({ qty: '0x10', price: 1 }), 0);
     assert.equal(amountOf({ qty: '1e3', price: 1 }), 0);
     assert.equal(totals(rows, { discount: NaN }).discount, 0);
+  });
+});
+
+describe('amountOf rounding', () => {
+  it('rounds like roundAmount: half away from zero, float noise removed', () => {
+    assert.equal(amountOf({ qty: 1.005, price: 1 }, 2), 1.01);
+    assert.equal(roundAmount(1.005, 'round', 2), 1.01);
+    assert.equal(amountOf({ qty: -1, price: 2.5 }), -3);
+    assert.equal(amountOf({ qty: 1, price: 2.5 }), 3);
   });
 });

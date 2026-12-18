@@ -1,19 +1,25 @@
 // Totals for LineItems (plain .js so node:test can check it).
 
+// tax.ts imports this file too: isAmount and toAmount are function declarations so they exist
+// before either module has finished loading, whichever is imported first
+import { roundAmount } from '../TaxSummary/tax.ts';
+
 const NUMERIC_TEXT = /^[+-]?(\d+\.?\d*|\.\d+)$/;
 /**
  * Whether a value counts as a number in totals: a finite number, or text that is a plain decimal number ("5", "12.5").
  */
-export const isAmount = (v: unknown): v is number | string => (typeof v === 'number' ? Number.isFinite(v) : typeof v === 'string' && NUMERIC_TEXT.test(v.trim()));
+export function isAmount(v: unknown): v is number | string {
+  return typeof v === 'number' ? Number.isFinite(v) : typeof v === 'string' && NUMERIC_TEXT.test(v.trim());
+}
 /**
  * A value as a number for totals: numbers and numeric text ("12.5") as they are; NaN, Infinity and anything else 0.
  */
-export const toAmount = (v: unknown): number => (isAmount(v) ? Number(typeof v === 'string' ? v.trim() : v) : 0);
+export function toAmount(v: unknown): number {
+  return isAmount(v) ? Number(typeof v === 'string' ? v.trim() : v) : 0;
+}
 const num = toAmount;
-const round = (v: number, precision: number): number => {
-  const f = 10 ** precision;
-  return Math.round(v * f) / f;
-};
+// same rounding as computeTax: half away from zero, float noise removed first
+const round = (v: number, precision: number): number => roundAmount(v, 'round', precision);
 
 /** One line: quantity and unit price (numeric text such as "12.5" counts). */
 export interface LineAmountInput {

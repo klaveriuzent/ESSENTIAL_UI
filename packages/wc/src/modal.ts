@@ -236,7 +236,9 @@ export class EuiModal extends EuiElement {
   _setOpen(value: boolean): void {
     if (!!this.prop('open') === value) return;
     if (Object.prototype.hasOwnProperty.call(this._own, 'open')) this._own.open = value;
-    this.toggleAttribute('open', value);
+    // not toggleAttribute: it would keep an open="false" attribute when opening
+    if (value) this.setAttribute('open', '');
+    else this.removeAttribute('open');
     this.requestUpdate();
     this.emit('open-change', { open: value } satisfies OpenChangeDetail);
   }
@@ -532,11 +534,11 @@ function openStatic(type: ModalFuncType, config: ModalFuncConfig = {}): ModalFun
 
   modal.append(row, okBtn);
   draw();
-  // Esc (the only other way the modal cancels here): Cancel, or OK when there is no Cancel
+  // Esc (the only other way the modal cancels here) only closes, as Cancel: it never runs onOk,
+  // and waits while onOk is pending
   modal.addEventListener('cancel', (e) => {
     e.preventDefault();
-    if (type === 'confirm' || current.okCancel) cancel();
-    else ok();
+    if (!loading) cancel();
   });
   modal.addEventListener('after-close', () => {
     current.afterClose?.();

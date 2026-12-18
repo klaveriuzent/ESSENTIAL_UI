@@ -1,11 +1,14 @@
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using EssentialUI.Blazor;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.JSInterop;
 
 // Renders each component to HTML and checks the markup. Exit code 1 when a check fails.
 var failures = new List<string>();
@@ -615,6 +618,196 @@ Check("conversations: items, active key, search",
     r.Dispose();
 }
 
+// ---------- EditForm: the bound field is validated on change and shows status="error" while invalid
+{
+    var model = new FormModel();
+    var ctx = new EditContext(model);
+    var messages = new ValidationMessageStore(ctx);
+    RenderFragment Field<T>(Dictionary<string, object?> parameters) where T : IComponent => b =>
+    {
+        b.OpenComponent<T>(0);
+        b.AddMultipleAttributes(1, parameters!);
+        b.CloseComponent();
+    };
+    Dictionary<string, object?> InForm(RenderFragment field) => new() { ["Value"] = ctx, ["IsFixed"] = false, ["ChildContent"] = field };
+
+    messages.Add(new FieldIdentifier(model, nameof(FormModel.Vendor)), "Vendor is required");
+    messages.Add(new FieldIdentifier(model, nameof(FormModel.Delivery)), "Pick a date");
+    messages.Add(new FieldIdentifier(model, nameof(FormModel.Period)), "Pick a period");
+    html = await Render<CascadingValue<EditContext>>(InForm(b =>
+    {
+        Field<EuiInput>(new() { ["Value"] = model.Vendor, ["ValueChanged"] = Cb<string>(v => model.Vendor = v), ["ValueExpression"] = (Expression<Func<string?>>)(() => model.Vendor), ["Status"] = FieldStatus.Warning })(b);
+        Field<EuiTextarea>(new() { ["Value"] = model.Note, ["ValueChanged"] = Cb<string>(v => model.Note = v), ["ValueExpression"] = (Expression<Func<string?>>)(() => model.Note), ["Status"] = FieldStatus.Warning })(b);
+        Field<EuiSelect<SelectOption>>(new() { ["Value"] = model.Vendor, ["ValueChanged"] = Cb<string?>(v => model.Vendor = v), ["ValueExpression"] = (Expression<Func<string?>>)(() => model.Vendor) })(b);
+        Field<EuiDatePicker>(new() { ["Value"] = model.Delivery, ["ValueChanged"] = Cb<string?>(v => model.Delivery = v), ["ValueExpression"] = (Expression<Func<string?>>)(() => model.Delivery) })(b);
+        Field<EuiRangePicker>(new() { ["Value"] = model.Period, ["ValueChanged"] = Cb<DateRange?>(v => model.Period = v), ["ValueExpression"] = (Expression<Func<DateRange?>>)(() => model.Period) })(b);
+    }));
+    Check("edit form: fields with messages show status=\"error\" (over their own status); a valid field keeps its own status",
+        html == "<eui-input value=\"\" status=\"error\"></eui-input><eui-textarea value=\"\" status=\"warning\"></eui-textarea><eui-select value=\"null\" status=\"error\"></eui-select>"
+        + "<eui-date-picker value=\"\" status=\"error\"></eui-date-picker><eui-range-picker value=\"null\" status=\"error\"></eui-range-picker>", html);
+    html = await Render<EuiInput>(new() { ["Value"] = "x", ["ValueExpression"] = (Expression<Func<string?>>)(() => model.Vendor) });
+    Check("edit form: without an EditForm the expression changes nothing", html == "<eui-input value=\"x\"></eui-input>", html);
+    // a new form for the interactive checks (the static renderer above keeps its components alive)
+    ctx = new EditContext(model);
+    messages = new ValidationMessageStore(ctx);
+    var r = new CaptureRenderer();
+    var changed = new List<string>();
+    ctx.OnFieldChanged += (_, e) => changed.Add(e.FieldIdentifier.FieldName);
+    await r.Render<CascadingValue<EditContext>>(InForm(b =>
+    {
+        Field<EuiInput>(new() { ["Value"] = model.Vendor, ["ValueChanged"] = Cb<string>(v => model.Vendor = v), ["ValueExpression"] = (Expression<Func<string?>>)(() => model.Vendor) })(b);
+    }));
+    var validBefore = !r.Attributes.ContainsKey("status");
+    await r.Fire("oneuiinput", "{\"value\":\"PT Alfa Jaya\"}");
+    var notified = changed is ["Vendor"] && model.Vendor == "PT Alfa Jaya";
+    await r.Dispatcher.InvokeAsync(() => { messages.Add(new FieldIdentifier(model, nameof(FormModel.Vendor)), "Unknown vendor"); ctx.NotifyValidationStateChanged(); });
+    var shownError = r.Attributes.TryGetValue("status", out var st) && st as string == "error";
+    await r.Dispatcher.InvokeAsync(() => { messages.Clear(); ctx.NotifyValidationStateChanged(); });
+    var cleared = !r.Attributes.ContainsKey("status");
+    r.Dispose();
+    var handlerField = typeof(EditContext).GetField(nameof(EditContext.OnValidationStateChanged), BindingFlags.Instance | BindingFlags.NonPublic);
+    var handlers = handlerField?.GetValue(ctx) as Delegate;
+    Check("edit form: input change notifies the field; validation state re-renders status; dispose unsubscribes",
+        validBefore && notified && shownError && cleared && handlerField is not null && handlers is null, $"{validBefore} {notified} {shownError} {cleared} {handlerField} {handlers?.GetInvocationList().Length}");
+
+    r = new CaptureRenderer();
+    changed.Clear();
+    await r.Render<CascadingValue<EditContext>>(InForm(b =>
+    {
+        Field<EuiSelect<SelectOption>>(new() { ["Multiple"] = true, ["Values"] = model.Items, ["ValuesChanged"] = Cb<IReadOnlyList<string>>(v => model.Items = v), ["ValuesExpression"] = (Expression<Func<IReadOnlyList<string>>>)(() => model.Items) })(b);
+    }));
+    await r.Fire("oneuichange", "{\"value\":[\"chair\"]}");
+    Check("edit form: select @bind-Values notifies its field", changed is ["Items"] && model.Items is ["chair"], string.Join(",", changed));
+    r.Dispose();
+
+    r = new CaptureRenderer();
+    changed.Clear();
+    await r.Render<CascadingValue<EditContext>>(InForm(b =>
+    {
+        Field<EuiDatePicker>(new() { ["Value"] = model.Delivery, ["ValueChanged"] = Cb<string?>(v => model.Delivery = v), ["ValueExpression"] = (Expression<Func<string?>>)(() => model.Delivery) })(b);
+        Field<EuiRangePicker>(new() { ["Value"] = model.Period, ["ValueChanged"] = Cb<DateRange?>(v => model.Period = v), ["ValueExpression"] = (Expression<Func<DateRange?>>)(() => model.Period) })(b);
+    }));
+    await r.Fire("oneuichange", "{\"value\":[\"2026-01-01\",\"2026-01-31\"],\"dateStrings\":[]}"); // the range picker's handler (last one wins)
+    Check("edit form: range picker change notifies its field", changed is ["Period"] && model.Period == new DateRange("2026-01-01", "2026-01-31"), string.Join(",", changed));
+    r.Dispose();
+}
+
+// ---------- table: rows are written on every render by default; with CacheData only when the data changes
+{
+    var r0 = new CaptureRenderer();
+    var plain = new CountingRows(orders);
+    RenderFragment Plain() => b =>
+    {
+        b.OpenComponent<EuiTable<Order>>(0);
+        b.AddComponentParameter(1, "DataSource", plain);
+        b.AddComponentParameter(2, "ItemTypeInfo", TestJson.Default.Order);
+        b.AddComponentParameter(3, "Columns", columns);
+        b.AddComponentParameter(4, "RowKey", "no");
+        b.CloseComponent();
+    };
+    await r0.Render<Host>(new() { ["ChildContent"] = Plain() });
+    plain.Rows.Add(new Order("PO-009", "PT Gamma Sentosa", 500m)); // changed in place
+    await r0.Render<Host>(new() { ["ChildContent"] = Plain() });
+    Check("table: without CacheData a list changed in place shows on the next render", plain.Enumerations == 2 && (r0.Attributes["data-source"] as string)!.Contains("PO-009"), $"{plain.Enumerations}");
+    r0.Dispose();
+}
+{
+    var r = new CaptureRenderer();
+    var data = new CountingRows(orders);
+    EuiTable<Order>? table = null;
+    RenderFragment TableOf(IEnumerable<Order> rows, IReadOnlyList<TableColumn> cols) => b =>
+    {
+        b.OpenComponent<EuiTable<Order>>(0);
+        b.AddComponentParameter(1, "DataSource", rows);
+        b.AddComponentParameter(2, "ItemTypeInfo", TestJson.Default.Order);
+        b.AddComponentParameter(3, "Columns", cols);
+        b.AddComponentParameter(4, "RowKey", "no");
+        b.AddComponentParameter(5, "CacheData", true);
+        b.AddComponentReferenceCapture(6, c => table = (EuiTable<Order>)c);
+        b.CloseComponent();
+    };
+    await r.Render<Host>(new() { ["ChildContent"] = TableOf(data, columns) });
+    await r.Render<Host>(new() { ["ChildContent"] = TableOf(data, columns) }); // a parent re-render, same data
+    var once = data.Enumerations == 1;
+    data.Rows.Add(new Order("PO-003", "PT Gamma Sentosa", 500m)); // changed in place: not seen until Refresh
+    await r.Render<Host>(new() { ["ChildContent"] = TableOf(data, columns) });
+    var stillOnce = data.Enumerations == 1 && !(r.Attributes["data-source"] as string)!.Contains("PO-003");
+    await r.Dispatcher.InvokeAsync(() => table!.Refresh());
+    var refreshed = data.Enumerations == 2 && (r.Attributes["data-source"] as string)!.Contains("PO-003");
+    var other = new CountingRows(orders);
+    await r.Render<Host>(new() { ["ChildContent"] = TableOf(other, [new TableColumn("Vendor", "vendor")]) });
+    var newData = other.Enumerations == 1 && !(r.Attributes["data-source"] as string)!.Contains("PO-003") && (r.Attributes["columns"] as string) == "[{\"title\":\"Vendor\",\"dataIndex\":\"vendor\"}]";
+    Check("table: with CacheData the same DataSource is not serialized again on re-render; Refresh and a new list or columns are", once && stillOnce && refreshed && newData, $"{once} {stillOnce} {refreshed} {newData}");
+    r.Dispose();
+}
+
+// ---------- modal / drawer: after the element closes itself, Open true opens it again
+{
+    var r = new CaptureRenderer();
+    var modalParams = new Dictionary<string, object?> { ["Open"] = true };
+    await r.Render<EuiModal>(modalParams);
+    var openAtFirst = r.Attributes.ContainsKey("open");
+    await r.Fire("oneuiopenchange", "{\"open\":false}"); // closed by itself (OK / × / Esc without callbacks)
+    var followed = !r.Attributes.ContainsKey("open");
+    await r.Render<EuiModal>(modalParams); // the app sets Open = true again
+    Check("modal: unbound Open follows a self-close, and Open true opens it again", openAtFirst && followed && r.Attributes.ContainsKey("open"), $"{openAtFirst} {followed}");
+    r.Dispose();
+
+    r = new CaptureRenderer();
+    var open = true;
+    await r.Render<EuiModal>(new() { ["Open"] = true, ["OpenChanged"] = Cb<bool>(v => open = v) });
+    await r.Fire("oneuiopenchange", "{\"open\":false}"); // e.g. close() from script
+    Check("modal: a self-close raises OpenChanged(false)", !open && !r.Attributes.ContainsKey("open"), open.ToString());
+    r.Dispose();
+
+    r = new CaptureRenderer();
+    var drawerParams = new Dictionary<string, object?> { ["Open"] = true };
+    await r.Render<EuiDrawer>(drawerParams);
+    await r.Fire("oneuiopenchange", "{\"open\":false}");
+    followed = !r.Attributes.ContainsKey("open");
+    await r.Render<EuiDrawer>(drawerParams);
+    Check("drawer: unbound Open follows a self-close, and Open true opens it again", followed && r.Attributes.ContainsKey("open"), followed.ToString());
+    r.Dispose();
+}
+
+// ---------- IEuiDialogs: JavaScript calls, answer, cancel, cleanup
+{
+    var js = new FakeJs();
+    var dialogs = new EuiDialogs(js);
+    var answer = dialogs.ShowAsync(DialogType.Confirm, new DialogOptions { Title = "Delete PR-0012?", Content = "<b>x</b>", OkDanger = true, OkText = "Delete", Width = "480" });
+    var call = js.Module.Calls.Single();
+    var configOk = js.Imported == EuiDialogs.ModulePath && call.Name == "openDialog" && (string)call.Args[1]! == "confirm"
+        && (string)call.Args[2]! == "{\"title\":\"Delete PR-0012?\",\"content\":\"\\u003Cb\\u003Ex\\u003C/b\\u003E\",\"okText\":\"Delete\",\"okButtonDanger\":true,\"width\":480}";
+    js.Module.Answers[(string)call.Args[0]!].SetResult(true);
+    var okAnswer = await answer;
+    var info = dialogs.InfoAsync("Saved");
+    js.Module.Answers[(string)js.Module.Calls[^1].Args[0]!].SetResult(true);
+    var infoOk = await info && (string)js.Module.Calls[^1].Args[1]! == "info" && js.Module.Calls[^1].Args[2] as string == "{\"title\":\"Saved\"}";
+    Check("dialogs: openDialog with type and JSON options (text, never HTML), OK answers true, module imported once",
+        configOk && okAnswer && infoOk && js.Imports == 1, $"{js.Imported} {call.Name} {string.Join(" | ", call.Args)}");
+
+    using var cts = new CancellationTokenSource();
+    var cancelled = dialogs.ConfirmAsync("Leave the page?", cancellationToken: cts.Token);
+    var cancelId = (string)js.Module.Calls[^1].Args[0]!;
+    cts.Cancel();
+    var threw = false;
+    try { await cancelled; } catch (OperationCanceledException) { threw = true; }
+    var closedOnCancel = js.Module.Calls.Any(c => c.Name == "closeDialog" && (string)c.Args[0]! == cancelId);
+
+    var pending = dialogs.WarningAsync("Budget almost used up");
+    var pendingId = (string)js.Module.Calls[^1].Args[0]!;
+    await dialogs.DisposeAsync();
+    var closedOnDispose = js.Module.Calls.Any(c => c.Name == "closeDialog" && (string)c.Args[0]! == pendingId) && js.Module.Disposed;
+    var disposedThrows = false;
+    try { await dialogs.InfoAsync("x"); } catch (ObjectDisposedException) { disposedThrows = true; }
+    Check("dialogs: cancel closes the dialog and throws; dispose closes open dialogs and the module",
+        threw && closedOnCancel && closedOnDispose && disposedThrows, $"{threw} {closedOnCancel} {closedOnDispose} {disposedThrows}");
+
+    var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection().AddEssentialUI();
+    Check("dialogs: AddEssentialUI registers IEuiDialogs per session",
+        services.Single(s => s.ServiceType == typeof(IEuiDialogs)) is { Lifetime: Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped, ImplementationType: var t } && t == typeof(EuiDialogs), services.Count.ToString());
+}
+
 // ---------- registered events: EuiEvents.cs and the JavaScript initializer list the same names
 {
     var csNames = typeof(EssentialUI.Blazor.EventHandlers).GetCustomAttributes<EventHandlerAttribute>().Select(a => a.AttributeName).OrderBy(n => n).ToArray();
@@ -665,6 +858,82 @@ record PurchaseOrderEntity(string No, string Vendor, decimal Amount, decimal Cos
 
 /// <summary>An option type of the app's own, shown with columns.</summary>
 record Item(string Value, string Label, string Unit);
+
+/// <summary>The model of an EditForm.</summary>
+sealed class FormModel
+{
+    public string? Vendor { get; set; }
+    public string? Note { get; set; }
+    public string? Delivery { get; set; }
+    public DateRange? Period { get; set; }
+    public IReadOnlyList<string> Items { get; set; } = [];
+}
+
+/// <summary>Rows that count how often they are read.</summary>
+sealed class CountingRows(IEnumerable<Order> rows) : IEnumerable<Order>
+{
+    public List<Order> Rows { get; } = [.. rows];
+    public int Enumerations { get; private set; }
+    public IEnumerator<Order> GetEnumerator()
+    {
+        Enumerations++;
+        return Rows.GetEnumerator();
+    }
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>A parent that renders its content, to re-render children as an app page would.</summary>
+sealed class Host : ComponentBase
+{
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder) => builder.AddContent(0, ChildContent);
+}
+
+/// <summary>The browser side of IEuiDialogs: records the calls, answers when the test says.</summary>
+sealed class FakeJs : IJSRuntime
+{
+    public FakeModule Module { get; } = new();
+    public string? Imported { get; private set; }
+    public int Imports { get; private set; }
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+    {
+        if (identifier != "import") throw new InvalidOperationException(identifier);
+        Imported = args?[0] as string;
+        Imports++;
+        return ValueTask.FromResult((TValue)(object)Module);
+    }
+}
+
+sealed class FakeModule : IJSObjectReference
+{
+    public List<(string Name, object?[] Args)> Calls { get; } = [];
+    public Dictionary<string, TaskCompletionSource<bool>> Answers { get; } = [];
+    public bool Disposed { get; private set; }
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+    {
+        args ??= [];
+        Calls.Add((identifier, args));
+        if (identifier == "openDialog")
+        {
+            var answer = Answers[(string)args[0]!] = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            return new ValueTask<TValue>(answer.Task.WaitAsync(cancellationToken).ContinueWith(t => (TValue)(object)t.GetAwaiter().GetResult(), TaskScheduler.Default));
+        }
+        if (identifier == "closeDialog" && Answers.TryGetValue((string)args[0]!, out var open)) open.TrySetResult(false);
+        return ValueTask.FromResult(default(TValue)!);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Disposed = true;
+        return ValueTask.CompletedTask;
+    }
+}
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Order))]

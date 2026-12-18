@@ -88,3 +88,14 @@ describe('import: template and text', () => {
     assert.equal(decodeText(new Uint8Array([0x43, 0x61, 0x66, 0xe9])), 'Café');
   });
 });
+
+describe('decodeText byte order marks', () => {
+  it('reads UTF-16 LE and BE and UTF-8 with a BOM', () => {
+    const le = new Uint8Array([0xff, 0xfe, 0x41, 0x00, 0xe9, 0x00]);
+    const be = new Uint8Array([0xfe, 0xff, 0x00, 0x41, 0x00, 0xe9]);
+    assert.equal(decodeText(le), 'Aé');
+    assert.equal(decodeText(be), 'Aé');
+    assert.equal(decodeText(new Uint8Array([0xef, 0xbb, 0xbf, 0x43, 0x61, 0x66, 0xc3, 0xa9])), 'Café');
+    assert.equal(decodeText(le.buffer), 'Aé');
+  });
+});

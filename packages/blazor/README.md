@@ -157,6 +157,17 @@ Without `OnClose` the alert shrinks away by itself and `OnAfterClose` fires afte
 - Every field keeps a real form field inside (or hidden inputs), so a plain form post sends the value and `Required` works natively.
 - Dates are strings as posted: `YYYY-MM-DD` (or `YYYY-MM`, `YYYY-Www`, `HH:mm` with `Picker`). A range is a `DateRange(Start, End)` and posts `name=START&name=END`.
 - `EuiSelect` with native `<option>` children (no `Options`) needs `TOption="SelectOption"`, as there is nothing to infer it from.
+- Inside an `EditForm`, `@bind-Value` (and the select's `@bind-Values`) also names the field, as with the built-in inputs: a change validates it (`DataAnnotationsValidator` and others), and while the field has validation messages it shows `status="error"` (red border, `aria-invalid` on the inner input). `<ValidationMessage For="() => order.Vendor" />` works as usual.
+
+```razor
+<EditForm Model="order" OnValidSubmit="Save">
+    <DataAnnotationsValidator />
+    <EuiInput @bind-Value="order.Vendor" Placeholder="Vendor name" />
+    <ValidationMessage For="() => order.Vendor" />
+    <EuiDatePicker @bind-Value="order.DeliveryDate" />
+    <EuiButton HtmlType="ButtonHtmlType.Submit" Type="ButtonType.Primary">Save</EuiButton>
+</EditForm>
+```
 
 ### Table and select with your own types
 
@@ -193,6 +204,7 @@ public partial class AppJson : JsonSerializerContext { }
 - `EuiSelect<TOption>` works the same way (`Options` + `OptionTypeInfo`); with `Columns` it shows options as table rows.
 - **Security**: every property of a row or option is written into the page, visible to anyone who opens it. Pass a view model with only the displayed fields; cost prices, internal notes and other sensitive fields must not be in it. Event details come from the browser and can be forged in Server / Auto mode, so the rows in `OnSelectionChange` / `OnRowClick` and the options in `EuiSelect.OnChange` are your own server-side objects, looked up by key / value (unknown keys are dropped), never the browser's copies.
 - Sorting, filtering and paging run in the browser. Column render functions, custom sorters, `onRow` and similar JavaScript-only hooks are not available from .NET.
+- The rows and columns are turned into JSON on every render, so a list changed in place shows up by itself. For large lists whose parent re-renders often, set `CacheData="true"`: they are then turned into JSON only when a new `DataSource` or `Columns` object arrives. After adding, removing or replacing rows in the same list, assign a new list (`rows = [.. rows, row]`) or call `Refresh()` on the table (`@ref`).
 
 ### Modal and drawer
 
@@ -221,8 +233,35 @@ public partial class AppJson : JsonSerializerContext { }
 
 - With `OnOk` bound, OK only calls it: you set `ConfirmLoading` while saving and close by setting `Open` to false. With only `@bind-Open`, OK closes.
 - Cancel, ×, mask and Esc call `OnCancel(trigger)` and then close through `OpenChanged`; the drawer's `OnClose(trigger)` works the same.
+- When the element closes by itself (no callbacks bound), the component follows it and raises `OpenChanged`, so setting `Open` to true again opens it again, also with a one-way `Open="open"`.
 - The overlay renders into `<body>`: put the `<form>` inside the modal or drawer, not around it.
-- There is no static confirm-dialog service yet: use an `EuiModal` with state.
+
+### Confirm and message dialogs from code
+
+`IEuiDialogs` opens a confirm (OK and Cancel) or an info / success / warning / error dialog (OK) and waits for the answer. Register it once, then inject it; it works in interactive render modes (it runs through JavaScript), not while prerendering.
+
+```csharp
+// Program.cs
+builder.Services.AddEssentialUI();
+```
+
+```razor
+@inject IEuiDialogs Dialogs
+
+<EuiButton Danger OnClick="Delete">Delete</EuiButton>
+
+@code {
+    async Task Delete()
+    {
+        if (!await Dialogs.ConfirmAsync("Delete PR-0012?", "The request and its items are removed.")) return;
+        await Orders.DeleteAsync("PR-0012");
+        await Dialogs.SuccessAsync("Deleted");
+    }
+}
+```
+
+- `ShowAsync(DialogType, DialogOptions)` takes the rest: `OkText`, `CancelText`, `OkDanger`, `OkCancel`, `Icon`, `Width`, `Variant`, `Keyboard`, `Class`. Texts are shown as text, never as HTML.
+- A `CancellationToken` closes the dialog (and the call throws `OperationCanceledException`); when the session ends, its open dialogs close.
 
 The element events are also available on raw tags as Blazor events (`@oneuichange`, `@oneuiclose`, ...) with `EuiEventArgs.Detail` holding the event data as JSON.
 

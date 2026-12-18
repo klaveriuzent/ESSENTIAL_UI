@@ -196,7 +196,9 @@ export class EuiDrawer extends EuiElement {
   _setOpen(value: boolean): void {
     if (!!this.prop('open') === value) return;
     if (Object.prototype.hasOwnProperty.call(this._own, 'open')) this._own.open = value;
-    this.toggleAttribute('open', value);
+    // not toggleAttribute: it would keep an open="false" attribute when opening
+    if (value) this.setAttribute('open', '');
+    else this.removeAttribute('open');
     this.requestUpdate();
     this.emit('open-change', { open: value } satisfies OpenChangeDetail);
   }

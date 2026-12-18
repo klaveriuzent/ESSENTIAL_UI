@@ -48,3 +48,11 @@ describe('date helpers', () => {
     assert.equal(toISO(grid[0]), '2026-11-29');
   });
 });
+
+describe('parseISO small years', () => {
+  it('keeps years below 100 as they are', () => {
+    assert.equal(parseISO('0050-01-01').getFullYear(), 50);
+    assert.equal(toISO(parseISO('0099-12-31')), '0099-12-31');
+    assert.equal(parseISO('0050-02-30'), null);
+  });
+});

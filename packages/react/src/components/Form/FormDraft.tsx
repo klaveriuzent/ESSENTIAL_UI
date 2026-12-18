@@ -107,15 +107,45 @@ export function useFormDraft(
     status: 'idle',
     savedAt: null,
   });
+  // the change waiting to be saved, with the draft name and storage it was made under
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pending = useRef<{ config: FormDraftConfig; storage: DraftStorage | null } | null>(null);
+  const save = () => {
+    const p = pending.current;
+    pending.current = null;
+    clearTimeout(timer.current);
+    if (!p) return;
+    const c = p.config;
+    const values = latest.current.getValues();
+    if (sameDraftValues(values, initialValues)) {
+      clearDraft(p.storage, c.key);
+      setState({ status: 'idle', savedAt: null });
+      return;
+    }
+    const at = writeDraft(p.storage, c.key, values, { exclude: c.exclude });
+    if (at !== null) {
+      setState({ status: 'saved', savedAt: at });
+      c.onSave?.(at);
+    } else setState((s) => ({ ...s, status: 'idle' }));
+  };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
+  // the key this form last looked for a draft under: StrictMode runs the effect twice, onRestore fires once
+  const checked = useRef<string | null>(null);
   useEffect(() => {
-    if (!key) return;
+    if (!key) return undefined;
+    // a change still waiting is saved under the key it was typed for, on unmount or when the key changes
+    const done = () => saveRef.current();
+    if (checked.current === key) return done;
+    checked.current = key;
     const d = readDraft(storage, key, {
       maxAgeDays: latest.current.config?.maxAgeDays,
     });
     if (!d || sameDraftValues(d.values, initialValues)) {
       if (d) clearDraft(storage, key);
       setFound(null);
-      return;
+      return done;
     }
     if (latest.current.config?.restore === 'auto') {
       latest.current.setValues(d.values);
@@ -123,25 +153,21 @@ export function useFormDraft(
       setState({ status: 'restored', savedAt: d.savedAt });
       setFound(null);
     } else setFound(d);
+    return done;
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const save = () => {
-    const c = latest.current.config;
-    if (!c) return;
-    const values = latest.current.getValues();
-    if (sameDraftValues(values, initialValues)) {
-      clearDraft(storage, c.key);
-      setState({ status: 'idle', savedAt: null });
-      return;
-    }
-    const at = writeDraft(storage, c.key, values, { exclude: c.exclude });
-    if (at !== null) {
-      setState({ status: 'saved', savedAt: at });
-      c.onSave?.(at);
-    } else setState((s) => ({ ...s, status: 'idle' }));
-  };
+  // leaving the page (closing the tab, switching apps on a phone) saves right away
+  useEffect(() => {
+    if (!key || typeof window === 'undefined') return undefined;
+    const flush = () => saveRef.current();
+    const onVisibility = () => document.visibilityState === 'hidden' && flush();
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [key]);
 
   const api: FormDraftApi = {
     changed: () => {
@@ -150,11 +176,13 @@ export function useFormDraft(
       if (found) setFound(null);
       setState((s) => ({ ...s, status: 'pending' }));
       clearTimeout(timer.current);
-      timer.current = setTimeout(save, Math.max(0, config.debounce ?? 800));
+      pending.current = { config, storage };
+      timer.current = setTimeout(() => saveRef.current(), Math.max(0, config.debounce ?? 800));
     },
     clear: () => {
       if (!config) return;
       clearTimeout(timer.current);
+      pending.current = null;
       clearDraft(storage, config.key);
       setFound(null);
       setState({ status: 'idle', savedAt: null });

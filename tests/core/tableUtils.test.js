@@ -90,3 +90,16 @@ describe('matchesRowFilter', () => {
     assert.equal(defaultOperator('number'), 'eq');
   });
 });
+
+describe('defaultCompare with dates', () => {
+  it('sorts Dates by time, not by their text', () => {
+    const list = [new Date(2026, 0, 3), new Date(2026, 0, 1), new Date(2026, 0, 2)]; // Sat, Thu, Fri
+    assert.deepEqual([...list].sort(defaultCompare).map((d) => d.getDate()), [1, 2, 3]);
+  });
+  it('NaN and invalid Dates count as blank and stay last', () => {
+    const sorted = [new Date(NaN), new Date(2026, 0, 2), null, new Date(2026, 0, 1)].sort(defaultCompare);
+    assert.deepEqual(sorted.slice(0, 2).map((d) => d.getDate()), [1, 2]);
+    assert.deepEqual([NaN, 3, 1].sort(defaultCompare).slice(0, 2), [1, 3]);
+    assert.equal(defaultCompare(NaN, null), 0);
+  });
+});

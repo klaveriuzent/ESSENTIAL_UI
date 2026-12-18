@@ -44,12 +44,11 @@ export { confirm, error, info, success, warning } from '@klaveriuzent/essential-
 /** The plugin options: what configure() takes. */
 type EuiOptions = Parameters<typeof configure>[0];
 
-/** v-model on a text field: per keystroke (like v-model on <input>), on commit with .lazy */
-const textModel: ModelConfig = { prop: 'modelValue', element: 'value', event: 'input', lazyEvent: 'change', tsType: 'string' };
+/** v-model on a text field: per keystroke (like v-model on <input>), on commit with .lazy; the field shows the bound text */
+const textModel: ModelConfig = { prop: 'modelValue', element: 'value', event: 'input', lazyEvent: 'change', tsType: 'string', hold: true };
 /** v-model on a picker / select: when a value is chosen */
 // typed like the element's value prop (scripts/component-types.mjs reads it from the element)
 const choiceModel: ModelConfig = { prop: 'modelValue', element: 'value', event: 'change' };
-const fieldEvents = ['input', 'change', 'press-enter'];
 
 /**
  * v-model:open on a modal / drawer: a close request (Cancel, ×, mask, Esc; or OK without an @ok
@@ -67,58 +66,49 @@ function closeUnderModel(closeEvents: string[]): NonNullable<ComponentConfig['ha
 }
 
 export const EuiButton = euiComponent('EuiButton', 'eui-button', ButtonElement);
-export const EuiTag = euiComponent('EuiTag', 'eui-tag', TagElement, { events: ['close'] });
+export const EuiTag = euiComponent('EuiTag', 'eui-tag', TagElement);
 export const EuiCheckableTag = euiComponent('EuiCheckableTag', 'eui-checkable-tag', CheckableTagElement, {
-  events: ['change'],
   models: [{ prop: 'checked', element: 'checked', event: 'change', read: (d) => d?.checked, controlled: true, tsType: 'boolean' }],
 });
 export const EuiBadge = euiComponent('EuiBadge', 'eui-badge', BadgeElement);
 export const EuiRibbon = euiComponent('EuiRibbon', 'eui-ribbon', RibbonElement);
-export const EuiAlert = euiComponent('EuiAlert', 'eui-alert', AlertElement, { events: ['close', 'after-close'] });
+export const EuiAlert = euiComponent('EuiAlert', 'eui-alert', AlertElement);
 export const EuiCard = euiComponent('EuiCard', 'eui-card', CardElement, {
-  events: ['collapse', 'reload', 'close'],
   models: [{ prop: 'collapsed', element: 'collapsed', event: 'collapse', read: (d) => d?.collapsed, tsType: 'boolean' }],
 });
 export const EuiTabs = euiComponent('EuiTabs', 'eui-tabs', TabsElement, {
-  events: ['change', 'tab-click', 'edit'],
   models: [{ prop: 'activeKey', element: 'activeKey', event: 'change', read: (d) => d?.activeKey, tsType: 'string' }],
 });
-export const EuiInput = euiComponent('EuiInput', 'eui-input', InputElement, { events: fieldEvents, models: [textModel] });
-export const EuiInputPassword = euiComponent('EuiInputPassword', 'eui-input-password', InputPasswordElement, { events: fieldEvents, models: [textModel] });
-export const EuiInputSearch = euiComponent('EuiInputSearch', 'eui-input-search', InputSearchElement, { events: [...fieldEvents, 'search'], models: [textModel] });
-export const EuiTextarea = euiComponent('EuiTextarea', 'eui-textarea', TextareaElement, { events: ['input', 'change'], models: [textModel] });
-export const EuiSelect = euiComponent('EuiSelect', 'eui-select', SelectElement, { events: ['change', 'search', 'open-change'], models: [choiceModel] });
-export const EuiDatePicker = euiComponent('EuiDatePicker', 'eui-date-picker', DatePickerElement, { events: ['change', 'open-change'], models: [choiceModel] });
-export const EuiRangePicker = euiComponent('EuiRangePicker', 'eui-range-picker', RangePickerElement, { events: ['change', 'open-change'], models: [choiceModel] });
+export const EuiInput = euiComponent('EuiInput', 'eui-input', InputElement, { models: [textModel] });
+export const EuiInputPassword = euiComponent('EuiInputPassword', 'eui-input-password', InputPasswordElement, { models: [textModel] });
+export const EuiInputSearch = euiComponent('EuiInputSearch', 'eui-input-search', InputSearchElement, { models: [textModel] });
+export const EuiTextarea = euiComponent('EuiTextarea', 'eui-textarea', TextareaElement, { models: [textModel] });
+export const EuiSelect = euiComponent('EuiSelect', 'eui-select', SelectElement, { models: [choiceModel] });
+export const EuiDatePicker = euiComponent('EuiDatePicker', 'eui-date-picker', DatePickerElement, { models: [choiceModel] });
+export const EuiRangePicker = euiComponent('EuiRangePicker', 'eui-range-picker', RangePickerElement, { models: [choiceModel] });
 export const EuiTable = euiComponent('EuiTable', 'eui-table', TableElement, {
-  events: ['change', 'selection-change', 'row-click'],
   models: [{ prop: 'selectedRowKeys', element: 'selectedRowKeys', event: 'selection-change', read: (d) => d?.selectedRowKeys, tsType: '(string | number)[]' }],
   // v-model:selectedRowKeys drives rowSelection.selectedRowKeys
   mapProps: ({ selectedRowKeys, ...rest }) =>
     selectedRowKeys === undefined ? rest : { ...rest, rowSelection: { ...((rest.rowSelection as Record<string, unknown> | undefined) ?? {}), selectedRowKeys } },
 });
-export const EuiAnchor = euiComponent('EuiAnchor', 'eui-anchor', AnchorElement, { events: ['change', 'navigate'] });
+export const EuiAnchor = euiComponent('EuiAnchor', 'eui-anchor', AnchorElement);
 export const EuiBackground = euiComponent('EuiBackground', 'eui-background', BackgroundElement);
-export const EuiChat = euiComponent('EuiChat', 'eui-chat', ChatElement, { events: ['send', 'retry', 'load-more'] });
+export const EuiChat = euiComponent('EuiChat', 'eui-chat', ChatElement);
 export const EuiCodeBlock = euiComponent('EuiCodeBlock', 'eui-code-block', CodeBlockElement, {
-  events: ['change', 'copied'],
   models: [{ prop: 'activeKey', element: 'activeKey', event: 'change', read: (d) => d?.activeKey, tsType: 'string' }],
 });
 export const EuiCompare = euiComponent('EuiCompare', 'eui-compare', CompareElement, {
-  events: ['change'],
   models: [{ prop: 'modelValue', element: 'value', event: 'change', read: (d) => d?.value, tsType: 'number' }],
 });
 export const EuiConversations = euiComponent('EuiConversations', 'eui-conversations', ConversationsElement, {
-  events: ['change', 'search'],
   models: [{ prop: 'activeKey', element: 'activeKey', event: 'change', read: (d) => d?.activeKey, tsType: 'string' }],
 });
 export const EuiModal = euiComponent('EuiModal', 'eui-modal', ModalElement, {
-  events: ['ok', 'cancel', 'open-change', 'after-close'],
   models: [{ prop: 'open', element: 'open', event: 'open-change', read: (d) => d?.open, tsType: 'boolean' }],
   handle: closeUnderModel(['cancel']),
 });
 export const EuiDrawer = euiComponent('EuiDrawer', 'eui-drawer', DrawerElement, {
-  events: ['close', 'open-change', 'after-open-change'],
   models: [{ prop: 'open', element: 'open', event: 'open-change', read: (d) => d?.open, tsType: 'boolean' }],
   handle: closeUnderModel(['close']),
 });

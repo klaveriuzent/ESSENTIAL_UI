@@ -1042,7 +1042,18 @@ export default function Table<T extends object = Record<string, unknown>>(props:
           ? sortCol.sorter
           : (a: T, b: T) => defaultCompare(getValue(a, sortCol.dataIndex), getValue(b, sortCol.dataIndex));
       const dir = sorter.order === 'descend' ? -1 : 1;
-      rows = [...rows].sort((a, b) => dir * cmp(a, b));
+      // with the built-in compare, empty values stay last in both directions
+      // (blank = what defaultCompare ranks equal to null)
+      const isBlank = (r: T) => defaultCompare(getValue(r, sortCol.dataIndex), null) === 0;
+      const blankLast =
+        typeof sortCol.sorter === 'function'
+          ? null
+          : (a: T, b: T) => {
+              const blankA = isBlank(a);
+              const blankB = isBlank(b);
+              return blankA || blankB ? Number(blankA) - Number(blankB) : null;
+            };
+      rows = [...rows].sort((a, b) => blankLast?.(a, b) ?? dir * cmp(a, b));
     }
     // grouped: rows of one group sit together (groups in order of first appearance, sort kept inside)
     if (groupBy) rows = groupRows(rows, groupBy).flatMap((g) => g.rows);
@@ -1366,6 +1377,8 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   // (`frozen`) and the table becomes exactly as wide as its columns, so changing one column never
   // stretches or squeezes the others. A wider table scrolls sideways. Widths last until a remount.
   const [resized, setResized] = useState<Record<string, number>>({});
+  const endResize = useRef<(() => void) | null>(null); // ends a drag in progress
+  useEffect(() => () => endResize.current?.(), []);
   const [frozen, setFrozen] = useState<Record<string, number> | null>(null); // { [column key]: width when the table was detached }
   const fit = typeof resizable === 'object' && !!resizable?.fit;
   const canResize = (c: InnerColumn<T>) => c.resizable ?? !!resizable;
@@ -1396,16 +1409,22 @@ export default function Table<T extends object = Record<string, unknown>>(props:
     const prevCursor = root.style.cursor;
     root.style.cursor = 'col-resize';
     const move = (ev: PointerEvent) => (last = setColumnWidth(c, startW + ev.clientX - startX));
+    // also ends when the capture is lost or the table unmounts mid-drag
     const up = () => {
+      endResize.current = null;
       handle.removeEventListener('pointermove', move);
       handle.removeEventListener('pointerup', up);
       handle.removeEventListener('pointercancel', up);
+      handle.removeEventListener('lostpointercapture', up);
       root.style.cursor = prevCursor;
       if (last !== startW) onColumnResize?.(c, last);
     };
+    endResize.current?.();
+    endResize.current = up;
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up);
     handle.addEventListener('pointercancel', up);
+    handle.addEventListener('lostpointercapture', up);
   };
   const resizeKeys = (e: ReactKeyboardEvent<HTMLSpanElement>, c: InnerColumn<T>) => {
     const step = ({ ArrowLeft: -16, ArrowRight: 16 } as Partial<Record<string, number>>)[e.key];

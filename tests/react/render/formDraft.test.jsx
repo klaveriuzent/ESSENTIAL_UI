@@ -1,4 +1,5 @@
 // Form `draft`: saves after changes, offers the draft back, clears after submit.
+import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import Form from '@/components/Form/Form.tsx';
@@ -61,5 +62,47 @@ describe('Form draft', () => {
     });
     expect(onFinish).toHaveBeenCalledWith({ item: 'Laptop' });
     expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('saves the last typing on unmount and when the page is hidden', () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<PR />);
+    fireEvent.change(screen.getByLabelText('Item'), { target: { value: 'Pompa' } });
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    unmount();
+    expect(JSON.parse(localStorage.getItem(KEY)).values).toEqual({ item: 'Pompa' });
+    localStorage.clear();
+    render(<PR />);
+    fireEvent.change(screen.getByLabelText('Item'), { target: { value: 'Kabel' } });
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(JSON.parse(localStorage.getItem(KEY)).values).toEqual({ item: 'Kabel' });
+  });
+
+  it('a pending save stays under the old key when the key changes', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<PR draft={{ key: 'test-pr', debounce: 100 }} />);
+    fireEvent.change(screen.getByLabelText('Item'), { target: { value: 'Pompa' } });
+    rerender(<PR draft={{ key: 'test-pr-2', debounce: 100 }} />);
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(JSON.parse(localStorage.getItem(KEY)).values).toEqual({ item: 'Pompa' });
+    expect(localStorage.getItem('eui-form-draft:test-pr-2')).toBeNull();
+  });
+
+  it('restore auto under StrictMode calls onRestore once', () => {
+    localStorage.setItem(KEY, JSON.stringify({ v: 1, savedAt: Date.now(), values: { item: 'Laptop' } }));
+    const onRestore = vi.fn();
+    render(
+      <StrictMode>
+        <PR draft={{ key: 'test-pr', restore: 'auto', onRestore }} />
+      </StrictMode>
+    );
+    expect(screen.getByLabelText('Item').value).toBe('Laptop');
+    expect(onRestore).toHaveBeenCalledTimes(1);
   });
 });

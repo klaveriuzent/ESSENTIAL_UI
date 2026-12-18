@@ -96,3 +96,20 @@ describe('csvSafe / formula neutralising', () => {
     assert.equal(csv, `A\r\n"'\r=1"`);
   });
 });
+
+describe('export of dates and separators', () => {
+  const col = { title: 'D', dataIndex: 'd' };
+  it('writes a Date as local date, with the time only when it is not midnight', () => {
+    assert.equal(exportCell({ d: new Date(2026, 0, 1) }, col, 0), '2026-01-01');
+    assert.equal(exportCell({ d: new Date(2026, 0, 1, 9, 5) }, col, 0), '2026-01-01 09:05');
+    assert.equal(exportCell({ d: new Date(2026, 0, 1, 9, 5, 7) }, col, 0), '2026-01-01 09:05:07');
+  });
+  it('an invalid Date is empty, not an error', () => {
+    assert.equal(exportCell({ d: new Date('nope') }, col, 0), '');
+    assert.equal(toCsv([col], [{ d: new Date('nope') }]), 'D\r\n');
+  });
+  it('quotes a value holding the separator in use', () => {
+    assert.equal(toCsv([{ title: 'A', dataIndex: 'a' }, { title: 'B', dataIndex: 'b' }], [{ a: 'x\ty', b: 'z' }], '\t'), 'A\tB\r\n"x\ty"\tz');
+    assert.equal(toCsv([{ title: 'A', dataIndex: 'a' }], [{ a: 'say "hi"\nbye' }], '\t'), 'A\r\n"say ""hi""\nbye"');
+  });
+});

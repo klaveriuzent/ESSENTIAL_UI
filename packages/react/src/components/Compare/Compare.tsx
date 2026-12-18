@@ -144,7 +144,11 @@ export default function Compare(props: CompareProps) {
           aria-valuenow={Math.round(value)}
           aria-valuetext={`${Math.round(value)}%`}
           onPointerDown={onHandleDown}
-          onPointerMove={(e) => held.current && fromPointer(e)}
+          onPointerMove={(e) => {
+            if (!held.current) return;
+            e.stopPropagation(); // the root follows a hovering pointer too: one change per move
+            fromPointer(e);
+          }}
           onPointerUp={stop}
           onPointerCancel={stop}
           onKeyDown={onKey}

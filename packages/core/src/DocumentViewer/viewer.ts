@@ -2,7 +2,7 @@
  * DocumentViewer logic shared by every framework layer: what kind of file a URL is, safe preview
  * addresses, file sizes and zoom steps.
  */
-import { isUnsafeUrl } from '../url.ts';
+import { isUnsafeUrl, normalizeUrl } from '../url.ts';
 
 /** How a file is previewed: pdf and text in the browser's own viewer, image as a picture, other not at all. */
 export type DocumentKind = 'pdf' | 'image' | 'text' | 'other';
@@ -24,8 +24,9 @@ export function documentKind(file: { type?: string | null; name?: string | null;
     if (IMAGE_EXT.test(s)) return 'image';
     if (TEXT_EXT.test(s)) return 'text';
   }
-  if (/^data:application\/pdf/i.test(String(file.url ?? ''))) return 'pdf';
-  if (/^data:image\//i.test(String(file.url ?? ''))) return 'image';
+  const u = normalizeUrl(file.url ?? '');
+  if (/^data:application\/pdf/i.test(u)) return 'pdf';
+  if (/^data:image\//i.test(u)) return 'image';
   return 'other';
 }
 
@@ -36,9 +37,10 @@ export function documentKind(file: { type?: string | null; name?: string | null;
 export function previewable(url: string | null | undefined, kind: DocumentKind): boolean {
   if (!url) return false;
   if (isUnsafeUrl(url, 'resource')) return false;
-  const data = /^\s*data:/i.test(url);
-  if (!data) return true;
-  return (kind === 'image' && /^\s*data:image\/(?!svg)/i.test(url)) || (kind === 'pdf' && /^\s*data:application\/pdf/i.test(url));
+  // read the scheme as the browser does: "da\tta:" and leading control characters are still data:
+  const u = normalizeUrl(url);
+  if (!/^data:/i.test(u)) return true;
+  return (kind === 'image' && /^data:image\/(?!svg)/i.test(u)) || (kind === 'pdf' && /^data:application\/pdf/i.test(u));
 }
 
 /** A file size for people: 512 B, 12.4 KB, 3.1 MB. */

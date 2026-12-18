@@ -139,7 +139,8 @@ export function textValueAccessor(Class: { prototype: TextFieldElement }): void 
       this._value = v == null ? '' : String(v);
       this._seen = v;
       const field = this._input ?? this._field;
-      if (field) field.value = this._value;
+      // the same text is not written again, so the caret stays where it is
+      if (field && field.value !== this._value) field.value = this._value;
       this.requestUpdate();
     },
   });

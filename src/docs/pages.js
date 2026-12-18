@@ -1327,10 +1327,10 @@ const entries = [
           [
             'exportable',
             {
-              id: 'Tombol Unduh Excel. File-nya berisi judul, tabel berwarna (rencana biru, realisasi oranye, libur kuning, deviasi menurut level), total dan kumulatif sebagai rumus (ikut berubah bila angkanya diubah di Excel), ringkasan di bawah tabel, kepala dan kolom kiri yang dibekukan, serta siap cetak A3 mendatar. Gambar kurvanya tidak ikut. title / subtitle mengganti dua baris teratas',
-              en: 'A Download Excel button. The file has the title, the colored table (plan blue, actual orange, holidays yellow, deviation by level), totals and running totals as formulas (they follow edits made in the spreadsheet), the summary below the table, frozen header and left columns, and prints on A3 landscape. The curve drawing is not in the file. title / subtitle replace the top two lines',
+              id: 'Tombol Unduh Excel. File-nya berisi judul, tabel berwarna (rencana biru, realisasi oranye, libur kuning, deviasi menurut level), total dan kumulatif sebagai rumus (ikut berubah bila angkanya diubah di Excel), ringkasan di bawah tabel, kepala dan kolom kiri yang dibekukan, serta siap cetak A3 mendatar. Di bawahnya ada grafik kurva S asli Excel: batang bobot rencana dan realisasi per periode, garis kumulatifnya (dan rencana awal, putus-putus) pada skala 0–100 % di kanan, yang ikut berubah bila angkanya diubah; chart: false menghilangkan grafiknya. title / subtitle mengganti dua baris teratas',
+              en: 'A Download Excel button. The file has the title, the colored table (plan blue, actual orange, holidays yellow, deviation by level), totals and running totals as formulas (they follow edits made in the spreadsheet), the summary below the table, frozen header and left columns, and prints on A3 landscape. Under it is a native Excel S-curve chart: planned and actual weight per period as columns, their running totals (and the original plan, dashed) as lines on a 0–100 % axis on the right, following edits to the numbers; chart: false leaves it out. title / subtitle replace the top two lines',
             },
-            'boolean | { fileName?, title?, subtitle? }',
+            'boolean | { fileName?, title?, subtitle?, chart? }',
             'false',
           ],
           [
@@ -1412,7 +1412,7 @@ const entries = [
           [
             'locale',
             { id: 'Teks komponen ini; bisa juga diatur untuk semua lewat ConfigProvider', en: "This component's texts; can also be set for all of them through ConfigProvider" },
-            '{ no, name, weight, value, duration, durationUnit, period(n), planPerPeriod, planCumulative, actualPerPeriod, actualCumulative, deviation, plan, actual, today, export, sheet, expandAll, collapseAll, progress, level: { ok, warning, critical }, forecast, finish(date), late(amount), early(amount), baseline, baselineCumulative, weightTotal(total), plannedValue, earnedValue, actualCost, spiHint, cpiHint, estimate, overBudget, underBudget, edit(name), startPeriod, endPeriod, progressAt, save, cancel, editHint }',
+            '{ no, name, weight, value, duration, durationUnit, period(n), planPerPeriod, planCumulative, actualPerPeriod, actualCumulative, deviation, plan, actual, today, export, sheet, chartTitle, expandAll, collapseAll, progress, level: { ok, warning, critical }, forecast, finish(date), late(amount), early(amount), baseline, baselineCumulative, weightTotal(total), plannedValue, earnedValue, actualCost, spiHint, cpiHint, estimate, overBudget, underBudget, edit(name), startPeriod, endPeriod, progressAt, save, cancel, editHint }',
             '-',
           ],
           ...custom('s-curve-schedule', ['bar', 'scroll', 'table', 'head', 'row', 'cell', 'foot', 'curve', 'tooltip']),

@@ -6,6 +6,7 @@
 import { dayDate, dayNumber } from './chartLayouts.ts';
 import { monthStart } from './ganttUtils.ts';
 import { colName } from '../xlsx/xlsx.ts';
+import { xlsxChart } from '../xlsx/xlsxChart.ts';
 import type { XlsxCell, XlsxSheet } from '../xlsx/xlsx.ts';
 
 /** A work item; an item with children is a heading whose weight is theirs. */
@@ -625,6 +626,37 @@ export interface ScheduleXlsxOptions extends ScheduleSheetTexts {
   precision?: number;
   /** Lines under the table, e.g. the summary and the forecast. */
   notes?: readonly string[];
+  /**
+   * A native chart under the table: plan and actual weight per period as columns, their running totals as
+   * lines on a 0–100 % axis on the right (the earlier plan dashed). It reads the sheet's cells, so it follows
+   * edits. @default false
+   */
+  chart?: boolean | { title?: string };
+}
+
+/**
+ * A sum of column c over 1-based rows (ascending): neighbouring rows, and rows in `gaps` (blank in this
+ * column) between them, merge into ranges, e.g. SUM(C8:C20,C25). null past 255 arguments or 8,000
+ * characters (a spreadsheet formula holds at most 8,192).
+ */
+function sumFormula(c: string, list: readonly number[], gaps: ReadonlySet<number>): string | null {
+  if (!list.length) return '0';
+  const parts: string[] = [];
+  let a = list[0];
+  let b = a;
+  const flush = () => parts.push(a === b ? `${c}${a}` : `${c}${a}:${c}${b}`);
+  for (const r of list.slice(1)) {
+    let k = b + 1;
+    while (k < r && gaps.has(k)) k++;
+    if (k === r) b = r;
+    else {
+      flush();
+      a = b = r;
+    }
+  }
+  flush();
+  const f = parts.length === 1 && a === b ? parts[0] : `SUM(${parts.join(',')})`;
+  return parts.length > 255 || f.length > 8000 ? null : f;
 }
 
 const XL = { plan: '#DBEAFE', actual: '#FFE4D1', group: '#F1F3F5', head: '#E9ECEF', holiday: '#FEF3C7', warning: '#FFF3BF', critical: '#FFE3E3', red: '#C92A2A', green: '#2B8A3E' };
@@ -725,15 +757,22 @@ export function scheduleXlsxSheet(layout: ScheduleLayout, o: ScheduleXlsxOptions
       }
     }
   });
-  // a group's weight: the sum of its leaves' weight cells
+  // a group's weight: the sum of its direct items' weight cells (the actual rows between them are blank there)
   const order = rows.map((r) => r.key);
+  const actualSet = new Set(leafActualRows);
   for (const g of groupRefs) {
     const i = order.indexOf(g.key);
-    const refs: string[] = [];
-    for (let j = i + 1; j < rows.length && rows[j].depth > g.depth; j++) if (!rows[j].group) refs.push(`${weightCol}${rowOfKey.get(rows[j].key)}`);
+    const refs: number[] = [];
+    for (let j = i + 1; j < rows.length && rows[j].depth > g.depth; j++) if (rows[j].depth === g.depth + 1) refs.push(rowOfKey.get(rows[j].key)!);
     const cell = out[g.at - 1][2] as XlsxCell;
-    if (refs.length) cell.formula = refs.join('+');
+    // a heading with more than 255 sub-headings: sums of up to 200 each
+    const chunks: string[] = [];
+    for (let k = 0; k < refs.length; k += 200) chunks.push(sumFormula(weightCol, refs.slice(k, k + 200), actualSet)!);
+    if (refs.length) cell.formula = chunks.join('+');
   }
+  const bodyFirst = headerRows + 1;
+  const bodyLast = out.length;
+  const groupSet = new Set(groupRefs.map((g) => g.at));
 
   // foot: formulas over the leaf rows
   const footLead = (label: string): (XlsxCell | null)[] => leads.map((_, i) => ({ value: i === 0 ? label : null, style: { bold: true, fill: XL.head, border: true } }));
@@ -744,23 +783,31 @@ export function scheduleXlsxSheet(layout: ScheduleLayout, o: ScheduleXlsxOptions
     return r;
   };
   const foot = { bold: true, border: true, numFmt: fmt, fill: XL.head };
-  const sumOf = (c: string, list: number[]) => (list.length ? list.map((r) => `${c}${r}`).join('+') : '0');
-  const pp = footRow(o.planPerPeriod, (i, c) => ({ value: layout.planPerPeriod[i], formula: sumOf(c, leafPlanRows), style: foot }));
+  // the heading rows are blank in the period columns; past the formula limits (thousands of items with actual
+  // rows between them) the plan is the sum of the rows with a weight, and the actual the rest
+  const body = (c: string) => `${c}${bodyFirst}:${c}${bodyLast}`;
+  const pp = footRow(o.planPerPeriod, (i, c) => ({
+    value: layout.planPerPeriod[i],
+    formula: sumFormula(c, leafPlanRows, groupSet) ?? `SUMIF($${weightCol}$${bodyFirst}:$${weightCol}$${bodyLast},"<>",${body(c)})`,
+    style: foot,
+  }));
   footRow(o.planCumulative, (i, c, r) => ({
     value: layout.planCumulative[i],
     formula: i ? `${col(first + i - 1)}${r}+${c}${pp}` : `${c}${pp}`,
     style: foot,
   }));
   const pc = pp + 1;
+  const bl = o.baseline?.length ? out.length + 1 : 0;
+  let ac = 0;
   if (o.baseline?.length) footRow(o.baselineCumulative ?? '', (i) => ({ value: o.baseline![i] ?? null, style: { ...foot, bold: false } }));
   if (layout.actualCumulative.some((v) => v !== null)) {
     const reported = (i: number) => layout.actualCumulative[i] !== null;
     const ap = footRow(o.actualPerPeriod, (i, c) =>
       reported(i)
-        ? { value: layout.actualPerPeriod[i], ...(withProgress ? { formula: sumOf(c, leafActualRows) } : {}), style: foot }
+        ? { value: layout.actualPerPeriod[i], ...(withProgress ? { formula: sumFormula(c, leafActualRows, groupSet) ?? `SUM(${body(c)})-${c}${pp}` } : {}), style: foot }
         : { style: foot }
     );
-    const ac = footRow(o.actualCumulative, (i, c, r) =>
+    ac = footRow(o.actualCumulative, (i, c, r) =>
       reported(i) ? { value: layout.actualCumulative[i], formula: i ? `${col(first + i - 1)}${r}+${c}${ap}` : `${c}${ap}`, style: foot } : { style: foot }
     );
     footRow(o.deviation, (i, c) => {
@@ -780,6 +827,33 @@ export function scheduleXlsxSheet(layout: ScheduleLayout, o: ScheduleXlsxOptions
     }
   }
 
+  // the chart under everything, from the first period column (the left ones are frozen)
+  const count = periods.length;
+  const charts: XlsxSheet['charts'] = [];
+  if (o.chart && count) {
+    const across = (r: number) => `$${col(first)}$${r}:$${col(first + count - 1)}$${r}`;
+    const line = (name: string, r: number, values: readonly (number | null)[], color: string, dash?: boolean) =>
+      ({ name, nameRef: `$A$${r}`, ref: across(r), values, type: 'line', axis: 'secondary', color, dash }) as const;
+    const top = out.length + 1;
+    charts.push({
+      from: [first, top],
+      to: [first + Math.min(30, Math.max(10, count)), top + 20],
+      xml: xlsxChart({
+        title: (typeof o.chart === 'object' ? o.chart.title : undefined) ?? o.title ?? o.sheetName ?? 'S-curve',
+        categories: { ref: across(headerRows), values: periods.map((_, i) => i + 1) },
+        series: [
+          { name: o.planPerPeriod, nameRef: `$A$${pp}`, ref: across(pp), values: layout.planPerPeriod, color: '#93C5FD' },
+          ...(ac ? [{ name: o.actualPerPeriod, nameRef: `$A$${ac - 1}`, ref: across(ac - 1), values: layout.actualPerPeriod.map((v, i) => (layout.actualCumulative[i] === null ? null : v)), color: '#FDBA8C' }] : []),
+          line(o.planCumulative, pc, layout.planCumulative, '#1D4ED8'),
+          ...(bl ? [line(o.baselineCumulative ?? '', bl, periods.map((_, i) => o.baseline![i] ?? null), '#64748B', true)] : []),
+          ...(ac ? [line(o.actualCumulative, ac, layout.actualCumulative, '#EA580C')] : []),
+        ],
+        secondaryMax: 100,
+        percent: true,
+      }),
+    });
+  }
+
   return {
     name: o.sheetName ?? 'S-curve',
     rows: out.map((r) => r.map((c) => c ?? null)),
@@ -788,5 +862,6 @@ export function scheduleXlsxSheet(layout: ScheduleLayout, o: ScheduleXlsxOptions
     merges,
     rowHeights: heights,
     page: { paper: 'A3', orientation: 'landscape', fitToWidth: true },
+    ...(charts.length ? { charts } : {}),
   };
 }

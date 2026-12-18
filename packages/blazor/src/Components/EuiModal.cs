@@ -27,6 +27,8 @@ namespace EssentialUI.Blazor;
 /// <see cref="OpenChanged"/> is bound, OK closes through it. When <see cref="OnCancel"/> or
 /// <see cref="OpenChanged"/> is bound, a cancel calls <see cref="OnCancel"/> and then
 /// <see cref="OpenChanged"/>(false); with only <see cref="OnCancel"/> the app closes it.
+/// When the element closes itself, the component follows (and raises <see cref="OpenChanged"/>), so
+/// the next render with <see cref="Open"/> true opens it again, also without <c>@bind-Open</c>.
 /// The overlay renders into &lt;body&gt;: content inside an open modal is no longer inside a
 /// surrounding &lt;form&gt;; put the form inside the modal (or give fields a <c>form</c> attribute).
 /// Parts: root, mask, wrapper, header, title, close, body, footer.
@@ -133,10 +135,16 @@ public sealed class EuiModal : EuiComponentBase
         }
     }
 
+    // what the element shows: the app's Open, until the element opens or closes itself
+    private bool _open;
+
+    /// <inheritdoc />
+    protected override void OnParametersSet() => _open = Open;
+
     /// <inheritdoc />
     protected override void AddAttributes(EuiAttributes a)
     {
-        a.Add("open", Open);
+        a.Add("open", _open);
         a.Add("title", Title);
         a.Add("ok-text", OkText);
         a.Add("cancel-text", CancelText);
@@ -159,9 +167,16 @@ public sealed class EuiModal : EuiComponentBase
         a.AddJson("locale", Locale);
         if (OnOk.HasDelegate || OpenChanged.HasDelegate) AddHandler(a, "euiok", HandleOk);
         if (OnCancel.HasDelegate || OpenChanged.HasDelegate) AddHandler(a, "euicancel", HandleCancel);
-        if (OpenChanged.HasDelegate)
-            AddHandler(a, "euiopenchange", e => EuiDetail.Bool(e.Detail, "open") is bool v && v != Open ? OpenChanged.InvokeAsync(v) : Task.CompletedTask);
+        AddHandler(a, "euiopenchange", HandleOpenChange);
         if (OnAfterClose.HasDelegate) AddHandler(a, "euiafterclose", _ => OnAfterClose.InvokeAsync());
+    }
+
+    // the element opened or closed itself: follow it, so setting Open to true again opens it again
+    private Task HandleOpenChange(EuiEventArgs e)
+    {
+        if (EuiDetail.Bool(e.Detail, "open") is not bool v) return Task.CompletedTask;
+        _open = v;
+        return v != Open ? OpenChanged.InvokeAsync(v) : Task.CompletedTask;
     }
 
     private Task HandleOk(EuiEventArgs e) => OnOk.HasDelegate ? OnOk.InvokeAsync() : OpenChanged.InvokeAsync(false);

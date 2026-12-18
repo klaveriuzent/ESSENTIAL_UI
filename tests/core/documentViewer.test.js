@@ -25,6 +25,13 @@ describe('document viewer', () => {
     assert.equal(previewable('', 'pdf'), false);
   });
 
+  it('reads a data: scheme hidden by tabs or control characters as data:', () => {
+    assert.equal(previewable('da\tta:text/html,<script>alert(1)</script>', 'text'), false);
+    assert.equal(previewable('\u0001data:text/html,<script>alert(1)</script>', 'text'), false);
+    assert.equal(previewable(' d\na\rta:image/svg+xml,<svg/>', 'image'), false);
+    assert.equal(previewable('\u0001data:image/png;base64,AAAA', 'image'), true);
+  });
+
   it('formats sizes and file names', () => {
     assert.equal(formatFileSize(512), '512 B');
     assert.equal(formatFileSize(48_300), '47.2 KB');

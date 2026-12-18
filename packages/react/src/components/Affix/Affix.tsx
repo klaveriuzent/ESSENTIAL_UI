@@ -42,12 +42,19 @@ export default function Affix(props: AffixProps) {
   // what onChange last reported; kept apart from the state so onChange runs outside React's render
   const reported = useRef(false);
 
-  // a passive effect: by then a parent's ref (the usual `target`) is attached too
+  // the scroll area, read again after every render so a new target is followed; a passive effect:
+  // by then a parent's ref (the usual `target`) is attached too
+  const [area, setArea] = useState<HTMLElement | Window | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const next = (latest.current.target ?? (() => window))() ?? window;
+    setArea((prev) => (prev === next ? prev : next)); // same area: no new render
+  });
+
   useEffect(() => {
     const root = rootRef.current;
     const box = boxRef.current;
-    if (!root || !box) return;
-    const area = (latest.current.target ?? (() => window))() ?? window;
+    if (!root || !box || !area) return;
     const update = () => {
       const { offsetTop: t, offsetBottom: b } = latest.current;
       const ph = root.getBoundingClientRect();
@@ -76,7 +83,7 @@ export default function Affix(props: AffixProps) {
       window.removeEventListener('resize', update);
       ro?.disconnect();
     };
-  }, []);
+  }, [area]);
 
   // new offsets: place it again
   useEffect(() => updateRef.current(), [offsetTop, offsetBottom]);

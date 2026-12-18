@@ -1,5 +1,7 @@
+using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Rendering;
 
 namespace EssentialUI.Blazor;
@@ -15,17 +17,31 @@ namespace EssentialUI.Blazor;
 /// do not overwrite newer typing while a server round trip is under way; a different value set by the
 /// app (e.g. clearing the field) replaces the text.
 /// </para>
+/// <para>
+/// Inside an <c>EditForm</c>, <c>@bind-Value</c> also names the field: a change validates it, and
+/// while it has validation messages the field shows <c>status="error"</c> (the inner input gets
+/// <c>aria-invalid</c>).
+/// </para>
 /// </summary>
-public abstract class EuiFieldBase : EuiComponentBase
+public abstract class EuiFieldBase : EuiComponentBase, IDisposable
 {
     // values the element reported that the app has not yet sent back (oldest first)
     private readonly List<string> _pending = [];
+    private readonly EuiFieldValidation _validation;
+
+    /// <summary>Creates the field.</summary>
+    protected EuiFieldBase() => _validation = new(() => _ = InvokeAsync(StateHasChanged));
 
     /// <summary>The text.</summary>
     [Parameter] public string? Value { get; set; }
 
     /// <summary>The text changed (per <see cref="BindOn"/>): the new text (for <c>@bind-Value</c>).</summary>
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>The bound field (set by <c>@bind-Value</c>), for validation inside an <c>EditForm</c>.</summary>
+    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+
+    [CascadingParameter] private EditContext? CascadedEditContext { get; set; }
 
     /// <summary>When <see cref="ValueChanged"/> fires. Default: <see cref="FieldBindEvent.Input"/> (every keystroke).</summary>
     [Parameter] public FieldBindEvent BindOn { get; set; }
@@ -90,6 +106,16 @@ public abstract class EuiFieldBase : EuiComponentBase
     /// <inheritdoc />
     protected override IEnumerable<string> OwnEvents => ["euiinput", "euichange"];
 
+    /// <inheritdoc />
+    protected override void OnParametersSet() => _validation.Update(CascadedEditContext, ValueExpression);
+
+    /// <summary>Stops listening to the edit context.</summary>
+    public void Dispose()
+    {
+        _validation.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
     /// <summary>Adds the shared attributes and handlers.</summary>
     protected void AddFieldAttributes(EuiAttributes a)
     {
@@ -105,7 +131,7 @@ public abstract class EuiFieldBase : EuiComponentBase
         a.Add("form", Form);
         a.Add("size", Size);
         a.Add("variant", Variant);
-        a.Add("status", Status);
+        a.Add("status", _validation.Invalid ? FieldStatus.Error : Status);
         a.Add("show-count", ShowCount);
         a.Add("aria-label", AriaLabel);
         a.Add("aria-labelledby", AriaLabelledBy);
@@ -150,6 +176,7 @@ public abstract class EuiFieldBase : EuiComponentBase
             if (_pending.Count > 32) _pending.RemoveAt(0);
             _pending.Add(value);
             await ValueChanged.InvokeAsync(value);
+            _validation.NotifyChanged();
         }
         await callback.InvokeAsync(value);
     }

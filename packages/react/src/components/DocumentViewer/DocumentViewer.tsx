@@ -136,7 +136,7 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
   const kind: DocumentKind = file ? documentKind({ type: file.type, name: file.name, url: file.url }) : 'other';
   const name = file ? file.name || fileNameOf(file.url) : '';
   const allowed = !!file && previewable(file.url, kind);
-  const src = file ? String(safeUrl(file.url, 'resource')) : undefined;
+  const src = file && allowed ? String(safeUrl(file.url, 'resource')) : undefined;
   // download / open-in-tab links: not for data: URLs (browsers refuse to navigate to them)
   const linkable = allowed && !isUnsafeUrl(file.url, 'link');
 
@@ -246,7 +246,9 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
       </div>
     );
   } else if (kind === 'pdf' || kind === 'text') {
-    content = <iframe key={fileKey} src={src} title={name} {...slot('frame', DOCUMENT_VIEWER_FRAME)} />;
+    // text files get a sandbox: a page served as text/html must not run script as the app.
+    // PDFs stay unsandboxed, the browser's PDF viewer does not load inside one.
+    content = <iframe key={fileKey} src={src} title={name} sandbox={kind === 'text' ? '' : undefined} {...slot('frame', DOCUMENT_VIEWER_FRAME)} />;
   } else content = fallback(locale.noPreview);
 
   const many = files.length > 1;

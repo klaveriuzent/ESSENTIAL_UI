@@ -38,6 +38,9 @@ namespace EssentialUI.Blazor;
 /// policy (camelCase above). For loosely shaped data use <c>TItem</c> = <see cref="JsonObject"/>
 /// (no type info needed). Row keys are handled as text; numeric keys in the data are written back as
 /// numbers for <see cref="SelectedRowKeys"/>.
+/// The rows and columns are turned into JSON on every render, so a list changed in place shows up
+/// by itself. For large lists set <see cref="CacheData"/>: then they are written only when a new
+/// <see cref="DataSource"/> or <see cref="Columns"/> object arrives, or after <see cref="Refresh"/>.
 /// Not available from .NET (JavaScript functions in the element): column render / custom sorter /
 /// onFilter / onCell, rowKey as a function, onRow, getCheckboxProps, showTotal.
 /// Parts: root, title, container, scroll, table, thead, header-row, header-cell, sorter, filter,
@@ -49,12 +52,27 @@ public sealed class EuiTable<TItem> : EuiComponentBase
     private HashSet<string>? _numericKeys;
     // the rows of the current DataSource by key text: events resolve rows here, never from the browser's copy
     private Dictionary<string, TItem>? _rowsByKey;
+    // the JSON of the rows and columns, kept until the parameters they came from change
+    private object? _dataFor;
+    private object? _infoFor;
+    private string? _rowKeyFor;
+    private string? _dataJson;
+    private bool _stale;
+    private IReadOnlyList<TableColumn>? _columnsFor;
+    private string? _columnsJson;
 
     /// <inheritdoc />
     protected override string TagName => "eui-table";
 
     /// <summary>The rows.</summary>
     [Parameter] public IEnumerable<TItem>? DataSource { get; set; }
+
+    /// <summary>
+    /// Reuse the rows' and columns' JSON while the same <see cref="DataSource"/> and <see cref="Columns"/>
+    /// objects are passed (faster for large lists when the parent re-renders often). A list changed in
+    /// place then shows only after a new list or <see cref="Refresh"/>. Default false: written on every render.
+    /// </summary>
+    [Parameter] public bool CacheData { get; set; }
 
     /// <summary>
     /// Source-generated JSON type info of <typeparamref name="TItem"/>, e.g.
@@ -146,29 +164,19 @@ public sealed class EuiTable<TItem> : EuiComponentBase
     /// <inheritdoc />
     protected override void AddAttributes(EuiAttributes a)
     {
-        var rowKey = string.IsNullOrEmpty(RowKey) ? "key" : RowKey;
-        if (DataSource is not null)
+        a.AddRaw("data-source", DataSourceJson());
+        if (!CacheData || !ReferenceEquals(Columns, _columnsFor))
         {
-            var info = TypeInfo;
-            var rows = new JsonArray();
-            _numericKeys = null;
-            _rowsByKey = new(StringComparer.Ordinal);
-            foreach (var item in DataSource)
+            _columnsFor = Columns;
+            _columnsJson = null;
+            if (Columns is not null)
             {
-                var row = JsonSerializer.SerializeToNode(item, info);
-                rows.Add(row);
-                if (row is not JsonObject o || o[rowKey] is not JsonValue key || EuiJson.KeyText(key) is not { } text) continue;
-                _rowsByKey.TryAdd(text, item);
-                if (key.GetValueKind() == JsonValueKind.Number) (_numericKeys ??= new(StringComparer.Ordinal)).Add(text);
+                var cols = new JsonArray();
+                foreach (var c in Columns) cols.Add((JsonNode)c.ToJson());
+                _columnsJson = cols.ToJsonString();
             }
-            a.AddJson("data-source", rows);
         }
-        if (Columns is not null)
-        {
-            var cols = new JsonArray();
-            foreach (var c in Columns) cols.Add((JsonNode)c.ToJson());
-            a.AddJson("columns", cols);
-        }
+        a.AddRaw("columns", _columnsJson);
         a.Add("row-key", RowKey);
         if (ShowPagination == false) a.AddRaw("pagination", "false");
         else a.AddJson("pagination", Pagination?.ToJson());
@@ -188,6 +196,48 @@ public sealed class EuiTable<TItem> : EuiComponentBase
         if (OnChange.HasDelegate) AddHandler(a, "euichange", HandleChange);
         if (SelectedRowKeysChanged.HasDelegate || OnSelectionChange.HasDelegate) AddHandler(a, "euiselectionchange", HandleSelection);
         if (OnRowClick.HasDelegate) AddHandler(a, "euirowclick", HandleRowClick);
+    }
+
+    /// <summary>
+    /// The rows as JSON, written on every render. With <see cref="CacheData"/> it is written again only
+    /// when <see cref="DataSource"/> (the reference), <see cref="ItemTypeInfo"/> or <see cref="RowKey"/>
+    /// changed, or after <see cref="Refresh"/>: other re-renders (e.g. of the parent) reuse it.
+    /// </summary>
+    private string? DataSourceJson()
+    {
+        if (CacheData && ReferenceEquals(DataSource, _dataFor) && ReferenceEquals(ItemTypeInfo, _infoFor) && RowKey == _rowKeyFor && !_stale) return _dataJson;
+        _dataFor = DataSource;
+        _infoFor = ItemTypeInfo;
+        _rowKeyFor = RowKey;
+        _stale = false;
+        _dataJson = null;
+        _numericKeys = null;
+        _rowsByKey = null;
+        if (DataSource is null) return null;
+        var rowKey = string.IsNullOrEmpty(RowKey) ? "key" : RowKey;
+        var info = TypeInfo;
+        var rows = new JsonArray();
+        _rowsByKey = new(StringComparer.Ordinal);
+        foreach (var item in DataSource)
+        {
+            var row = JsonSerializer.SerializeToNode(item, info);
+            rows.Add(row);
+            if (row is not JsonObject o || o[rowKey] is not JsonValue key || EuiJson.KeyText(key) is not { } text) continue;
+            _rowsByKey.TryAdd(text, item);
+            if (key.GetValueKind() == JsonValueKind.Number) (_numericKeys ??= new(StringComparer.Ordinal)).Add(text);
+        }
+        return _dataJson = rows.ToJsonString();
+    }
+
+    /// <summary>
+    /// Writes the rows and columns again and re-renders. With <see cref="CacheData"/>, call it after
+    /// changing <see cref="DataSource"/> or <see cref="Columns"/> in place (a new list or array is picked up by itself).
+    /// </summary>
+    public void Refresh()
+    {
+        _stale = true;
+        _columnsFor = null;
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private JsonObject? RowSelectionJson()

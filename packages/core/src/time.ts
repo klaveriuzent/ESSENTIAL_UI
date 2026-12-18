@@ -101,7 +101,8 @@ export function formatCountdown(ms: number, format = 'HH:mm:ss'): string {
   // a unit missing from the format folds into the next smaller one (no H: the minutes hold the hours)
   const values: Record<string, number> = {};
   for (const [token, size] of [['D', 864e5], ['H', 36e5], ['m', 6e4], ['s', 1e3]] as const) if (fmt.includes(token)) values[token] = take(size);
-  values.S = rest;
+  // milliseconds stay below 1000 (a format without seconds drops them, rather than reading 5500 as '550')
+  values.S = rest % 1000;
   return fmt
     .replace(/D+|H+|m+|s+|S+/g, (token) => {
       const v = values[token[0]];

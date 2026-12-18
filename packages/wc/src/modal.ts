@@ -210,7 +210,7 @@ export class EuiModal extends EuiElement {
       this._timer = setTimeout(() => this._afterLeave(), MODAL_DURATION);
     }
     if (this._root && this._root.isConnected) this._draw(p);
-    if (opening) this._release = openOverlay(() => this._panel, { onEscape: (e) => this.prop('keyboard') && this._cancel('escape', e) });
+    if (opening) this._release = openOverlay(() => this._panel, { onEscape: (e) => this._cancel('escape', e), keyboard: () => !!this.prop('keyboard') });
   }
 
   override disconnected(): void {

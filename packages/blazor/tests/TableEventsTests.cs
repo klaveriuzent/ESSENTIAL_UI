@@ -1,8 +1,9 @@
 using EssentialUI.Blazor;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Logging.Abstractions;
 
-/// <summary>EuiTable: OnExpand / @bind-ExpandedRowKeys, OnColumnResize / @bind-ColumnWidths and ExportAsync.</summary>
+/// <summary>EuiTable: OnExpand / @bind-ExpandedRowKeys, OnColumnResize / @bind-ColumnWidths, ExportAsync, Virtual, rendering without IJSRuntime.</summary>
 static class TableEventsTests
 {
     public static async Task Run(HtmlRenderer renderer, Action<string, bool, string> check)
@@ -101,6 +102,78 @@ static class TableEventsTests
             r.Services.Js.Imported == EuiDialogs.ModulePath && call.Args is [ElementReference el, "xlsx", "orders-2026", "{\"separator\":\";\",\"sheetName\":\"Orders\"}"] && el.Id == table!.Element.Id
             && module.Calls.Where(c => c.Name == "exportTable").Last().Args is [_, "csv", "table", "{}"] && module.Disposed,
             string.Join(" | ", module.Calls.Select(c => $"{c.Name}({string.Join(", ", c.Args)})")));
+        r.Dispose();
+
+        // ---------- column resize: a column with neither key nor data index is reported by its col-{index} key
+        TableColumn[] withActions = [.. columns, new("Actions")];
+        r = new CaptureRenderer();
+        widths = null;
+        resize = null;
+        p = Base();
+        p["Columns"] = withActions;
+        p["Resizable"] = true;
+        p["ColumnWidthsChanged"] = Cb<IReadOnlyDictionary<string, int>>(v => widths = v);
+        p["OnColumnResize"] = Cb<TableColumnResizeEventArgs>(v => resize = v);
+        await r.Render<Host>(new() { ["ChildContent"] = Table(p) });
+        var keyed = r.Attributes.TryGetValue("columns", out var colsJson) && colsJson is string cj && cj.Contains("{\"title\":\"Actions\",\"key\":\"col-3\"}") && !cj.Contains("\"key\":\"col-0\"");
+        await r.Fire("oneuicolumnresize", "{\"column\":{\"title\":\"Actions\",\"key\":\"col-3\"},\"width\":96}");
+        check("table resize: a column without key / data index gets its col-{index} key written and its resize reported",
+            keyed && resize is { ColumnKey: "col-3", Width: 96 } && ReferenceEquals(resize.Column, withActions[3]) && widths is { Count: 1 } && widths["col-3"] == 96,
+            $"{keyed} {colsJson} {resize} {widths?.Count}");
+        p = Base();
+        p["Columns"] = withActions;
+        p["ColumnWidths"] = new Dictionary<string, int> { ["col-3"] = 96 };
+        html = await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<EuiTable<Order>>(ParameterView.FromDictionary(p))).ToHtmlString());
+        check("table resize: ColumnWidths by col-{index} key are written back", html.Contains($"{Q}title{Q}:{Q}Actions{Q},{Q}key{Q}:{Q}col-3{Q},{Q}width{Q}:96"), html);
+        r.Dispose();
+
+        // ---------- Virtual: the element's virtual prop (bare, or { rowHeight, overscan })
+        async Task<string> Static(Action<Dictionary<string, object?>> set)
+        {
+            var d = Base();
+            set(d);
+            return await renderer.Dispatcher.InvokeAsync(async () =>
+                (await renderer.RenderComponentAsync<EuiTable<Order>>(ParameterView.FromDictionary(d))).ToHtmlString());
+        }
+        var bare = await Static(d => { d["Virtual"] = true; d["ShowPagination"] = false; });
+        var both = await Static(d => { d["Virtual"] = true; d["VirtualRowHeight"] = 40; d["VirtualOverscan"] = 4; });
+        var overscan = await Static(d => { d["Virtual"] = true; d["VirtualOverscan"] = 12; });
+        var off = await Static(d => d["VirtualRowHeight"] = 40);
+        check("table virtual: bare attribute; { rowHeight, overscan } when set; nothing without Virtual",
+            bare.Contains(" virtual") && !bare.Contains("virtual=") && bare.Contains("pagination=\"false\"")
+            && both.Contains($"virtual=\"{{{Q}rowHeight{Q}:40,{Q}overscan{Q}:4}}\"") && overscan.Contains($"virtual=\"{{{Q}overscan{Q}:12}}\"") && !off.Contains("virtual"),
+            $"{bare} | {both} | {overscan} | {off}");
+
+        // ---------- no IJSRuntime in the services (an app's own test renderer, prerendering): the table still renders
+        await using (var plainRenderer = new HtmlRenderer(new NoJsServices(), NullLoggerFactory.Instance))
+        {
+            string? noJsHtml = null;
+            string? noJsError = null;
+            try
+            {
+                noJsHtml = await plainRenderer.Dispatcher.InvokeAsync(async () =>
+                    (await plainRenderer.RenderComponentAsync<EuiTable<Order>>(ParameterView.FromDictionary(Base()))).ToHtmlString());
+            }
+            catch (Exception e)
+            {
+                noJsError = e.Message;
+            }
+            check("table: renders without IJSRuntime registered", noJsHtml?.StartsWith("<eui-table ") == true && noJsHtml.Contains("PO-101"), noJsError ?? noJsHtml ?? "");
+        }
+        r = new CaptureRenderer(new NoJsServices());
+        table = null;
+        await r.Render<Host>(new() { ["ChildContent"] = Table(Base()) });
+        error = null;
+        try
+        {
+            await r.Dispatcher.InvokeAsync(() => table!.ExportAsync());
+        }
+        catch (InvalidOperationException e)
+        {
+            error = e.Message;
+        }
+        check("table export: without IJSRuntime a clear InvalidOperationException (interactive render)", table is not null && error?.Contains("IJSRuntime") == true, error ?? "no error");
         r.Dispose();
     }
 }

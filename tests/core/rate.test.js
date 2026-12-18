@@ -21,6 +21,14 @@ describe('rate', () => {
     assert.equal(stepValue(null, 1), 1);
   });
 
+  it('steps a fractional value from the star it shows, never to an in-between value', () => {
+    assert.equal(stepValue(3.7, 1), 5);
+    assert.equal(stepValue(3.7, -1), 3);
+    assert.equal(stepValue(3.7, 1, { allowHalf: true }), 4);
+    assert.equal(stepValue(3.3, -1, { allowHalf: true }), 3);
+    assert.equal(stepValue(4.9, 1, { count: 5 }), 5);
+  });
+
   it('snaps values to whole or half stars', () => {
     assert.equal(snapValue(3.3, false), 3);
     assert.equal(snapValue(3.3, true), 3.5);

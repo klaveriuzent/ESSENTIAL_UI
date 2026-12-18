@@ -34,8 +34,12 @@ export const SCHEDULE_LEGEND_OFF = 'print:hidden';
 /** The summary (progress, level, expected finish, earned value): lines in the bar, or under the table. */
 export const SCHEDULE_SUMMARY = 'flex flex-col gap-y-2 text-sm';
 export const SCHEDULE_SUMMARY_PLACE = { top: 'order-last basis-full', bottom: 'mt-3' } as const;
+/**
+ * The scroll box. A height limit comes in as --schedule-max-h (not an inline max-height, which would beat the
+ * print rule): a printout shows the whole table.
+ */
 export const SCHEDULE_SCROLL =
-  'relative overflow-auto rounded-lg border border-line bg-surface dark:border-line-dark dark:bg-surface-dark print:max-h-none print:overflow-visible';
+  'relative max-h-(--schedule-max-h) overflow-auto rounded-lg border border-line bg-surface dark:border-line-dark dark:bg-surface-dark print:max-h-none print:overflow-visible';
 // no transitions on the cells: the curve is measured from their sizes as soon as the zoom changes them (a
 // reduce-motion page gives every element a tiny transition, which would hand the measurement the old sizes)
 export const SCHEDULE_TABLE = 'relative table-fixed border-separate border-spacing-0 text-[11px] leading-tight [&_td]:transition-none [&_th]:transition-none';

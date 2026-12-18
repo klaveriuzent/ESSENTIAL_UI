@@ -129,6 +129,8 @@ export interface EditableGridProps<R extends GridRow = GridRow>
 /** The cell being edited. native: a <select> / date input instead of text. */
 interface EditState {
   r: number;
+  /** the edited row's key: the edit follows its row when rows above it come or go */
+  key: unknown;
   c: number;
   text: string;
   native: boolean;
@@ -247,7 +249,14 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
   const [history, setHistory] = useState<{ past: R[][]; future: R[][] }>({ past: [], future: [] });
   const [active, setActive] = useState<CellPos>({ r: 0, c: 0 });
   const [anchor, setAnchor] = useState<CellPos>({ r: 0, c: 0 });
-  const [editing, setEditing] = useState<EditState | null>(null); // { r, c, text, native }
+  const [editState, setEditing] = useState<EditState | null>(null); // { r, key, c, text, native }
+  // where the edited row is now: a parent may have moved or removed it while the editor was open
+  const editRow = !editState ? -1 : editState.key === undefined ? (editState.r < rows.length ? editState.r : -1) : rows.findIndex((row) => row[rowKey] === editState.key);
+  const editing = editState && editRow >= 0 ? (editRow === editState.r ? editState : { ...editState, r: editRow }) : null;
+  // the edited row is gone: the edit is dropped
+  useEffect(() => {
+    if (editState && editRow < 0) setEditing(null);
+  }, [editState, editRow]);
   const gridRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const uid = useId();
@@ -306,7 +315,7 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
     const column = columns[c];
     if (!column || !canEdit(column) || !rows[r]) return;
     const native = typed === undefined && (column.type === 'date' || column.type === 'select');
-    setEditing({ r, c, text: typed ?? editText(column, rows[r][column.key]), native });
+    setEditing({ r, key: rows[r][rowKey], c, text: typed ?? editText(column, rows[r][column.key]), native });
   };
   const finishEdit = (move?: CellPos) => {
     if (!editing) return;

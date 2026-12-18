@@ -199,13 +199,18 @@ export class EuiTabs extends EuiElement {
     return Array.isArray(items) ? items.filter((i) => i && i.key != null).map((i) => ({ ...i, key: String(i.key) })) : [];
   }
 
-  /** The key of the active tab (the first enabled one when the key is unknown). */
+  /**
+   * The key of the active tab. When the key is not in items (e.g. the remembered tab was removed),
+   * default-active-key when it is in items, else the first enabled tab.
+   */
   get _activeKey(): string | undefined {
     const items = this._items;
-    const firstKey = items.find((i) => !i.disabled)?.key;
+    const has = (key: string | undefined) => key !== undefined && items.some((i) => i.key === key);
     const own = this.prop('activeKey');
-    const current = own !== undefined ? own : (this._current ?? this.prop('defaultActiveKey') ?? firstKey);
-    return items.some((i) => i.key === current) ? current : firstKey;
+    const fallback = this.prop('defaultActiveKey');
+    const current = own !== undefined ? own : (this._current ?? fallback);
+    if (has(current)) return current;
+    return has(fallback) ? fallback : items.find((i) => !i.disabled)?.key;
   }
 
   _select(key: string): void {

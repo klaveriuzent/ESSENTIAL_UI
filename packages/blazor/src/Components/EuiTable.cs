@@ -212,7 +212,21 @@ public sealed class EuiTable<TItem> : EuiComponentBase
     /// <summary>A row was clicked: the matching row of <see cref="DataSource"/> (found by key; nothing fires for an unknown key).</summary>
     [Parameter] public EventCallback<TableRowClickEventArgs<TItem>> OnRowClick { get; set; }
 
-    [Inject] private IJSRuntime JS { get; set; } = default!;
+    /// <summary>
+    /// Virtual scrolling: only the rows in view (plus <see cref="VirtualOverscan"/> above and below) are
+    /// drawn, for tens of thousands of rows (usually with <c>ShowPagination="false"</c>). It needs a
+    /// vertical scroll height (<see cref="TableScroll"/> Y; 480 px when missing).
+    /// </summary>
+    [Parameter] public bool Virtual { get; set; }
+
+    /// <summary>With <see cref="Virtual"/>: the first guess of a row's height in pixels (rows are measured once shown).</summary>
+    [Parameter] public int? VirtualRowHeight { get; set; }
+
+    /// <summary>With <see cref="Virtual"/>: rows drawn above and below the ones in view (the element's default: 8).</summary>
+    [Parameter] public int? VirtualOverscan { get; set; }
+
+    // resolved only when needed (ExportAsync): a table renders without IJSRuntime (prerendering, tests)
+    [Inject] private IServiceProvider Services { get; set; } = default!;
 
     /// <inheritdoc />
     protected override IEnumerable<string> OwnEvents => ["euichange", "euiselectionchange", "euirowclick", "euiexpand", "euicolumnresize"];
@@ -234,6 +248,9 @@ public sealed class EuiTable<TItem> : EuiComponentBase
                 for (var i = 0; i < Columns.Count; i++)
                 {
                     var o = Columns[i].ToJson();
+                    // a column without a key or data index gets its key (col-{index}) written, the same
+                    // key the element gives it, so its events (column-resize) say which column it is
+                    if (Columns[i] is { Key: null, DataIndex: null, DataPath: null }) o["key"] = Columns[i].ElementKey(i);
                     if (ColumnWidths is not null && ColumnWidths.TryGetValue(Columns[i].ElementKey(i), out var w)) o["width"] = w;
                     cols.Add((JsonNode)o);
                 }
@@ -272,6 +289,17 @@ public sealed class EuiTable<TItem> : EuiComponentBase
             a.AddJson("summary", cells);
         }
         a.Add("resizable", Resizable);
+        if (Virtual)
+        {
+            if (VirtualRowHeight is null && VirtualOverscan is null) a.Add("virtual", true);
+            else
+            {
+                var v = new JsonObject();
+                if (VirtualRowHeight is int h) v["rowHeight"] = h;
+                if (VirtualOverscan is int n) v["overscan"] = n;
+                a.AddJson("virtual", v);
+            }
+        }
         // the templates follow the browser's page: its change events are needed even without OnChange
         if (OnChange.HasDelegate || HasTemplates) AddHandler(a, "euichange", HandleChange);
         if (SelectedRowKeysChanged.HasDelegate || OnSelectionChange.HasDelegate) AddHandler(a, "euiselectionchange", HandleSelection);
@@ -439,7 +467,8 @@ public sealed class EuiTable<TItem> : EuiComponentBase
     private async Task HandleColumnResize(EuiEventArgs e)
     {
         if (Columns is null || EuiDetail.Int(e.Detail, "width") is not int width || width <= 0 || !EuiDetail.TryGet(e.Detail, "column", out var c)) return;
-        // the element's column key: key, else the data index (a path joined with dots)
+        // the element's column key: key, else the data index (a path joined with dots); a column with
+        // neither has its col-{index} key written into the columns JSON (AddAttributes)
         var key = EuiDetail.Str(c, "key")
             ?? (EuiDetail.TryGet(c, "dataIndex", out var di) && di.ValueKind == JsonValueKind.Array ? string.Join('.', EuiDetail.Strings(di)) : EuiDetail.Str(c, "dataIndex"));
         TableColumn? column = null;
@@ -468,7 +497,9 @@ public sealed class EuiTable<TItem> : EuiComponentBase
         ArgumentException.ThrowIfNullOrEmpty(fileName);
         if (!IsInteractive || string.IsNullOrEmpty(Element.Id))
             throw new InvalidOperationException("EuiTable.ExportAsync runs in the browser: call it in an interactive render mode after the table has rendered (e.g. from a button click), not while prerendering or on a static page.");
-        var module = await JS.InvokeAsync<IJSObjectReference>("import", EuiDialogs.ModulePath);
+        if (Services.GetService(typeof(IJSRuntime)) is not IJSRuntime js)
+            throw new InvalidOperationException("EuiTable.ExportAsync needs IJSRuntime, which this app's services do not provide.");
+        var module = await js.InvokeAsync<IJSObjectReference>("import", EuiDialogs.ModulePath);
         try
         {
             await module.InvokeVoidAsync("exportTable", Element, EuiEnum.ToAttribute(format), fileName, (options ?? new()).ToJson().ToJsonString());

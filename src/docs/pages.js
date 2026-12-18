@@ -4683,7 +4683,7 @@ const entries = [
           ['onSelectChange', { id: 'Saat centang berubah', en: 'When the ticks change' }, '(sourceSelectedKeys, targetSelectedKeys) => void', '-'],
           ['titles', { id: 'Judul kedua daftar', en: 'Titles of both lists' }, '[ReactNode, ReactNode]', '-'],
           ['render', { id: 'Isi baris sendiri (bawaan: judul + deskripsi)', en: 'Custom row content (default: title + description)' }, '(item) => ReactNode', '-'],
-          ['showSearch', { id: 'Kotak cari per daftar (judul atau deskripsi)', en: 'A search box per list (title or description)' }, 'boolean', 'false'],
+          ['showSearch', { id: 'Kotak cari per daftar (judul atau deskripsi). Centang tetap ada saat pencarian berubah; tombol pindah memindah semua item yang dicentang, juga yang sedang tersembunyi oleh pencarian (hitungan di judul ikut menghitungnya)', en: 'A search box per list (title or description). Ticks stay when the search changes; the move button moves every ticked item, also ones the search hides (the count in the header includes them)' }, 'boolean', 'false'],
           ['filterOption', { id: 'Cara cocok sendiri', en: 'Custom match' }, '(query, item) => boolean', '-'],
           ['oneWay', { id: 'Hanya pindah ke kanan; baris kanan punya tombol hapus', en: 'Only move right; right rows get a remove button' }, 'boolean', 'false'],
           ['listHeight', { id: 'Tinggi tiap daftar (px)', en: 'Height of each list (px)' }, 'number', '240'],

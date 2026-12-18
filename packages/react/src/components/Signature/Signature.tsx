@@ -122,6 +122,7 @@ export default function Signature(props: SignatureProps) {
   const [drawn, setDrawn] = useState(false); // strokes of this session exist (undo has something to take back)
   const [width, setWidth] = useState(0);
   const [hasInk, setHasInk] = useState(!!value);
+  const drawId = useRef(0); // counts redraws: an image that finishes loading after a newer redraw is left out
   const locked = disabled || readOnly;
 
   // the canvas follows the container's width; strokes are kept as points so a resize redraws them
@@ -135,6 +136,7 @@ export default function Signature(props: SignatureProps) {
 
   const redraw = () => {
     const canvas = canvasRef.current;
+    const id = ++drawId.current;
     if (!canvas || !width) return;
     const dpr = window.devicePixelRatio || 1;
     canvas.width = width * dpr;
@@ -153,6 +155,7 @@ export default function Signature(props: SignatureProps) {
       // a signature from outside (e.g. saved earlier): show the image, scaled to fit
       const img = new Image();
       img.onload = () => {
+        if (id !== drawId.current) return; // the value changed (or ink was drawn) while this image loaded
         const scale = Math.min(width / img.width, height / img.height, 1);
         const w = img.width * scale;
         const h = img.height * scale;

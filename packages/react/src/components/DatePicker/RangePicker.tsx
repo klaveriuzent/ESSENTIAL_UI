@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from '../ConfigProvider/portal.tsx';
 import { Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleX } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
@@ -201,6 +201,8 @@ export default function RangePicker(props: DatePickerRangePickerProps) {
   const boxRef = useRef<HTMLSpanElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
+  const baseId = useId();
+  const cellId = (iso: string) => `${baseId}-${iso}`;
 
   useEffect(() => setTexts([value?.[0] ?? '', value?.[1] ?? '']), [value?.[0], value?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -361,6 +363,8 @@ export default function RangePicker(props: DatePickerRangePickerProps) {
   const preview = Array.isArray(hover) ? hover : draft ? orderRange(draft, hover ?? draft) : value;
   const todayISO = toISO(startOfToday());
   const cursorISO = toISO(cursor);
+  // the keyboard day has a cell only while its month is one of the two shown
+  const cursorShown = cursor >= view && cursor < addMonths(view, 2);
   const clearable = allowClear && (value || texts[0] || texts[1]) && !disabled;
 
   const navButton = (label: string, Icon: IconComponent, delta: number, extra?: string | false) => (
@@ -387,8 +391,8 @@ export default function RangePicker(props: DatePickerRangePickerProps) {
         {navButton(locale.nextYear, ChevronsRight, 12, !second && 'sm:hidden')}
       </div>
       <div role="grid" aria-label={`${locale.months[first.getMonth()]} ${first.getFullYear()}`} {...slot('body', RANGE_PICKER_PARTS.body)}>
-        {locale.weekdays.map((w) => (
-          <span key={w} role="columnheader" {...slot('weekday', RANGE_PICKER_PARTS.weekday)}>
+        {locale.weekdays.map((w, i) => (
+          <span key={i} role="columnheader" {...slot('weekday', RANGE_PICKER_PARTS.weekday)}>
             {w}
           </span>
         ))}
@@ -409,6 +413,7 @@ export default function RangePicker(props: DatePickerRangePickerProps) {
               )}
               <button
                 type="button"
+                id={cellId(iso)}
                 tabIndex={-1}
                 role="gridcell"
                 aria-selected={isStart || isEnd || within || undefined}
@@ -441,6 +446,9 @@ export default function RangePicker(props: DatePickerRangePickerProps) {
         role="combobox"
         aria-expanded={open}
         aria-haspopup="dialog"
+        aria-controls={open ? `${baseId}-panel` : undefined}
+        // focus stays in the input: name the day the arrow keys moved to
+        aria-activedescendant={open && active === which && cursorShown ? cellId(cursorISO) : undefined}
         aria-invalid={status === 'error' || undefined}
         onFocus={() => setActive(which)}
         onChange={onText(which)}
@@ -499,6 +507,7 @@ export default function RangePicker(props: DatePickerRangePickerProps) {
           <div
             data-popup
             ref={panelRef}
+            id={`${baseId}-panel`}
             role="dialog"
             onMouseDown={(e) => e.preventDefault()} // keep focus in the input
             {...slot('popup', RANGE_PICKER_PARTS.popup, popupPlacement(pos))}

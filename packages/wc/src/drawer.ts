@@ -169,7 +169,7 @@ export class EuiDrawer extends EuiElement {
     if (this._root && this._root.isConnected) this._draw(p);
     if (opening) {
       const mask = p.mask !== false;
-      this._release = openOverlay(() => this._panel, { onEscape: (e) => this.prop('keyboard') && this._close('escape', e), trapFocus: mask, lockScroll: mask });
+      this._release = openOverlay(() => this._panel, { onEscape: (e) => this._close('escape', e), keyboard: () => !!this.prop('keyboard'), trapFocus: mask, lockScroll: mask });
     }
   }
 

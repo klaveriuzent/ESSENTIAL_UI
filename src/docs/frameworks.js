@@ -593,6 +593,7 @@ const open = (no) => { /* ... */ };
 </EuiTable>
 <!-- the filtered, sorted rows of every page, made in the browser (interactive render modes) -->
 <EuiButton OnClick="Export">Export</EuiButton>
+<!-- 10k rows: <EuiTable Virtual ShowPagination="false" Scroll='new() { Y = "400" }' ...> draws only the rows in view -->
 
 @code {
     // a view model with only the shown fields: every property is written into the page

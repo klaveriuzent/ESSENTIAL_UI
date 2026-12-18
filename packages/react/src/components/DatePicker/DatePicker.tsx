@@ -459,8 +459,8 @@ function CalendarPicker({
             </div>
 
             <div role="grid" {...slot('body', DATE_PICKER_PARTS.body)}>
-              {locale.weekdays.map((w) => (
-                <span key={w} role="columnheader" {...slot('weekday', DATE_PICKER_PARTS.weekday)}>
+              {locale.weekdays.map((w, i) => (
+                <span key={i} role="columnheader" {...slot('weekday', DATE_PICKER_PARTS.weekday)}>
                   {w}
                 </span>
               ))}

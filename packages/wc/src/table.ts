@@ -82,7 +82,7 @@ import {
 import { PAGINATION_PARTS, paginationLook, paginationRootClass } from '@klaveriuzent/essential-ui-core/recipes/pagination.js';
 import { CHOICE_PARTS, choiceInputClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
 import { columnKey, defaultCompare, getValue, toCsv, toXlsxSheet } from '@klaveriuzent/essential-ui-core/Table/tableUtils.js';
-import { averageHeight, buildOffsets, visibleRange } from '@klaveriuzent/essential-ui-core/Table/virtualUtils.js';
+import { averageHeight, buildOffsets, indexAt, visibleRange } from '@klaveriuzent/essential-ui-core/Table/virtualUtils.js';
 import { downloadBytes, writeXlsx } from '@klaveriuzent/essential-ui-core/xlsx/xlsx.js';
 import { pageItems } from '@klaveriuzent/essential-ui-core/Pagination/pageItems.js';
 import { slots } from '@klaveriuzent/essential-ui-core/slots.js';
@@ -572,6 +572,8 @@ export class EuiTable extends EuiElement {
     // --- data pipeline: filter -> sort -> page (as in React); a scroll of the virtual window keeps the rows
     const sorter = this._sorter;
     let rows: unknown[];
+    // a render that only moves the virtual window: same rows in the same order (scroll anchoring may apply)
+    const sameRows = !!(this._reuse && this._rowsMemo);
     if (this._reuse && this._rowsMemo) rows = this._rowsMemo;
     else {
       rows = data.filter((record) =>
@@ -828,6 +830,8 @@ export class EuiTable extends EuiElement {
     const trs: HTMLElement[] = [];
     let win: VirtualWindow | null = null;
     let rowCount: number | null = null;
+    /** virtual: px the scroll position moves so the rows in view stay put (scroll anchoring) */
+    let anchorShift = 0;
     if (pageData.length === 0) {
       const td = h('td', { attrs: { colspan: colCount } }, [this._empty(texts.emptyText)]);
       this.applyPart(td, part('empty', TABLE_PARTS.empty));
@@ -953,7 +957,8 @@ export class EuiTable extends EuiElement {
       if (!vopt) for (let n = 0; n < items.length; n++) trs.push(build(n));
       else {
         // virtual: the rows in view (plus overscan), spacer rows for the others (React's window logic, from core)
-        if (this._heightsFor !== data) {
+        const fresh = this._heightsFor !== data;
+        if (fresh) {
           this._heights.clear();
           this._heightsFor = data;
         }
@@ -962,6 +967,17 @@ export class EuiTable extends EuiElement {
         const overscan = vopt.overscan ?? 8;
         const height = Number.parseFloat(String(scrollY)) || 480;
         const view = this._viewport(height);
+        // scroll anchoring: rows measured taller / shorter than assumed (or a new guess) above the
+        // first row in view would move it; the scroll position moves with them instead
+        const prev = this._win;
+        if (sameRows && !fresh && prev && prev.offsets.length === offsets.length && view.top > 0) {
+          const first = indexAt(prev.offsets, view.top);
+          const delta = offsets[first] - prev.offsets[first];
+          if (Math.abs(delta) >= 1) {
+            anchorShift = delta;
+            view.top += delta;
+          }
+        }
         const { start, end } = visibleRange(offsets, view.top, view.height, overscan);
         win = { offsets, start, end, overscan, height, guess };
         const show: number[] = [];
@@ -984,6 +1000,7 @@ export class EuiTable extends EuiElement {
     }
     this._win = win;
     this._tbody.replaceChildren(...trs);
+    if (anchorShift) this._scroll.scrollTop += anchorShift;
     setAttrs(this._table, { 'aria-rowcount': rowCount });
     setAttrs(this._headRow, { 'aria-rowindex': win ? 1 : null });
     // slotted cells / expanded rows not on this page wait out of the page

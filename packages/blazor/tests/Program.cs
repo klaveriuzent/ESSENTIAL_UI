@@ -1110,10 +1110,16 @@ foreach (var f in failures) Console.WriteLine($"FAIL {f}");
 return failures.Count == 0 ? 0 : 1;
 
 /// <summary>The components need no services, but the JavaScript runtime EuiTable injects (for ExportAsync; records the calls).</summary>
+/// <summary>Services without IJSRuntime (only IServiceProvider itself, as any DI container gives).</summary>
+sealed class NoJsServices : IServiceProvider
+{
+    public object? GetService(Type serviceType) => serviceType == typeof(IServiceProvider) ? this : null;
+}
+
 sealed class NoServices : IServiceProvider
 {
     public FakeJs Js { get; } = new();
-    public object? GetService(Type serviceType) => serviceType == typeof(IJSRuntime) ? Js : null;
+    public object? GetService(Type serviceType) => serviceType == typeof(IJSRuntime) ? Js : serviceType == typeof(IServiceProvider) ? this : null;
 }
 
 /// <summary>A row view model: only the fields the table shows.</summary>

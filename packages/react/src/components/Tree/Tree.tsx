@@ -221,8 +221,13 @@ export default function Tree<N extends TreeDataNode = TreeDataNode>(props: TreeP
 
   const search = searchValue.trim();
   const found = useMemo(() => (search ? searchTree(index, filterTreeNode ?? defaultMatch(search)) : null), [index, search, filterTreeNode]);
-  // while searching, the branches leading to a match open by themselves
-  const expanded = useMemo(() => new Set([...(expandedList ?? []), ...(found?.ancestors ?? [])]), [expandedList, found]);
+  // while searching, the branches leading to a match open by themselves, unless the user closed one during this search
+  const [closed, setClosed] = useState<{ search: string; keys: TreeKey[] }>({ search: '', keys: [] });
+  const closedKeys = useMemo(() => (closed.search === search ? new Set(closed.keys) : null), [closed, search]);
+  const expanded = useMemo(
+    () => new Set([...(expandedList ?? []), ...[...(found?.ancestors ?? [])].filter((k) => !closedKeys?.has(k))]),
+    [expandedList, found, closedKeys]
+  );
   const rows = useMemo(() => visibleRows(treeData, expanded, found?.visible), [treeData, expanded, found]);
 
   const checkState = useMemo((): CheckState | null => {
@@ -254,7 +259,13 @@ export default function Tree<N extends TreeDataNode = TreeDataNode>(props: TreeP
   const toggleExpand = (row: TreeRow<N>) => {
     if (!row.hasChildren) return;
     const on = !expanded.has(row.key);
-    const next = on ? [...(expandedList ?? []), row.key] : (expandedList ?? []).filter((k) => k !== row.key);
+    // a branch the search opened: remember that the user closed (or reopened) it for this search
+    if (found?.ancestors.has(row.key)) {
+      const keys = closedKeys ? [...closedKeys].filter((k) => k !== row.key) : [];
+      setClosed({ search, keys: on ? keys : [...keys, row.key] });
+    }
+    const list = expandedList ?? [];
+    const next = on ? (list.includes(row.key) ? list : [...list, row.key]) : list.filter((k) => k !== row.key);
     setExpanded(next);
     onExpand?.(next, { expanded: on, node: row.node });
   };

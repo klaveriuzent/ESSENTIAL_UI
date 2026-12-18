@@ -21,8 +21,11 @@ export interface Layer {
 export interface OverlayOptions {
   /** Called on Esc while this overlay is on top. */
   onEscape?: (e: KeyboardEvent) => void;
-  /** Esc closes (default true). */
-  keyboard?: boolean;
+  /**
+   * Esc closes (default true). A function is read on every key press, so a setting changed while
+   * the overlay is open counts. When off, Esc is left to the page (not stopped, onEscape not called).
+   */
+  keyboard?: boolean | (() => boolean);
   /** Keeps Tab inside the panel (default true). */
   trapFocus?: boolean;
   /** Locks the page scroll (default true). */
@@ -114,7 +117,7 @@ export function openOverlay(
 
   const onKey = (e: KeyboardEvent) => {
     if (!layer.isTop()) return;
-    if (e.key === 'Escape' && keyboard) {
+    if (e.key === 'Escape' && (typeof keyboard === 'function' ? keyboard() : keyboard)) {
       e.stopPropagation();
       onEscape?.(e);
     } else if (trapFocus) {

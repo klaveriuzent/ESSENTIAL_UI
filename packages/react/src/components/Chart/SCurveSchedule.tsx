@@ -1321,7 +1321,12 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
         {...slot(
           'scroll',
           SCHEDULE_SCROLL,
-          fitBox ? { height: fitBox.height, overflow: 'hidden' } : maxHeight !== undefined ? { maxHeight } : undefined,
+          // the height limit goes through a variable, so the print rule (print:max-h-none) can lift it
+          fitBox
+            ? { height: fitBox.height, overflow: 'hidden' }
+            : maxHeight !== undefined
+              ? ({ '--schedule-max-h': typeof maxHeight === 'number' ? `${maxHeight}px` : maxHeight } as CSSProperties)
+              : undefined,
         )}
       >
         <div

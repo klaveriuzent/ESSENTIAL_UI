@@ -15,6 +15,9 @@ sealed class CaptureRenderer : Renderer
 
     private CaptureRenderer(NoServices services) : base(services, NullLoggerFactory.Instance) => Services = services;
 
+    /// <summary>A renderer with other services (e.g. without IJSRuntime); <see cref="Services"/> is then unused.</summary>
+    public CaptureRenderer(IServiceProvider services) : base(services, NullLoggerFactory.Instance) => Services = new NoServices();
+
     /// <summary>The services of the rendered components (its <see cref="NoServices.Js"/> records JavaScript calls).</summary>
     public NoServices Services { get; }
 

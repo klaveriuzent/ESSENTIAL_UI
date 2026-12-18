@@ -18,14 +18,17 @@ export function fillOf(index: number, value: number): 1 | 0.5 | 0 {
   return 0;
 }
 
-/** Keyboard change: one step (0.5 with allowHalf) up or down, kept inside 0..count. */
+/**
+ * Keyboard change: one step (0.5 with allowHalf) up or down from the value the stars show
+ * (a fractional value such as 3.7 is first rounded like snapValue), kept inside 0..count.
+ */
 export function stepValue(
   value: number | null | undefined,
   dir: number,
   { count = 5, allowHalf = false }: { count?: number; allowHalf?: boolean } = {},
 ): number {
   const step = allowHalf ? 0.5 : 1;
-  return Math.min(count, Math.max(0, (value ?? 0) + dir * step));
+  return Math.min(count, Math.max(0, snapValue(value, allowHalf) + dir * step));
 }
 
 /** Value rounded to what the stars can show (whole, or halves with allowHalf). */

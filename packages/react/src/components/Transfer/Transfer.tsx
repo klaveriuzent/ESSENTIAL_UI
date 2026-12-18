@@ -56,7 +56,7 @@ export interface TransferProps<T extends TransferItem = TransferItem>
   titles?: ReactNode[];
   /** Custom row content (default: title + description) */
   render?: { bivarianceHack(item: T): ReactNode }['bivarianceHack'];
-  /** Search box above each list. @default false */
+  /** Search box above each list. Ticks stay when the search changes; the move button moves every ticked item, also ones the search hides. @default false */
   showSearch?: boolean;
   /** Custom match */
   filterOption?: { bivarianceHack(query: string, item: T): boolean }['bivarianceHack'];
@@ -99,7 +99,7 @@ const DEFAULT_LOCALE: ComponentLocale<'Transfer'> = {
  * @param {(sourceSelectedKeys, targetSelectedKeys) => void} onSelectChange
  * @param {[ReactNode, ReactNode]} titles
  * @param {(item) => ReactNode} render   row content (default: title + description)
- * @param {boolean} showSearch
+ * @param {boolean} showSearch  ticks survive a search; moving moves every ticked item, hidden or not
  * @param {(query, item) => boolean} filterOption
  * @param {boolean} oneWay       only move right; right rows get a remove button
  * @param {number} listHeight    height of each list body in px (default 240)

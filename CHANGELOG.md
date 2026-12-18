@@ -344,6 +344,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Charts: a chart no longer keeps its container wide after the window gets narrower.
   - Docs: overflowing or overlapping demos at 375 px (Carousel, Cascader, DatePicker, Input, InputNumber,
     InputOTP, Upload, LineItems, DocumentViewer, Tooltip placement grid).
+- Fixed from the known-issues round (2026-12-18), each with a test that failed before:
+  - Web Components: `<eui-modal>` and `<eui-drawer>` with `keyboard="false"` no longer swallow the Esc key
+    (the page's own Esc handlers get it, the dialog stays open); switching `keyboard` while open takes effect
+    at once. Core `openOverlay` `keyboard` also accepts a function, read on every key press.
+  - Web Components: when the active tab of `<eui-tabs>` leaves `items`, it falls back to `default-active-key`
+    if that tab exists, else to the first enabled tab.
+  - Web Components: `<eui-table virtual>` keeps the visible rows in place when rows above them turn out
+    taller or shorter than estimated.
+  - Blazor `EuiTable`: every resized column is reported, also one with no `Key` and no `DataIndex`
+    (`col-{index}`), and `@bind-ColumnWidths` keeps its width; the table renders without `IJSRuntime`
+    registered (e.g. an app's own test renderer); only `ExportAsync` needs it and gives a clear error
+    without it. New `Virtual`, `VirtualRowHeight`, `VirtualOverscan`.
+  - Signature: when `value` changes quickly, an older image that finishes loading late is no longer drawn
+    over the newer one (or over an empty pad after clearing).
+  - EditableGrid: if the parent removes the row being edited, the edit is dropped silently instead of
+    crashing on Enter, blur or a click; when rows above it are removed, the edit stays on the same row.
+  - Carousel: removing slides no longer leaves the track on an empty spot; it rests on the last slide.
+  - SCurveSchedule: with `maxHeight`, printing shows the whole table (the limit goes through the CSS
+    variable `--schedule-max-h` instead of an inline style).
+  - Tree: a branch opened because it leads to a search match can be collapsed (and reopened) while the
+    search is active; a new search opens it again.
+  - DatePicker.RangePicker: screen readers hear the day the arrow keys move to (`aria-controls`,
+    `aria-activedescendant`), as in DatePicker.
+  - DatePicker and RangePicker: repeating weekday names (e.g. `S M T W T F S`) no longer cause duplicate-key
+    warnings.
+  - Rate (core `stepValue`): a fractional value such as 3.7 steps from the star it shows (whole or half)
+    instead of to 4.7.
+  - Transfer (docs): ticks stay when the search changes, and the move button moves every ticked item,
+    including ones the search hides; this is now written down. TreeSelect: Backspace inside the open tree
+    was checked and does not remove a tag (regression test added).
 
 ### Known issues
 
@@ -351,13 +381,13 @@ Still open after the audit of 2026-12-18. Move an entry to "Fixed" when it is so
 
 - Web Components, Vue, Blazor: 35 of the React components exist there; the other 79 (Menu / layout, Upload,
   TimePicker, the business components, ...) are React only.
-- Web Components Table: no arrow-key row navigation; with `virtual`, rows measured taller or shorter than
-  guessed can shift the scroll position a little (as in React), and pagination still applies (use
-  `pagination: false`). Blazor `EuiTable` has no `Virtual` parameter yet, and works out which rows are on the
-  browser's page only from `change` events; a resized column without a `Key` is not reported, and app tests
-  that render `EuiTable` now need an `IJSRuntime`.
+- Web Components Table: no arrow-key row navigation; with `virtual`, pagination still applies (use
+  `pagination: false`). React Table `virtual`: rows measured taller or shorter than guessed can shift the
+  scroll position a little. Blazor `EuiTable` works out which rows are on the browser's page only from
+  `change` events.
 - New Web Components elements vs React: Tooltip doesn't pass `id` / `aria-*` to the bubble, Blazor takes one
-  `Trigger` (also Dropdown and Popover); Blazor Pagination has no `ItemRender`; Message `icon` takes a node
+  `Trigger` (also Dropdown and Popover); Blazor Pagination has no `ItemRender` (the element builds its
+  buttons in the browser on every page change, and Blazor Server can't answer from .NET in time); Message `icon` takes a node
   only (no icon name) and Blazor `MessageOptions` has no `OnClick`; RadioGroup has no `status`.
 - Form (Web Components, Vue, Blazor): no FormDraft, no `dependencies` / `shouldUpdate`; `valuePropName` is
   detected, not set; native inputs don't follow the form's `disabled`; the method is `scrollToField()`
@@ -368,19 +398,10 @@ Still open after the audit of 2026-12-18. Move an entry to "Fixed" when it is so
   `@onclick` can't be cancelled (use `CloseOnClick = false`).
 - The new Form, Popover, Popconfirm, Dropdown, Notification, Steps and Breadcrumb elements are tested in
   happy-dom only; not yet checked by eye in a real browser.
-- Web Components: Modal and Drawer with `keyboard=false` still stop the Esc key from reaching the page;
-  `<eui-tabs>` falls back to the first tab, not `default-active-key`, when the active key leaves `items`.
-- React, suspected and not reproduced: Signature may draw an older image on top when `value` changes twice
-  quickly; EditableGrid may crash when a controlled parent removes the row being edited; Carousel can point
-  at an empty position after slides are removed; TreeSelect Backspace inside the tree might remove the last
-  tag; Tree can't collapse a branch opened by search while searching; RangePicker has no
-  `aria-activedescendant`; Transfer moves ticked items hidden by the search; Rate arrow keys on a fractional
-  value don't round to a whole or half star.
 - Apps that bundle the Web Components themselves still get the whole icon set (only the dist file loads it
   on demand).
 - Vue: one-way `:open="true"` can't reopen a modal the user closed (Vue sees no change); use `v-model:open`.
-- SCurveSchedule: zoom scales the period columns only (row height and font stay, on purpose). With
-  `maxHeight`, the inline max-height still applies in print.
+- SCurveSchedule: zoom scales the period columns only (row height and font stay, on purpose).
 - SCurveSchedule Excel chart: not yet opened in real Excel / LibreOffice (only checked by XML tools); the
   `SUMIF` path for very large schedules with progress is unverified in LibreOffice.
 

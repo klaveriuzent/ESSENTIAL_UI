@@ -307,6 +307,8 @@ export default function Carousel(props: CarouselProps) {
   };
 
   const transition = animated && !dragging && duration > 0;
+  // at rest the track sits on the active slide: removed slides (or a loop that ended) cannot leave it on an empty spot
+  const trackPos = animated ? pos : restPos(active, loop);
   const keyOf = (node: ReactNode, i: number): Key => (isValidElement(node) ? node.key : null) ?? i;
   const items: TrackItem[] = loop
     ? [
@@ -386,7 +388,7 @@ export default function Carousel(props: CarouselProps) {
         ) : (
           <div
             {...slot('track', 'flex', {
-              transform: `translateX(calc(${-pos * 100}% + ${dragX}px))`,
+              transform: `translateX(calc(${-trackPos * 100}% + ${dragX}px))`,
               transition: transition ? `transform ${duration}ms ease` : 'none',
             })}
           >

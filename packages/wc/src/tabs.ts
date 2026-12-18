@@ -53,6 +53,7 @@ import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, setStyle, svgIcon } from './dom.ts';
 import type { StyleMap } from './dom.ts';
 import { icon as builtInIcon } from './icons.ts';
+import tabsTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Tabs.js';
 
 /** detail of the change event: the key of the tab now active */
 export interface TabsChangeDetail {
@@ -114,6 +115,7 @@ export interface TabParts {
 export class EuiTabs extends EuiElement {
   static override part = 'tabs';
   static override preset = 'Tabs';
+  static override defaultTexts = { Tabs: tabsTexts };
   static override events = {
     change: "import('./tabs.js').TabsChangeDetail",
     'tab-click': "import('./tabs.js').TabsTabClickDetail",

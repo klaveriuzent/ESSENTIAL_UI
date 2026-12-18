@@ -53,6 +53,8 @@ export interface HandleContext {
   emit: EmitFn;
   /** true when the parent listens to that Vue event (incl. v-model's update:x) */
   bound: (name: string) => boolean;
+  /** the component's props (undefined: not given) */
+  props: Record<string, unknown>;
 }
 
 const kebab = (s: string): string => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -221,7 +223,7 @@ export function euiComponent(name: string, tag: string, Element: ElementClass, c
             });
           }
         }
-        config.handle?.({ event, name: eventName, emit, bound });
+        config.handle?.({ event, name: eventName, emit, bound, props: p });
         if (events.includes(eventName)) emit(eventName, detail, event);
       };
       const listeners: Record<string, (event: Event) => void> = {};

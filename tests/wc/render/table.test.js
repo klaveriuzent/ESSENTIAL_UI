@@ -371,3 +371,166 @@ describe('<eui-table>', () => {
     expect(inner.querySelector('[data-slot="table-container"]').className).toContain('border border-line');
   });
 });
+
+describe('<eui-table>: cell slots, expandable rows, summary, resizable columns, export', () => {
+  const rowCells = (el, i) => el.querySelectorAll('tbody > tr')[i].querySelectorAll('td');
+
+  it('slot="cell-{rowKey}-{columnKey}" fills that cell; cells of rows not on the page wait out of the page', async () => {
+    const el = await mount(
+      `<eui-table columns='${json(COLUMNS)}' data-source='${json(ORDERS)}' pagination='{"pageSize":2}'><b slot="cell-po1-vendor">Alfa (custom)</b><i slot="cell-po3-vendor">Third</i></eui-table>`
+    );
+    const b = el.querySelector('b');
+    const i = el.querySelector('i') ?? null;
+    expect(rowCells(el, 0)[1].textContent).toBe('Alfa (custom)');
+    expect(rowCells(el, 0)[1].contains(b)).toBe(true);
+    expect(rowCells(el, 1)[1].textContent).toBe('CV Beta Mandiri');
+    expect(i).toBeNull(); // po3 is on page 2: not in the page
+    el.querySelector('[aria-label="Next page"]').click();
+    await settle(el);
+    expect(rowCells(el, 0)[1].textContent).toBe('Third');
+    expect(el.contains(b)).toBe(false);
+    // content added later (as frameworks do) shows up; removing it brings the value back
+    const late = document.createElement('span');
+    late.slot = 'cell-po3-amount';
+    late.textContent = 'Rp 2.000';
+    el.appendChild(late);
+    await settle(el);
+    expect(rowCells(el, 0)[2].textContent).toBe('Rp 2.000');
+    el.removeChild(late);
+    await settle(el);
+    expect(rowCells(el, 0)[2].textContent).toBe('2000');
+  });
+
+  it('expandable: expandedRowRender property, button with aria-expanded, expand event, expandRowByClick', async () => {
+    const el = document.createElement('eui-table');
+    el.columns = COLUMNS;
+    el.dataSource = ORDERS;
+    const onExpand = vi.fn();
+    el.expandable = { expandedRowRender: (r) => `Item: ${r.item}`, rowExpandable: (r) => r.key !== 'po2', onExpand };
+    const seen = vi.fn();
+    el.addEventListener('expand', seen);
+    document.body.append(el);
+    await settle(el);
+    expect(el.querySelector('th[data-slot="table-expand"]')).not.toBeNull();
+    const buttons = () => el.querySelectorAll('[data-slot="table-expand"] button');
+    expect(buttons()).toHaveLength(2); // po2 cannot expand
+    expect(buttons()[0].getAttribute('aria-expanded')).toBe('false');
+    expect(buttons()[0].getAttribute('aria-label')).toBe('Expand row');
+    buttons()[0].focus();
+    buttons()[0].click();
+    await settle(el);
+    expect(buttons()[0].getAttribute('aria-expanded')).toBe('true');
+    expect(buttons()[0].getAttribute('aria-label')).toBe('Collapse row');
+    expect(document.activeElement).toBe(buttons()[0]);
+    const exp = el.querySelector('[data-slot="table-expanded-row"] [data-slot="table-expanded-cell"]');
+    expect(exp.textContent).toBe('Item: Office chairs');
+    expect(exp.getAttribute('colspan')).toBe('4');
+    expect(onExpand).toHaveBeenCalledWith(true, ORDERS[0]);
+    expect(seen.mock.calls[0][0].detail).toEqual({ expanded: true, record: ORDERS[0], expandedRowKeys: ['po1'] });
+    el.expandable = { ...el.expandable, expandRowByClick: true };
+    await settle(el);
+    el.querySelectorAll('tbody > tr')[0].click();
+    await settle(el);
+    expect(el.querySelector('[data-slot="table-expanded-row"]')).toBeNull();
+  });
+
+  it('expandable from markup: slot="expanded-{rowKey}", defaultExpandedRowKeys', async () => {
+    const el = await mount(
+      `<eui-table columns='${json(COLUMNS)}' data-source='${json(ORDERS)}' expandable='{"defaultExpandedRowKeys":["po2"]}'><div slot="expanded-po2">PO-002 details</div></eui-table>`
+    );
+    expect(el.querySelectorAll('[data-slot="table-expand"] button')).toHaveLength(1);
+    expect(el.querySelector('[data-slot="table-expanded-cell"]').textContent).toBe('PO-002 details');
+    el.querySelector('[data-slot="table-expand"] button').click();
+    await settle(el);
+    expect(el.querySelector('[data-slot="table-expanded-row"]')).toBeNull();
+    el.querySelector('[data-slot="table-expand"] button').click(); // the content waited, out of the page
+    await settle(el);
+    expect(el.querySelector('[data-slot="table-expanded-cell"]').textContent).toBe('PO-002 details');
+  });
+
+  it('summary: cells from JSON, from a function of the page, and slot="summary"', async () => {
+    const el = await mount(
+      `<eui-table columns='${json(COLUMNS)}' data-source='${json(ORDERS)}' summary='[{"content":"Total","colSpan":2},{"content":6000,"align":"right"}]' bordered></eui-table>`
+    );
+    const tfoot = el.querySelector('tfoot[data-slot="table-summary"]');
+    expect([...tfoot.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['Total', '6000']);
+    expect(tfoot.querySelector('td').getAttribute('colspan')).toBe('2');
+    expect(tfoot.querySelectorAll('td')[1].className).toContain('text-right');
+    expect(el.querySelector('tbody').className).not.toContain('last-child');
+    el.summary = (rows) => [['Rows', '', String(rows.reduce((s, r) => s + r.amount, 0))]];
+    await settle(el);
+    expect([...el.querySelectorAll('tfoot td')].map((td) => td.textContent)).toEqual(['Rows', '', '6000']);
+    el.summary = undefined;
+    el.removeAttribute('summary');
+    await settle(el);
+    expect(el.querySelector('tfoot')).toBeNull();
+    const note = document.createElement('div');
+    note.slot = 'summary';
+    note.textContent = 'Prices include VAT';
+    el.appendChild(note);
+    await settle(el);
+    expect(el.querySelector('tfoot td').getAttribute('colspan')).toBe('3');
+    expect(el.querySelector('tfoot td').textContent).toBe('Prices include VAT');
+  });
+
+  it('resizable: a separator handle per column, keyboard and pointer resize, column-resize event, cleanup', async () => {
+    const el = await mount(tableHtml('resizable'));
+    const handles = () => el.querySelectorAll('th [role="separator"]');
+    expect(handles()).toHaveLength(3);
+    const h0 = handles()[0];
+    expect(h0.getAttribute('aria-orientation')).toBe('vertical');
+    expect(h0.getAttribute('aria-label')).toBe('Resize column Number');
+    expect(h0.getAttribute('tabindex')).toBe('0');
+    expect(el.querySelector('[data-slot="table-cell"]').className).toContain('border-r'); // column lines
+    const resized = vi.fn();
+    el.addEventListener('column-resize', resized);
+    h0.focus();
+    h0.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await settle(el);
+    const width = resized.mock.calls[0][0].detail.width;
+    expect(width).toBeGreaterThanOrEqual(48);
+    expect(resized.mock.calls[0][0].detail.column.title).toBe('Number');
+    expect(handles()[0].getAttribute('aria-valuenow')).toBe(String(width));
+    expect(el.querySelector('col').style.width).toBe(`${width}px`);
+    expect(document.activeElement).toBe(handles()[0]);
+    // pointer drag: moves change the <col>, the end (here: capture lost) fires column-resize once
+    const h1 = handles()[1];
+    const startW = h1.parentElement.getBoundingClientRect().width;
+    h1.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 100, bubbles: true }));
+    h1.dispatchEvent(new PointerEvent('pointermove', { clientX: 300 }));
+    expect(el.querySelectorAll('col')[1].style.width).toBe(`${Math.round(startW + 200)}px`);
+    expect(document.documentElement.style.cursor).toBe('col-resize');
+    h1.dispatchEvent(new PointerEvent('lostpointercapture'));
+    await settle(el);
+    expect(document.documentElement.style.cursor).toBe('');
+    expect(resized).toHaveBeenCalledTimes(2);
+    expect(resized.mock.calls[1][0].detail.column.title).toBe('Vendor');
+    // a drag in progress ends when the element leaves the page
+    const h2 = handles()[2];
+    h2.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 0, bubbles: true }));
+    el.remove();
+    expect(document.documentElement.style.cursor).toBe('');
+  });
+
+  it('exportFile: CSV and Excel of the filtered, sorted rows (every page)', async () => {
+    const el = await mount(tableHtml('pagination=\'{"pageSize":1}\''));
+    const blobs = [];
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => (blobs.push(b), 'blob:x'));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      el.querySelectorAll('[data-slot="table-sorter"]')[0].click(); // Amount ascending
+      await settle(el);
+      await el.exportFile('csv', 'orders');
+      const csv = await blobs[0].text();
+      expect(csv.replace(/^﻿/, '').split('\r\n')).toEqual(['Number,Vendor,Amount', 'PO-002,CV Beta Mandiri,1000', 'PO-003,PT Alfa Jaya,2000', 'PO-001,PT Alfa Jaya,3000']);
+      expect(blobs[0].type).toContain('text/csv');
+      await el.exportFile('xlsx', 'orders', { sheetName: 'PO' });
+      const bytes = new Uint8Array(await blobs[1].arrayBuffer());
+      expect(String.fromCharCode(bytes[0], bytes[1])).toBe('PK');
+      expect(click).toHaveBeenCalledTimes(2);
+    } finally {
+      create.mockRestore();
+      click.mockRestore();
+    }
+  });
+});

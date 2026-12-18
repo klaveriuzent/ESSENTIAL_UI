@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { documentKind, fileNameOf, formatFileSize, nextZoom, previewable } from '@klaveriuzent/essential-ui-core/DocumentViewer/viewer.js';
+import { checkPdfSource, documentKind, fileNameOf, formatFileSize, nextZoom, pdfSourceKnown, previewable } from '@klaveriuzent/essential-ui-core/DocumentViewer/viewer.js';
 import type { DocumentKind } from '@klaveriuzent/essential-ui-core/DocumentViewer/viewer.js';
 import {
   DOCUMENT_VIEWER_ACTIONS,
@@ -40,7 +40,11 @@ export type { DocumentKind, DocumentViewerPart };
 export interface DocumentViewerFile {
   /** Unique key. @default the url */
   key?: string;
-  /** Address of the file (http(s), a blob: URL from URL.createObjectURL, or a data: URL of a picture / PDF). */
+  /**
+   * Address of the file (http(s), a blob: URL from URL.createObjectURL, or a data: URL of a picture / PDF).
+   * A blob: / data: PDF is read first and shown only when it really is a PDF; an http(s) PDF is shown as
+   * its server sends it (serve it with Content-Type: application/pdf).
+   */
   url: string;
   /** Name shown in the toolbar and used when downloading. @default the last part of the url */
   name?: string;
@@ -139,6 +143,25 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
   const src = file && allowed ? String(safeUrl(file.url, 'resource')) : undefined;
   // download / open-in-tab links: not for data: URLs (browsers refuse to navigate to them)
   const linkable = allowed && !isUnsafeUrl(file.url, 'link');
+
+  // a blob: "PDF" may really be a page (a file named .pdf): read it first, and show it unsandboxed only when
+  // it is a PDF. http(s) files cannot be read from another site; their server's Content-Type decides.
+  const pdfSrc = kind === 'pdf' ? src : undefined;
+  const pdfKnown = pdfSrc ? pdfSourceKnown(pdfSrc) : true;
+  const [pdfChecked, setPdfChecked] = useState<{ src: string; ok: boolean } | null>(null);
+  useEffect(() => {
+    if (!pdfSrc || pdfKnown !== null) return;
+    let live = true;
+    void checkPdfSource(pdfSrc).then((ok) => {
+      if (live) setPdfChecked({ src: pdfSrc, ok });
+    });
+    return () => {
+      live = false;
+    };
+  }, [pdfSrc, pdfKnown]);
+  // true: a PDF; false: not one; undefined: still being read
+  const pdfOk = pdfKnown ?? (pdfChecked && pdfChecked.src === pdfSrc ? pdfChecked.ok : undefined);
+  const openable = linkable && (kind !== 'pdf' || pdfOk === true);
 
   // picture view: zoom (null = fit), rotation, load error; reset for every file
   const [zoom, setZoom] = useState<number | null>(null);
@@ -245,9 +268,11 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
         </div>
       </div>
     );
-  } else if (kind === 'pdf' || kind === 'text') {
+  } else if (kind === 'pdf' && pdfOk === undefined) content = <div className={DOCUMENT_VIEWER_STAGE} aria-busy="true" />;
+  else if (kind === 'pdf' && !pdfOk) content = fallback(locale.noPreview);
+  else if (kind === 'pdf' || kind === 'text') {
     // text files get a sandbox: a page served as text/html must not run script as the app.
-    // PDFs stay unsandboxed, the browser's PDF viewer does not load inside one.
+    // PDFs stay unsandboxed, the browser's PDF viewer does not load inside one (blob:/data: ones were checked above).
     content = <iframe key={fileKey} src={src} title={name} sandbox={kind === 'text' ? '' : undefined} {...slot('frame', DOCUMENT_VIEWER_FRAME)} />;
   } else content = fallback(locale.noPreview);
 
@@ -297,7 +322,7 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
                 <Button type="text" size="small" icon={<icons.Download aria-hidden="true" />} aria-label={locale.download} href={file.url} download={name} />
               </Tooltip>
             )}
-            {file && linkable && show.open && (
+            {file && openable && show.open && (
               <Tooltip title={locale.open}>
                 <Button type="text" size="small" icon={<icons.ExternalLink aria-hidden="true" />} aria-label={locale.open} href={file.url} target="_blank" rel="noopener noreferrer" />
               </Tooltip>

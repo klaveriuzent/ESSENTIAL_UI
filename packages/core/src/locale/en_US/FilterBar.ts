@@ -1,0 +1,37 @@
+// English texts of FilterBar: enUS.FilterBar (../en_US.ts). Import this file alone to bundle only these texts.
+import type { LocalePack } from '../id_ID.ts';
+
+export default {
+  search: 'Search…',
+  addFilter: 'Filter',
+  clearAll: 'Clear all',
+  apply: 'Apply',
+  remove: 'Remove',
+  back: 'Back',
+  value: 'Value',
+  from: 'From',
+  to: 'To',
+  searchOptions: 'Search options',
+  saved: 'Saved filters',
+  noSaved: 'No saved filters yet',
+  saveCurrent: 'Save current filters',
+  savePlaceholder: 'Name, e.g. My pending requests',
+  save: 'Save',
+  ops: {
+    contains: 'contains',
+    notContains: "doesn't contain",
+    eq: 'is',
+    startsWith: 'starts with',
+    ne: 'is not',
+    gt: '>',
+    gte: '≥',
+    lt: '<',
+    lte: '≤',
+    between: 'between',
+    in: 'is',
+    notIn: 'is not',
+    on: 'on',
+    before: 'before',
+    after: 'after',
+  },
+} satisfies NonNullable<LocalePack['FilterBar']>;

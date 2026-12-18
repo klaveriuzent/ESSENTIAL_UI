@@ -34,6 +34,7 @@ import type { CodeBlockVariant } from '@klaveriuzent/essential-ui-core/recipes/c
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
+import codeBlockTexts from '@klaveriuzent/essential-ui-core/locale/en_US/CodeBlock.js';
 
 /** One tab of <eui-code-block items>. */
 export interface CodeBlockItem {
@@ -96,6 +97,7 @@ function markupOf(nodes: NodeListOf<ChildNode> | ChildNode[]): string {
 export class EuiCodeBlock extends EuiElement {
   static override part = 'code-block';
   static override preset = 'CodeBlock';
+  static override defaultTexts = { CodeBlock: codeBlockTexts };
   static override events = {
     change: "import('./code-block.js').CodeBlockChangeDetail",
     copied: "import('./code-block.js').CodeBlockCopiedDetail",

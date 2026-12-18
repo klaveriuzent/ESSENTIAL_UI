@@ -43,6 +43,69 @@ export function previewable(url: string | null | undefined, kind: DocumentKind):
   return (kind === 'image' && /^data:image\/(?!svg)/i.test(u)) || (kind === 'pdf' && /^data:application\/pdf/i.test(u));
 }
 
+/** How far into a PDF its "%PDF-" header may start (readers allow some bytes before it). */
+const PDF_HEAD = 1024;
+
+/** Whether the first bytes of a file (as latin1 text) are a PDF: "%PDF-" at the start, or within 1 KB when `loose`. */
+export function looksLikePdf(head: string, loose = false): boolean {
+  const at = head.indexOf('%PDF-');
+  return at === 0 || (loose && at > 0 && at < PDF_HEAD);
+}
+
+/** The first bytes of a data: URL as latin1 text, or null when it is not a well-formed data: URL. */
+function dataUrlHead(u: string): string | null {
+  const comma = u.indexOf(',');
+  if (comma < 0) return null;
+  const meta = u.slice(5, comma);
+  const body = u.slice(comma + 1, comma + 1 + PDF_HEAD * 2);
+  try {
+    if (/;base64$/i.test(meta)) {
+      const b64 = body.replace(/[^A-Za-z0-9+/]/g, '');
+      return atob(b64.slice(0, b64.length - (b64.length % 4)));
+    }
+    return decodeURIComponent(body.replace(/%(?![0-9a-f]{2})/gi, '%25'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a PDF source may be shown in an unsandboxed frame (the browser's PDF viewer does not load in a
+ * sandbox), answered without reading it: true for http(s) and relative addresses (another site's file
+ * cannot be read here; the server's Content-Type decides), the content check for data: URLs, and null
+ * for blob: URLs, whose content must be read first with `checkPdfSource`.
+ */
+export function pdfSourceKnown(url: string | null | undefined): boolean | null {
+  const u = normalizeUrl(url ?? '');
+  if (/^blob:/i.test(u)) return null;
+  if (!/^data:/i.test(u)) return !!u;
+  const head = dataUrlHead(u);
+  return /^data:application\/pdf[;,]/i.test(u) && head !== null && looksLikePdf(head, true);
+}
+
+/**
+ * Checks that a PDF source is really a PDF before it is shown unsandboxed. A blob: URL is read: its type
+ * must be application/pdf (with "%PDF-" in the first 1 KB) or empty (then "%PDF-" first, so the browser
+ * cannot take it for a page). A file named or typed PDF that is really HTML gives false. Other sources
+ * as `pdfSourceKnown`.
+ */
+export async function checkPdfSource(url: string | null | undefined, fetcher: typeof fetch = globalThis.fetch): Promise<boolean> {
+  const known = pdfSourceKnown(url);
+  if (known !== null) return known;
+  try {
+    const res = await fetcher(normalizeUrl(url ?? ''));
+    if (!res.ok) return false;
+    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    if (type !== '' && type !== 'application/pdf') return false;
+    const bytes = new Uint8Array(await (await res.blob()).slice(0, PDF_HEAD).arrayBuffer());
+    let head = '';
+    for (const b of bytes) head += String.fromCharCode(b);
+    return looksLikePdf(head, type === 'application/pdf');
+  } catch {
+    return false;
+  }
+}
+
 /** A file size for people: 512 B, 12.4 KB, 3.1 MB. */
 export function formatFileSize(bytes: number | null | undefined, decimal = '.'): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return '';

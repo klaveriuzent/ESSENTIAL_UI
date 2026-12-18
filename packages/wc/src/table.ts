@@ -17,8 +17,19 @@
  * compare function), defaultSortOrder, filters ([{ text, value }]) + onFilter, defaultFilteredValue,
  * ellipsis, className, hidden, render(value, record, index) -> Node | string, onCell(record, index).
  *
+ * Also: expandable (expandedRowRender(record, index) property, or slot="expanded-{rowKey}"; plus
+ * rowExpandable, expandedRowKeys, defaultExpandedRowKeys, defaultExpandAllRows, expandRowByClick,
+ * onExpand, onExpandedRowsChange, columnTitle, columnWidth, showExpandColumn), summary (cells under
+ * the rows: [cell, ...], [[cell, ...], ...] or a summary(pageData) property; a cell is text, a Node or
+ * { content, colSpan, rowSpan, align, className }), resizable (true | { fit }, or column.resizable;
+ * column.minWidth), and table.exportFile('csv' | 'xlsx', filename?, { separator, sheetName }) for the
+ * filtered, sorted rows (column.exportValue / exportTitle / exportNumFmt / exportable, as in React).
+ *
  * Content: slot="title" (above the table; or the title attribute as text), slot="footer" (below it;
- * or the footer attribute / a footer(pageData) property).
+ * or the footer attribute / a footer(pageData) property), slot="summary" (one full-width summary
+ * cell), slot="cell-{rowKey}-{columnKey}" (the content of that cell instead of its value; kept out of
+ * the page while the row is not on the current page), slot="expanded-{rowKey}" (the expanded content
+ * of that row; with `expandable` set, a row with such content can expand).
  *
  * Events (CustomEvent, detail = the React callback's arguments):
  *   change            { pagination: { current, pageSize }, filters, sorter: { column, columnKey, field, order } | {} }
@@ -26,18 +37,22 @@
  *   selection-change  { selectedRowKeys, selectedRows } (React rowSelection.onChange); with
  *                     rowSelection.selectedRowKeys set, the app keeps the selection (controlled)
  *   row-click         { record, index, event } (React onRow onClick)
+ *   expand            { expanded, record, expandedRowKeys } (React expandable.onExpand / onExpandedRowsChange)
+ *   column-resize     { column, width } after the user resized a column (React onColumnResize)
  *
  * Parts (data-slot "table-<part>", classNames / styles keys): root, title, container, scroll, table,
- * thead, header-row, header-cell, sorter, filter, tbody, row, cell, selection, empty, footer, loading,
+ * thead, header-row, header-cell, sorter, filter, tbody, row, cell, selection, expand, expanded-row,
+ * expanded-cell, summary, empty, footer, loading,
  * pagination (the pager <nav> keeps data-slot="pagination" as in React; pagination.classNames reaches
  * its own parts: prev, next, item, item-active,
  * jump, total, page-of).
  *
- * Not in this element yet (React only): expandable rows, summary, virtual scrolling, groupBy, filterRow,
- * resizable columns, column chooser, export, print, onHeaderRow / onHeaderCell, the pager's size changer,
- * quick jumper and simple mode.
+ * Not in this element yet (React only): virtual scrolling, groupBy, filterRow, column chooser, the
+ * export button and print, onHeaderRow / onHeaderCell, the pager's size changer, quick jumper and
+ * simple mode.
  */
 import {
+  TABLE_ALIGN,
   TABLE_PARTS,
   tableBodyCellClass,
   tableBodyClass,
@@ -58,21 +73,27 @@ import {
 } from '@klaveriuzent/essential-ui-core/recipes/table.js';
 import { PAGINATION_PARTS, paginationLook, paginationRootClass } from '@klaveriuzent/essential-ui-core/recipes/pagination.js';
 import { CHOICE_PARTS, choiceInputClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
-import { columnKey, defaultCompare, getValue } from '@klaveriuzent/essential-ui-core/Table/tableUtils.js';
+import { columnKey, defaultCompare, getValue, toCsv, toXlsxSheet } from '@klaveriuzent/essential-ui-core/Table/tableUtils.js';
+import { downloadBytes, writeXlsx } from '@klaveriuzent/essential-ui-core/xlsx/xlsx.js';
 import { pageItems } from '@klaveriuzent/essential-ui-core/Pagination/pageItems.js';
 import { slots } from '@klaveriuzent/essential-ui-core/slots.js';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
+import { EMPTY_IMAGES, emptyLook } from '@klaveriuzent/essential-ui-core/recipes/empty.js';
+import { SPIN_RING, spinLook } from '@klaveriuzent/essential-ui-core/recipes/spin.js';
 import { tw } from '@klaveriuzent/essential-ui-core/tw.js';
 import { computePosition } from '@klaveriuzent/essential-ui-core/floating.js';
 import { escapeLayer, inNestedPopup } from '@klaveriuzent/essential-ui-core/overlay.js';
 import { getFocusable, moveFocus, trapTab } from '@klaveriuzent/essential-ui-core/focus.js';
 import { themeVars } from '@klaveriuzent/essential-ui-core/theme.js';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, Filter, Inbox, Minus } from '@klaveriuzent/essential-ui-core/icons.js';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, Filter, Inbox, Minus, Plus } from '@klaveriuzent/essential-ui-core/icons.js';
 import { EuiElement } from './base.ts';
 import type { ComponentTextsMap, ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, setStyle, svgIcon } from './dom.ts';
 import type { Child, IconShapes } from './dom.ts';
 import type { EuiOwned } from './config.ts';
+import tableTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Table.js';
+import spinTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Spin.js';
+import paginationTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Pagination.js';
 
 // A row of dataSource is any value the app gives (usually its own record type), so rows are typed
 // `unknown` here. The callbacks that take a row are written as methods ({ fn(...): R }['fn']): their
@@ -99,6 +120,60 @@ export interface TableColumn {
   hidden?: boolean;
   render?: { render(value: unknown, record: unknown, index: number): Node | string | number | null | undefined }['render'];
   onCell?: { onCell(record: unknown, index: number): TableCellProps | undefined }['onCell'];
+  /** overrides the table's `resizable` for this column */
+  resizable?: boolean;
+  /** narrowest width when resized. @default 48 */
+  minWidth?: number;
+  /** plain value for exportFile() (a rendered column) */
+  exportValue?: { exportValue(value: unknown, record: unknown, index: number): unknown }['exportValue'];
+  /** header text in the export (when the title is not text) */
+  exportTitle?: string;
+  /** Excel number format, e.g. '#,##0' */
+  exportNumFmt?: string;
+  /** false: left out of the export */
+  exportable?: boolean;
+}
+
+/** Expandable rows (the `expandable` prop). */
+export interface TableExpandable {
+  /** the content under an expanded row (property only); without it, slot="expanded-{rowKey}" */
+  expandedRowRender?: { expandedRowRender(record: unknown, index: number, indent: number, expanded: boolean): Node | string | number | null | undefined }['expandedRowRender'];
+  rowExpandable?: { rowExpandable(record: unknown): boolean }['rowExpandable'];
+  /** set: the app keeps the expanded rows (controlled) */
+  expandedRowKeys?: (string | number)[];
+  defaultExpandedRowKeys?: (string | number)[];
+  defaultExpandAllRows?: boolean;
+  expandRowByClick?: boolean;
+  onExpand?: { onExpand(expanded: boolean, record: unknown): void }['onExpand'];
+  onExpandedRowsChange?: (keys: (string | number)[]) => void;
+  /** title of the expand column */
+  columnTitle?: unknown;
+  /** @default 48 */
+  columnWidth?: number | string;
+  /** @default true */
+  showExpandColumn?: boolean;
+}
+
+/** One summary cell: text, a Node, or a cell with its settings. */
+export type TableSummaryCell = string | number | Node | null | { content?: unknown; colSpan?: number; rowSpan?: number; align?: 'left' | 'center' | 'right'; className?: string };
+/** The `summary` prop: one row of cells, rows of cells, or a function of the rows on the page. */
+export type TableSummary = TableSummaryCell[] | TableSummaryCell[][] | { summary(pageData: unknown[]): TableSummaryCell[] | TableSummaryCell[][] | null | undefined }['summary'];
+
+export interface TableExpandDetail {
+  expanded: boolean;
+  record: unknown;
+  expandedRowKeys: (string | number)[];
+}
+export interface TableColumnResizeDetail {
+  column: TableColumn;
+  width: number;
+}
+/** Options of exportFile(). */
+export interface TableExportFileOptions {
+  /** CSV separator, e.g. ';' for Excel set to Indonesian. @default ',' */
+  separator?: string;
+  /** @default 'Sheet1' */
+  sheetName?: string;
 }
 
 /** What column.onCell returns for one cell. */
@@ -204,7 +279,11 @@ interface TableView {
   getKey: (record: unknown) => string | number;
   data: unknown[];
   pagination: TablePagination | null;
+  /** the table's width while resized columns lock it (null: follows its container) */
+  tableWidth: () => number | null;
 }
+/** Key -> wrapper of slotted content (cell or expanded row) placed into rebuilt cells. */
+type SlotHosts = Map<string, HTMLElement>;
 /** Options of _choice(). */
 interface ChoiceOptions {
   label: string;
@@ -233,10 +312,13 @@ const content = (v: unknown): (Node | string)[] => (v === null || v === undefine
 export class EuiTable extends EuiElement {
   static override part = 'table';
   static override preset = 'Table';
+  static override defaultTexts = { Table: tableTexts, Spin: spinTexts, Pagination: paginationTexts };
   static override events = {
     change: "import('./table.js').TableChangeDetail",
     'selection-change': "import('./table.js').TableSelectionDetail",
     'row-click': "import('./table.js').TableRowClickDetail",
+    expand: "import('./table.js').TableExpandDetail",
+    'column-resize': "import('./table.js').TableColumnResizeDetail",
   } satisfies EventDefs;
   static override props = {
     dataSource: { type: 'json', attribute: 'data-source', default: [], tsType: 'unknown[]' },
@@ -254,6 +336,9 @@ export class EuiTable extends EuiElement {
     rowClassName: { type: 'string', attribute: 'row-class-name', tsType: "import('./table.js').TableRowClassName" },
     onRow: { type: 'json', attribute: false, tsType: "import('./table.js').TableOnRow" },
     footer: { type: 'string', tsType: "import('./table.js').TableFooter" },
+    expandable: { type: 'json', tsType: "boolean | import('./table.js').TableExpandable" },
+    summary: { type: 'json', tsType: "import('./table.js').TableSummary" },
+    resizable: { type: 'json', tsType: 'boolean | { fit?: boolean }' },
     title: { type: 'string', consume: true },
     label: { type: 'string', attribute: 'aria-label' },
     labelledby: { type: 'string', attribute: 'aria-labelledby' },
@@ -275,6 +360,9 @@ export class EuiTable extends EuiElement {
   declare rowClassName: TableRowClassName | undefined;
   declare onRow: TableOnRow | undefined;
   declare footer: TableFooter | undefined;
+  declare expandable: boolean | TableExpandable | undefined;
+  declare summary: TableSummary | undefined;
+  declare resizable: boolean | { fit?: boolean } | undefined;
   declare label: string | undefined;
   declare labelledby: string | undefined;
 
@@ -315,6 +403,19 @@ export class EuiTable extends EuiElement {
   /** footer nodes made from the footer prop */
   declare _footerOwn: Node[] | undefined;
   declare _nav: HTMLElement;
+  declare _tfoot: HTMLTableSectionElement;
+  /** the full-width cell of slot="summary" */
+  declare _summaryCell: HTMLTableCellElement;
+  /** the expanded rows while expandable.expandedRowKeys is not set */
+  declare _expanded: (string | number)[] | null;
+  /** widths set by resizing, per column key */
+  declare _resized: Record<string, number>;
+  /** every column's width when the first resize locked the table (see React) */
+  declare _frozen: Record<string, number> | null;
+  /** ends the column drag in progress */
+  declare _drag: (() => void) | null;
+  /** wrappers of slotted cell / expanded-row content, by slot name */
+  declare _hosts: SlotHosts;
 
   constructor() {
     super();
@@ -326,12 +427,35 @@ export class EuiTable extends EuiElement {
     this._widths = [];
     this._ping = { left: false, right: false };
     this._popup = null;
+    this._expanded = null;
+    this._resized = {};
+    this._frozen = null;
+    this._drag = null;
+    this._hosts = new Map();
   }
 
   override disconnected(): void {
     this._closePopup(false);
+    this._drag?.();
     this._ro?.disconnect();
     this._ro = null;
+  }
+
+  /** A JSON flag prop: also on as a bare attribute (<eui-table resizable>). */
+  _flag<T>(value: T | undefined, attr: string): T | true | undefined {
+    return value ?? (this.hasAttribute(attr) || undefined);
+  }
+
+  /** The wrapper that holds the content of slot `name` in this render (made once, kept while used). */
+  _slotHost(name: string, used: Set<string>): HTMLElement {
+    used.add(name);
+    let host = this._hosts.get(name);
+    if (!host) {
+      host = this.mark(h('div', { className: 'contents' }));
+      this._hosts.set(name, host);
+      this.slotTarget(name, host);
+    }
+    return host;
   }
 
   // ---------- state helpers
@@ -412,7 +536,6 @@ export class EuiTable extends EuiElement {
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const current = Math.min(pagination?.current ?? this._page ?? pagination?.defaultCurrent ?? 1, pageCount);
     const pageData = pagination ? rows.slice((current - 1) * pageSize, current * pageSize) : rows;
-    this._view = { cols, rows, pageData, current, pageSize, getKey, data, pagination };
 
     // --- selection
     const rs = p.rowSelection && typeof p.rowSelection === 'object' ? p.rowSelection : null;
@@ -422,10 +545,32 @@ export class EuiTable extends EuiElement {
     const selectable = rs ? pageData.filter((r) => !rs.getCheckboxProps?.(r)?.disabled).map(getKey) : [];
     const selectedOnPage = selectable.filter((k) => selectedSet.has(k)).length;
 
-    // --- look, worked out once per render
-    const bordered = !!p.bordered;
+    // --- expandable rows: expandedRowRender, or slot="expanded-{rowKey}"
+    const ex = this._flag(p.expandable, 'expandable');
+    const exp: TableExpandable | null = ex ? (typeof ex === 'object' ? ex : {}) : null;
+    const expandedKeys = exp
+      ? (exp.expandedRowKeys ?? (this._expanded ??= exp.defaultExpandAllRows ? data.filter((r) => exp.rowExpandable?.(r) ?? true).map(getKey) : [...(exp.defaultExpandedRowKeys ?? [])]))
+      : [];
+    const showExpand = !!exp && exp.showExpandColumn !== false;
+    const canExpand = (record: unknown, key: string | number) =>
+      !!exp && (exp.rowExpandable?.(record) ?? true) && (typeof exp.expandedRowRender === 'function' || this.hasSlotted(`expanded-${key}`));
+
+    // --- resizable columns (as in React: the first resize locks every column's width)
+    const rz = this._flag(p.resizable, 'resizable');
+    const fit = !!(rz && typeof rz === 'object' && rz.fit);
+    const canResize = (c: ViewColumn) => c.resizable ?? !!rz;
+    const widthOf = (c: ViewColumn) => this._resized[c._key] ?? (fit ? undefined : this._frozen?.[c._key]) ?? c.width;
+    const leadWidth = (rs ? ROW_ESTIMATE_CELL : 0) + (showExpand ? Number(exp?.columnWidth ?? ROW_ESTIMATE_CELL) || 0 : 0);
+    const tableWidth = () => (this._frozen && !fit ? leadWidth + cols.reduce((sum, c) => sum + (Number(widthOf(c)) || 0), 0) : null);
+    const detachedWidth = tableWidth();
+    const detached = detachedWidth !== null;
+    this._view = { cols, rows, pageData, current, pageSize, getKey, data, pagination, tableWidth };
+
+    // --- look, worked out once per render (resizable columns always get the column lines)
+    const bordered = !!p.bordered || cols.some(canResize);
     const { cellBase, headBg } = tableLook({ size: p.size, bordered, variant: p.variant });
-    const lead = rs ? 1 : 0;
+    const lead = (rs ? 1 : 0) + (showExpand ? 1 : 0);
+    const expIndex = rs ? 1 : 0;
     const colFixed = cols.map((c) => (c.fixed === true || c.fixed === 'left' ? 'left' : c.fixed === 'right' ? 'right' : null));
     const leafFixed: ('left' | 'right' | null)[] = [...Array<'left' | null>(lead).fill(colFixed.includes('left') ? 'left' : null), ...colFixed];
     const hasFixed = leafFixed.some(Boolean);
@@ -466,6 +611,8 @@ export class EuiTable extends EuiElement {
       this._loading = h('div');
       this._footerEl = h('div');
       this._nav = h('nav');
+      this._tfoot = h('tfoot');
+      this._summaryCell = h('td');
       this._thead.append(this._headRow);
       this._table.append(this._colgroup, this._thead, this._tbody);
       this._scroll.append(this._table);
@@ -473,6 +620,7 @@ export class EuiTable extends EuiElement {
       this.own(this._root);
       this.slotTarget('title', this._titleEl);
       this.slotTarget('footer', this._footerEl);
+      this.slotTarget('summary', this._summaryCell);
     }
     const root = this._root;
     this.applyPart(root, part('root', TABLE_PARTS.root));
@@ -498,13 +646,14 @@ export class EuiTable extends EuiElement {
     const scrollY = p.scrollConfig?.y;
     this.applyPart(this._scroll, part('scroll', TABLE_PARTS.scroll, scrollY ? { maxHeight: scrollY } : undefined));
     const minWidth = p.scrollConfig?.x === true ? 'max-content' : p.scrollConfig?.x;
-    this.applyPart(this._table, part('table', tableClass(), minWidth ? { minWidth } : undefined));
+    this.applyPart(this._table, part('table', tableClass({ detached }), { minWidth, ...(detached ? { width: detachedWidth, tableLayout: 'fixed' } : {}) }));
     setAttrs(this._table, { 'aria-label': p.label ?? null, 'aria-labelledby': p.labelledby ?? null });
 
     // colgroup
     this._colgroup.replaceChildren(
       ...(rs ? [h('col', { style: { width: ROW_ESTIMATE_CELL } })] : []),
-      ...cols.map((c) => h('col', c.width ? { style: { width: c.width } } : {}))
+      ...(showExpand ? [h('col', { style: { width: exp?.columnWidth ?? ROW_ESTIMATE_CELL } })] : []),
+      ...cols.map((c) => h('col', { style: { width: widthOf(c) } }))
     );
 
     // --- header
@@ -529,12 +678,17 @@ export class EuiTable extends EuiElement {
       }
       headCells.push(th);
     }
+    if (showExpand) {
+      const th = h('th', {}, content(exp?.columnTitle));
+      this.applyPart(th, leadCell('expand', expIndex, 'head'));
+      headCells.push(th);
+    }
     const sorterPart = part('sorter', TABLE_PARTS.sorter);
     cols.forEach((c, ci) => {
       const fx = fixedCell(lead + ci, 'head');
       const order = sorter?.columnKey === c._key ? sorter.order : null;
       const th = h('th');
-      const thPart = part('header-cell', tableHeaderCellClass({ cellBase, align: c.align, fixedClass: fx.className }), fx.style);
+      const thPart = part('header-cell', tableHeaderCellClass({ cellBase, align: c.align, detached, fixedClass: fx.className, resizable: canResize(c) }), fx.style);
       if (c.className) thPart.className = tw(thPart.className, c.className);
       this.applyPart(th, thPart);
       setAttrs(th, { 'aria-sort': order ? (order === 'ascend' ? 'ascending' : 'descending') : null });
@@ -567,13 +721,44 @@ export class EuiTable extends EuiElement {
         box.append(fb);
       }
       th.append(box);
+      if (canResize(c)) {
+        const w = Math.round(Number(widthOf(c)));
+        const handle = h('span', {
+          className: TABLE_PARTS.resizeHandle,
+          attrs: {
+            role: 'separator',
+            'aria-orientation': 'vertical',
+            'aria-label': `${texts.resizeColumn} ${typeof c.title === 'string' ? c.title : ''}`.trim(),
+            'aria-valuenow': w || null,
+            tabindex: 0,
+            title: texts.resizeColumn,
+          },
+          on: {
+            pointerdown: (e) => this._startResize(e as PointerEvent, c, handle),
+            keydown: (e) => this._resizeKeys(e as KeyboardEvent, c, handle),
+            dblclick: () => {
+              delete this._resized[c._key];
+              this.requestUpdate();
+            },
+            click: (e) => e.stopPropagation(),
+          },
+        });
+        (handle as Keyed)._euiKey = `resize:${c._key}`;
+        th.append(handle);
+      }
       headCells.push(th);
     });
     this._headRow.replaceChildren(...headCells);
 
     // --- body
-    this.applyPart(this._tbody, part('tbody', tableBodyClass({ bordered })));
+    // summary rows: the summary prop (cells per column) and / or slot="summary" (one full-width cell)
+    const sumRaw = typeof p.summary === 'function' ? p.summary(pageData) : p.summary;
+    const sumRows = (Array.isArray(sumRaw) && sumRaw.length ? (Array.isArray(sumRaw[0]) ? sumRaw : [sumRaw]) : []) as TableSummaryCell[][];
+    const hasSumSlot = this.hasSlotted('summary');
+    const hasSummary = sumRows.length > 0 || hasSumSlot;
+    this.applyPart(this._tbody, part('tbody', tableBodyClass({ bordered, hasSummary })));
     const colCount = cols.length + lead;
+    const used = new Set<string>();
     const trs: HTMLElement[] = [];
     if (pageData.length === 0) {
       const td = h('td', { attrs: { colspan: colCount } }, [this._empty(texts.emptyText)]);
@@ -582,10 +767,13 @@ export class EuiTable extends EuiElement {
     } else {
       const bodyCells = cols.map((c, ci) => {
         const fx = fixedCell(lead + ci, 'body');
-        const cp = part('cell', tableBodyCellClass({ cellBase, align: c.align, ellipsis: c.ellipsis, fixedClass: fx.className }), fx.style);
+        const cp = part('cell', tableBodyCellClass({ cellBase, align: c.align, ellipsis: c.ellipsis, detached, fixedClass: fx.className }), fx.style);
         return { className: c.className ? tw(cp.className ?? '', c.className) : (cp.className ?? ''), style: cp.style };
       });
       const selBody = rs ? leadCell('selection', 0, 'body') : null;
+      const expBody = showExpand ? leadCell('expand', expIndex, 'body') : null;
+      const expandedRow = part('expanded-row');
+      const expandedCell = part('expanded-cell', cx(cellBase, TABLE_PARTS.expandedCell));
       const rowCls: Record<string, string> = {};
       const rowClassOf = (selected: boolean, stripe: boolean, clickable: boolean) => {
         const k = `${+selected}${+stripe}${+clickable}`;
@@ -597,13 +785,18 @@ export class EuiTable extends EuiElement {
         const selected = selectedSet.has(key);
         const rowProps: TableRowProps = (typeof p.onRow === 'function' && p.onRow(record, i)) || {};
         const rowClass = typeof p.rowClassName === 'function' ? p.rowClassName(record, i) : p.rowClassName;
+        const expandableRow = canExpand(record, key);
+        const expanded = expandableRow && expandedKeys.includes(key);
+        const byClick = expandableRow && !!exp?.expandRowByClick;
+        const toggle = () => exp && this._toggleExpand(exp, record, key);
         const tr = h('tr', {
-          className: cx(rowClassOf(selected, !!p.striped && i % 2 === 1, !!rowProps.onClick), rowClass, rowProps.className),
+          className: cx(rowClassOf(selected, !!p.striped && i % 2 === 1, !!rowProps.onClick || byClick), rowClass, rowProps.className),
           attrs: { 'data-slot': 'table-row', 'aria-selected': rs ? String(selected) : null },
           style: rowStyle && rowProps.style ? { ...rowStyle, ...rowProps.style } : (rowProps.style ?? rowStyle),
         });
         tr.addEventListener('click', (e) => {
           rowProps.onClick?.(e);
+          if (byClick) toggle();
           this.emit('row-click', { record, index: i, event: e } satisfies TableRowClickDetail);
         });
         if (rowProps.onDoubleClick) tr.addEventListener('dblclick', rowProps.onDoubleClick);
@@ -622,32 +815,90 @@ export class EuiTable extends EuiElement {
           );
           tr.append(td);
         }
+        if (expBody) {
+          const td = h('td');
+          this.applyPart(td, expBody);
+          if (expandableRow) {
+            const b = h('button', {
+              className: TABLE_PARTS.expandIcon,
+              attrs: { type: 'button', 'aria-label': expanded ? texts.collapse : texts.expand, 'aria-expanded': String(expanded) },
+              on: {
+                click: (e) => {
+                  e.stopPropagation();
+                  toggle();
+                },
+              },
+            }, [svgIcon(expanded ? Minus : Plus, { className: 'size-3', strokeWidth: 2.5 })]);
+            (b as Keyed)._euiKey = `expand:${String(key)}`;
+            td.append(b);
+          }
+          tr.append(td);
+        }
         cols.forEach((c, ci) => {
           const own = typeof c.onCell === 'function' ? c.onCell(record, i) : undefined;
           if (own && (own.colSpan === 0 || own.rowSpan === 0)) return;
           const bc = bodyCells[ci];
-          const value = getValue(record, c.dataIndex);
-          const shown = typeof c.render === 'function' ? c.render(value, record, i) : value;
+          // slot="cell-{rowKey}-{columnKey}" replaces the value
+          const slotName = `cell-${String(key)}-${c._key}`;
+          const slotted = this.hasSlotted(slotName);
+          const shown = slotted ? null : typeof c.render === 'function' ? c.render(getValue(record, c.dataIndex), record, i) : getValue(record, c.dataIndex);
           const td = h(
             'td',
             {
               className: own?.className ? tw(bc.className, own.className) : bc.className,
               attrs: {
                 'data-slot': 'table-cell',
-                title: c.ellipsis && (shown === null || typeof shown !== 'object') ? String(shown ?? '') : null,
+                title: c.ellipsis && !slotted && (shown === null || typeof shown !== 'object') ? String(shown ?? '') : null,
                 colspan: own?.colSpan ?? null,
                 rowspan: own?.rowSpan ?? null,
               },
               style: own?.style ? { ...bc.style, ...own.style } : bc.style,
             },
-            content(shown)
+            slotted ? [this._slotHost(slotName, used)] : content(shown)
           );
           tr.append(td);
         });
         trs.push(tr);
+        if (expanded) {
+          const slotName = `expanded-${String(key)}`;
+          const kids = typeof exp?.expandedRowRender === 'function' ? content(exp.expandedRowRender(record, i, 0, true)) : [this._slotHost(slotName, used)];
+          const td = h('td', { attrs: { colspan: colCount } }, kids);
+          this.applyPart(td, expandedCell);
+          const row = h('tr', {}, [td]);
+          this.applyPart(row, expandedRow);
+          trs.push(row);
+        }
       });
     }
     this._tbody.replaceChildren(...trs);
+    // slotted cells / expanded rows not on this page wait out of the page
+    for (const name of this._hosts.keys()) {
+      if (used.has(name)) continue;
+      this._hosts.delete(name);
+      this.slotTarget(name, null);
+    }
+
+    if (hasSummary) {
+      const sumBase = cx(cellBase, 'bg-page font-semibold dark:bg-page-dark');
+      const sumTrs = sumRows.map((cells) =>
+        h(
+          'tr',
+          {},
+          cells.map((cell) => {
+            const o = cell && typeof cell === 'object' && !(cell instanceof Node) ? cell : { content: cell };
+            return h('td', { className: tw(cx(sumBase, TABLE_ALIGN[o.align ?? 'left']), o.className), attrs: { colspan: o.colSpan ?? null, rowspan: o.rowSpan ?? null } }, content(o.content));
+          })
+        )
+      );
+      if (hasSumSlot) {
+        this._summaryCell.className = sumBase;
+        this._summaryCell.colSpan = colCount;
+        sumTrs.push(h('tr', {}, [this._summaryCell]));
+      }
+      this.applyPart(this._tfoot, part('summary'));
+      this._tfoot.replaceChildren(...sumTrs);
+      if (this._tfoot.parentNode !== this._table) this._table.append(this._tfoot);
+    } else if (this._tfoot.parentNode) this._tfoot.remove();
 
     // --- loading overlay
     if (p.loading) {
@@ -672,7 +923,7 @@ export class EuiTable extends EuiElement {
 
     // focus back on the rebuilt control
     if (focusKey) {
-      const again = [...root.querySelectorAll<HTMLElement>('button, input')].find((el) => (el as Keyed)._euiKey === focusKey);
+      const again = [...root.querySelectorAll<HTMLElement>('button, input, [role="separator"]')].find((el) => (el as Keyed)._euiKey === focusKey);
       again?.focus();
     }
 
@@ -701,30 +952,25 @@ export class EuiTable extends EuiElement {
     return h('span', { className: cx(CHOICE_PARTS.wrapper, 'align-middle', disabled && 'opacity-40') }, [input, ...marks]);
   }
 
-  /** The small empty picture + text (same look as Empty with the simple image). */
+  /** The small empty picture + text (the Empty look with the simple image). */
   _empty(text: string): HTMLDivElement {
-    return h('div', { className: 'flex flex-col items-center px-2 text-center text-sm my-2', attrs: { 'data-slot': 'empty' } }, [
-      h('div', { className: 'flex justify-center mb-2', attrs: { 'data-slot': 'empty-image' } }, [
-        h('span', { className: 'flex size-9 items-center justify-center rounded-xl bg-black/5 text-ink/65 dark:bg-white/10 dark:text-ink-dark/65', attrs: { 'aria-hidden': 'true' } }, [
-          svgIcon(Inbox, { className: 'size-[18px]' }),
-        ]),
+    const look = emptyLook(true);
+    const img = EMPTY_IMAGES.simple;
+    return h('div', { className: look.root, attrs: { 'data-slot': 'empty' } }, [
+      h('div', { className: look.image, attrs: { 'data-slot': 'empty-image' } }, [
+        h('span', { className: img.tile, attrs: { 'aria-hidden': 'true' } }, [svgIcon(Inbox, { className: img.icon, strokeWidth: img.strokeWidth })]),
       ]),
-      h('div', { className: 'text-ink/65 dark:text-ink-dark/65', attrs: { 'data-slot': 'empty-description' }, text }),
+      h('div', { className: look.description, attrs: { 'data-slot': 'empty-description' }, text }),
     ]);
   }
 
-  /** The loading ring (same look as Spin). */
+  /** The loading ring (the Spin look). */
   _spinner(): HTMLDivElement {
-    const ring = svgIcon(
-      [
-        ['circle', { cx: '12', cy: '12', r: '9.5', stroke: 'currentColor', 'stroke-opacity': '0.18', 'stroke-width': '3' }],
-        ['path', { d: 'M21.5 12A9.5 9.5 0 0 0 12 2.5', stroke: 'currentColor', 'stroke-width': '3', 'stroke-linecap': 'round' }],
-      ],
-      { className: 'animate-spin [animation-duration:0.8s] size-6' }
-    );
+    const look = spinLook();
+    const ring = svgIcon(SPIN_RING, { className: look.ring });
     ring.setAttribute('data-slot', 'spin-indicator');
     return h('div', { className: 'inline-flex', attrs: { 'data-slot': 'spin' } }, [
-      h('div', { className: 'flex flex-col items-center gap-2 text-primary dark:text-primary-light', attrs: { role: 'status' } }, [ring]),
+      h('div', { className: look.status, attrs: { role: 'status' } }, [ring]),
     ]);
   }
 
@@ -841,6 +1087,104 @@ export class EuiTable extends EuiElement {
     this.requestUpdate();
   }
 
+  _toggleExpand(exp: TableExpandable, record: unknown, key: string | number): void {
+    const keys = exp.expandedRowKeys ?? this._expanded ?? [];
+    const expanded = !keys.includes(key);
+    const next = expanded ? [...keys, key] : keys.filter((k) => k !== key);
+    if (exp.expandedRowKeys === undefined) this._expanded = next;
+    exp.onExpand?.(expanded, record);
+    exp.onExpandedRowsChange?.(next);
+    this.emit('expand', { expanded, record, expandedRowKeys: next } satisfies TableExpandDetail);
+    this.requestUpdate();
+  }
+
+  // ---------- resizable columns
+
+  /** The first resize locks every column at its current width (the others then keep theirs). */
+  _freeze(): void {
+    const v = this._view;
+    if (this._frozen || !v || (this.resizable && typeof this.resizable === 'object' && this.resizable.fit)) return;
+    const cells = [...this._headRow.children].slice(this._headRow.children.length - v.cols.length);
+    this._frozen = Object.fromEntries(v.cols.map((c, i) => [c._key, Math.round(cells[i]?.getBoundingClientRect().width ?? 0)]));
+  }
+
+  _setWidth(c: ViewColumn, w: number): number {
+    const width = Math.max(c.minWidth ?? 48, Math.round(w));
+    this._resized[c._key] = width;
+    return width;
+  }
+
+  _emitResize(c: ViewColumn, width: number): void {
+    const { _key, ...column } = c;
+    this.emit('column-resize', { column, width } satisfies TableColumnResizeDetail);
+  }
+
+  _startResize(e: PointerEvent, c: ViewColumn, handle: HTMLElement): void {
+    if (e.button !== 0) return;
+    e.preventDefault(); // no text selection while dragging
+    this._freeze();
+    const th = handle.parentElement as HTMLElement;
+    const col = this._colgroup.children[[...this._headRow.children].indexOf(th)] as HTMLElement | undefined;
+    const startX = e.clientX;
+    const startW = th.getBoundingClientRect().width;
+    let last = startW;
+    handle.setPointerCapture?.(e.pointerId);
+    const root = document.documentElement;
+    const prevCursor = root.style.cursor;
+    root.style.cursor = 'col-resize';
+    // moves change the <col> and the table width directly: a render would replace the handle
+    const move = (ev: PointerEvent) => {
+      last = this._setWidth(c, startW + ev.clientX - startX);
+      if (col) col.style.width = `${last}px`;
+      const width = this._view?.tableWidth();
+      if (width) Object.assign(this._table.style, { width: `${width}px`, tableLayout: 'fixed' });
+      handle.setAttribute('aria-valuenow', String(last));
+    };
+    // also ends when the capture is lost or the element leaves the page mid-drag
+    const up = () => {
+      this._drag = null;
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      handle.removeEventListener('lostpointercapture', up);
+      root.style.cursor = prevCursor;
+      if (last !== startW) this._emitResize(c, last);
+      this.requestUpdate();
+    };
+    this._drag?.();
+    this._drag = up;
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+    handle.addEventListener('lostpointercapture', up);
+  }
+
+  _resizeKeys(e: KeyboardEvent, c: ViewColumn, handle: HTMLElement): void {
+    const step = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0;
+    if (!step) return;
+    e.preventDefault();
+    this._freeze();
+    this._emitResize(c, this._setWidth(c, (handle.parentElement as HTMLElement).getBoundingClientRect().width + step));
+    this.requestUpdate();
+  }
+
+  // ---------- export
+
+  /**
+   * Downloads the filtered, sorted rows (every page) as CSV or Excel, like the React Table's export
+   * button: column.exportValue / exportTitle / exportNumFmt / exportable apply.
+   * @param format  'csv' (default) or 'xlsx'
+   * @param filename  without the extension. @default 'table'
+   */
+  async exportFile(format: 'csv' | 'xlsx' = 'csv', filename = 'table', options: TableExportFileOptions = {}): Promise<void> {
+    await this.updateComplete;
+    const v = this._view;
+    if (!v) return;
+    if (format === 'xlsx') downloadBytes(await writeXlsx([toXlsxSheet(v.cols, v.rows, options.sheetName ?? 'Sheet1')]), `${filename}.xlsx`);
+    // the byte order mark makes Excel read the file as UTF-8 (accents, "Rp", ...)
+    else downloadBytes(`﻿${toCsv(v.cols, v.rows, options.separator)}`, `${filename}.csv`, 'text/csv;charset=utf-8');
+  }
+
   // ---------- filter popup
 
   _openFilter(col: ViewColumn, button: HTMLElement, texts: ComponentTextsMap['Table']): void {
@@ -955,6 +1299,8 @@ export class EuiTable extends EuiElement {
   }
 
   _measure(): void {
+    // not while a column is dragged: a render would replace the handle that holds the pointer
+    if (this._drag) return;
     const next = [...this._headRow.children].map((th) => th.getBoundingClientRect().width);
     const same = next.length === this._widths.length && next.every((v, i) => v === this._widths[i]);
     if (!same) this._widths = next;

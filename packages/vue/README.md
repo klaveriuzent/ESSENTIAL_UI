@@ -177,7 +177,8 @@ const removeDraft = () =>
 Under `v-model:open` (modal and drawer), a close request (Cancel, ×, a mask click, Esc) sets the bound state
 to `false`, and the element does not close by itself: the state decides. With an `@ok` listener the modal stays
 open until the app sets the state to `false`; without one, OK closes it like Cancel. `confirm`, `info`,
-`success`, `warning` and `error` open dialogs without markup.
+`success`, `warning` and `error` open dialogs without markup. `message.success('Saved')` (also `info`,
+`warning`, `error`, `loading`) shows a short notice and returns a handle: call it to close, or `await` it.
 
 ### Table with `v-model:selectedRowKeys`
 
@@ -231,9 +232,13 @@ is the normal DOM click.
 | `v-model` | `EuiSelect`, `EuiDatePicker`, `EuiRangePicker` | `change` |
 | `v-model:open` | `EuiModal`, `EuiDrawer` | `open-change` and close requests |
 | `v-model:activeKey` | `EuiTabs`, `EuiConversations` | `change` |
-| `v-model:checked` | `EuiCheckableTag` (controlled: only the bound state changes it) | `change` |
+| `v-model:checked` | `EuiCheckableTag`, `EuiCheckbox`, `EuiRadio`, `EuiRadioButton`, `EuiSwitch` (controlled: only the bound state changes it) | `change` |
+| `v-model` | `EuiCheckboxGroup`, `EuiRadioGroup` (controlled) | `change` |
+| `v-model` | `EuiInputNumber` (a number, `null` when empty) | `change` |
 | `v-model:collapsed` | `EuiCard` | `collapse` |
 | `v-model:selectedRowKeys` | `EuiTable` | `selection-change` |
+| `v-model:open` | `EuiTooltip` (controlled) | `open-change` |
+| `v-model:current`, `v-model:pageSize` | `EuiPagination` (controlled) | `change` |
 
 ## Slots
 
@@ -299,6 +304,10 @@ import type { EuiSelectProps } from '@klaveriuzent/essential-ui-vue';
 | `EuiCard` | `<eui-card>` | Card |
 | `EuiTabs` | `<eui-tabs>` | Tabs |
 | `EuiInput`, `EuiInputPassword`, `EuiInputSearch`, `EuiTextarea` | `<eui-input>`, `<eui-input-password>`, `<eui-input-search>`, `<eui-textarea>` | Input, Input.Password, Input.Search, Input.TextArea |
+| `EuiInputNumber` | `<eui-input-number>` | InputNumber |
+| `EuiCheckbox`, `EuiCheckboxGroup` | `<eui-checkbox>`, `<eui-checkbox-group>` | Checkbox, Checkbox.Group |
+| `EuiRadio`, `EuiRadioButton`, `EuiRadioGroup` | `<eui-radio>`, `<eui-radio-button>`, `<eui-radio-group>` | Radio, Radio.Button, Radio.Group |
+| `EuiSwitch` | `<eui-switch>` | Switch |
 | `EuiSelect` | `<eui-select>` | Select |
 | `EuiDatePicker`, `EuiRangePicker` | `<eui-date-picker>`, `<eui-range-picker>` | DatePicker, DatePicker.RangePicker |
 | `EuiTable` | `<eui-table>` | Table |
@@ -306,6 +315,11 @@ import type { EuiSelectProps } from '@klaveriuzent/essential-ui-vue';
 | `EuiDrawer` | `<eui-drawer>` | Drawer |
 | `EuiConfigProvider` (+ `configure()`) | `<eui-config-provider>` | ConfigProvider |
 | `EuiChat`, `EuiConversations` | `<eui-chat>`, `<eui-conversations>` | Chat, Conversations |
+| `EuiTooltip` | `<eui-tooltip>` | Tooltip |
+| `EuiSpin` | `<eui-spin>` | Spin |
+| `EuiEmpty` | `<eui-empty>` | Empty |
+| `EuiPagination` | `<eui-pagination>` | Pagination |
+| `message` (a function, no component) | - | Message |
 | `EuiAnchor` | `<eui-anchor>` | Anchor |
 | `EuiRibbon` | `<eui-ribbon>` | Badge.Ribbon |
 | `EuiBackground` | `<eui-background>` | Background |

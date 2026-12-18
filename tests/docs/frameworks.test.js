@@ -42,7 +42,7 @@ describe('frameworks.js', () => {
     assert.deepEqual(BLAZOR_COMPONENTS.map((c) => c.name).sort(), [...classes.keys()].sort());
     for (const c of BLAZOR_COMPONENTS) {
       assert.equal(c.file, classes.get(c.name), `${c.name} is in ${classes.get(c.name)}`);
-      const generic = read(BLAZOR_SRC + c.file).match(new RegExp(`class\\s+${c.name}<(\\w+)>`))?.[1];
+      const generic = read(BLAZOR_SRC + c.file).match(new RegExp(`class\\s+${c.name}<(\\w+(?:,\\s*\\w+)*)>`))?.[1];
       assert.equal(c.generic, generic, `${c.name}: generic parameter`);
     }
   });

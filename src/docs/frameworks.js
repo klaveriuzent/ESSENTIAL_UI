@@ -101,7 +101,7 @@ export const ROADMAP = ['angular', 'svelte'];
 /** Which package to use for which stack (the decision table). `guide` = id in GUIDES. */
 export const STACKS = [
   { stack: 'React (Vite, Next.js, React Router)', pkg: 'react', guide: 'react', note: { id: 'Semua komponen tersedia.', en: 'Every component is available.' } },
-  { stack: 'Preact', pkg: 'react', guide: 'react', note: { id: 'Lewat `preact/compat` (alias react → preact/compat).', en: 'Through `preact/compat` (alias react → preact/compat).' } },
+  { stack: 'Preact', pkg: 'react', guide: 'react', note: { id: 'Lewat `preact/compat` (alias react â†’ preact/compat).', en: 'Through `preact/compat` (alias react â†’ preact/compat).' } },
   { stack: 'Blazor (Web App, Server, WebAssembly)', pkg: 'blazor', guide: 'blazor', note: { id: 'Komponen Razor bertipe, semua render mode.', en: 'Typed Razor components, every render mode.' } },
   { stack: 'ASP.NET Razor Pages / MVC', pkg: 'wc', guide: 'aspnet', note: { id: 'Elemen <eui-*> di file .cshtml; form dikirim biasa (post).', en: '<eui-*> elements in .cshtml files; forms post the usual way.' } },
   { stack: 'Angular', pkg: 'wc', guide: 'angular', note: { id: 'Web Components sampai paket Angular rilis.', en: 'Web Components until the Angular package ships.' } },
@@ -128,6 +128,13 @@ export const WC_ELEMENTS = [
   { tag: 'eui-input-password', file: 'input.ts', component: 'input' },
   { tag: 'eui-input-search', file: 'input.ts', component: 'input' },
   { tag: 'eui-textarea', file: 'textarea.ts', component: 'input' },
+  { tag: 'eui-input-number', file: 'input-number.ts', component: 'inputnumber' },
+  { tag: 'eui-checkbox', file: 'checkbox.ts', component: 'checkbox' },
+  { tag: 'eui-checkbox-group', file: 'checkbox.ts', component: 'checkbox' },
+  { tag: 'eui-radio', file: 'radio.ts', component: 'radio' },
+  { tag: 'eui-radio-button', file: 'radio.ts', component: 'radio' },
+  { tag: 'eui-radio-group', file: 'radio.ts', component: 'radio' },
+  { tag: 'eui-switch', file: 'switch.ts', component: 'switch' },
   { tag: 'eui-select', file: 'select.ts', component: 'select' },
   { tag: 'eui-date-picker', file: 'date-picker.ts', component: 'datepicker' },
   { tag: 'eui-range-picker', file: 'range-picker.ts', component: 'datepicker' },
@@ -142,6 +149,10 @@ export const WC_ELEMENTS = [
   { tag: 'eui-background', file: 'background.ts', component: 'background' },
   { tag: 'eui-code-block', file: 'code-block.ts', component: 'codeblock' },
   { tag: 'eui-conversations', file: 'conversations.ts', component: 'conversations' },
+  { tag: 'eui-tooltip', file: 'tooltip.ts', component: 'tooltip' },
+  { tag: 'eui-spin', file: 'spin.ts', component: 'spin' },
+  { tag: 'eui-empty', file: 'empty.ts', component: 'empty' },
+  { tag: 'eui-pagination', file: 'pagination.ts', component: 'pagination' },
 ];
 
 /** Every public Blazor component, its file in packages/blazor/src/Components, and its docs component. */
@@ -158,7 +169,15 @@ export const BLAZOR_COMPONENTS = [
   { name: 'EuiInputPassword', file: 'EuiInput.cs', component: 'input' },
   { name: 'EuiInputSearch', file: 'EuiInput.cs', component: 'input' },
   { name: 'EuiTextarea', file: 'EuiInput.cs', component: 'input' },
+  { name: 'EuiInputNumber', file: 'EuiInputNumber.cs', component: 'inputnumber' },
+  { name: 'EuiCheckbox', file: 'EuiChoice.cs', component: 'checkbox' },
+  { name: 'EuiCheckboxGroup', file: 'EuiChoice.cs', component: 'checkbox' },
+  { name: 'EuiRadio', file: 'EuiChoice.cs', component: 'radio' },
+  { name: 'EuiRadioButton', file: 'EuiChoice.cs', component: 'radio' },
+  { name: 'EuiRadioGroup', file: 'EuiChoice.cs', component: 'radio' },
+  { name: 'EuiSwitch', file: 'EuiChoice.cs', component: 'switch' },
   { name: 'EuiSelect', file: 'EuiSelect.cs', component: 'select', generic: 'TOption' },
+  { name: 'EuiSelectOf', file: 'EuiSelectOf.cs', component: 'select', generic: 'TOption, TValue' },
   { name: 'EuiDatePicker', file: 'EuiDatePicker.cs', component: 'datepicker' },
   { name: 'EuiRangePicker', file: 'EuiDatePicker.cs', component: 'datepicker' },
   { name: 'EuiTable', file: 'EuiTable.cs', component: 'table', generic: 'TItem' },
@@ -172,6 +191,10 @@ export const BLAZOR_COMPONENTS = [
   { name: 'EuiBackground', file: 'EuiBackground.cs', component: 'background' },
   { name: 'EuiCodeBlock', file: 'EuiCodeBlock.cs', component: 'codeblock' },
   { name: 'EuiConversations', file: 'EuiConversations.cs', component: 'conversations' },
+  { name: 'EuiTooltip', file: 'EuiTooltip.cs', component: 'tooltip' },
+  { name: 'EuiSpin', file: 'EuiSpin.cs', component: 'spin' },
+  { name: 'EuiEmpty', file: 'EuiEmpty.cs', component: 'empty' },
+  { name: 'EuiPagination', file: 'EuiPagination.cs', component: 'pagination' },
 ];
 
 /** Every Vue component exported by packages/vue/src/index.ts (`components`), the element it renders, and its docs component. */
@@ -187,6 +210,13 @@ export const VUE_COMPONENTS = [
   { name: 'EuiInputPassword', tag: 'eui-input-password', component: 'input' },
   { name: 'EuiInputSearch', tag: 'eui-input-search', component: 'input' },
   { name: 'EuiTextarea', tag: 'eui-textarea', component: 'input' },
+  { name: 'EuiInputNumber', tag: 'eui-input-number', component: 'inputnumber' },
+  { name: 'EuiCheckbox', tag: 'eui-checkbox', component: 'checkbox' },
+  { name: 'EuiCheckboxGroup', tag: 'eui-checkbox-group', component: 'checkbox' },
+  { name: 'EuiRadio', tag: 'eui-radio', component: 'radio' },
+  { name: 'EuiRadioButton', tag: 'eui-radio-button', component: 'radio' },
+  { name: 'EuiRadioGroup', tag: 'eui-radio-group', component: 'radio' },
+  { name: 'EuiSwitch', tag: 'eui-switch', component: 'switch' },
   { name: 'EuiSelect', tag: 'eui-select', component: 'select' },
   { name: 'EuiDatePicker', tag: 'eui-date-picker', component: 'datepicker' },
   { name: 'EuiRangePicker', tag: 'eui-range-picker', component: 'datepicker' },
@@ -201,6 +231,10 @@ export const VUE_COMPONENTS = [
   { name: 'EuiBackground', tag: 'eui-background', component: 'background' },
   { name: 'EuiCodeBlock', tag: 'eui-code-block', component: 'codeblock' },
   { name: 'EuiConversations', tag: 'eui-conversations', component: 'conversations' },
+  { name: 'EuiTooltip', tag: 'eui-tooltip', component: 'tooltip' },
+  { name: 'EuiSpin', tag: 'eui-spin', component: 'spin' },
+  { name: 'EuiEmpty', tag: 'eui-empty', component: 'empty' },
+  { name: 'EuiPagination', tag: 'eui-pagination', component: 'pagination' },
 ];
 
 /** The elements / Blazor components / Vue components of a docs component id. */
@@ -434,10 +468,14 @@ const unitOptions = [{ value: 'pcs', label: 'Pieces' }, { label: 'Packs', option
 </script>`,
     blazor: `<EuiSelect Options="vendors" @bind-Value="vendorId" Name="vendorId" AllowClear />
 <EuiSelect Options="units" Multiple @bind-Values="chosenUnits" />
+@* typed values: an int id, a Guid, an enum, ... *@
+<EuiSelectOf Options="vendorsByNo" @bind-Value="vendorNo" AllowClear />
 
 @code {
     string? vendorId;
     IReadOnlyList<string> chosenUnits = [];
+    int? vendorNo;
+    SelectOption[] vendorsByNo = [new("12", "PT Alfa Jaya"), new("15", "CV Beta Mandiri")];
     SelectOption[] vendors = [new("alfa", "PT Alfa Jaya"), new("beta", "CV Beta Mandiri")];
     SelectOption[] units = [new("pcs", "Pieces"), SelectOption.Group("Packs", [new("box", "Box")])];
 }`,
@@ -473,7 +511,13 @@ const range = ref(null); // [start, end] or null
     {"title":"Vendor","dataIndex":"vendor","filters":[{"text":"PT Alfa Jaya","value":"PT Alfa Jaya"}]},
     {"title":"Amount","dataIndex":"amount","align":"right"}]'
   data-source='[{"no":"PO-001","vendor":"PT Alfa Jaya","amount":3000},
-    {"no":"PO-002","vendor":"CV Beta Mandiri","amount":1250}]'></eui-table>`,
+    {"no":"PO-002","vendor":"CV Beta Mandiri","amount":1250}]'
+  expandable resizable summary='[{"content":"Total","colSpan":3},{"content":"4.250","align":"right"}]'>
+  <!-- slot="cell-{rowKey}-{columnKey}": the content of that cell -->
+  <span slot="cell-PO-001-vendor"><b>PT Alfa Jaya</b> (preferred)</span>
+  <!-- slot="expanded-{rowKey}": with expandable, that row gets an expand button -->
+  <div slot="expanded-PO-002">Delivery: 2 weeks, partial shipment allowed.</div>
+</eui-table>`,
     js: `const table = document.querySelector('eui-table');
 // functions can only be properties: set the columns from JavaScript to use render
 table.columns = [
@@ -482,12 +526,27 @@ table.columns = [
 ];
 table.rowSelection = { type: 'checkbox' };
 table.addEventListener('selection-change', (e) => console.log(e.detail.selectedRowKeys));
-table.addEventListener('row-click', (e) => open(e.detail.record.no));`,
-    vue: `<EuiTable row-key="no" :columns="columns" :data-source="rows" :row-selection="{ type: 'checkbox' }"
-          v-model:selectedRowKeys="selected" @row-click="(detail) => open(detail.record.no)" />
+table.addEventListener('row-click', (e) => open(e.detail.record.no));
+table.expandable = { expandedRowRender: (record) => \`Vendor: \${record.vendor}\`, expandRowByClick: true };
+// summary cells count the selection and expand columns too
+table.summary = (pageData) => [{ content: 'Total', colSpan: 3 }, { content: pageData.reduce((sum, r) => sum + r.amount, 0), align: 'right' }];
+// the filtered, sorted rows of every page; Excel keeps numbers as numbers
+document.querySelector('#export').addEventListener('click', () => table.exportFile('xlsx', 'orders'));`,
+    vue: `<EuiTable ref="table" row-key="no" :columns="columns" :data-source="rows" :row-selection="{ type: 'checkbox' }"
+          v-model:selectedRowKeys="selected" @row-click="(detail) => open(detail.record.no)" :expandable="{}" resizable>
+  <!-- a named slot per cell / expanded row; a key on the content keeps it with its row -->
+  <template v-for="row in rows" #[\`cell-\${row.no}-vendor\`]>
+    <b :key="row.no">{{ row.vendor }}</b>
+  </template>
+  <template v-for="row in rows" #[\`expanded-\${row.no}\`]>
+    <p :key="row.no">Notes for {{ row.no }}</p>
+  </template>
+</EuiTable>
+<!-- the exposed el is the table element: table.value.el.exportFile('csv', 'orders') -->
 
 <script setup>
 import { ref } from 'vue';
+const table = ref(null);
 const selected = ref([]);
 const rows = [{ no: 'PO-001', vendor: 'PT Alfa Jaya', amount: 3000 }, { no: 'PO-002', vendor: 'CV Beta Mandiri', amount: 1250 }];
 const columns = [
@@ -500,7 +559,9 @@ const open = (no) => { /* ... */ };
 </script>`,
     blazor: `<EuiTable DataSource="rows" ItemTypeInfo="AppJson.Default.OrderRow" Columns="columns" RowKey="no"
           SelectionType="TableSelectionType.Checkbox" @bind-SelectedRowKeys="selected"
-          OnRowClick="e => Open(e.Record)" />
+          OnRowClick="e => Open(e.Record)" Resizable Summary="summary">
+    <ExpandedRowTemplate>Delivery notes for @context.No</ExpandedRowTemplate>
+</EuiTable>
 
 @code {
     // a view model with only the shown fields: every property is written into the page
@@ -511,9 +572,12 @@ const open = (no) => { /* ... */ };
     TableColumn[] columns =
     [
         new("Number", "no") { Sorter = true },
-        new("Vendor", "vendor"),
+        // a template instead of the value (rendered for the rows on the current page)
+        new TableColumn<OrderRow>("Vendor", "vendor") { CellTemplate = row => @<b>@row.Vendor</b> },
         new("Amount", "amount") { Align = ColumnAlign.Right },
     ];
+    // summary cells count the selection and expand columns too
+    TableSummaryCell[] summary = [new("Total") { ColSpan = 4 }, new("4.250") { Align = ColumnAlign.Right }];
     void Open(OrderRow row) { /* ... */ }
 }
 
@@ -537,7 +601,9 @@ dialog.addEventListener('ok', (e) => e.detail.waitUntil(fetch('/api/pr/12/approv
 // without markup, like Modal.confirm in React
 modal.confirm({ title: 'Delete draft?', content: 'PR-0012 will be removed.', onOk: () => removeDraft() });`,
     vue: `<EuiButton type="primary" @click="open = true">Approve</EuiButton>
-<!-- v-model:open: Cancel, x, mask and Esc set open to false; with @ok the app closes after saving -->
+<!-- v-model:open: Cancel, x, mask and Esc set open to false; with @ok the app closes after saving.
+     Use v-model:open, not a one-way :open="open": after the user closes a one-way modal, open stays true,
+     so setting it to true again changes nothing and the modal cannot reopen. -->
 <EuiModal v-model:open="open" title="Approve request" ok-text="Approve" :confirm-loading="saving" @ok="approve">
   Approve purchase request PR-0012 for office chairs?
 </EuiModal>
@@ -813,16 +879,202 @@ const chats = [
     ];
 }`,
   },
+  inputnumber: {
+    html: `<eui-input-number name="qty" min="1" max="99" value="1"></eui-input-number>
+<eui-input-number name="price" step="0.5" precision="2" addon-before="Rp" controls-layout="stacked"></eui-input-number>`,
+    js: `document.querySelector('eui-input-number[name="qty"]').addEventListener('change', (e) => console.log(e.detail.value)); // a number, or null`,
+    vue: `<EuiInputNumber v-model="qty" name="qty" :min="1" :max="99" />
+<EuiInputNumber v-model="price" :step="0.5" :precision="2" addon-before="Rp" controls-layout="stacked" />
+
+<script setup>
+import { ref } from 'vue';
+const qty = ref(1);
+const price = ref(null);
+</script>`,
+    blazor: `<EuiInputNumber @bind-Value="qty" Name="qty" Min="1" Max="99" />
+<EuiInputNumber @bind-Value="price" Step="0.5m" Precision="2" AddonBefore="Rp" ControlsLayout="InputNumberControlsLayout.Stacked" />
+
+@code {
+    decimal? qty = 1;
+    decimal? price;
+}`,
+  },
+  checkbox: {
+    html: `<eui-checkbox name="agree" required>I agree to the terms</eui-checkbox>
+<eui-checkbox-group name="items" options='["Office chairs","Printer toner","Paper"]' value='["Paper"]'></eui-checkbox-group>`,
+    js: `document.querySelector('eui-checkbox').addEventListener('change', (e) => console.log(e.detail.checked));
+document.querySelector('eui-checkbox-group').addEventListener('change', (e) => console.log(e.detail.value)); // the checked values`,
+    vue: `<EuiCheckbox v-model:checked="agree" name="agree">I agree to the terms</EuiCheckbox>
+<EuiCheckboxGroup v-model="items" name="items" :options="['Office chairs', 'Printer toner', 'Paper']" />
+
+<script setup>
+import { ref } from 'vue';
+const agree = ref(false);
+const items = ref(['Paper']);
+</script>`,
+    blazor: `<EuiCheckbox @bind-Checked="agree" Name="agree">I agree to the terms</EuiCheckbox>
+<EuiCheckboxGroup Options="options" @bind-Value="items" Name="items" />
+
+@code {
+    bool agree;
+    IReadOnlyList<string> items = ["paper"];
+    ChoiceOption[] options = [new("chair", "Office chairs"), new("toner", "Printer toner"), new("paper", "Paper")];
+}`,
+  },
+  radio: {
+    html: `<eui-radio-group name="delivery" options='[{"label":"Pickup","value":"pickup"},{"label":"Courier","value":"courier"}]' value="pickup"></eui-radio-group>
+<eui-radio-group option-type="button" button-style="solid" options='["Daily","Weekly","Monthly"]'></eui-radio-group>
+<eui-radio-group name="priority">
+  <eui-radio value="low">Low</eui-radio>
+  <eui-radio-button value="high">High</eui-radio-button>
+</eui-radio-group>`,
+    js: `document.querySelector('eui-radio-group').addEventListener('change', (e) => console.log(e.detail.value));`,
+    vue: `<EuiRadioGroup v-model="delivery" name="delivery" :options="deliveries" />
+<EuiRadioGroup v-model="priority" option-type="button">
+  <EuiRadio value="low">Low</EuiRadio>
+  <EuiRadioButton value="high">High</EuiRadioButton>
+</EuiRadioGroup>
+
+<script setup>
+import { ref } from 'vue';
+const delivery = ref('pickup');
+const priority = ref('low');
+const deliveries = [{ label: 'Pickup', value: 'pickup' }, { label: 'Courier', value: 'courier' }];
+</script>`,
+    blazor: `<EuiRadioGroup Options="deliveries" @bind-Value="delivery" Name="delivery" />
+<EuiRadioGroup @bind-Value="priority" OptionType="RadioOptionType.Button" ButtonStyle="RadioButtonStyle.Solid">
+    <EuiRadio Value="low">Low</EuiRadio>
+    <EuiRadioButton Value="high">High</EuiRadioButton>
+</EuiRadioGroup>
+
+@code {
+    string? delivery = "pickup";
+    string? priority = "low";
+    ChoiceOption[] deliveries = [new("pickup", "Pickup"), new("courier", "Courier")];
+}`,
+  },
+  switch: {
+    html: `<eui-switch name="notify" default-checked aria-label="Email notifications"></eui-switch>
+<eui-switch variant="segmented" checked-children="EN" un-checked-children="ID"></eui-switch>`,
+    js: `document.querySelector('eui-switch').addEventListener('change', (e) => console.log(e.detail.checked));`,
+    vue: `<EuiSwitch v-model:checked="notify" aria-label="Email notifications" />
+<EuiSwitch v-model:checked="english" variant="segmented" checked-children="EN" un-checked-children="ID" />
+
+<script setup>
+import { ref } from 'vue';
+const notify = ref(true);
+const english = ref(false);
+</script>`,
+    blazor: `<EuiSwitch @bind-Checked="notify" AriaLabel="Email notifications" />
+<EuiSwitch @bind-Checked="english" Variant="SwitchVariant.Segmented" CheckedChildren="EN" UnCheckedChildren="ID" />
+
+@code {
+    bool notify = true;
+    bool english;
+}`,
+  },
+  tooltip: {
+    html: `<eui-tooltip title="Approve this request">
+  <eui-button type="primary">Approve</eui-button>
+</eui-tooltip>
+<eui-tooltip placement="bottom" color="danger" trigger="click">
+  <span slot="title">Budget <b>92%</b> used</span>
+  <eui-button>Budget</eui-button>
+</eui-tooltip>`,
+    js: `document.querySelector('eui-tooltip').addEventListener('open-change', (e) => console.log(e.detail.open));`,
+    vue: `<EuiTooltip title="Approve this request">
+  <EuiButton type="primary">Approve</EuiButton>
+</EuiTooltip>
+<EuiTooltip v-model:open="hint" placement="bottom" color="danger">
+  <template #title>Budget <b>92%</b> used</template>
+  <EuiButton>Budget</EuiButton>
+</EuiTooltip>
+
+<script setup>
+import { ref } from 'vue';
+const hint = ref(false);
+</script>`,
+    blazor: `<EuiTooltip Title="Approve this request">
+    <EuiButton Type="ButtonType.Primary">Approve</EuiButton>
+</EuiTooltip>
+<EuiTooltip @bind-Open="hint" Placement="TooltipPlacement.Bottom" Color="red">
+    <TitleContent>Budget <b>92%</b> used</TitleContent>
+    <ChildContent><EuiButton>Budget</EuiButton></ChildContent>
+</EuiTooltip>
+
+@code {
+    bool hint;
+}`,
+  },
+  spin: {
+    html: `<eui-spin></eui-spin>
+<eui-spin tip="Loading orders" delay="300">
+  <div class="p-6">Order list</div>
+</eui-spin>`,
+    js: `const spin = document.querySelector('eui-spin[tip]');
+spin.spinning = true;
+await loadOrders();
+spin.spinning = false;`,
+    vue: `<EuiSpin :spinning="loading" tip="Loading orders" :delay="300">
+  <div class="p-6">Order list</div>
+</EuiSpin>
+<EuiSpin fullscreen :spinning="saving" tip="Saving" />`,
+    blazor: `<EuiSpin Spinning="loading" Tip="Loading orders" Delay="300">
+    <div class="p-6">Order list</div>
+</EuiSpin>
+<EuiSpin Fullscreen Spinning="saving" Tip="Saving" />
+
+@code {
+    bool loading = true, saving;
+}`,
+  },
+  empty: {
+    html: `<eui-empty></eui-empty>
+<eui-empty image="simple" description="No purchase requests"></eui-empty>
+<eui-empty description="No vendors yet">
+  <eui-button type="primary">Add vendor</eui-button>
+</eui-empty>`,
+    vue: `<EuiEmpty />
+<EuiEmpty image="simple" description="No purchase requests" />
+<EuiEmpty description="No vendors yet">
+  <EuiButton type="primary" @click="addVendor">Add vendor</EuiButton>
+</EuiEmpty>`,
+    blazor: `<EuiEmpty />
+<EuiEmpty Image="EmptyImage.Simple" Description="No purchase requests" />
+<EuiEmpty Description="No vendors yet">
+    <EuiButton Type="ButtonType.Primary" OnClick="AddVendor">Add vendor</EuiButton>
+</EuiEmpty>
+
+@code {
+    void AddVendor() { }
+}`,
+  },
+  pagination: {
+    html: `<eui-pagination total="230" page-size="20" show-size-changer show-quick-jumper></eui-pagination>
+<eui-pagination simple total="120"></eui-pagination>`,
+    js: `const pager = document.querySelector('eui-pagination');
+pager.showTotal = (total, [from, to]) => \`\${from}-\${to} of \${total} orders\`;
+pager.addEventListener('change', (e) => loadPage(e.detail.current, e.detail.pageSize));`,
+    vue: `<EuiPagination v-model:current="page" v-model:pageSize="size" :total="230" show-size-changer show-quick-jumper />
+
+<script setup>
+import { ref } from 'vue';
+const page = ref(1);
+const size = ref(20);
+</script>`,
+    blazor: `<EuiPagination @bind-Current="page" @bind-PageSize="size" Total="230" ShowSizeChanger="true" ShowQuickJumper />
+
+@code {
+    int page = 1, size = 20;
+}`,
+  },
 };
 
 /** For components without a Web Component / Blazor version yet: what to use instead (MCP answers). */
 export const NEAREST = {
-  inputnumber: { to: 'input', how: { id: '`<eui-input type="number">` / `<EuiInput Type="number">`', en: '`<eui-input type="number">` / `<EuiInput Type="number">`' } },
   currencyinput: { to: 'input', how: { id: '`<eui-input inputmode="decimal" prefix="Rp">` / `<EuiInput InputMode="decimal" Prefix="Rp">`', en: '`<eui-input inputmode="decimal" prefix="Rp">` / `<EuiInput InputMode="decimal" Prefix="Rp">`' } },
   timepicker: { to: 'datepicker', how: { id: '`<eui-date-picker picker="time">` / `<EuiDatePicker Picker="DatePickerMode.Time">`', en: '`<eui-date-picker picker="time">` / `<EuiDatePicker Picker="DatePickerMode.Time">`' } },
   autocomplete: { to: 'select', how: { id: '`<eui-select show-search>` / `<EuiSelect ShowSearch>`', en: '`<eui-select show-search>` / `<EuiSelect ShowSearch>`' } },
-  radio: { to: 'select', how: { id: '`<eui-select>` dengan opsi, atau `<input type="radio">` biasa', en: '`<eui-select>` with options, or a plain `<input type="radio">`' } },
-  checkbox: { to: 'tag', how: { id: '`<eui-checkable-tag>` / `<EuiCheckableTag>`, atau `<input type="checkbox">` biasa', en: '`<eui-checkable-tag>` / `<EuiCheckableTag>`, or a plain `<input type="checkbox">`' } },
   taginput: { to: 'select', how: { id: '`<eui-select mode="multiple">` / `<EuiSelect Multiple>`', en: '`<eui-select mode="multiple">` / `<EuiSelect Multiple>`' } },
   reasonmodal: { to: 'modal', how: { id: '`<eui-modal>` berisi `<eui-textarea>` / `<EuiModal>` berisi `<EuiTextarea>`', en: '`<eui-modal>` holding an `<eui-textarea>` / `<EuiModal>` holding an `<EuiTextarea>`' } },
   popconfirm: { to: 'modal', how: { id: '`modal.confirm()` dari paket Web Components, atau `<EuiModal>`', en: '`modal.confirm()` from the Web Components package, or an `<EuiModal>`' } },
@@ -1104,8 +1356,8 @@ document.querySelector('#vendor-field').append(select);`,
       },
       {
         text: {
-          id: 'Form biasa: `<eui-input name>` dan `<eui-select name>` menyimpan nilainya di field form asli, jadi post biasa dan model binding langsung jalan. Range picker mengirim nama yang sama dua kali (awal lalu akhir) → `string[]`:',
-          en: 'A plain form: `<eui-input name>` and `<eui-select name>` keep their value in real form fields, so a normal post and model binding just work. The range picker posts its name twice (start, then end) → `string[]`:',
+          id: 'Form biasa: `<eui-input name>` dan `<eui-select name>` menyimpan nilainya di field form asli, jadi post biasa dan model binding langsung jalan. Range picker mengirim nama yang sama dua kali (awal lalu akhir) â†’ `string[]`:',
+          en: 'A plain form: `<eui-input name>` and `<eui-select name>` keep their value in real form fields, so a normal post and model binding just work. The range picker posts its name twice (start, then end) â†’ `string[]`:',
         },
         code: `@page
 @model NewRequestModel
@@ -1150,7 +1402,7 @@ document.querySelector('#vendor-field').append(select);`,
     ],
     cheat: [
       'Write elements in .cshtml; JSON data with `options=\'@Json.Serialize(Model.Items)\'`.',
-      'Fields with `name` post with the form; a range picker posts `name` twice → `string[]`.',
+      'Fields with `name` post with the form; a range picker posts `name` twice â†’ `string[]`.',
     ],
   },
 
@@ -1438,8 +1690,8 @@ import '@klaveriuzent/essential-ui-wc/style.css';
         en: '`v-model`: Input, InputPassword, InputSearch and Textarea update on every keystroke (`v-model.lazy` = when committed / change); Select, DatePicker and RangePicker when a value is picked. Others: `v-model:open` (Modal, Drawer), `v-model:activeKey` (Tabs), `v-model:checked` (CheckableTag), `v-model:collapsed` (Card), `v-model:selectedRowKeys` (Table).',
       },
       {
-        id: '`v-model:open` di Modal / Drawer: tombol Batal, ×, klik mask, dan Esc mengubah state-nya menjadi `false`, dan elemen tidak menutup sendiri (state yang menentukan). Kalau ada `@ok`, modal tetap terbuka sampai aplikasi selesai menyimpan lalu mengisi `false`.',
-        en: '`v-model:open` on Modal / Drawer: Cancel, ×, a mask click and Esc set the state to `false`, and the element does not close by itself (the state decides). With an `@ok` listener the modal stays open until the app has saved and sets it to `false`.',
+        id: '`v-model:open` di Modal / Drawer: tombol Batal, Ã—, klik mask, dan Esc mengubah state-nya menjadi `false`, dan elemen tidak menutup sendiri (state yang menentukan). Kalau ada `@ok`, modal tetap terbuka sampai aplikasi selesai menyimpan lalu mengisi `false`. Pakai `v-model:open`, bukan `:open` satu arah: setelah pengguna menutup modal yang diikat satu arah, state Anda tetap `true`, jadi mengisi `true` lagi tidak mengubah apa pun bagi Vue dan modal tidak bisa dibuka lagi (dalam mode pengembangan muncul peringatan di console).',
+        en: '`v-model:open` on Modal / Drawer: Cancel, Ã—, a mask click and Esc set the state to `false`, and the element does not close by itself (the state decides). With an `@ok` listener the modal stays open until the app has saved and sets it to `false`. Use `v-model:open`, not a one-way `:open`: after the user closes a one-way bound modal your state is still `true`, so setting `true` again is no change for Vue and the modal cannot reopen (in development a console warning says so).',
       },
       {
         id: 'Event: `@change="(detail, event) => ..."`, nama ber-tanda hubung ditulis apa adanya (`@open-change`, `@row-click`, `@press-enter`). `event.preventDefault()` tetap bisa untuk event yang bisa dibatalkan (mis. `@close` pada tag). `@click` pada `EuiButton` adalah klik DOM biasa.',
@@ -1459,7 +1711,7 @@ import '@klaveriuzent/essential-ui-wc/style.css';
       },
     ],
     cheat: [
-      '`app.use(EssentialUI, options)` (options → `configure()`), or `import { EuiButton, ... } from \'@klaveriuzent/essential-ui-vue\'`; CSS: `@klaveriuzent/essential-ui-wc/style.css`. No `isCustomElement` needed.',
+      '`app.use(EssentialUI, options)` (options â†’ `configure()`), or `import { EuiButton, ... } from \'@klaveriuzent/essential-ui-vue\'`; CSS: `@klaveriuzent/essential-ui-wc/style.css`. No `isCustomElement` needed.',
       'Props as in the API tables (`allow-clear` / `allowClear`); data with `:options="units"`, `:columns="columns"` (functions allowed).',
       '`v-model` on Input / InputPassword / InputSearch / Textarea (per keystroke, `.lazy` = on change) and Select / DatePicker / RangePicker (on change); `v-model:open`, `v-model:activeKey`, `v-model:checked`, `v-model:collapsed`, `v-model:selectedRowKeys`.',
       'Events: `@change="(detail, event) => ..."`; dashed names as is: `@open-change`, `@row-click`.',
@@ -1540,7 +1792,7 @@ document.getElementById('vendor-select').options = JSON.parse(document.getElemen
       },
     ],
     notes: [{ id: 'Jangan pakai `|safe` untuk JSON di atribut: biarkan autoescape bekerja.', en: 'Do not use `|safe` for JSON in an attribute: let autoescape do its job.' }],
-    cheat: ['JSON data: `options="{{ items_json }}"` (autoescaped) or `json_script` + `el.options = JSON.parse(...)`; range picker → `request.POST.getlist(name)`.'],
+    cheat: ['JSON data: `options="{{ items_json }}"` (autoescaped) or `json_script` + `el.options = JSON.parse(...)`; range picker â†’ `request.POST.getlist(name)`.'],
   },
 };
 

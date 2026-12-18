@@ -14,7 +14,7 @@
   },
   "type": "module",
   "scripts": {
-    "build": "node ../../scripts/build-ts.mjs wc && node ../../scripts/run-source.mjs scripts/element-types.mjs && vite build"
+    "build": "node ../../scripts/build-ts.mjs wc && node ../../scripts/run-source.mjs scripts/element-types.mjs && vite build && vite build --mode icons"
   },
   "files": [
     "src",

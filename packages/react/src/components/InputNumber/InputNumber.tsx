@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Minus, Plus } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
-import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
+import { INPUT_PARTS, inputAddon, inputGroup } from '@klaveriuzent/essential-ui-core/recipes/input.js';
+import { INPUT_NUMBER_PARTS, inputNumberBox, inputNumberInput, inputNumberSideButton, inputNumberSideIcon } from '@klaveriuzent/essential-ui-core/recipes/input-number.js';
 import { toNumber } from '@klaveriuzent/essential-ui-core/InputNumber/toNumber.js';
-import { FIELD_SIZES, addonClass, fieldBox, innerInput, useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
+import { useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -119,7 +120,6 @@ export default function InputNumber(props: InputNumberProps) {
   const value = toNumber(rawValue);
   const [text, setText] = useState(() => toText(value, precision));
   const [focused, setFocused] = useState(false);
-  const s = FIELD_SIZES[size];
   const slot = slots('input-number', { className, style, classNames, styles });
 
   // Show the formatted value whenever it changes from outside (and we are not typing).
@@ -163,7 +163,6 @@ export default function InputNumber(props: InputNumberProps) {
   };
 
   const hasAddon = !!(addonBefore || addonAfter);
-  const radius = addonBefore && addonAfter ? 'rounded-none' : addonBefore ? 'rounded-r-md' : addonAfter ? 'rounded-l-md' : 'rounded-md';
   const showControls = controls && !disabled;
   const sides = showControls && controlsLayout !== 'stacked';
   const stacked = showControls && controlsLayout === 'stacked';
@@ -178,16 +177,9 @@ export default function InputNumber(props: InputNumberProps) {
         disabled={atLimit}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => stepBy(dir)}
-        {...slot(
-          dir > 0 ? 'increase' : 'decrease',
-          cx(
-            'flex h-full shrink-0 cursor-pointer items-center justify-center border-line text-ink/65 transition-colors hover:bg-black/5 hover:text-primary dark:hover:text-primary-light disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent dark:border-line-dark dark:text-ink-dark/65 dark:hover:bg-white/10',
-            { small: 'w-6', middle: 'w-8', large: 'w-10' }[size] ?? 'w-8',
-            dir > 0 ? 'border-l' : 'border-r'
-          )
-        )}
+        {...slot(dir > 0 ? 'increase' : 'decrease', inputNumberSideButton(dir, size))}
       >
-        <Icon className={size === 'small' ? 'size-3' : 'size-3.5'} strokeWidth={2.5} />
+        <Icon className={inputNumberSideIcon(size)} strokeWidth={2.5} />
       </button>
     );
   };
@@ -195,11 +187,11 @@ export default function InputNumber(props: InputNumberProps) {
     <span
       {...slot(
         'box',
-        cx('group/field relative flex w-full items-center gap-2 overflow-hidden', s.h, sides ? null : stacked ? s.pl : s.px, s.text, fieldBox({ status, disabled, variant, rounded: radius }))
+        inputNumberBox({ size, status, disabled, variant, controls: sides ? 'sides' : stacked ? 'stacked' : null, addonBefore: !!addonBefore, addonAfter: !!addonAfter })
       )}
     >
       {sides && sideButton(-1)}
-      {prefix && <span {...slot('prefix', 'flex shrink-0 items-center text-ink/65 dark:text-ink-dark/65 [&_svg]:size-4')}>{prefix}</span>}
+      {prefix && <span {...slot('prefix', INPUT_PARTS.icon)}>{prefix}</span>}
       <input
         id={id}
         inputMode="decimal"
@@ -213,7 +205,7 @@ export default function InputNumber(props: InputNumberProps) {
         placeholder={placeholder}
         disabled={disabled}
         onChange={onText}
-        {...slot('input', cx(innerInput, sides && 'text-center tabular-nums'))}
+        {...slot('input', inputNumberInput(sides))}
         {...rest}
         // the app's own handlers run too, instead of replacing these
         onFocus={(e) => {
@@ -240,12 +232,7 @@ export default function InputNumber(props: InputNumberProps) {
       />
       {sides && sideButton(1)}
       {stacked && (
-        <span
-          {...slot(
-            'controls',
-            'flex h-full w-6 shrink-0 flex-col border-l border-line opacity-0 transition-opacity group-hover/field:opacity-100 group-focus-within/field:opacity-100 dark:border-line-dark [@media(hover:none)]:opacity-100'
-          )}
-        >
+        <span {...slot('controls', INPUT_NUMBER_PARTS.controls)}>
           {(
             [
               [1, ChevronUp, locale.increase, 'increase'],
@@ -259,12 +246,9 @@ export default function InputNumber(props: InputNumberProps) {
               aria-label={label}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => stepBy(dir)}
-              {...slot(
-                part,
-                'flex flex-1 cursor-pointer items-center justify-center text-ink/65 dark:text-ink-dark/65 first:border-b first:border-line hover:bg-black/5 hover:text-primary dark:hover:bg-white/10 dark:hover:text-primary-light dark:first:border-line-dark'
-              )}
+              {...slot(part, INPUT_NUMBER_PARTS.stackedButton)}
             >
-              <Icon className="size-3" />
+              <Icon className={INPUT_NUMBER_PARTS.stackedIcon} />
             </button>
           ))}
         </span>
@@ -272,12 +256,12 @@ export default function InputNumber(props: InputNumberProps) {
     </span>
   );
 
-  if (!hasAddon) return <span {...slot('root', 'inline-flex w-full')}>{box}</span>;
+  if (!hasAddon) return <span {...slot('root', INPUT_NUMBER_PARTS.root)}>{box}</span>;
   return (
-    <div {...slot('root', cx('flex w-full', s.text))}>
-      {addonBefore && <span {...slot('addon-before', cx(addonClass, s.h, 'rounded-l-md border-r-0'))}>{addonBefore}</span>}
+    <div {...slot('root', inputGroup(size))}>
+      {addonBefore && <span {...slot('addon-before', inputAddon('before', size))}>{addonBefore}</span>}
       {box}
-      {addonAfter && <span {...slot('addon-after', cx(addonClass, s.h, 'rounded-r-md border-l-0'))}>{addonAfter}</span>}
+      {addonAfter && <span {...slot('addon-after', inputAddon('after', size))}>{addonAfter}</span>}
     </div>
   );
 }

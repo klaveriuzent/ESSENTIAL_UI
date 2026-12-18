@@ -58,6 +58,7 @@ import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
 import type { Child } from './dom.ts';
+import chatTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Chat.js';
 
 /** A person: a name, or { name, src } with an avatar image. */
 export type ChatPerson = string | { name: string; src?: string };
@@ -137,6 +138,7 @@ interface CachedRow {
 export class EuiChat extends EuiElement {
   static override part = 'chat';
   static override preset = 'Chat';
+  static override defaultTexts = { Chat: chatTexts };
   static override events = {
     send: "import('./chat.js').ChatSendDetail",
     retry: "import('./chat.js').ChatRetryDetail",

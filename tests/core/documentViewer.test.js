@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { documentKind, fileNameOf, formatFileSize, nextZoom, previewable } from '@klaveriuzent/essential-ui-core/DocumentViewer/viewer.js';
+import { checkPdfSource, documentKind, fileNameOf, formatFileSize, looksLikePdf, nextZoom, pdfSourceKnown, previewable } from '@klaveriuzent/essential-ui-core/DocumentViewer/viewer.js';
 
 describe('document viewer', () => {
   it('tells the kind from the type, then the name, then the url', () => {
@@ -30,6 +30,41 @@ describe('document viewer', () => {
     assert.equal(previewable('\u0001data:text/html,<script>alert(1)</script>', 'text'), false);
     assert.equal(previewable(' d\na\rta:image/svg+xml,<svg/>', 'image'), false);
     assert.equal(previewable('\u0001data:image/png;base64,AAAA', 'image'), true);
+  });
+
+  it('knows without reading whether a PDF source may be shown unsandboxed', () => {
+    assert.equal(looksLikePdf('%PDF-1.7'), true);
+    assert.equal(looksLikePdf('<html>%PDF-'), false);
+    assert.equal(looksLikePdf('junk\n%PDF-1.4', true), true);
+    // remote files cannot be read from another site: the server's Content-Type decides
+    assert.equal(pdfSourceKnown('https://x/a.pdf'), true);
+    assert.equal(pdfSourceKnown('/files/a.pdf'), true);
+    assert.equal(pdfSourceKnown(''), false);
+    assert.equal(pdfSourceKnown('blob:https://app/1'), null);
+    assert.equal(pdfSourceKnown(' b\tlob:https://app/1'), null);
+    assert.equal(pdfSourceKnown(`data:application/pdf;base64,${btoa('%PDF-1.7 ...')}`), true);
+    assert.equal(pdfSourceKnown('data:application/pdf,%25PDF-1.4'), true);
+    assert.equal(pdfSourceKnown(`data:application/pdf;base64,${btoa('<script>alert(1)</script>')}`), false);
+    assert.equal(pdfSourceKnown('data:text/html,%25PDF-'), false);
+    assert.equal(pdfSourceKnown('data:application/pdf;base64,***'), false);
+  });
+
+  it('reads a blob: PDF and refuses one that is really a page', async () => {
+    const url = (blob) => URL.createObjectURL(blob);
+    assert.equal(await checkPdfSource(url(new Blob(['%PDF-1.7\n...'], { type: 'application/pdf' }))), true);
+    assert.equal(await checkPdfSource(url(new Blob(['%PDF-1.7\n...']))), true);
+    assert.equal(await checkPdfSource(url(new Blob(['<script>parent.x=1</script>'], { type: 'text/html' }))), false);
+    // named or typed PDF but HTML inside: the browser would sniff an untyped one as a page
+    assert.equal(await checkPdfSource(url(new Blob(['<html><script>parent.x=1</script>']))), false);
+    assert.equal(await checkPdfSource(url(new Blob(['<html>'], { type: 'application/pdf' }))), false);
+    assert.equal(await checkPdfSource(url(new Blob(['x\n%PDF-1.4'], { type: 'application/pdf' }))), true);
+    assert.equal(await checkPdfSource(url(new Blob(['x\n%PDF-1.4']))), false);
+    assert.equal(await checkPdfSource('blob:nodedata:missing'), false);
+    const failing = async () => {
+      throw new Error('offline');
+    };
+    assert.equal(await checkPdfSource('blob:https://app/1', failing), false);
+    assert.equal(await checkPdfSource('https://x/a.pdf', failing), true);
   });
 
   it('formats sizes and file names', () => {

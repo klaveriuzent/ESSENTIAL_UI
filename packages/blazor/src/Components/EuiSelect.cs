@@ -11,7 +11,7 @@ namespace EssentialUI.Blazor;
 /// <summary>
 /// Select (<c>&lt;eui-select&gt;</c>): a single or multiple choice list with search, groups and table
 /// rows. Values are text (numbers in the options compare equal to their text). Use
-/// <c>@bind-Value</c> for one value, or <see cref="Multiple"/> with <c>@bind-Values</c>.
+/// <c>@bind-Value</c> for one value, or <see cref="EuiSelectBase{TOption}.Multiple"/> with <c>@bind-Values</c>.
 /// <code>
 /// &lt;EuiSelect Options="vendors" @bind-Value="vendor" Name="vendor" Placeholder="Choose a vendor" AllowClear /&gt;
 /// &lt;EuiSelect Options="items" Multiple @bind-Values="chosen" /&gt;
@@ -21,13 +21,13 @@ namespace EssentialUI.Blazor;
 ///     string? vendor; IReadOnlyList&lt;string&gt; chosen = [];
 /// }
 /// </code>
-/// Options of your own type (e.g. rows shown with <see cref="Columns"/>): pass them with the
-/// source-generated <see cref="OptionTypeInfo"/>; each must have <c>value</c> and <c>label</c> JSON
+/// Options of your own type (e.g. rows shown with <see cref="EuiSelectBase{TOption}.Columns"/>): pass them with the
+/// source-generated <see cref="EuiSelectBase{TOption}.OptionTypeInfo"/>; each must have <c>value</c> and <c>label</c> JSON
 /// properties. <see cref="SelectOption"/> and <see cref="JsonObject"/> need no type info. Native
-/// <c>&lt;option&gt;</c> children also work when <see cref="Options"/> is not given (then write
+/// <c>&lt;option&gt;</c> children also work when <see cref="EuiSelectBase{TOption}.Options"/> is not given (then write
 /// <c>TOption="SelectOption"</c>, as there is nothing to infer it from).
 /// Security: every property of an option is written into the page, so pass only what the list shows.
-/// <see cref="OnChange"/> hands out the server-side objects of <see cref="Options"/> found by value,
+/// <see cref="EuiSelectBase{TOption}.OnChange"/> hands out the server-side objects of <see cref="EuiSelectBase{TOption}.Options"/> found by value,
 /// never the browser's copy of an option.
 /// With a value binding the value is always written, so the app's value drives the select; hidden
 /// inputs carry it in a native form post (one per value in multiple mode).
@@ -38,12 +38,70 @@ namespace EssentialUI.Blazor;
 /// Parts: root, value, placeholder, tag, search, arrow, clear, popup, header, list, group, option, empty.
 /// </summary>
 /// <typeparam name="TOption">The option type.</typeparam>
-public sealed class EuiSelect<TOption> : EuiComponentBase, IDisposable
+public sealed class EuiSelect<TOption> : EuiSelectBase<TOption>
 {
-    private readonly EuiFieldValidation _validation;
+    /// <summary>The chosen value (single mode); null is none.</summary>
+    [Parameter] public string? Value { get; set; }
 
-    /// <summary>Creates the select.</summary>
-    public EuiSelect() => _validation = new(() => _ = InvokeAsync(StateHasChanged));
+    /// <summary>The value changed (single mode), for <c>@bind-Value</c>.</summary>
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>The chosen values (<see cref="EuiSelectBase{TOption}.Multiple"/>).</summary>
+    [Parameter] public IReadOnlyList<string>? Values { get; set; }
+
+    /// <summary>The values changed (<see cref="EuiSelectBase{TOption}.Multiple"/>), for <c>@bind-Values</c>.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<string>> ValuesChanged { get; set; }
+
+    /// <summary>The bound field (set by <c>@bind-Value</c>), for validation inside an <c>EditForm</c>.</summary>
+    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+
+    /// <summary>The bound field (set by <c>@bind-Values</c>), for validation inside an <c>EditForm</c>.</summary>
+    [Parameter] public Expression<Func<IReadOnlyList<string>>>? ValuesExpression { get; set; }
+
+    /// <summary>The first value (uncontrolled, single mode).</summary>
+    [Parameter] public string? DefaultValue { get; set; }
+
+    /// <summary>The first values (uncontrolled, <see cref="EuiSelectBase{TOption}.Multiple"/>).</summary>
+    [Parameter] public IReadOnlyList<string>? DefaultValues { get; set; }
+
+    private protected override void UpdateValidation(EditContext? context)
+    {
+        if (Multiple) Validation.Update(context, ValuesExpression);
+        else Validation.Update(context, ValueExpression);
+    }
+
+    private protected override void AddValueAttributes(EuiAttributes a)
+    {
+        if (Multiple)
+        {
+            if (Values is not null || ValuesChanged.HasDelegate) a.AddJson("value", Values ?? []);
+            if (DefaultValues is not null) a.AddJson("default-value", DefaultValues);
+        }
+        else
+        {
+            if (Value is not null) a.AddJsonString("value", Value);
+            else if (ValueChanged.HasDelegate) a.AddRaw("value", "null");
+            a.AddJsonString("default-value", DefaultValue);
+        }
+    }
+
+    private protected override bool BindsValue => ValueChanged.HasDelegate || ValuesChanged.HasDelegate;
+
+    private protected override Task RaiseValueChanged(IReadOnlyList<string> values) =>
+        Multiple ? ValuesChanged.InvokeAsync(values) : ValueChanged.InvokeAsync(values.Count > 0 ? values[0] : null);
+}
+
+/// <summary>
+/// What <see cref="EuiSelect{TOption}"/> and <see cref="EuiSelectOf{TOption, TValue}"/> share: the
+/// options, the look, the form field and the events; they differ in the type of the value.
+/// </summary>
+/// <typeparam name="TOption">The option type.</typeparam>
+public abstract class EuiSelectBase<TOption> : EuiComponentBase, IDisposable
+{
+    private protected EuiSelectBase() => Validation = new(() => _ = InvokeAsync(StateHasChanged));
+
+    // the EditForm field bound by the value expression
+    private protected EuiFieldValidation Validation { get; }
 
     /// <inheritdoc />
     protected override string TagName => "eui-select";
@@ -57,31 +115,7 @@ public sealed class EuiSelect<TOption> : EuiComponentBase, IDisposable
     /// </summary>
     [Parameter] public JsonTypeInfo<TOption>? OptionTypeInfo { get; set; }
 
-    /// <summary>The chosen value (single mode); null is none.</summary>
-    [Parameter] public string? Value { get; set; }
-
-    /// <summary>The value changed (single mode), for <c>@bind-Value</c>.</summary>
-    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
-
-    /// <summary>The chosen values (<see cref="Multiple"/>).</summary>
-    [Parameter] public IReadOnlyList<string>? Values { get; set; }
-
-    /// <summary>The values changed (<see cref="Multiple"/>), for <c>@bind-Values</c>.</summary>
-    [Parameter] public EventCallback<IReadOnlyList<string>> ValuesChanged { get; set; }
-
-    /// <summary>The bound field (set by <c>@bind-Value</c>), for validation inside an <c>EditForm</c>.</summary>
-    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
-
-    /// <summary>The bound field (set by <c>@bind-Values</c>), for validation inside an <c>EditForm</c>.</summary>
-    [Parameter] public Expression<Func<IReadOnlyList<string>>>? ValuesExpression { get; set; }
-
     [CascadingParameter] private EditContext? CascadedEditContext { get; set; }
-
-    /// <summary>The first value (uncontrolled, single mode).</summary>
-    [Parameter] public string? DefaultValue { get; set; }
-
-    /// <summary>The first values (uncontrolled, <see cref="Multiple"/>).</summary>
-    [Parameter] public IReadOnlyList<string>? DefaultValues { get; set; }
 
     /// <summary>Several values, shown as tags (the element's <c>mode="multiple"</c>).</summary>
     [Parameter] public bool Multiple { get; set; }
@@ -166,15 +200,17 @@ public sealed class EuiSelect<TOption> : EuiComponentBase, IDisposable
 
     private JsonTypeInfo<TOption> TypeInfo => EuiJson.Resolve(OptionTypeInfo, nameof(OptionTypeInfo));
 
+    // the value parameters of the derived select
+    private protected abstract void UpdateValidation(EditContext? context);
+    private protected abstract void AddValueAttributes(EuiAttributes a);
+    private protected abstract bool BindsValue { get; }
+    private protected abstract Task RaiseValueChanged(IReadOnlyList<string> values);
+
     /// <inheritdoc />
-    protected override void OnParametersSet()
-    {
-        if (Multiple) _validation.Update(CascadedEditContext, ValuesExpression);
-        else _validation.Update(CascadedEditContext, ValueExpression);
-    }
+    protected override void OnParametersSet() => UpdateValidation(CascadedEditContext);
 
     /// <summary>Stops listening to the edit context.</summary>
-    public void Dispose() => _validation.Dispose();
+    public void Dispose() => Validation.Dispose();
 
     /// <inheritdoc />
     protected override void AddAttributes(EuiAttributes a)
@@ -197,18 +233,8 @@ public sealed class EuiSelect<TOption> : EuiComponentBase, IDisposable
             }
             a.AddJson("options", list);
         }
-        if (Multiple)
-        {
-            a.Add("mode", "multiple");
-            if (Values is not null || ValuesChanged.HasDelegate) a.AddJson("value", Values ?? []);
-            if (DefaultValues is not null) a.AddJson("default-value", DefaultValues);
-        }
-        else
-        {
-            if (Value is not null) a.AddJsonString("value", Value);
-            else if (ValueChanged.HasDelegate) a.AddRaw("value", "null");
-            a.AddJsonString("default-value", DefaultValue);
-        }
+        if (Multiple) a.Add("mode", "multiple");
+        AddValueAttributes(a);
         a.Add("show-search", ShowSearch);
         a.AddState("filter-option", FilterOption);
         a.Add("allow-clear", AllowClear);
@@ -226,7 +252,7 @@ public sealed class EuiSelect<TOption> : EuiComponentBase, IDisposable
         a.Add("popup-class-name", PopupClassName);
         a.AddJson("popup-style", PopupStyle);
         a.Add("size", Size);
-        a.Add("status", _validation.Invalid ? FieldStatus.Error : Status);
+        a.Add("status", Validation.Invalid ? FieldStatus.Error : Status);
         a.Add("disabled", Disabled);
         a.Add("variant", Variant);
         a.Add("name", Name);
@@ -235,7 +261,7 @@ public sealed class EuiSelect<TOption> : EuiComponentBase, IDisposable
         a.Add("aria-label", AriaLabel);
         a.Add("aria-labelledby", AriaLabelledBy);
         a.AddJson("locale", Locale);
-        if (ValueChanged.HasDelegate || ValuesChanged.HasDelegate || OnChange.HasDelegate) AddHandler(a, "euichange", HandleChange);
+        if (BindsValue || OnChange.HasDelegate) AddHandler(a, "euichange", HandleChange);
         if (OnSearch.HasDelegate) AddHandler(a, "euisearch", e => EuiDetail.Str(e.Detail, "value") is { } v ? OnSearch.InvokeAsync(v) : Task.CompletedTask);
         if (OnOpenChange.HasDelegate)
             AddHandler(a, "euiopenchange", e => EuiDetail.Bool(e.Detail, "open") is bool v ? OnOpenChange.InvokeAsync(v) : Task.CompletedTask);
@@ -245,9 +271,8 @@ public sealed class EuiSelect<TOption> : EuiComponentBase, IDisposable
     {
         if (!EuiDetail.TryGet(e.Detail, "value", out var raw)) return;
         IReadOnlyList<string> values = raw.ValueKind == JsonValueKind.Array ? EuiDetail.Strings(raw) : EuiDetail.Text(raw) is { } one ? [one] : [];
-        if (Multiple) await ValuesChanged.InvokeAsync(values);
-        else await ValueChanged.InvokeAsync(values.Count > 0 ? values[0] : null);
-        _validation.NotifyChanged();
+        await RaiseValueChanged(values);
+        Validation.NotifyChanged();
         if (OnChange.HasDelegate)
         {
             var options = new List<TOption>();
@@ -258,7 +283,7 @@ public sealed class EuiSelect<TOption> : EuiComponentBase, IDisposable
     }
 }
 
-/// <summary>An option of <see cref="EuiSelect{TOption}"/>, or a group of options (<see cref="Group"/>).</summary>
+/// <summary>An option of <see cref="EuiSelect{TOption}"/> / <see cref="EuiSelectOf{TOption, TValue}"/>, or a group of options (<see cref="Group"/>).</summary>
 /// <param name="Value">The value (null for a group).</param>
 /// <param name="Label">The text shown.</param>
 public sealed record SelectOption(string? Value, string? Label)

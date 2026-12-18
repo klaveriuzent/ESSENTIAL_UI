@@ -39,6 +39,7 @@ import { EuiElement } from './base.ts';
 import type { ComponentTextsMap, ElementProps, EventDefs, HostProps, OpenChangeDetail, PropDefs } from './base.ts';
 import { h, setAttrs, setStyle, svgIcon } from './dom.ts';
 import type { IconShapes } from './dom.ts';
+import datePickerTexts from '@klaveriuzent/essential-ui-core/locale/en_US/DatePicker.js';
 
 /** detail of the change event: the ISO date (null when cleared) and the same as text ('' when cleared) */
 export interface DatePickerChangeDetail {
@@ -167,6 +168,7 @@ const contains = (a: Node | null, b: Node | null) => !!(a && b && a.contains(b))
 export class EuiDatePicker extends EuiElement {
   static override part = 'date-picker';
   static override preset = 'DatePicker';
+  static override defaultTexts = { DatePicker: datePickerTexts };
   static override events = {
     change: "import('./date-picker.js').DatePickerChangeDetail",
     'open-change': "import('./base.js').OpenChangeDetail",

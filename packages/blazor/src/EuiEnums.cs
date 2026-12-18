@@ -543,6 +543,128 @@ public enum FieldBindEvent
     Change,
 }
 
+/// <summary>How the options of a radio group look.</summary>
+public enum RadioOptionType
+{
+    /// <summary>Round radios with their labels.</summary>
+    Default,
+    /// <summary>Segments of one grey track.</summary>
+    Button,
+}
+
+/// <summary>Look of the chosen segment of a radio group with <see cref="RadioOptionType.Button"/>.</summary>
+public enum RadioButtonStyle
+{
+    /// <summary>Raised white segment.</summary>
+    Outline,
+    /// <summary>Filled with the primary color.</summary>
+    Solid,
+}
+
+/// <summary>Size of a switch.</summary>
+public enum SwitchSize
+{
+    /// <summary>24 px high.</summary>
+    Default,
+    /// <summary>16 px high.</summary>
+    Small,
+}
+
+/// <summary>Look of a switch.</summary>
+public enum SwitchVariant
+{
+    /// <summary>A track with a sliding knob.</summary>
+    Pill,
+    /// <summary>Both labels side by side, the current one filled.</summary>
+    Segmented,
+}
+
+/// <summary>Where the step buttons of a number input are.</summary>
+public enum InputNumberControlsLayout
+{
+    /// <summary>− and + at both ends, always visible.</summary>
+    Sides,
+    /// <summary>Small ▲ / ▼ at the right, shown on hover.</summary>
+    Stacked,
+}
+
+/// <summary>Where <see cref="EuiTooltip"/> shows its hint; it flips to the other side when it does not fit.</summary>
+public enum TooltipPlacement
+{
+    /// <summary>Above, centered (the default).</summary>
+    Top,
+    /// <summary>Above, aligned with the start edge.</summary>
+    TopLeft,
+    /// <summary>Above, aligned with the end edge.</summary>
+    TopRight,
+    /// <summary>Below, centered.</summary>
+    Bottom,
+    /// <summary>Below, aligned with the start edge.</summary>
+    BottomLeft,
+    /// <summary>Below, aligned with the end edge.</summary>
+    BottomRight,
+    /// <summary>On the left, centered.</summary>
+    Left,
+    /// <summary>On the left, aligned with the top.</summary>
+    LeftTop,
+    /// <summary>On the left, aligned with the bottom.</summary>
+    LeftBottom,
+    /// <summary>On the right, centered.</summary>
+    Right,
+    /// <summary>On the right, aligned with the top.</summary>
+    RightTop,
+    /// <summary>On the right, aligned with the bottom.</summary>
+    RightBottom,
+}
+
+/// <summary>How <see cref="EuiTooltip"/> opens.</summary>
+public enum TooltipTrigger
+{
+    /// <summary>Pointer over the element, or keyboard focus (the default).</summary>
+    Hover,
+    /// <summary>Focus only.</summary>
+    Focus,
+    /// <summary>A click toggles it; a click outside closes it.</summary>
+    Click,
+}
+
+/// <summary>Size of <see cref="EuiSpin"/>.</summary>
+public enum SpinSize
+{
+    /// <summary>16 px.</summary>
+    Small,
+    /// <summary>24 px (the default).</summary>
+    Default,
+    /// <summary>40 px.</summary>
+    Large,
+}
+
+/// <summary>Built-in picture of <see cref="EuiEmpty"/>.</summary>
+public enum EmptyImage
+{
+    /// <summary>The large picture (the default).</summary>
+    Default,
+    /// <summary>A small picture for tight places (tables, selects, cards).</summary>
+    Simple,
+    /// <summary>No picture.</summary>
+    None,
+}
+
+/// <summary>Kind of a message of <see cref="IEuiMessages"/>: its icon and stripe color.</summary>
+public enum MessageType
+{
+    /// <summary>Green check.</summary>
+    Success,
+    /// <summary>Blue info.</summary>
+    Info,
+    /// <summary>Yellow warning.</summary>
+    Warning,
+    /// <summary>Red error.</summary>
+    Error,
+    /// <summary>A spinner; stays until closed when the duration is 0.</summary>
+    Loading,
+}
+
 /// <summary>Attribute values of the enums (no reflection, so it is safe with trimming and AOT).</summary>
 public static class EuiEnum
 {
@@ -608,6 +730,30 @@ public static class EuiEnum
         BackgroundVariant v => v switch { BackgroundVariant.Grid => "grid", BackgroundVariant.Lines => "lines", BackgroundVariant.Plus => "plus", BackgroundVariant.Waves => "waves", BackgroundVariant.Stars => "stars", BackgroundVariant.Gradient => "gradient", BackgroundVariant.Spotlight => "spotlight", BackgroundVariant.Mesh => "mesh", BackgroundVariant.Aurora => "aurora", _ => "dots" },
         BackgroundFade f => f switch { BackgroundFade.Top => "top", BackgroundFade.Bottom => "bottom", BackgroundFade.Edges => "edges", BackgroundFade.Center => "center", _ => "none" },
         ChatMessageStatus c => c switch { ChatMessageStatus.Sending => "sending", ChatMessageStatus.Delivered => "delivered", ChatMessageStatus.Read => "read", ChatMessageStatus.Failed => "failed", _ => "sent" },
+        RadioOptionType t => t switch { RadioOptionType.Button => "button", _ => "default" },
+        RadioButtonStyle b => b switch { RadioButtonStyle.Solid => "solid", _ => "outline" },
+        SwitchSize s => s switch { SwitchSize.Small => "small", _ => "default" },
+        SwitchVariant v => v switch { SwitchVariant.Segmented => "segmented", _ => "pill" },
+        InputNumberControlsLayout l => l switch { InputNumberControlsLayout.Stacked => "stacked", _ => "sides" },
+        TooltipPlacement p => p switch
+        {
+            TooltipPlacement.TopLeft => "topLeft",
+            TooltipPlacement.TopRight => "topRight",
+            TooltipPlacement.Bottom => "bottom",
+            TooltipPlacement.BottomLeft => "bottomLeft",
+            TooltipPlacement.BottomRight => "bottomRight",
+            TooltipPlacement.Left => "left",
+            TooltipPlacement.LeftTop => "leftTop",
+            TooltipPlacement.LeftBottom => "leftBottom",
+            TooltipPlacement.Right => "right",
+            TooltipPlacement.RightTop => "rightTop",
+            TooltipPlacement.RightBottom => "rightBottom",
+            _ => "top",
+        },
+        TooltipTrigger t => t switch { TooltipTrigger.Focus => "focus", TooltipTrigger.Click => "click", _ => "hover" },
+        SpinSize s => s switch { SpinSize.Small => "small", SpinSize.Large => "large", _ => "default" },
+        EmptyImage i => i switch { EmptyImage.Simple => "simple", EmptyImage.None => "false", _ => "default" },
+        MessageType t => t switch { MessageType.Success => "success", MessageType.Warning => "warning", MessageType.Error => "error", MessageType.Loading => "loading", _ => "info" },
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown ESSENTIAL UI enum"),
     };
 

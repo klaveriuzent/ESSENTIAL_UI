@@ -36,6 +36,7 @@ import { EuiElement } from './base.ts';
 import type { ComponentTextsMap, ElementProps, EventDefs, OpenChangeDetail, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
 import { formProxy, headerButton, placeUnder, popupListeners, putContent, syncProxy, withPopupAlias } from './date-picker.ts';
+import rangePickerTexts from '@klaveriuzent/essential-ui-core/locale/en_US/RangePicker.js';
 
 /** detail of the change event: the ISO start and end dates (null when cleared), and the same as texts */
 export interface RangePickerChangeDetail {
@@ -64,6 +65,7 @@ type RangePickerProps = ElementProps<typeof EuiRangePicker>;
 export class EuiRangePicker extends EuiElement {
   static override part = 'range-picker';
   static override preset = 'DatePicker.RangePicker';
+  static override defaultTexts = { RangePicker: rangePickerTexts };
   static override events = {
     change: "import('./range-picker.js').RangePickerChangeDetail",
     'open-change': "import('./base.js').OpenChangeDetail",

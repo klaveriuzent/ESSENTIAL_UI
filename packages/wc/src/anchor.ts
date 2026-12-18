@@ -16,6 +16,7 @@ import type { AnchorDirection } from '@klaveriuzent/essential-ui-core/recipes/an
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs } from './dom.ts';
+import anchorTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Anchor.js';
 
 /** One link of <eui-anchor items>. */
 export interface AnchorItem {
@@ -37,6 +38,7 @@ export interface AnchorNavigateDetail {
 export class EuiAnchor extends EuiElement {
   static override part = 'anchor';
   static override preset = 'Anchor';
+  static override defaultTexts = { Anchor: anchorTexts };
   static override events = {
     change: "import('./anchor.js').AnchorChangeDetail",
     navigate: "import('./anchor.js').AnchorNavigateDetail",

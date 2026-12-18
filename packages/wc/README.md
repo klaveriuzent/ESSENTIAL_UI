@@ -85,6 +85,9 @@ In a Tailwind v4 app, instead of `style.css`:
 - **Theme and dark mode**: the core theme's CSS variables; dark mode with the `dark` class on `<html>`.
 - **Modals and drawers** render into `<body>` while open: put the `<form>` inside them, or give fields a
   `form` attribute. `modal.confirm / info / success / warning / error` open dialogs without markup.
+- **Messages**: `message.success('Saved')` (also `info`, `warning`, `error`, `loading`; `message.open({...})`,
+  `message.config({...})`, `message.destroy()`) shows a short notice at the top of the page and returns a
+  handle: call it to close, or `await` it to wait until it closes.
 
 Each element's source file starts with a comment listing its attributes, slots, events, methods, parts and
 form behaviour.
@@ -100,6 +103,10 @@ form behaviour.
 | `<eui-card>` | Card |
 | `<eui-tabs>` | Tabs |
 | `<eui-input>`, `<eui-input-password>`, `<eui-input-search>`, `<eui-textarea>` | Input, Input.Password, Input.Search, Input.TextArea |
+| `<eui-input-number>` | InputNumber |
+| `<eui-checkbox>`, `<eui-checkbox-group>` | Checkbox, Checkbox.Group |
+| `<eui-radio>`, `<eui-radio-button>`, `<eui-radio-group>` | Radio, Radio.Button, Radio.Group |
+| `<eui-switch>` | Switch |
 | `<eui-select>` | Select |
 | `<eui-date-picker>`, `<eui-range-picker>` | DatePicker, DatePicker.RangePicker |
 | `<eui-table>` | Table |
@@ -107,6 +114,11 @@ form behaviour.
 | `<eui-drawer>` | Drawer |
 | `<eui-config-provider>` (+ `configure()`) | ConfigProvider |
 | `<eui-chat>`, `<eui-conversations>` | Chat, Conversations |
+| `<eui-tooltip>` | Tooltip |
+| `<eui-spin>` | Spin |
+| `<eui-empty>` | Empty |
+| `<eui-pagination>` | Pagination |
+| `message.success / info / warning / error / loading` (no element) | Message |
 | `<eui-anchor>` | Anchor |
 | `<eui-ribbon>` | Badge.Ribbon |
 | `<eui-background>` | Background |

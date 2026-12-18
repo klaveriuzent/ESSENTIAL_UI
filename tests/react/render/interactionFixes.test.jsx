@@ -131,6 +131,32 @@ describe('Segmented', () => {
 });
 
 describe('Splitter', () => {
+  it('the first move counts even when it arrives with the press, before a render', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(602);
+    const onResize = vi.fn();
+    const onResizeEnd = vi.fn();
+    const { container } = render(
+      <Splitter onResize={onResize} onResizeEnd={onResizeEnd}>
+        <Splitter.Panel>A</Splitter.Panel>
+        <Splitter.Panel>B</Splitter.Panel>
+      </Splitter>
+    );
+    const divider = part(container, 'splitter-divider');
+    const at = (type, clientX) => divider.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, clientX, clientY: 5, button: 0, buttons: 1, pointerType: 'mouse' }));
+    // press, move and release in one batch (no render in between)
+    act(() => {
+      at('pointerdown', 300);
+      at('pointermove', 340);
+      at('pointerup', 340);
+    });
+    expect(onResize).toHaveBeenCalledTimes(1);
+    expect(onResize.mock.calls[0][0][0]).toBeCloseTo(340.5);
+    expect(onResizeEnd).toHaveBeenCalledWith(onResize.mock.calls[0][0]);
+    // after the release, moves do nothing
+    act(() => at('pointermove', 400));
+    expect(onResize).toHaveBeenCalledTimes(1);
+  });
+
   it('a collapsed panel stays itself when a panel before it is removed', async () => {
     const user = userEvent.setup();
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(602);

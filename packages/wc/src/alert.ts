@@ -31,6 +31,7 @@ import type { CloseDetail, ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
 import type { IconShapes } from './dom.ts';
 import { icon as builtInIcon } from './icons.ts';
+import alertTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Alert.js';
 
 const TYPE_ICONS: Record<string, IconShapes> = { CircleAlert, CircleCheck, CircleX, Info };
 const CLOSE_MS = 200;
@@ -48,6 +49,7 @@ function order(parent: HTMLElement, kids: HTMLElement[], all: HTMLElement[]): vo
 export class EuiAlert extends EuiElement {
   static override part = 'alert';
   static override preset = 'Alert';
+  static override defaultTexts = { Alert: alertTexts };
   static override events = {
     close: "import('./base.js').CloseDetail<MouseEvent>",
     'after-close': 'null',

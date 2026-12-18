@@ -19,20 +19,28 @@ import { EuiCard as CardElement } from '@klaveriuzent/essential-ui-wc/card.js';
 import { EuiAnchor as AnchorElement } from '@klaveriuzent/essential-ui-wc/anchor.js';
 import { EuiBackground as BackgroundElement } from '@klaveriuzent/essential-ui-wc/background.js';
 import { EuiChat as ChatElement } from '@klaveriuzent/essential-ui-wc/chat.js';
+import { EuiCheckbox as CheckboxElement, EuiCheckboxGroup as CheckboxGroupElement } from '@klaveriuzent/essential-ui-wc/checkbox.js';
 import { EuiCodeBlock as CodeBlockElement } from '@klaveriuzent/essential-ui-wc/code-block.js';
 import { EuiCompare as CompareElement } from '@klaveriuzent/essential-ui-wc/compare.js';
 import { EuiConfigProvider as ConfigProviderElement } from '@klaveriuzent/essential-ui-wc/config-provider.js';
 import { EuiConversations as ConversationsElement } from '@klaveriuzent/essential-ui-wc/conversations.js';
 import { EuiDatePicker as DatePickerElement } from '@klaveriuzent/essential-ui-wc/date-picker.js';
 import { EuiDrawer as DrawerElement } from '@klaveriuzent/essential-ui-wc/drawer.js';
+import { EuiInputNumber as InputNumberElement } from '@klaveriuzent/essential-ui-wc/input-number.js';
 import { EuiInput as InputElement, EuiInputPassword as InputPasswordElement, EuiInputSearch as InputSearchElement } from '@klaveriuzent/essential-ui-wc/input.js';
 import { EuiModal as ModalElement } from '@klaveriuzent/essential-ui-wc/modal.js';
+import { EuiRadio as RadioElement, EuiRadioButton as RadioButtonElement, EuiRadioGroup as RadioGroupElement } from '@klaveriuzent/essential-ui-wc/radio.js';
 import { EuiRangePicker as RangePickerElement } from '@klaveriuzent/essential-ui-wc/range-picker.js';
 import { EuiSelect as SelectElement } from '@klaveriuzent/essential-ui-wc/select.js';
+import { EuiSwitch as SwitchElement } from '@klaveriuzent/essential-ui-wc/switch.js';
 import { EuiTable as TableElement } from '@klaveriuzent/essential-ui-wc/table.js';
 import { EuiTabs as TabsElement } from '@klaveriuzent/essential-ui-wc/tabs.js';
 import { EuiCheckableTag as CheckableTagElement, EuiTag as TagElement } from '@klaveriuzent/essential-ui-wc/tag.js';
 import { EuiTextarea as TextareaElement } from '@klaveriuzent/essential-ui-wc/textarea.js';
+import { EuiTooltip as TooltipElement } from '@klaveriuzent/essential-ui-wc/tooltip.js';
+import { EuiSpin as SpinElement } from '@klaveriuzent/essential-ui-wc/spin.js';
+import { EuiEmpty as EmptyElement } from '@klaveriuzent/essential-ui-wc/empty.js';
+import { EuiPagination as PaginationElement } from '@klaveriuzent/essential-ui-wc/pagination.js';
 import type { App, Plugin } from 'vue';
 import { euiComponent } from './create.ts';
 import type { ComponentConfig, ElementClass, HandleContext, ModelConfig } from './create.ts';
@@ -40,6 +48,7 @@ import type { ComponentConfig, ElementClass, HandleContext, ModelConfig } from '
 export { euiComponent } from './create.ts';
 export { configure } from '@klaveriuzent/essential-ui-wc/config.js';
 export { confirm, error, info, success, warning } from '@klaveriuzent/essential-ui-wc/modal.js';
+export { message } from '@klaveriuzent/essential-ui-wc/message.js';
 
 /** The plugin options: what configure() takes. */
 type EuiOptions = Parameters<typeof configure>[0];
@@ -50,13 +59,41 @@ const textModel: ModelConfig = { prop: 'modelValue', element: 'value', event: 'i
 // typed like the element's value prop (scripts/component-types.mjs reads it from the element)
 const choiceModel: ModelConfig = { prop: 'modelValue', element: 'value', event: 'change' };
 
+// bundlers replace process.env.NODE_ENV; without one (no `process`) there are no warnings
+declare const process: { env: Record<string, string | undefined> };
+const isDev = (): boolean => {
+  try {
+    return process.env.NODE_ENV !== 'production';
+  } catch {
+    return false;
+  }
+};
+const warnedOneWay = new Set<string>();
+
+/**
+ * Development only, once per component: a modal / drawer bound with a one-way `:open="true"` closed
+ * itself. The app's `open` is still true, so setting it to true again is no change for Vue and
+ * cannot reopen it; v-model:open (or an update:open listener) keeps the state in step.
+ */
+function warnOneWayOpen(component: string): void {
+  if (warnedOneWay.has(component) || !isDev()) return;
+  warnedOneWay.add(component);
+  console.warn(
+    `[ESSENTIAL UI] ${component} closed itself while \`open\` is bound one-way (:open without v-model:open or an update:open listener). ` +
+      'Your state is still true, so setting it to true again will not reopen it. Use v-model:open.'
+  );
+}
+
 /**
  * v-model:open on a modal / drawer: a close request (Cancel, ×, mask, Esc; or OK without an @ok
  * listener) becomes update:open(false) and the element does not close by itself: the bound state does.
  */
-function closeUnderModel(closeEvents: string[]): NonNullable<ComponentConfig['handle']> {
-  return ({ event, name, emit, bound }: HandleContext) => {
-    if (!bound('update:open')) return;
+function closeUnderModel(component: string, closeEvents: string[]): NonNullable<ComponentConfig['handle']> {
+  return ({ event, name, emit, bound, props }: HandleContext) => {
+    if (!bound('update:open')) {
+      if (name === 'open-change' && props.open === true && (event.detail as { open?: unknown } | null)?.open === false) warnOneWayOpen(component);
+      return;
+    }
     const isOk = name === 'ok';
     if (!closeEvents.includes(name) && !isOk) return;
     if (event.cancelable) event.preventDefault();
@@ -69,6 +106,21 @@ export const EuiButton = euiComponent('EuiButton', 'eui-button', ButtonElement);
 export const EuiTag = euiComponent('EuiTag', 'eui-tag', TagElement);
 export const EuiCheckableTag = euiComponent('EuiCheckableTag', 'eui-checkable-tag', CheckableTagElement, {
   models: [{ prop: 'checked', element: 'checked', event: 'change', read: (d) => d?.checked, controlled: true, tsType: 'boolean' }],
+});
+/** v-model:checked on a checkbox / radio / switch: the bound value decides (the element's own change is cancelled) */
+const checkedModel: ModelConfig = { prop: 'checked', element: 'checked', event: 'change', read: (d) => d?.checked, controlled: true, tsType: 'boolean' };
+/** v-model on a checkbox / radio group: the bound value decides */
+// typed like the element's value prop (scripts/component-types.mjs reads it from the element)
+const groupModel: ModelConfig = { prop: 'modelValue', element: 'value', event: 'change', controlled: true };
+export const EuiCheckbox = euiComponent('EuiCheckbox', 'eui-checkbox', CheckboxElement, { models: [checkedModel] });
+export const EuiCheckboxGroup = euiComponent('EuiCheckboxGroup', 'eui-checkbox-group', CheckboxGroupElement, { models: [groupModel] });
+export const EuiRadio = euiComponent('EuiRadio', 'eui-radio', RadioElement, { models: [checkedModel] });
+export const EuiRadioButton = euiComponent('EuiRadioButton', 'eui-radio-button', RadioButtonElement, { models: [checkedModel] });
+export const EuiRadioGroup = euiComponent('EuiRadioGroup', 'eui-radio-group', RadioGroupElement, { models: [groupModel] });
+export const EuiSwitch = euiComponent('EuiSwitch', 'eui-switch', SwitchElement, { models: [checkedModel] });
+/** v-model on an input number: the number (null when empty) whenever it changes */
+export const EuiInputNumber = euiComponent('EuiInputNumber', 'eui-input-number', InputNumberElement, {
+  models: [{ prop: 'modelValue', element: 'value', event: 'change', tsType: 'number | null' }],
 });
 export const EuiBadge = euiComponent('EuiBadge', 'eui-badge', BadgeElement);
 export const EuiRibbon = euiComponent('EuiRibbon', 'eui-ribbon', RibbonElement);
@@ -106,11 +158,24 @@ export const EuiConversations = euiComponent('EuiConversations', 'eui-conversati
 });
 export const EuiModal = euiComponent('EuiModal', 'eui-modal', ModalElement, {
   models: [{ prop: 'open', element: 'open', event: 'open-change', read: (d) => d?.open, tsType: 'boolean' }],
-  handle: closeUnderModel(['cancel']),
+  handle: closeUnderModel('EuiModal', ['cancel']),
 });
 export const EuiDrawer = euiComponent('EuiDrawer', 'eui-drawer', DrawerElement, {
   models: [{ prop: 'open', element: 'open', event: 'open-change', read: (d) => d?.open, tsType: 'boolean' }],
-  handle: closeUnderModel(['close']),
+  handle: closeUnderModel('EuiDrawer', ['close']),
+});
+// v-model:open makes the tooltip controlled: hover / focus / click / Esc ask through update:open
+export const EuiTooltip = euiComponent('EuiTooltip', 'eui-tooltip', TooltipElement, {
+  models: [{ prop: 'open', element: 'open', event: 'open-change', read: (d) => d?.open, tsType: 'boolean' }],
+});
+export const EuiSpin = euiComponent('EuiSpin', 'eui-spin', SpinElement);
+export const EuiEmpty = euiComponent('EuiEmpty', 'eui-empty', EmptyElement);
+// v-model:current / v-model:pageSize: the bound values alone decide (the element does not move itself)
+export const EuiPagination = euiComponent('EuiPagination', 'eui-pagination', PaginationElement, {
+  models: [
+    { prop: 'current', element: 'current', event: 'change', read: (d) => d?.current, controlled: true, tsType: 'number' },
+    { prop: 'pageSize', element: 'pageSize', event: 'change', read: (d) => d?.pageSize, controlled: true, tsType: 'number' },
+  ],
 });
 
 // <eui-config-provider> keeps its settings as plain properties (no static props): declared here
@@ -125,6 +190,10 @@ export const EuiConfigProvider = euiComponent('EuiConfigProvider', 'eui-config-p
 
 /** Every component, by name. */
 export const components = {
+  EuiTooltip,
+  EuiSpin,
+  EuiEmpty,
+  EuiPagination,
   EuiAlert,
   EuiAnchor,
   EuiBadge,
@@ -133,6 +202,8 @@ export const components = {
   EuiCard,
   EuiBackground,
   EuiChat,
+  EuiCheckbox,
+  EuiCheckboxGroup,
   EuiCodeBlock,
   EuiCompare,
   EuiCheckableTag,
@@ -141,11 +212,16 @@ export const components = {
   EuiDatePicker,
   EuiDrawer,
   EuiInput,
+  EuiInputNumber,
   EuiInputPassword,
   EuiInputSearch,
   EuiModal,
+  EuiRadio,
+  EuiRadioButton,
+  EuiRadioGroup,
   EuiRangePicker,
   EuiSelect,
+  EuiSwitch,
   EuiTable,
   EuiTabs,
   EuiTag,

@@ -185,7 +185,7 @@ describe('MCP frameworks', () => {
   });
 
   it('says clearly when a component is not available yet, with the nearest option', () => {
-    const res = call('get_component', { id: 'inputnumber', lang: 'en', framework: 'blazor' });
+    const res = call('get_component', { id: 'currencyinput', lang: 'en', framework: 'blazor' });
     assert.equal(res.isError, false);
     assert.match(res.content[0].text, /not available yet in Blazor/);
     assert.match(res.content[0].text, /get_component\("input", framework: "blazor"\)/);

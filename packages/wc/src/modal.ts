@@ -58,6 +58,7 @@ import type { IconShapes } from './dom.ts';
 import { icon as builtInIcon } from './icons.ts';
 import { place, setProps } from './portal.ts';
 import './button.ts';
+import modalTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Modal.js';
 
 /** detail of the cancel event: what asked to close (Cancel, the close button, the mask, Esc) and the DOM event */
 export interface ModalCancelDetail {
@@ -75,6 +76,7 @@ let uid = 0;
 export class EuiModal extends EuiElement {
   static override part = 'modal';
   static override preset = 'Modal';
+  static override defaultTexts = { Modal: modalTexts };
   static confirm = confirm;
   static info = info;
   static success = success;

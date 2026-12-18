@@ -41,6 +41,7 @@ import { EuiElement } from './base.ts';
 import type { CloseDetail, ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
 import type { IconShapes } from './dom.ts';
+import cardTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Card.js';
 
 /** detail of the collapse event: the new collapsed state */
 export interface CardCollapseDetail {
@@ -70,6 +71,7 @@ function arrange(parent: HTMLElement, kids: (HTMLElement | Text)[], all: (HTMLEl
 export class EuiCard extends EuiElement {
   static override part = 'card';
   static override preset = 'Card';
+  static override defaultTexts = { Card: cardTexts };
   static override events = {
     collapse: "import('./card.js').CardCollapseDetail",
     reload: "import('./card.js').CardReloadDetail",

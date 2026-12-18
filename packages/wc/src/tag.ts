@@ -27,6 +27,7 @@ import { EuiElement } from './base.ts';
 import type { CloseDetail, ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
 import { icon as builtInIcon } from './icons.ts';
+import tagTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Tag.js';
 
 /** detail of the change event of a checkable tag: the checked state it asks for (cancelable) */
 export interface CheckableTagChangeDetail {
@@ -48,6 +49,7 @@ function order(parent: HTMLElement, kids: HTMLElement[], all: HTMLElement[]): vo
 export class EuiTag extends EuiElement {
   static override part = 'tag';
   static override preset = 'Tag';
+  static override defaultTexts = { Tag: tagTexts };
   static override events = {
     close: "import('./base.js').CloseDetail<MouseEvent>",
   } satisfies EventDefs;

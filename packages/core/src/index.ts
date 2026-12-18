@@ -39,7 +39,19 @@ export { TABLE_ALIGN, TABLE_PARTS, TABLE_SIZES, tableBodyCellClass, tableBodyCla
 export type { TableAlign, TableCellOptions, TableLook, TableLookOptions, TableSize } from './recipes/table.ts';
 export { PAGINATION_PARTS, paginationLook, paginationRootClass } from './recipes/pagination.ts';
 export type { PaginationLookOptions } from './recipes/pagination.ts';
-export { CHOICE_PARTS, choiceInputClass } from './recipes/choice.ts';
+export { SPIN_PARTS, SPIN_RING, SPIN_SIZES, spinLook } from './recipes/spin.ts';
+export type { SpinLookOptions, SpinSize } from './recipes/spin.ts';
+export { EMPTY_IMAGES, emptyLook } from './recipes/empty.ts';
+export type { EmptyImageLook } from './recipes/empty.ts';
+export { TOOLTIP_COLORS, TOOLTIP_PARTS, TOOLTIP_Z_INDEX, tooltipLook } from './recipes/tooltip.ts';
+export { MESSAGE_DEFAULTS, MESSAGE_EXIT_MS, MESSAGE_PARTS, MESSAGE_TYPES, messageLook, messageRole } from './recipes/message.ts';
+export type { MessageType } from './recipes/message.ts';
+export { CHOICE_GROUP_CLASS, CHOICE_PARTS, choiceInputClass, choiceRootClass, radioButtonClass, radioGroupClass } from './recipes/choice.ts';
+export type { RadioButtonLookOptions } from './recipes/choice.ts';
+export { SWITCH_PARTS, SWITCH_SEGMENTED_ROOT, switchLabelClass, switchOptionClass, switchRootClass, switchSpinnerClass, switchThumbClass } from './recipes/switch.ts';
+export type { SwitchLookOptions } from './recipes/switch.ts';
+export { INPUT_NUMBER_PARTS, inputNumberBox, inputNumberInput, inputNumberSideButton, inputNumberSideIcon } from './recipes/input-number.ts';
+export type { InputNumberBoxOptions } from './recipes/input-number.ts';
 
 // texts
 export { mergeLocale } from './locale/merge.ts';

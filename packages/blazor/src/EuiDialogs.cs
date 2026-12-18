@@ -109,10 +109,11 @@ public static class EuiDialogsExtensions
 /// <summary>Registers the ESSENTIAL UI services.</summary>
 public static class EuiServiceCollectionExtensions
 {
-    /// <summary>Adds <see cref="IEuiDialogs"/> (one per user session: a circuit, or the WebAssembly app).</summary>
+    /// <summary>Adds <see cref="IEuiDialogs"/> and <see cref="IEuiMessages"/> (one per user session: a circuit, or the WebAssembly app).</summary>
     public static IServiceCollection AddEssentialUI(this IServiceCollection services)
     {
         services.TryAddScoped<IEuiDialogs, EuiDialogs>();
+        services.TryAddScoped<IEuiMessages, EuiMessages>();
         return services;
     }
 }

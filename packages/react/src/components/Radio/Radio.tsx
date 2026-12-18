@@ -1,7 +1,8 @@
 import { createContext, useContext, useId } from 'react';
 import ChoiceBox from '../../lib/choiceBox.tsx';
-import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
-import { FIELD_SIZES, fakeEvent, nameProps, useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
+import { tw } from '@klaveriuzent/essential-ui-core/cx.js';
+import { choiceRootClass, radioButtonClass, radioGroupClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
+import { fakeEvent, nameProps, useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentSize, FieldChangeEvent } from '../Form/context.ts';
@@ -91,9 +92,6 @@ interface RadioGroupContextValue {
 
 const GroupContext = createContext<RadioGroupContextValue | null>(null);
 
-// button radios sit inside a track with 2px padding, so each one is 4px lower than a field of that size
-const SEGMENT_H: Record<ComponentSize, string> = { small: 'h-5', middle: 'h-7', large: 'h-9' };
-
 const normalize = (o: RadioValueType | RadioOptionType): RadioOptionType => (typeof o === 'object' ? o : { label: String(o), value: o });
 
 /**
@@ -127,27 +125,9 @@ export default function Radio(props: RadioProps) {
   };
 
   if (group?.optionType === 'button') {
-    const s = FIELD_SIZES[group.size] ?? FIELD_SIZES.middle;
-    const solid = group.buttonStyle === 'solid';
     // segmented: options share one grey track; the chosen one is a raised white (or primary) segment
     return (
-      <label
-        {...slot(
-          'root',
-          cx(
-            'relative inline-flex items-center rounded-md px-3 transition-colors select-none',
-            SEGMENT_H[group.size] ?? SEGMENT_H.middle,
-            s.text,
-            disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
-            checked
-              ? solid
-                ? 'bg-primary font-medium text-white shadow-sm'
-                : 'bg-surface font-medium text-ink shadow-sm ring-1 ring-black/5 dark:bg-surface-dark dark:text-ink-dark dark:ring-white/10'
-              : 'text-ink/65 hover:text-ink dark:text-ink-dark/65 dark:hover:text-ink-dark',
-            'has-focus-visible:ring-2 has-focus-visible:ring-primary/30'
-          )
-        )}
-      >
+      <label {...slot('root', radioButtonClass({ size: group.size, checked, solid: group.buttonStyle === 'solid', disabled }))}>
         <input type="radio" name={group.name} value={value} checked={checked} disabled={disabled} onChange={select} {...slot('control', 'sr-only')} {...rest} />
         {children}
       </label>
@@ -155,7 +135,7 @@ export default function Radio(props: RadioProps) {
   }
 
   return (
-    <label {...slot('root', cx('inline-flex items-center gap-2 select-none', disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'))}>
+    <label {...slot('root', choiceRootClass(disabled))}>
       <ChoiceBox type="radio" slot={slot} name={group?.name} value={value} checked={checked} disabled={disabled} onChange={select} {...rest} />
       {children !== undefined && <span {...slot('label', '')}>{children}</span>}
     </label>
@@ -213,7 +193,7 @@ function Group(props: RadioGroupProps) {
         id={id}
         role="radiogroup"
         {...nameProps(ariaLabel, ariaLabelledby, labelId)}
-        {...slot('root', cx('isolate', optionType === 'button' ? 'inline-flex gap-0.5 rounded-lg bg-page p-0.5 dark:bg-white/5' : 'flex flex-wrap gap-x-4 gap-y-2'))}
+        {...slot('root', radioGroupClass(optionType))}
         {...rest}
       >
         {options?.map((o) => {

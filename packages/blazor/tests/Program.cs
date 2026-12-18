@@ -692,6 +692,112 @@ Check("conversations: items, active key, search",
     r.Dispose();
 }
 
+// ---------- EuiSelectOf<TOption, TValue>: typed values as option text and back
+{
+    var ids = new[] { new SelectOption("12", "PT Alfa Jaya"), new SelectOption("15", "CV Beta Mandiri") };
+    html = await Render<EuiSelectOf<SelectOption, int?>>(new() { ["Options"] = ids, ["Value"] = (int?)12, ["ValueChanged"] = Cb<int?>(_ => { }) });
+    var intOk = html.Contains($"value=\"{Q}12{Q}\"");
+    html = await Render<EuiSelectOf<SelectOption, int?>>(new() { ["Value"] = (int?)null, ["ValueChanged"] = Cb<int?>(_ => { }) });
+    intOk &= html == "<eui-select value=\"null\"></eui-select>";
+    html = await Render<EuiSelectOf<SelectOption, decimal>>(new() { ["DefaultValue"] = 12.5m });
+    intOk &= html == $"<eui-select default-value=\"{Q}12.5{Q}\"></eui-select>";
+    var g1 = Guid.Parse("6f9619ff-8b86-d011-b42d-00c04fc964ff");
+    html = await Render<EuiSelectOf<SelectOption, Guid>>(new() { ["Multiple"] = true, ["Values"] = new[] { g1 }, ["ValuesChanged"] = Cb<IReadOnlyList<Guid>>(_ => { }) });
+    var guidOk = html.Contains($"value=\"{J("[\"6f9619ff-8b86-d011-b42d-00c04fc964ff\"]")}\"");
+    html = await Render<EuiSelectOf<SelectOption, OrderStatus>>(new() { ["Multiple"] = true, ["DefaultValues"] = new[] { OrderStatus.Approved, OrderStatus.Draft } });
+    var enumOk = html.Contains($"default-value=\"{J("[\"Approved\",\"Draft\"]")}\"") && html.Contains("mode=\"multiple\"");
+    Check("select of: int?, decimal (invariant), Guid and enum values written as option text; bound null writes value=\"null\"", intOk && guidOk && enumOk, $"{intOk} {guidOk} {enumOk} {html}");
+
+    var r = new CaptureRenderer();
+    int? vendorId = 1; var calls = 0;
+    await r.Render<EuiSelectOf<SelectOption, int?>>(new() { ["Options"] = ids, ["Value"] = vendorId, ["ValueChanged"] = Cb<int?>(v => { vendorId = v; calls++; }) });
+    await r.Fire("oneuichange", "{\"value\":\"15\"}");
+    var picked = vendorId == 15;
+    await r.Fire("oneuichange", "{\"value\":12}"); // a number from an option of an own type
+    picked &= vendorId == 12;
+    await r.Fire("oneuichange", "{\"value\":null}");
+    var cleared = vendorId is null;
+    await r.Fire("oneuichange", "{\"value\":\"forged\"}");
+    Check("select of: single value read back as int?; clear gives null; text that is no int is dropped (null)", picked && cleared && vendorId is null && calls == 4, $"{picked} {cleared} {vendorId} {calls}");
+    r.Dispose();
+
+    r = new CaptureRenderer();
+    IReadOnlyList<OrderStatus>? statuses = null;
+    await r.Render<EuiSelectOf<SelectOption, OrderStatus>>(new() { ["Multiple"] = true, ["Values"] = Array.Empty<OrderStatus>(), ["ValuesChanged"] = Cb<IReadOnlyList<OrderStatus>>(v => statuses = v) });
+    await r.Fire("oneuichange", "{\"value\":[\"Approved\",\"Unknown\",\"Draft\"]}");
+    var enumsRead = statuses is [OrderStatus.Approved, OrderStatus.Draft];
+    r.Dispose();
+    r = new CaptureRenderer();
+    IReadOnlyList<long>? longs = null; Guid? guid = null;
+    await r.Render<EuiSelectOf<SelectOption, long>>(new() { ["Multiple"] = true, ["ValuesChanged"] = Cb<IReadOnlyList<long>>(v => longs = v) });
+    await r.Fire("oneuichange", "{\"value\":[\"9000000000\",7]}");
+    r.Dispose();
+    r = new CaptureRenderer();
+    await r.Render<EuiSelectOf<SelectOption, Guid?>>(new() { ["ValueChanged"] = Cb<Guid?>(v => guid = v) });
+    await r.Fire("oneuichange", "{\"value\":\"6f9619ff-8b86-d011-b42d-00c04fc964ff\"}");
+    Check("select of: multiple enums by name (unknown names dropped), longs, Guid?", enumsRead && longs is [9000000000L, 7L] && guid == g1, $"{enumsRead} {longs?.Count} {guid}");
+    r.Dispose();
+
+    r = new CaptureRenderer();
+    DateOnly? day = null;
+    var dayParams = new Dictionary<string, object?>
+    {
+        ["Value"] = new DateOnly(2026, 1, 31),
+        ["ValueChanged"] = Cb<DateOnly>(v => day = v),
+        ["ParseValue"] = (Func<string, DateOnly>)(s => DateOnly.ParseExact(s, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+        ["FormatValue"] = (Func<DateOnly, string>)(d => d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+    };
+    await r.Render<EuiSelectOf<SelectOption, DateOnly>>(dayParams);
+    var written = r.Attributes.TryGetValue("value", out var dv) && dv as string == "\"2026-01-31\"";
+    await r.Fire("oneuichange", "{\"value\":\"2026-02-01\"}");
+    var read = day == new DateOnly(2026, 2, 1);
+    r.Dispose();
+    string? error = null;
+    try { await Render<EuiSelectOf<SelectOption, DateOnly>>(new() { ["Value"] = new DateOnly(2026, 1, 31) }); }
+    catch (InvalidOperationException ex) { error = ex.Message; }
+    Check("select of: own types through ParseValue / FormatValue; without them a clear error", written && read && error?.Contains("ParseValue") == true, $"{written} {read} {error}");
+}
+
+// ---------- EuiSelectOf in an EditForm: the typed field is validated on change and shows status="error"
+{
+    var model = new FormModel();
+    var ctx = new EditContext(model);
+    var messages = new ValidationMessageStore(ctx);
+    var changed = new List<string>();
+    ctx.OnFieldChanged += (_, e) => changed.Add(e.FieldIdentifier.FieldName);
+    RenderFragment SelectOf(Dictionary<string, object?> parameters, bool multiple) => b =>
+    {
+        if (multiple) b.OpenComponent<EuiSelectOf<SelectOption, OrderStatus>>(0);
+        else b.OpenComponent<EuiSelectOf<SelectOption, int?>>(0);
+        b.AddMultipleAttributes(1, parameters!);
+        b.CloseComponent();
+    };
+    var r = new CaptureRenderer();
+    await r.Render<CascadingValue<EditContext>>(new()
+    {
+        ["Value"] = ctx, ["IsFixed"] = false,
+        ["ChildContent"] = SelectOf(new() { ["Value"] = model.VendorId, ["ValueChanged"] = Cb<int?>(v => model.VendorId = v), ["ValueExpression"] = (Expression<Func<int?>>)(() => model.VendorId), ["Status"] = FieldStatus.Warning }, false),
+    });
+    var ownStatus = r.Attributes.TryGetValue("status", out var s0) && s0 as string == "warning";
+    await r.Fire("oneuichange", "{\"value\":\"15\"}");
+    var notified = changed is ["VendorId"] && model.VendorId == 15;
+    await r.Dispatcher.InvokeAsync(() => { messages.Add(new FieldIdentifier(model, nameof(FormModel.VendorId)), "Vendor is blocked"); ctx.NotifyValidationStateChanged(); });
+    var shownError = r.Attributes.TryGetValue("status", out var s1) && s1 as string == "error";
+    r.Dispose();
+
+    changed.Clear();
+    r = new CaptureRenderer();
+    await r.Render<CascadingValue<EditContext>>(new()
+    {
+        ["Value"] = ctx, ["IsFixed"] = false,
+        ["ChildContent"] = SelectOf(new() { ["Multiple"] = true, ["Values"] = model.Statuses, ["ValuesChanged"] = Cb<IReadOnlyList<OrderStatus>>(v => model.Statuses = v), ["ValuesExpression"] = (Expression<Func<IReadOnlyList<OrderStatus>>>)(() => model.Statuses) }, true),
+    });
+    await r.Fire("oneuichange", "{\"value\":[\"Approved\"]}");
+    var many = changed is ["Statuses"] && model.Statuses is [OrderStatus.Approved];
+    r.Dispose();
+    Check("edit form: EuiSelectOf @bind-Value / @bind-Values notify their typed field; messages show status=\"error\"", ownStatus && notified && shownError && many, $"{ownStatus} {notified} {shownError} {many}");
+}
+
 // ---------- table: rows are written on every render by default; with CacheData only when the data changes
 {
     var r0 = new CaptureRenderer();
@@ -741,16 +847,33 @@ Check("conversations: items, active key, search",
     r.Dispose();
 }
 
-// ---------- modal / drawer: after the element closes itself, Open true opens it again
+// ---------- modal / drawer: one-way Open acts only when its value changes
 {
     var r = new CaptureRenderer();
-    var modalParams = new Dictionary<string, object?> { ["Open"] = true };
-    await r.Render<EuiModal>(modalParams);
+    await r.Render<EuiModal>(new() { ["Open"] = true });
     var openAtFirst = r.Attributes.ContainsKey("open");
     await r.Fire("oneuiopenchange", "{\"open\":false}"); // closed by itself (OK / × / Esc without callbacks)
     var followed = !r.Attributes.ContainsKey("open");
-    await r.Render<EuiModal>(modalParams); // the app sets Open = true again
-    Check("modal: unbound Open follows a self-close, and Open true opens it again", openAtFirst && followed && r.Attributes.ContainsKey("open"), $"{openAtFirst} {followed}");
+    await r.Render<EuiModal>(new() { ["Open"] = true, ["Title"] = "x" }); // the parent re-renders, Open still true
+    var stayedClosed = !r.Attributes.ContainsKey("open");
+    await r.Render<EuiModal>(new() { ["Open"] = true });
+    stayedClosed &= !r.Attributes.ContainsKey("open");
+    await r.Render<EuiModal>(new() { ["Open"] = false });
+    await r.Render<EuiModal>(new() { ["Open"] = true }); // the app opens it again: false -> true
+    Check("modal: one-way Open follows a self-close, a re-render with the same Open does not reopen it, false -> true does",
+        openAtFirst && followed && stayedClosed && r.Attributes.ContainsKey("open"), $"{openAtFirst} {followed} {stayedClosed}");
+    r.Dispose();
+
+    r = new CaptureRenderer();
+    await r.Render<EuiModal>(new() { ["Open"] = false });
+    await r.Fire("oneuiopenchange", "{\"open\":true}"); // opened from script
+    var selfOpened = r.Attributes.ContainsKey("open");
+    await r.Render<EuiModal>(new() { ["Open"] = false, ["Title"] = "x" });
+    var keptOpen = r.Attributes.ContainsKey("open");
+    await r.Render<EuiModal>(new() { ["Open"] = true });
+    await r.Render<EuiModal>(new() { ["Open"] = false }); // true -> false closes it
+    Check("modal: a re-render with the same Open keeps a self-open; a change to false closes it",
+        selfOpened && keptOpen && !r.Attributes.ContainsKey("open"), $"{selfOpened} {keptOpen}");
     r.Dispose();
 
     r = new CaptureRenderer();
@@ -765,8 +888,12 @@ Check("conversations: items, active key, search",
     await r.Render<EuiDrawer>(drawerParams);
     await r.Fire("oneuiopenchange", "{\"open\":false}");
     followed = !r.Attributes.ContainsKey("open");
+    await r.Render<EuiDrawer>(drawerParams); // the parent re-renders, Open still true
+    stayedClosed = !r.Attributes.ContainsKey("open");
+    await r.Render<EuiDrawer>(new() { ["Open"] = false });
     await r.Render<EuiDrawer>(drawerParams);
-    Check("drawer: unbound Open follows a self-close, and Open true opens it again", followed && r.Attributes.ContainsKey("open"), followed.ToString());
+    Check("drawer: one-way Open follows a self-close, a re-render with the same Open does not reopen it, false -> true does",
+        followed && stayedClosed && r.Attributes.ContainsKey("open"), $"{followed} {stayedClosed}");
     r.Dispose();
 }
 
@@ -808,6 +935,79 @@ Check("conversations: items, active key, search",
         services.Single(s => s.ServiceType == typeof(IEuiDialogs)) is { Lifetime: Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped, ImplementationType: var t } && t == typeof(EuiDialogs), services.Count.ToString());
 }
 
+// ---------- EuiTooltip / EuiSpin / EuiEmpty / EuiPagination / IEuiMessages
+{
+    html = await Render<EuiTooltip>(new() { ["Title"] = "Approve this request", ["Placement"] = TooltipPlacement.BottomLeft, ["Trigger"] = TooltipTrigger.Click, ["Color"] = "danger", ["Arrow"] = false, ["MouseEnterDelay"] = 0.5, ["TitleContent"] = Text("Rich"), ["ChildContent"] = Text("Approve") });
+    Check("tooltip: typed attributes, title slot, no open when one-way false",
+        html.StartsWith("<eui-tooltip ") && html.Contains("title=\"Approve this request\"") && html.Contains("placement=\"bottomLeft\"") && html.Contains("trigger=\"click\"") && html.Contains("color=\"danger\"")
+        && html.Contains("arrow=\"false\"") && html.Contains("mouse-enter-delay=\"0.5\"") && !html.Contains("open") && html.Contains(">Approve<span slot=\"title\">Rich</span></eui-tooltip>"), html);
+    html = await Render<EuiTooltip>(new() { ["Open"] = false, ["OpenChanged"] = Cb<bool>(_ => { }) });
+    Check("tooltip: @bind-Open writes open=\"false\" (controlled)", html == "<eui-tooltip open=\"false\"></eui-tooltip>", html);
+
+    html = await Render<EuiSpin>(new() { ["Spinning"] = false, ["Size"] = SpinSize.Large, ["Tip"] = "Loading orders", ["Delay"] = 300, ["Fullscreen"] = true, ["Locale"] = new JsonObject { ["loading"] = "Memuat" }, ["IndicatorContent"] = Text("*"), ["ChildContent"] = Text("Orders") });
+    Check("spin: spinning=false, size, tip, delay, fullscreen, locale, indicator slot",
+        html.Contains("spinning=\"false\"") && html.Contains("size=\"large\"") && html.Contains("tip=\"Loading orders\"") && html.Contains("delay=\"300\"") && html.Contains(" fullscreen") && html.Contains($"locale=\"{J("{\"loading\":\"Memuat\"}")}\"") && html.Contains(">Orders<span slot=\"indicator\">*</span></eui-spin>"), html);
+    html = await Render<EuiSpin>(new());
+    Check("spin: defaults write nothing", html == "<eui-spin></eui-spin>", html);
+
+    html = await Render<EuiEmpty>(new() { ["Image"] = EmptyImage.Simple, ["Description"] = "123", ["ChildContent"] = Text("Add") });
+    Check("empty: preset image, description as JSON text, footer", html == $"<eui-empty image=\"simple\" description=\"{Q}123{Q}\">Add</eui-empty>", html);
+    html = await Render<EuiEmpty>(new() { ["ImageUrl"] = "/img/empty.png", ["HideDescription"] = true, ["ImageStyle"] = new Dictionary<string, string> { ["height"] = "60px" } });
+    Check("empty: image URL, description hidden, image style JSON",
+        html.Contains($"image=\"{Q}/img/empty.png{Q}\"") && html.Contains("description=\"false\"") && html.Contains($"image-style=\"{J("{\"height\":\"60px\"}")}\""), html);
+    html = await Render<EuiEmpty>(new() { ["Image"] = EmptyImage.None });
+    Check("empty: no picture", html == "<eui-empty image=\"false\"></eui-empty>", html);
+
+    html = await Render<EuiPagination>(new() { ["Current"] = 3, ["PageSize"] = 20, ["Total"] = 230, ["ShowSizeChanger"] = true, ["PageSizeOptions"] = new[] { 20, 50 }, ["ShowQuickJumper"] = true, ["Variant"] = PaginationVariant.Pills, ["Size"] = PaginationSize.Small, ["Align"] = PaginationAlign.Center, ["HideOnSinglePage"] = true, ["Disabled"] = true });
+    Check("pagination: typed attributes",
+        html.Contains("current=\"3\"") && html.Contains("page-size=\"20\"") && html.Contains("total=\"230\"") && html.Contains(" show-size-changer") && html.Contains($"page-size-options=\"{J("[20,50]")}\"")
+        && html.Contains(" show-quick-jumper") && html.Contains("variant=\"pills\"") && html.Contains("size=\"small\"") && html.Contains("align=\"center\"") && html.Contains(" hide-on-single-page") && html.Contains(" disabled"), html);
+
+    var r = new CaptureRenderer();
+    int? page = null; int? size = null; PaginationChangeEventArgs? changed = null; PaginationChangeEventArgs? sized = null;
+    await r.Render<EuiPagination>(new() { ["Current"] = 1, ["CurrentChanged"] = Cb<int>(v => page = v), ["PageSizeChanged"] = Cb<int>(v => size = v), ["OnChange"] = Cb<PaginationChangeEventArgs>(v => changed = v), ["OnShowSizeChange"] = Cb<PaginationChangeEventArgs>(v => sized = v) });
+    var prevented = r.Attributes.ContainsKey("__internal_preventDefault_euichange") && r.Attributes.ContainsKey("__internal_stopPropagation_euishowsizechange");
+    await r.Fire("oneuishowsizechange", "{\"current\":1,\"pageSize\":50}");
+    await r.Fire("oneuichange", "{\"current\":2,\"pageSize\":50}");
+    Check("events: pagination @bind-Current / @bind-PageSize (change prevented), OnChange, OnShowSizeChange",
+        prevented && page == 2 && size == 50 && changed == new PaginationChangeEventArgs(2, 50) && sized == new PaginationChangeEventArgs(1, 50), $"{prevented} {page} {size} {changed} {sized}");
+    r.Dispose();
+
+    r = new CaptureRenderer();
+    await r.Render<EuiPagination>(new() { ["Total"] = 50 });
+    Check("events: pagination without bindings moves by itself", !r.Attributes.ContainsKey("__internal_preventDefault_euichange") && !r.Handlers.ContainsKey("oneuichange"), string.Join(",", r.Attributes.Keys));
+    r.Dispose();
+
+    r = new CaptureRenderer();
+    bool? tipOpen = null;
+    await r.Render<EuiTooltip>(new() { ["Title"] = "x", ["Open"] = false, ["OpenChanged"] = Cb<bool>(v => tipOpen = v) });
+    await r.Fire("oneuiopenchange", "{\"open\":true}");
+    Check("events: tooltip OpenChanged", tipOpen == true, tipOpen?.ToString() ?? "null");
+    r.Dispose();
+
+    var js = new FakeJs();
+    var messages = new EuiMessages(js);
+    var handle = await messages.SuccessAsync("<b>Sent</b>", duration: 0);
+    var open = js.Module.Calls.Single();
+    var openOk = js.Imported == EuiDialogs.ModulePath && open.Name == "openMessage" && (string)open.Args[0]! == handle.Id && (string)open.Args[1]! == "success"
+        && (string)open.Args[2]! == "{\"content\":\"\\u003Cb\\u003ESent\\u003C/b\\u003E\",\"duration\":0}";
+    await handle.CloseAsync();
+    await messages.ShowAsync(MessageType.Loading, new MessageOptions { Content = "Saving", Key = "save", Class = "mt-4" });
+    var keyed = js.Module.Calls[^1].Args[1] as string == "loading" && js.Module.Calls[^1].Args[2] as string == "{\"content\":\"Saving\",\"key\":\"save\",\"className\":\"mt-4\"}";
+    await messages.DestroyAsync("save");
+    var calls = string.Join(",", js.Module.Calls.Select(c => c.Name));
+    await messages.DisposeAsync();
+    var disposedThrows = false;
+    try { await messages.InfoAsync("x"); } catch (ObjectDisposedException) { disposedThrows = true; }
+    Check("messages: openMessage with type and JSON (text, never HTML), close by id, destroy, dispose",
+        openOk && keyed && calls == "openMessage,closeMessage,openMessage,destroyMessages" && js.Module.Calls.Any(c => c.Name == "closeMessage" && (string)c.Args[0]! == handle.Id) && js.Module.Disposed && disposedThrows && js.Imports == 1,
+        $"{calls} {string.Join(" | ", open.Args)}");
+
+    var registered = new Microsoft.Extensions.DependencyInjection.ServiceCollection().AddEssentialUI();
+    Check("messages: AddEssentialUI registers IEuiMessages per session",
+        registered.Single(s => s.ServiceType == typeof(IEuiMessages)) is { Lifetime: Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped, ImplementationType: var mt } && mt == typeof(EuiMessages), registered.Count.ToString());
+}
+
 // ---------- registered events: EuiEvents.cs and the JavaScript initializer list the same names
 {
     var csNames = typeof(EssentialUI.Blazor.EventHandlers).GetCustomAttributes<EventHandlerAttribute>().Select(a => a.AttributeName).OrderBy(n => n).ToArray();
@@ -840,6 +1040,63 @@ Check("conversations: items, active key, search",
     Check($"enums: all {enumTypes.Length} enums map every value to a distinct attribute value and back", problems.Count == 0 && enumTypes.Length >= 30, string.Join("; ", problems));
 }
 
+// ---------- EuiTable: cell / expanded-row templates for the rows on the page, summary, resizable
+{
+    var three = new[] { new Order("PO-001", "PT Alfa Jaya", 3000m), new Order("PO-002", "CV Beta Mandiri", 1250m), new Order("PO-003", "PT Alfa Jaya", 2000m) };
+    RenderFragment<Order> bold = o => b => { b.OpenElement(0, "b"); b.AddContent(1, o.Vendor); b.CloseElement(); };
+    RenderFragment<Order> notes = o => b => b.AddContent(0, $"Notes {o.No}");
+    TableColumn[] templated = [new TableColumn("Number", "no"), new TableColumn<Order>("Vendor", "vendor") { CellTemplate = bold, Filters = [new("PT Alfa Jaya", "PT Alfa Jaya")] }];
+    Dictionary<string, object?> Params(TableColumn[] cols, TablePagination? pg = null) => new()
+    {
+        ["DataSource"] = three, ["ItemTypeInfo"] = TestJson.Default.Order, ["Columns"] = cols, ["RowKey"] = "no",
+        ["Pagination"] = pg ?? new TablePagination { PageSize = 2 },
+    };
+
+    var p = Params(templated);
+    p["ExpandedRowTemplate"] = notes;
+    p["ExpandRowByClick"] = true;
+    p["DefaultExpandedRowKeys"] = new[] { "PO-002" };
+    html = await Render<EuiTable<Order>>(p);
+    Check("table templates: a keyed <div slot=\"cell-{key}-{column}\"> per row on the first page; expanded-row template; expandable JSON",
+        html.Contains("<div slot=\"cell-PO-001-vendor\"><b>PT Alfa Jaya</b></div>") && html.Contains("<div slot=\"cell-PO-002-vendor\"><b>CV Beta Mandiri</b></div>")
+        && !html.Contains("cell-PO-003") && html.Contains("<div slot=\"expanded-PO-001\">Notes PO-001</div>") && !html.Contains("cell-PO-001-no")
+        && html.Contains($"expandable=\"{J("{\"expandRowByClick\":true,\"defaultExpandedRowKeys\":[\"PO-002\"]}")}\""), html);
+
+    html = await Render<EuiTable<Order>>(Params(templated, new TablePagination { PageSize = 2, Current = 2 }));
+    Check("table templates: a controlled page", html.Contains("cell-PO-003-vendor") && !html.Contains("cell-PO-001") && !html.Contains("expandable="), html);
+
+    TableColumn[] filtered = [new TableColumn("Number", "no"), new TableColumn<Order>("Vendor", "vendor") { CellTemplate = bold, Filters = [new("PT Alfa Jaya", "PT Alfa Jaya")], DefaultFilteredValue = ["PT Alfa Jaya"] }];
+    html = await Render<EuiTable<Order>>(Params(filtered));
+    Check("table templates: the default filter applies before paging", html.Contains("cell-PO-001-vendor") && html.Contains("cell-PO-003-vendor") && !html.Contains("cell-PO-002"), html);
+
+    TableColumn[] sorted = [new TableColumn("Number", "no") { DefaultSortOrder = SortOrder.Descend }, new TableColumn<Order>("Vendor", "vendor") { CellTemplate = bold }];
+    html = await Render<EuiTable<Order>>(Params(sorted));
+    Check("table templates: sorted in the browser, so every row gets its templates", html.Contains("cell-PO-001-vendor") && html.Contains("cell-PO-002-vendor") && html.Contains("cell-PO-003-vendor"), html);
+
+    TableColumn[] keyed = [new TableColumn<Order>("Vendor") { Key = "v", DataPath = ["vendor"], CellTemplate = bold, Resizable = false, MinWidth = 80 }];
+    p = Params(keyed);
+    p["ShowPagination"] = false;
+    p["Resizable"] = true;
+    p["Summary"] = new[] { new TableSummaryCell("Total") { ColSpan = 1, Align = ColumnAlign.Right, Class = "font-bold" } };
+    p["SummaryContent"] = Text("Prices include VAT");
+    html = await Render<EuiTable<Order>>(p);
+    Check("table: column key for slots, resizable, column resizable / minWidth, summary JSON and slot",
+        html.Contains("cell-PO-003-v\"") && html.Contains(" resizable") && html.Contains(J("\"resizable\":false,\"minWidth\":80"))
+        && html.Contains($"summary=\"{J("[{\"content\":\"Total\",\"colSpan\":1,\"align\":\"right\",\"className\":\"font-bold\"}]")}\"")
+        && html.Contains("<div slot=\"summary\">Prices include VAT</div>"), html);
+
+    var r = new CaptureRenderer();
+    await r.Render<EuiTable<Order>>(Params(templated));
+    var subscribed = r.Handlers.ContainsKey("oneuichange");
+    await r.Fire("oneuichange", "{\"pagination\":{\"current\":2,\"pageSize\":2},\"filters\":{},\"sorter\":{}}");
+    Check("table templates: the browser's page change (no OnChange needed) moves the templates to that page's rows",
+        subscribed && r.Attributes.TryGetValue("slot", out var slot) && slot as string == "cell-PO-003-vendor", $"{subscribed} {(r.Attributes.TryGetValue("slot", out var s2) ? s2 : null)}");
+    r.Dispose();
+}
+
+// ---------- checkbox, radio, switch, input number (ChoiceTests.cs)
+await ChoiceTests.Run(renderer, Check);
+
 Console.WriteLine($"{passed} passed, {failures.Count} failed");
 foreach (var f in failures) Console.WriteLine($"FAIL {f}");
 return failures.Count == 0 ? 0 : 1;
@@ -867,7 +1124,12 @@ sealed class FormModel
     public string? Delivery { get; set; }
     public DateRange? Period { get; set; }
     public IReadOnlyList<string> Items { get; set; } = [];
+    public int? VendorId { get; set; }
+    public IReadOnlyList<OrderStatus> Statuses { get; set; } = [];
 }
+
+/// <summary>An enum value of a typed select.</summary>
+enum OrderStatus { Draft, Approved, Rejected }
 
 /// <summary>Rows that count how often they are read.</summary>
 sealed class CountingRows(IEnumerable<Order> rows) : IEnumerable<Order>

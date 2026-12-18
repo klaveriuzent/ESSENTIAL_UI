@@ -20,6 +20,7 @@ import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
+import compareTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Compare.js';
 
 /** detail of the change event */
 export interface CompareChangeDetail {
@@ -29,6 +30,7 @@ export interface CompareChangeDetail {
 export class EuiCompare extends EuiElement {
   static override part = 'compare';
   static override preset = 'Compare';
+  static override defaultTexts = { Compare: compareTexts };
   static override events = {
     change: "import('./compare.js').CompareChangeDetail",
   } satisfies EventDefs;

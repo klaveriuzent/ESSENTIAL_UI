@@ -24,7 +24,7 @@
 import { mergeProps, slots as partHelpers } from '@klaveriuzent/essential-ui-core/slots.js';
 import type { Slot, SlotOptions } from '@klaveriuzent/essential-ui-core/slots.js';
 import { mergeLocale } from '@klaveriuzent/essential-ui-core/locale/merge.js';
-import { enUS } from '@klaveriuzent/essential-ui-core/locale/en_US.js';
+import type { enUS } from '@klaveriuzent/essential-ui-core/locale/en_US.js';
 import { configFor, live } from './config.ts';
 import type { ResolvedConfig } from './config.ts';
 import { applyPart } from './dom.ts';
@@ -111,6 +111,8 @@ export type ElementProps<C extends EuiElementClass> = {
 
 /** The English texts of every component (enUS from the core package), by component name. */
 export type ComponentTextsMap = typeof enUS;
+/** The `static defaultTexts` of an element: the English texts of the components it shows. */
+export type DefaultTexts = { [N in keyof ComponentTextsMap]?: ComponentTextsMap[N] };
 
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
@@ -180,6 +182,18 @@ export class EuiElement extends Base {
   static preset = '';
   /** keys whose presets sit under `preset`, nearest first, e.g. ['Input'] for 'Input.Password' */
   static basePresets: string[] = [];
+  /**
+   * The English default texts the element reads with texts(name), by component name. Each element
+   * imports only its own components' texts, one core file each, so the bundle carries only the texts
+   * of the elements in it (not the whole enUS pack):
+   *   import alertTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Alert.js';
+   *   static override defaultTexts = { Alert: alertTexts };
+   * An element that also shows another component's texts lists that one too ({ Table, Spin, Pagination }).
+   * configure({ locale }), <eui-config-provider locale> and the `locale` prop sit on top, as before.
+   * Icons: draw fixed icons with svgIcon(Shape) imported from the core icons.js; icon="name" props go
+   * through icon() of ./icons.ts, which loads the full icon set on first use of a name it does not hold.
+   */
+  static defaultTexts: DefaultTexts = {};
 
   // Props of every element, created at runtime by define(); `declare` keeps them off the instance.
   declare classNames: PartClassNames | undefined;
@@ -367,8 +381,9 @@ export class EuiElement extends Base {
   }
 
   /**
-   * A component's texts: the English defaults (enUS[name] from the core package), then the locale
-   * from configure() / <eui-config-provider>, then the element's own `locale` prop.
+   * A component's texts: the English defaults (the element's `static defaultTexts[name]`, the same as
+   * enUS[name] from the core package), then the locale from configure() / <eui-config-provider>, then
+   * the element's own `locale` prop.
    * texts('Alert', p.locale) has the type of enUS.Alert.
    * @param name  component name; defaults to the element's preset key
    * @param own  the element's own texts (its `locale` prop)
@@ -376,7 +391,8 @@ export class EuiElement extends Base {
   texts<N extends keyof ComponentTextsMap>(name: N, own?: Record<string, unknown> | null): ComponentTextsMap[N];
   texts(name?: string, own?: Record<string, unknown> | null): Record<string, unknown>;
   texts(name: string = (this.constructor as typeof EuiElement).preset, own: Record<string, unknown> | null | undefined = undefined): Record<string, unknown> {
-    return mergeLocale((enUS as Record<string, Record<string, unknown> | undefined>)[name], this.config.locale[name], own);
+    const defaults = ((this.constructor as typeof EuiElement).defaultTexts as Record<string, Record<string, unknown> | undefined>)[name];
+    return mergeLocale(defaults, this.config.locale[name], own);
   }
 
   _hostStyle(): Record<string, string> | undefined {

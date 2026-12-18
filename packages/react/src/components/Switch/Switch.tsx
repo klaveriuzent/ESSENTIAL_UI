@@ -1,6 +1,6 @@
 import { Check, Loader2 } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
-import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
+import { SWITCH_PARTS, SWITCH_SEGMENTED_ROOT, switchLabelClass, switchOptionClass, switchRootClass, switchSpinnerClass, switchThumbClass } from '@klaveriuzent/essential-ui-core/recipes/switch.js';
 import { useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
@@ -98,17 +98,8 @@ export default function Switch(props: SwitchProps) {
   if (variant === 'segmented') {
     // one switch button showing both states; the current side is filled with the primary color
     const side = (active: boolean, label: ReactNode) => (
-      <span
-        {...slot(
-          'option',
-          cx(
-            'flex items-center justify-center gap-1 rounded transition-colors',
-            small ? 'min-w-6 px-1.5 py-px' : 'min-w-8 px-2 py-1',
-            active ? 'bg-primary text-white' : 'text-ink/65 dark:text-ink-dark/65'
-          )
-        )}
-      >
-        {active && loading ? <Loader2 className="size-3 animate-spin" /> : label}
+      <span {...slot('option', switchOptionClass({ active, small }))}>
+        {active && loading ? <Loader2 className={SWITCH_PARTS.segmentedSpinner} /> : label}
       </span>
     );
     return (
@@ -122,14 +113,7 @@ export default function Switch(props: SwitchProps) {
         aria-busy={loading || undefined}
         disabled={blocked}
         onClick={toggle}
-        {...slot(
-          'root',
-          cx(
-            'inline-flex shrink-0 cursor-pointer rounded-md border border-line bg-surface p-0.5 text-xs font-medium select-none dark:border-line-dark dark:bg-surface-dark',
-            'focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
-            'enabled:hover:border-primary/50'
-          )
-        )}
+        {...slot('root', SWITCH_SEGMENTED_ROOT)}
       >
         {side(!on, unCheckedChildren ?? locale.off)}
         {side(on, checkedChildren ?? locale.on)}
@@ -148,42 +132,17 @@ export default function Switch(props: SwitchProps) {
       aria-busy={loading || undefined}
       disabled={blocked}
       onClick={toggle}
-      {...slot(
-        'root',
-        cx(
-          'relative inline-flex shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
-          small ? 'h-4 min-w-7' : 'h-6 min-w-11',
-          on ? 'bg-primary' : 'bg-black/20 dark:bg-white/25'
-        )
-      )}
+      {...slot('root', switchRootClass({ checked: on, small }))}
     >
-      <span
-        {...slot(
-          'label',
-          cx(
-            'block truncate text-xs text-white transition-[padding]',
-            small ? 'leading-4' : 'leading-6',
-            on ? (small ? 'pr-5 pl-1.5' : 'pr-8 pl-2.5') : small ? 'pr-1.5 pl-5' : 'pr-2.5 pl-8'
-          )
-        )}
-      >
+      <span {...slot('label', switchLabelClass({ checked: on, small }))}>
         {on ? checkedChildren : unCheckedChildren}
       </span>
-      <span
-        {...slot(
-          'thumb',
-          cx(
-            'absolute top-0.5 flex items-center justify-center rounded-full bg-white shadow transition-all',
-            small ? 'size-3' : 'size-5',
-            on ? (small ? 'left-[calc(100%-14px)]' : 'left-[calc(100%-22px)]') : 'left-0.5'
-          )
-        )}
-      >
+      <span {...slot('thumb', switchThumbClass({ checked: on, small }))}>
         {/* the knob carries the state too: a check when on, so it does not rely on color alone */}
         {loading ? (
-          <Loader2 className={cx('animate-spin text-primary', small ? 'size-2.5' : 'size-3')} />
+          <Loader2 className={switchSpinnerClass(small)} />
         ) : (
-          on && !small && <Check strokeWidth={3.5} className="size-3 text-primary" />
+          on && !small && <Check strokeWidth={3.5} className={SWITCH_PARTS.check} />
         )}
       </span>
     </button>

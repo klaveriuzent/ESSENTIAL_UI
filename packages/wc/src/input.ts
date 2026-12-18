@@ -39,6 +39,7 @@ import { EuiElement } from './base.ts';
 import type { ComponentTextsMap, ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
 import { place } from './portal.ts';
+import inputTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Input.js';
 
 /** detail of the input / change / press-enter / search events */
 export type InputValueDetail = { value: string };
@@ -156,6 +157,7 @@ type InputTexts = ComponentTextsMap['Input'];
 export class EuiInput extends EuiElement {
   static override part = 'input';
   static override preset = 'Input';
+  static override defaultTexts = { Input: inputTexts };
   /** 'input' | 'password' | 'search' */
   static kind: 'input' | 'password' | 'search' = 'input';
   static override events = {

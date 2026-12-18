@@ -64,6 +64,7 @@ import type { EuiExposed } from './create.js';
 
 export { configure } from '@klaveriuzent/essential-ui-wc/config.js';
 export { confirm, error, info, success, warning } from '@klaveriuzent/essential-ui-wc/modal.js';
+export { message } from '@klaveriuzent/essential-ui-wc/message.js';
 /** euiComponent(name, tag, Element, config): builds a Vue component for an <eui-*> element (for elements of your own). */
 export { euiComponent } from './create.js';
 export type { ComponentConfig, ElementClass, EmitFn, EuiComponent, EuiComponentMeta, EuiExposed, EventDetail, HandleContext, ModelConfig, PropDef } from './create.js';

@@ -42,9 +42,12 @@ namespace EssentialUI.Blazor;
 /// by itself. For large lists set <see cref="CacheData"/>: then they are written only when a new
 /// <see cref="DataSource"/> or <see cref="Columns"/> object arrives, or after <see cref="Refresh"/>.
 /// Not available from .NET (JavaScript functions in the element): column render / custom sorter /
-/// onFilter / onCell, rowKey as a function, onRow, getCheckboxProps, showTotal.
+/// onFilter / onCell, rowKey as a function, onRow, getCheckboxProps, showTotal. Instead of a render
+/// function, give a column a template: <c>new TableColumn&lt;Order&gt;("Vendor", "vendor") { CellTemplate = o =&gt; @&lt;b&gt;@o.Vendor&lt;/b&gt; }</c>,
+/// and <see cref="ExpandedRowTemplate"/> for expandable rows. Templates are rendered for the rows on
+/// the current page only (all filtered rows while the table is sorted).
 /// Parts: root, title, container, scroll, table, thead, header-row, header-cell, sorter, filter,
-/// tbody, row, cell, selection, empty, footer, loading, pagination.
+/// tbody, row, cell, selection, expand, expanded-row, expanded-cell, summary, empty, footer, loading, pagination.
 /// </summary>
 /// <typeparam name="TItem">The row type.</typeparam>
 public sealed class EuiTable<TItem> : EuiComponentBase
@@ -60,6 +63,13 @@ public sealed class EuiTable<TItem> : EuiComponentBase
     private bool _stale;
     private IReadOnlyList<TableColumn>? _columnsFor;
     private string? _columnsJson;
+    // every row of the current DataSource with its key and JSON, in order (for the templates' rows)
+    private List<(string Key, TItem Item, JsonObject Row)>? _rowList;
+    // the browser's paging / filter / sort state, from its change events (null: none seen yet)
+    private int? _page;
+    private int? _pageSize;
+    private IReadOnlyDictionary<string, IReadOnlyList<string>>? _filters;
+    private bool? _sorted;
 
     /// <inheritdoc />
     protected override string TagName => "eui-table";
@@ -141,6 +151,27 @@ public sealed class EuiTable<TItem> : EuiComponentBase
     /// <summary>Any content below the table (rendered as <c>&lt;div slot="footer"&gt;</c>).</summary>
     [Parameter] public RenderFragment? FooterContent { get; set; }
 
+    /// <summary>
+    /// The content shown under a row when it is expanded; adds an expand button to each row. Rendered
+    /// as <c>&lt;div slot="expanded-{key}"&gt;</c> for the rows on the current page.
+    /// </summary>
+    [Parameter] public RenderFragment<TItem>? ExpandedRowTemplate { get; set; }
+
+    /// <summary>A click anywhere on the row expands it (with <see cref="ExpandedRowTemplate"/>).</summary>
+    [Parameter] public bool ExpandRowByClick { get; set; }
+
+    /// <summary>The rows expanded at the start (with <see cref="ExpandedRowTemplate"/>).</summary>
+    [Parameter] public IReadOnlyList<string>? DefaultExpandedRowKeys { get; set; }
+
+    /// <summary>Summary cells under the rows (e.g. totals), one row; count the selection / expand columns when using <see cref="TableSummaryCell.ColSpan"/>.</summary>
+    [Parameter] public IReadOnlyList<TableSummaryCell>? Summary { get; set; }
+
+    /// <summary>Any content in one full-width summary cell under the rows (rendered as <c>&lt;div slot="summary"&gt;</c>).</summary>
+    [Parameter] public RenderFragment? SummaryContent { get; set; }
+
+    /// <summary>Columns can be resized by dragging (or with the arrow keys on) the right edge of their title; see also <see cref="TableColumn.Resizable"/>.</summary>
+    [Parameter] public bool Resizable { get; set; }
+
     /// <summary>Accessible name of the &lt;table&gt;.</summary>
     [Parameter] public string? AriaLabel { get; set; }
 
@@ -193,7 +224,22 @@ public sealed class EuiTable<TItem> : EuiComponentBase
         a.Add("footer", Footer);
         a.Add("aria-label", AriaLabel);
         a.Add("aria-labelledby", AriaLabelledBy);
-        if (OnChange.HasDelegate) AddHandler(a, "euichange", HandleChange);
+        if (ExpandedRowTemplate is not null)
+        {
+            var exp = new JsonObject();
+            if (ExpandRowByClick) exp["expandRowByClick"] = true;
+            if (DefaultExpandedRowKeys is not null) exp["defaultExpandedRowKeys"] = Keys(DefaultExpandedRowKeys);
+            a.AddJson("expandable", exp);
+        }
+        if (Summary is not null)
+        {
+            var cells = new JsonArray();
+            foreach (var c in Summary) cells.Add((JsonNode)c.ToJson());
+            a.AddJson("summary", cells);
+        }
+        a.Add("resizable", Resizable);
+        // the templates follow the browser's page: its change events are needed even without OnChange
+        if (OnChange.HasDelegate || HasTemplates) AddHandler(a, "euichange", HandleChange);
         if (SelectedRowKeysChanged.HasDelegate || OnSelectionChange.HasDelegate) AddHandler(a, "euiselectionchange", HandleSelection);
         if (OnRowClick.HasDelegate) AddHandler(a, "euirowclick", HandleRowClick);
     }
@@ -213,17 +259,20 @@ public sealed class EuiTable<TItem> : EuiComponentBase
         _dataJson = null;
         _numericKeys = null;
         _rowsByKey = null;
+        _rowList = null;
         if (DataSource is null) return null;
         var rowKey = string.IsNullOrEmpty(RowKey) ? "key" : RowKey;
         var info = TypeInfo;
         var rows = new JsonArray();
         _rowsByKey = new(StringComparer.Ordinal);
+        _rowList = [];
         foreach (var item in DataSource)
         {
             var row = JsonSerializer.SerializeToNode(item, info);
             rows.Add(row);
             if (row is not JsonObject o || o[rowKey] is not JsonValue key || EuiJson.KeyText(key) is not { } text) continue;
             _rowsByKey.TryAdd(text, item);
+            _rowList.Add((text, item, o));
             if (key.GetValueKind() == JsonValueKind.Number) (_numericKeys ??= new(StringComparer.Ordinal)).Add(text);
         }
         return _dataJson = rows.ToJsonString();
@@ -270,7 +319,57 @@ public sealed class EuiTable<TItem> : EuiComponentBase
         TableSorter? sorter = null;
         if (EuiDetail.TryGet(e.Detail, "sorter", out var s) && EuiEnum.FromAttribute<SortOrder>(EuiDetail.Str(s, "order")) is SortOrder order)
             sorter = new TableSorter(EuiDetail.Str(s, "columnKey"), EuiDetail.Str(s, "field"), order);
-        return OnChange.InvokeAsync(new TableChangeEventArgs(EuiDetail.Int(pg, "current") ?? 1, EuiDetail.Int(pg, "pageSize") ?? 10, filters, sorter));
+        var args = new TableChangeEventArgs(EuiDetail.Int(pg, "current") ?? 1, EuiDetail.Int(pg, "pageSize") ?? 10, filters, sorter);
+        // remembered for the templates' rows (the component renders again after this event)
+        _page = args.Current;
+        _pageSize = args.PageSize;
+        _filters = filters;
+        _sorted = sorter is not null;
+        return OnChange.HasDelegate ? OnChange.InvokeAsync(args) : Task.CompletedTask;
+    }
+
+    /// <summary>The columns with a <see cref="TableColumn{TItem}.CellTemplate"/>, with the element's column key.</summary>
+    private List<(string Key, RenderFragment<TItem> Template)> CellTemplates()
+    {
+        var list = new List<(string, RenderFragment<TItem>)>();
+        if (Columns is null) return list;
+        for (var i = 0; i < Columns.Count; i++)
+            if (Columns[i] is TableColumn<TItem> { CellTemplate: { } t, Hidden: false } c) list.Add((c.ElementKey(i), t));
+        return list;
+    }
+
+    private bool HasTemplates => ExpandedRowTemplate is not null || Columns?.Any(c => c is TableColumn<TItem> { CellTemplate: not null }) == true;
+
+    /// <summary>
+    /// The rows the browser shows on its current page, worked out the same way (filters, then the page),
+    /// so templates are rendered only for them. While the table is sorted the order is the browser's
+    /// (it compares text by its language rules): then every filtered row gets its templates.
+    /// </summary>
+    private IEnumerable<(string Key, TItem Item)> PageRows()
+    {
+        if (_rowList is null || Columns is null) return [];
+        var filters = _filters;
+        if (filters is null)
+        {
+            var seed = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+            for (var i = 0; i < Columns.Count; i++)
+                if (Columns[i] is { DefaultFilteredValue: { } v, Hidden: false } c) seed[c.ElementKey(i)] = v;
+            filters = seed;
+        }
+        var tests = new List<(TableColumn Column, IReadOnlyList<string> Values)>();
+        for (var i = 0; i < Columns.Count; i++)
+            if (Columns[i] is { Filters: not null, Hidden: false } c && filters.TryGetValue(c.ElementKey(i), out var chosen) && chosen.Count > 0) tests.Add((c, chosen));
+        var rows = _rowList.Where(r => tests.All(t => t.Column.ValueIn(r.Row) is JsonValue v && v.GetValueKind() == JsonValueKind.String && t.Values.Contains(v.GetValue<string>())));
+        var sorted = _sorted ?? Columns.Any(c => c.DefaultSortOrder is not null && !c.Hidden);
+        if (ShowPagination != false && !sorted)
+        {
+            var size = Math.Max(1, Pagination?.PageSize ?? _pageSize ?? Pagination?.DefaultPageSize ?? 10);
+            var list = rows.ToList();
+            var pages = Math.Max(1, (list.Count + size - 1) / size);
+            var current = Math.Clamp(Pagination?.Current ?? _page ?? Pagination?.DefaultCurrent ?? 1, 1, pages);
+            rows = list.Skip((current - 1) * size).Take(size);
+        }
+        return rows.Select(r => (r.Key, r.Item));
     }
 
     private async Task HandleSelection(EuiEventArgs e)
@@ -311,13 +410,51 @@ public sealed class EuiTable<TItem> : EuiComponentBase
         builder.AddContent(0, ChildContent);
         AddSlot(builder, 1, "title", TitleContent, "div");
         AddSlot(builder, 2, "footer", FooterContent, "div");
+        AddSlot(builder, 3, "summary", SummaryContent, "div");
+        builder.OpenRegion(4);
+        var cells = CellTemplates();
+        if (cells.Count > 0 || ExpandedRowTemplate is not null)
+        {
+            foreach (var (key, item) in PageRows())
+            {
+                foreach (var (col, template) in cells) AddRowSlot(builder, 0, $"cell-{key}-{col}", template, item);
+                if (ExpandedRowTemplate is not null) AddRowSlot(builder, 3, $"expanded-{key}", ExpandedRowTemplate, item);
+            }
+        }
+        builder.CloseRegion();
+    }
+
+    /// <summary>
+    /// A <c>&lt;div slot="name"&gt;</c> with a row's template, keyed by its slot name: when the page
+    /// changes, Blazor moves or removes that element instead of renaming another row's slot.
+    /// </summary>
+    private static void AddRowSlot(RenderTreeBuilder builder, int sequence, string slot, RenderFragment<TItem> template, TItem item)
+    {
+        builder.OpenElement(sequence, "div");
+        builder.SetKey(slot);
+        builder.AddAttribute(sequence + 1, "slot", slot);
+        builder.AddContent(sequence + 2, template, item);
+        builder.CloseElement();
     }
 }
 
-/// <summary>A column of <see cref="EuiTable{TItem}"/>.</summary>
+/// <summary>
+/// A column of <see cref="EuiTable{TItem}"/> with a <see cref="CellTemplate"/>: the cell shows the
+/// template instead of the value (rendered as <c>&lt;div slot="cell-{rowKey}-{columnKey}"&gt;</c>).
+/// </summary>
+/// <typeparam name="TItem">The row type (the same as the table's).</typeparam>
+/// <param name="Title">Header text.</param>
+/// <param name="DataIndex">The JSON property (still used for sorting and filtering).</param>
+public sealed record TableColumn<TItem>(string? Title = null, string? DataIndex = null) : TableColumn(Title, DataIndex)
+{
+    /// <summary>The content of a cell, from its row: <c>o =&gt; @&lt;b&gt;@o.Vendor&lt;/b&gt;</c>.</summary>
+    public RenderFragment<TItem>? CellTemplate { get; init; }
+}
+
+/// <summary>A column of <see cref="EuiTable{TItem}"/>; <see cref="TableColumn{TItem}"/> adds a cell template.</summary>
 /// <param name="Title">Header text.</param>
 /// <param name="DataIndex">The JSON property shown in the column.</param>
-public sealed record TableColumn(string? Title = null, string? DataIndex = null)
+public record TableColumn(string? Title = null, string? DataIndex = null)
 {
     /// <summary>A nested property path instead of <see cref="DataIndex"/>, e.g. <c>["vendor", "name"]</c>.</summary>
     public IReadOnlyList<string>? DataPath { get; init; }
@@ -343,6 +480,22 @@ public sealed record TableColumn(string? Title = null, string? DataIndex = null)
     public string? Class { get; init; }
     /// <summary>Leaves the column out.</summary>
     public bool Hidden { get; init; }
+    /// <summary>Resizable or not, overriding the table's <c>Resizable</c>.</summary>
+    public bool? Resizable { get; init; }
+    /// <summary>Narrowest width in pixels when resized. Default: 48.</summary>
+    public int? MinWidth { get; init; }
+
+    /// <summary>The column's key in the element: <see cref="Key"/>, else the data index (a path joined with dots), else <c>col-{index}</c>.</summary>
+    internal string ElementKey(int index) => Key ?? (DataPath is not null ? string.Join('.', DataPath) : DataIndex) ?? $"col-{index.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>The row's value of this column (its data index or path), or null.</summary>
+    internal JsonNode? ValueIn(JsonObject row)
+    {
+        if (DataPath is null) return DataIndex is null ? null : row[DataIndex];
+        JsonNode? node = row;
+        foreach (var part in DataPath) node = node is JsonObject o ? o[part] : null;
+        return node;
+    }
 
     /// <summary>The column as the JSON the element reads.</summary>
     public JsonObject ToJson()
@@ -367,6 +520,31 @@ public sealed record TableColumn(string? Title = null, string? DataIndex = null)
         if (Ellipsis) o["ellipsis"] = true;
         if (Class is not null) o["className"] = Class;
         if (Hidden) o["hidden"] = true;
+        if (Resizable is bool r) o["resizable"] = r;
+        if (MinWidth is int m) o["minWidth"] = m;
+        return o;
+    }
+}
+
+/// <summary>A summary cell of <see cref="EuiTable{TItem}"/> (e.g. a total under its column).</summary>
+/// <param name="Content">The text.</param>
+public sealed record TableSummaryCell(string? Content = null)
+{
+    /// <summary>Columns it spans (count the selection / expand columns too).</summary>
+    public int? ColSpan { get; init; }
+    /// <summary>Text alignment.</summary>
+    public ColumnAlign? Align { get; init; }
+    /// <summary>Classes on the cell.</summary>
+    public string? Class { get; init; }
+
+    /// <summary>The cell as the JSON the element reads.</summary>
+    public JsonObject ToJson()
+    {
+        var o = new JsonObject();
+        if (Content is not null) o["content"] = Content;
+        if (ColSpan is int c) o["colSpan"] = c;
+        if (Align is ColumnAlign a) o["align"] = EuiEnum.ToAttribute(a);
+        if (Class is not null) o["className"] = Class;
         return o;
     }
 }

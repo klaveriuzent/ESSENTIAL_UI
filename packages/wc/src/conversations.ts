@@ -33,6 +33,7 @@ import { tw } from '@klaveriuzent/essential-ui-core/tw.js';
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
+import conversationsTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Conversations.js';
 
 /** One conversation of <eui-conversations>. */
 export interface ConversationItem {
@@ -67,6 +68,7 @@ interface RowParts {
 export class EuiConversations extends EuiElement {
   static override part = 'conversations';
   static override preset = 'Conversations';
+  static override defaultTexts = { Conversations: conversationsTexts };
   static override events = {
     change: "import('./conversations.js').ConversationsChangeDetail",
     search: "import('./conversations.js').ConversationsSearchDetail",

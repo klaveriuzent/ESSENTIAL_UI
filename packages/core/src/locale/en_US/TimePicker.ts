@@ -1,0 +1,18 @@
+// English texts of TimePicker: enUS.TimePicker (../en_US.ts). Import this file alone to bundle only these texts.
+import type { LocalePack } from '../id_ID.ts';
+
+export default {
+  placeholder: 'Select time',
+  startPlaceholder: 'Start time',
+  endPlaceholder: 'End time',
+  selectTime: 'Select time',
+  hour: 'Hour',
+  minute: 'Min',
+  second: 'Sec',
+  period: 'AM/PM',
+  am: 'AM',
+  pm: 'PM',
+  now: 'Now',
+  ok: 'OK',
+  clear: 'Clear',
+} satisfies NonNullable<LocalePack['TimePicker']>;

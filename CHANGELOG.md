@@ -114,6 +114,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `SuccessAsync`, `WarningAsync`, `ErrorAsync` and `ShowAsync`, returning the answer as `Task<bool>`.
 - Blazor: `EuiTable` `CacheData` reuses the rows' and columns' JSON while the same `DataSource` and
   `Columns` objects are passed (large lists, parents that re-render often); `Refresh()` writes them again.
+- Web Components, Vue and Blazor: Checkbox (+ CheckboxGroup), Radio (+ Radio button, RadioGroup), Switch,
+  InputNumber, Tooltip, Spin, Empty and Pagination:
+  - Web Components: `<eui-checkbox>`, `<eui-checkbox-group>`, `<eui-radio>`, `<eui-radio-button>`,
+    `<eui-radio-group>`, `<eui-switch>`, `<eui-input-number>` (native form fields, keyboard, cancelable
+    `change`), `<eui-tooltip>` (hover / focus / click, placement with flip, delays, controlled `open`,
+    `aria-describedby`, Esc), `<eui-spin>` (size, tip, delay, nested mask, fullscreen), `<eui-empty>` (image
+    presets, description, footer slot), `<eui-pagination>` (size changer, quick jumper, simple mode,
+    cancelable `change`).
+  - Vue: the same as components, with `v-model:checked` (checkbox, radio, switch), `v-model` (groups,
+    InputNumber as a number or null), `v-model:open` (Tooltip), `v-model:current` / `v-model:pageSize`.
+  - Blazor: `EuiCheckbox`, `EuiCheckboxGroup`, `EuiRadio`, `EuiRadioButton`, `EuiRadioGroup`, `EuiSwitch`,
+    `EuiInputNumber` (`decimal?`) with `@bind-Checked` / `@bind-Value` and EditForm validation; `EuiTooltip`
+    (`@bind-Open`), `EuiSpin`, `EuiEmpty`, `EuiPagination` (`@bind-Current`, `@bind-PageSize`).
+- Message for Web Components, Vue and Blazor: `message.success / info / warning / error / loading` with a
+  stacking container, returning a close handle you can also await; Blazor `IEuiMessages` service.
+- Web Components Table: cell content via `slot="cell-{rowKey}-{columnKey}"`; expandable rows (`expandable`,
+  `expandedRowRender` or `slot="expanded-{rowKey}"`, `expand` event); summary rows (`summary`,
+  `slot="summary"`); resizable columns (`resizable`, `column.resizable` / `minWidth`, `column-resize`
+  event, keyboard accessible); `exportFile('csv' | 'xlsx', filename, options)`. Vue: named slots for cells
+  and expanded rows.
+- Blazor `EuiTable`: `TableColumn<TItem>.CellTemplate`, `ExpandedRowTemplate`, `ExpandRowByClick`,
+  `DefaultExpandedRowKeys`, `Summary` / `SummaryContent`, `Resizable`, `TableColumn.Resizable` / `MinWidth`.
+- Blazor: `EuiSelectOf<TOption, TValue>`, a select with typed values (int, long, Guid, enums, string, ...;
+  trim / AOT safe) with `@bind-Value` / `@bind-Values` and EditForm validation.
+- Core: each component's English texts can be imported alone from `locale/en_US/<Component>.js` (`enUS` is
+  unchanged; `npm run gen:locale` writes both). Shared recipes for Checkbox, Radio, Switch, InputNumber,
+  Spin, Empty, Tooltip and Message (React uses them too; same classes).
+- Web Components: `loadIcons()` loads the full icon set ahead of time.
 
 ### Changed
 
@@ -132,7 +160,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Vue: every component takes its events from its element, so wrappers and elements can't drift apart.
 - Web Components: element props are resolved once per change instead of on every read (faster pointer, click
   and table handlers).
-- CI: the Web Components bundle budget is 105 kB gzip (was 104) for the fixes in this release.
+- Web Components: the bundle carries only the English texts of the elements it contains, not the whole
+  English pack (about −5.7 kB gzip), and only the icons the elements draw; `icon="name"` with any other
+  name loads the full icon set on demand (`dist/essential-ui-wc-icons.js`, next to the bundle; also copied
+  to the Blazor static assets), about −11 kB gzip. Until it has loaded, an unknown name shows an empty
+  icon; Alert and Tag no longer fall back to the X icon for a name that doesn't exist.
+- Blazor `EuiModal` / `EuiDrawer`: a one-way `Open` (no `OpenChanged`) acts only when its value changes;
+  re-renders with the same value no longer reopen a modal the user closed (set false, then true).
+- Vue: docs recommend `v-model:open` for Modal and Drawer; a dev-only warning when one bound with a
+  one-way `:open` closes itself.
+- CI: the Web Components bundle budget is 110 kB gzip (was 104) for the fixes and the new elements in this
+  release.
 
 ### Fixed
 
@@ -195,23 +233,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Web Components: `show()` on a modal or drawer rendered with `open="false"` opens it.
   - Blazor: `EuiModal` / `EuiDrawer` follow the element when it closes itself and raise `OpenChanged`, so
     setting `Open` to true again reopens them.
+  - DocumentViewer: a `blob:` / `data:` PDF is read before it is shown unsandboxed; a file named or typed
+    PDF that is really a page is not shown and gets no "open in new tab" link. Remote PDFs depend on the
+    server's Content-Type (documented).
+  - Splitter: the first pointer move counts even when it arrives in the same batch as the press.
 
 ### Known issues
 
-Found in the audit of 2026-12-18 and not solved yet. Move an entry to "Fixed" when it is solved.
+Still open after the audit of 2026-12-18. Move an entry to "Fixed" when it is solved.
 
-- DocumentViewer: a file whose name or type says PDF is shown in an unsandboxed frame (the browser's PDF
-  viewer does not run in a sandbox), even if the file is really HTML.
-- Web Components, Vue, Blazor: 19 of the React components exist there; the other 95 (Form, Checkbox, Switch,
-  Tooltip, Message, Pagination, the business components, ...) are React only.
-- Web Components Table: no expandable rows, summary, virtual scroll, resizable columns or export; no slotted
-  cells, so Blazor `TableColumn` has no cell template (needs `slotTarget` per cell in `table.ts`).
-- Blazor `EuiSelect`: values are text only; a typed `EuiSelectOf<TOption, TValue>` is proposed.
-- Web Components bundle: about 16 kB could be saved by loading only the locale texts the elements use
-  (~5.7 kB) and loading the full icon set on first use of an unknown `icon` name (~10.9 kB).
+- Web Components, Vue, Blazor: 28 of the React components exist there; the other 86 (Form, Tooltip-like
+  Popover / Popconfirm / Dropdown, Notification, Steps, Breadcrumb, Menu / layout, Upload, TimePicker,
+  the business components, ...) are React only.
+- Web Components Table: no virtual scroll. Blazor `EuiTable` has no export and no `OnExpand` /
+  `OnColumnResize` callbacks (they need new events in the JS module). Blazor works out which rows are on
+  the browser's page only from `change` events.
+- Web Components: a `slot` attribute renamed on an existing child is not noticed (elements watch only
+  added and removed children); in Vue, keyed content avoids it.
+- New Web Components elements vs React: InputNumber has no formatter / parser; Switch labels are text only;
+  groups have no `status` look; Tooltip doesn't pass `id` / `aria-*` to the bubble, Blazor takes one
+  `Trigger`; Pagination's nav label is not localized, Blazor has no `ShowTotal` / `ItemRender`; Message
+  `icon` takes a node only (no icon name) and Blazor `MessageOptions` has no `OnClick`.
+- Apps that bundle the Web Components themselves still get the whole icon set (only the dist file loads it
+  on demand).
 - Vue: one-way `:open="true"` can't reopen a modal the user closed (Vue sees no change); use `v-model:open`.
-- Blazor: one-way `Open="true"` (no `OpenChanged`) reopens the modal on every re-render of the parent.
-- Splitter: a first pointer move ignored at drag start was suspected but could not be reproduced.
 - SCurveSchedule Excel chart: not yet opened in real Excel / LibreOffice (only checked by XML tools); the
   `SUMIF` path for very large schedules with progress is unverified in LibreOffice.
 

@@ -48,6 +48,7 @@ import { EuiElement } from './base.ts';
 import type { ComponentTextsMap, ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
 import { place } from './portal.ts';
+import selectTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Select.js';
 
 /** The value: one option value, or an array of them in multiple mode (null: nothing chosen). */
 export type SelectValue = string | number | (string | number)[] | null;
@@ -112,6 +113,7 @@ const asNode = (c: unknown): Node => (c instanceof Node ? c : document.createTex
 export class EuiSelect extends EuiElement {
   static override part = 'select';
   static override preset = 'Select';
+  static override defaultTexts = { Select: selectTexts };
   static override events = {
     change: "import('./select.js').SelectChangeDetail",
     search: "import('./select.js').SelectSearchDetail",

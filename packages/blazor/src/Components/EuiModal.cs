@@ -27,8 +27,10 @@ namespace EssentialUI.Blazor;
 /// <see cref="OpenChanged"/> is bound, OK closes through it. When <see cref="OnCancel"/> or
 /// <see cref="OpenChanged"/> is bound, a cancel calls <see cref="OnCancel"/> and then
 /// <see cref="OpenChanged"/>(false); with only <see cref="OnCancel"/> the app closes it.
-/// When the element closes itself, the component follows (and raises <see cref="OpenChanged"/>), so
-/// the next render with <see cref="Open"/> true opens it again, also without <c>@bind-Open</c>.
+/// When the element closes itself, the component follows (and raises <see cref="OpenChanged"/>). Like
+/// any parameter, a one-way <see cref="Open"/> (without <c>@bind-Open</c>) acts only when its value
+/// changes: false to true opens the modal; re-renders of the parent with the same value do not open
+/// it again after the user closed it.
 /// The overlay renders into &lt;body&gt;: content inside an open modal is no longer inside a
 /// surrounding &lt;form&gt;; put the form inside the modal (or give fields a <c>form</c> attribute).
 /// Parts: root, mask, wrapper, header, title, close, body, footer.
@@ -40,6 +42,9 @@ public sealed class EuiModal : EuiComponentBase
 
     /// <summary>Shown.</summary>
     [Parameter] public bool Open { get; set; }
+
+    // the Open value of the last parameter set: only a change of it opens or closes the element
+    private bool? _lastOpen;
 
     /// <summary>The modal asked to open or close (OK, cancel, ×, mask, Esc): the new value (for <c>@bind-Open</c>).</summary>
     [Parameter] public EventCallback<bool> OpenChanged { get; set; }
@@ -135,11 +140,15 @@ public sealed class EuiModal : EuiComponentBase
         }
     }
 
-    // what the element shows: the app's Open, until the element opens or closes itself
+    // what the element shows: the app's Open when it changes, else what the element did itself
     private bool _open;
 
     /// <inheritdoc />
-    protected override void OnParametersSet() => _open = Open;
+    protected override void OnParametersSet()
+    {
+        if (_lastOpen != Open) _open = Open;
+        _lastOpen = Open;
+    }
 
     /// <inheritdoc />
     protected override void AddAttributes(EuiAttributes a)
@@ -171,7 +180,7 @@ public sealed class EuiModal : EuiComponentBase
         if (OnAfterClose.HasDelegate) AddHandler(a, "euiafterclose", _ => OnAfterClose.InvokeAsync());
     }
 
-    // the element opened or closed itself: follow it, so setting Open to true again opens it again
+    // the element opened or closed itself: follow it (a later change of Open opens or closes it again)
     private Task HandleOpenChange(EuiEventArgs e)
     {
         if (EuiDetail.Bool(e.Detail, "open") is not bool v) return Task.CompletedTask;

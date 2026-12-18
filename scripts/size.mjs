@@ -25,7 +25,7 @@ const CASES = [
   { name: 'React: everything', code: "import * as all from '@klaveriuzent/essential-ui'; console.log(all);", budget: 420 }, // 420 since 0.7.0: + Divider, Typography, Segmented, Flex, List, Affix, SelectionBar, CommandPalette, DocumentViewer, Scatter, Treemap, Sankey
   { name: 'Core: computeTax', code: "import { computeTax } from '@klaveriuzent/essential-ui-core'; console.log(computeTax);", budget: 2 },
 ];
-const FILES = [{ name: 'Web Components: dist bundle', path: 'packages/wc/dist/essential-ui-wc.js', budget: 105 }]; // 105 since 0.7.0: props cache, controlled-input and core fixes; 104 since 0.6.0: + eui-background, eui-code-block (its highlighter), eui-anchor, eui-ribbon, eui-compare
+const FILES = [{ name: 'Web Components: dist bundle', path: 'packages/wc/dist/essential-ui-wc.js', budget: 110 }]; // 110 since 0.7.0: + Checkbox, Radio, Switch, InputNumber, Tooltip, Spin, Empty, Pagination, Message and the Table features (Excel export ~4.9 kB), after the per-element locale texts and the on-demand icon set (-20 kB); 105: props cache, controlled-input and core fixes; 104 since 0.6.0: + eui-background, eui-code-block (its highlighter), eui-anchor, eui-ribbon, eui-compare
 
 for (const need of ['packages/react/lib/essential-ui.js', 'packages/core/lib/index.js', ...FILES.map((f) => f.path)]) {
   if (!existsSync(join(root, need))) {

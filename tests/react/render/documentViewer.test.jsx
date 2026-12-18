@@ -1,6 +1,6 @@
 // DocumentViewer: picks the right preview per file, blocks script URLs, moves between files.
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import DocumentViewer from '@/components/DocumentViewer/DocumentViewer.tsx';
 
 const files = [
@@ -49,5 +49,43 @@ describe('DocumentViewer', () => {
     expect(document.querySelector('iframe').getAttribute('sandbox')).toBe('');
     rerender(<DocumentViewer files={[{ key: 'd', name: 'd.pdf', url: 'https://files.example/d.pdf' }]} />);
     expect(document.querySelector('iframe').hasAttribute('sandbox')).toBe(false);
+  });
+  it('reads a blob: PDF first and shows it unsandboxed only when it really is a PDF', async () => {
+    const bodies = { 'blob:app/real': ['application/pdf', '%PDF-1.7 ...'], 'blob:app/page': ['text/html', '<script>parent.x=1</script>'], 'blob:app/named': ['', '<html><script>parent.x=1</script>'] };
+    const fetchMock = vi.fn(async (u) => ({
+      ok: true,
+      headers: new Headers({ 'content-type': bodies[u][0] }),
+      blob: async () => ({ slice: () => ({ arrayBuffer: async () => new TextEncoder().encode(bodies[u][1]).buffer }) }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const { rerender } = render(<DocumentViewer files={[{ key: 'a', name: 'a.pdf', url: 'blob:app/real' }]} />);
+      // nothing loads while the file is being read
+      expect(document.querySelector('iframe')).toBeNull();
+      await act(async () => {});
+      expect(document.querySelector('iframe').getAttribute('src')).toBe('blob:app/real');
+      expect(document.querySelector('iframe').hasAttribute('sandbox')).toBe(false);
+      expect(screen.getByRole('link', { name: 'Open in new tab' })).toBeTruthy();
+      // a page named .pdf / typed PDF: no frame, no open-in-tab link
+      rerender(<DocumentViewer files={[{ key: 'b', name: 'invoice.pdf', type: 'application/pdf', url: 'blob:app/page' }]} />);
+      await act(async () => {});
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(screen.getByText(/No preview for this file type/)).toBeTruthy();
+      expect(screen.queryByRole('link', { name: 'Open in new tab' })).toBeNull();
+      rerender(<DocumentViewer files={[{ key: 'c', name: 'c.pdf', url: 'blob:app/named' }]} />);
+      await act(async () => {});
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      // a data: PDF is checked without reading; http(s) files are not read at all
+      rerender(<DocumentViewer files={[{ key: 'd', name: 'd.pdf', url: `data:application/pdf;base64,${btoa('<script>x</script>')}` }]} />);
+      expect(document.querySelector('iframe')).toBeNull();
+      rerender(<DocumentViewer files={[{ key: 'e', name: 'e.pdf', url: `data:application/pdf;base64,${btoa('%PDF-1.4')}` }]} />);
+      expect(document.querySelector('iframe').hasAttribute('sandbox')).toBe(false);
+      rerender(<DocumentViewer files={[{ key: 'f', name: 'f.pdf', url: 'https://files.example/f.pdf' }]} />);
+      expect(document.querySelector('iframe').getAttribute('src')).toBe('https://files.example/f.pdf');
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

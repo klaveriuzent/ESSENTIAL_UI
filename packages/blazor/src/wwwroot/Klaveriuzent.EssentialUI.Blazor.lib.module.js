@@ -8,12 +8,13 @@
  *   <script type="module" src="_content/Klaveriuzent.EssentialUI.Blazor/essential-ui-wc.js"></script>
  * to App.razor (or the layout) so the elements still come alive.
  *
- * openDialog / closeDialog serve IEuiDialogs (EuiDialogs.cs), which imports this module.
+ * openDialog / closeDialog serve IEuiDialogs (EuiDialogs.cs), openMessage / closeMessage / destroyMessages
+ * serve IEuiMessages (EuiMessages.cs); both import this module.
  */
-import { modal } from './essential-ui-wc.js';
+import { message, modal } from './essential-ui-wc.js';
 
 // keep in step with EventHandlers in EuiEvents.cs
-const EVENTS = ['change', 'input', 'open-change', 'close', 'after-close', 'search', 'tab-click', 'edit', 'ok', 'cancel', 'selection-change', 'row-click', 'collapse', 'reload', 'after-open-change', 'press-enter', 'send', 'retry', 'load-more', 'copied', 'navigate', 'hold-start', 'hold-cancel', 'hold-progress'];
+const EVENTS = ['change', 'input', 'open-change', 'close', 'after-close', 'search', 'tab-click', 'edit', 'ok', 'cancel', 'selection-change', 'row-click', 'collapse', 'reload', 'after-open-change', 'press-enter', 'send', 'retry', 'load-more', 'copied', 'navigate', 'hold-start', 'hold-cancel', 'hold-progress', 'show-size-change'];
 
 /** The detail as plain JSON data: DOM nodes and functions are left out. */
 function plain(detail) {
@@ -60,6 +61,31 @@ export function closeDialog(id) {
   if (!dialog) return;
   dialog.handle.destroy();
   dialog.done(false);
+}
+
+// open messages of IEuiMessages by id: their close functions
+const messages = new Map();
+
+/** Shows a message (type: success, info, warning, error, loading); resolves true when it has closed. */
+export function openMessage(id, type, json) {
+  const config = JSON.parse(json);
+  const show = message[type] ?? message.info;
+  const handle = show({ ...config, key: config.key ?? id });
+  messages.set(id, handle);
+  return Promise.resolve(handle).then((closed) => {
+    messages.delete(id);
+    return closed;
+  });
+}
+
+/** Closes a message from .NET (its handle, or the session ended). */
+export function closeMessage(id) {
+  messages.get(id)?.();
+}
+
+/** Closes every message, or the ones with the given key. */
+export function destroyMessages(key) {
+  message.destroy(key ?? undefined);
 }
 
 // Blazor Web App (.NET 8 and later)

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
 import ChoiceBox from '../../lib/choiceBox.tsx';
-import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
+import { tw } from '@klaveriuzent/essential-ui-core/cx.js';
+import { CHOICE_GROUP_CLASS, choiceRootClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
 import { nameProps, useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -122,7 +123,7 @@ export default function Checkbox(props: CheckboxProps) {
   }, [indeterminate]);
 
   return (
-    <label {...slot('root', cx('inline-flex items-center gap-2 select-none', field.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'))}>
+    <label {...slot('root', choiceRootClass(field.disabled))}>
       <ChoiceBox
         ref={ref}
         type="checkbox"
@@ -190,7 +191,7 @@ function Group(props: CheckboxGroupProps) {
 
   return (
     <GroupContext.Provider value={{ value: list, toggle, disabled, itemClass: classNames?.item, itemStyle: styles?.item }}>
-      <div id={id} role="group" {...nameProps(ariaLabel, ariaLabelledby, labelId)} {...slot('root', 'flex flex-wrap gap-x-4 gap-y-2')} {...rest}>
+      <div id={id} role="group" {...nameProps(ariaLabel, ariaLabelledby, labelId)} {...slot('root', CHOICE_GROUP_CLASS)} {...rest}>
         {options.map((o) => {
           const opt = normalize(o);
           return (

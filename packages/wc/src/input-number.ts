@@ -1,0 +1,402 @@
+/*
+ * <eui-input-number>: the InputNumber component as a custom element.
+ *   <eui-input-number name="qty" min="1" max="99" value="1"></eui-input-number>
+ *   <eui-input-number name="price" step="0.5" precision="2" addon-before="Rp" controls-layout="stacked"></eui-input-number>
+ *
+ * Form: the native <input> inside carries name / required / readonly / placeholder / form and the
+ * number as text (with `precision` decimals), so a plain form post sends it. `id` moves to the inner
+ * input, so <label for="..."> points at it. The input has role="spinbutton" with aria-valuemin /
+ * aria-valuemax / aria-valuenow.
+ * Typing: digits, one decimal separator ("." or ",") and a leading minus. A number in range is taken
+ * while typing; on blur and Enter the text is clamped to min / max and rounded to `precision`.
+ * Keyboard: ArrowUp / ArrowDown step by `step`. The step buttons (`controls`, default on) are − / + at
+ * both ends (controls-layout="sides", default) or ▲ / ▼ at the right, shown on hover (stacked).
+ * Props: value, default-value, min, max, step (default 1), precision, controls, controls-layout,
+ * placeholder, name, required, disabled, readonly, form, size, variant, status, prefix, addon-before,
+ * addon-after, locale (JSON, { increase, decrease }), aria-label / aria-labelledby / aria-describedby.
+ * Slots: slot="prefix", slot="addon-before", slot="addon-after" (they win over the text attributes).
+ * Parts: root, box, input, prefix, decrease, increase, controls, addon-before, addon-after
+ * (data-slot="input-number-<part>").
+ * Events: `change` (detail { value }: a number, or null when empty) whenever the number changes.
+ * The `value` property reads the current number (null when empty). Methods: focus(), blur().
+ * Not available: formatter / parser (JavaScript functions in React).
+ */
+import { INPUT_NUMBER_PARTS, inputNumberBox, inputNumberInput, inputNumberSideButton, inputNumberSideIcon } from '@klaveriuzent/essential-ui-core/recipes/input-number.js';
+import { INPUT_PARTS, inputAddon, inputGroup } from '@klaveriuzent/essential-ui-core/recipes/input.js';
+import { toNumber } from '@klaveriuzent/essential-ui-core/InputNumber/toNumber.js';
+import { ChevronDown, ChevronUp, Minus, Plus } from '@klaveriuzent/essential-ui-core/icons.js';
+import inputNumberTexts from '@klaveriuzent/essential-ui-core/locale/en_US/InputNumber.js';
+import { EuiElement } from './base.ts';
+import type { ElementProps, EventDefs, PropDefs } from './base.ts';
+import { h, setAttrs, svgIcon } from './dom.ts';
+import { place } from './portal.ts';
+
+/** detail of the change event: the number, or null when empty */
+export interface InputNumberChangeDetail {
+  value: number | null;
+}
+
+const toText = (n: number | null, precision: number | undefined): string =>
+  n === null || Number.isNaN(n) ? '' : precision !== undefined ? n.toFixed(precision) : String(n);
+
+const finite = (n: number | undefined, fallback: number): number => (typeof n === 'number' && !Number.isNaN(n) ? n : fallback);
+
+export class EuiInputNumber extends EuiElement {
+  static override part = 'input-number';
+  static override preset = 'InputNumber';
+  static override defaultTexts = { InputNumber: inputNumberTexts };
+  static override events = {
+    change: "import('./input-number.js').InputNumberChangeDetail",
+  } satisfies EventDefs;
+  static override props = {
+    value: { type: 'string', tsType: 'number | string | null' },
+    defaultValue: { type: 'string', attribute: 'default-value', tsType: 'number | string | null' },
+    min: { type: 'number' },
+    max: { type: 'number' },
+    step: { type: 'number', default: 1 },
+    precision: { type: 'number' },
+    controls: { type: 'boolean', default: true },
+    controlsLayout: { type: 'string', attribute: 'controls-layout', default: 'sides', tsType: "'sides' | 'stacked'" },
+    placeholder: { type: 'string' },
+    name: { type: 'string' },
+    required: { type: 'boolean' },
+    disabled: { type: 'boolean' },
+    readOnly: { type: 'boolean', attribute: 'readonly' },
+    form: { type: 'string' },
+    size: { type: 'string', tsType: "'large' | 'middle' | 'small'" },
+    variant: { type: 'string', tsType: "'outlined' | 'filled' | 'borderless' | 'underlined'" },
+    status: { type: 'string', tsType: "'error' | 'warning' | ''" },
+    prefixText: { type: 'string', attribute: 'prefix' },
+    addonBefore: { type: 'string', attribute: 'addon-before' },
+    addonAfter: { type: 'string', attribute: 'addon-after' },
+    locale: { type: 'json', tsType: '{ increase?: string; decrease?: string }' },
+    id: { type: 'string', consume: true },
+    label: { type: 'string', attribute: 'aria-label' },
+    labelledby: { type: 'string', attribute: 'aria-labelledby' },
+    describedby: { type: 'string', attribute: 'aria-describedby' },
+  } satisfies PropDefs;
+
+  // Props (accessors made by define(); `value` gets its own accessor below)
+  declare value: number | string | null | undefined;
+  declare defaultValue: number | string | null | undefined;
+  declare min: number | undefined;
+  declare max: number | undefined;
+  declare step: number;
+  declare precision: number | undefined;
+  declare controls: boolean;
+  declare controlsLayout: 'sides' | 'stacked';
+  declare placeholder: string | undefined;
+  declare name: string | undefined;
+  declare required: boolean | undefined;
+  declare disabled: boolean | undefined;
+  declare readOnly: boolean | undefined;
+  declare form: string | undefined;
+  declare size: 'large' | 'middle' | 'small' | undefined;
+  declare variant: 'outlined' | 'filled' | 'borderless' | 'underlined' | undefined;
+  declare status: 'error' | 'warning' | '' | undefined;
+  declare prefixText: string | undefined;
+  declare addonBefore: string | undefined;
+  declare addonAfter: string | undefined;
+  declare locale: { increase?: string; decrease?: string } | undefined;
+  declare label: string | undefined;
+  declare labelledby: string | undefined;
+  declare describedby: string | undefined;
+
+  // Internal state
+  /** the number (undefined before the first render) */
+  declare _num: number | null | undefined;
+  /** the `value` prop last taken over */
+  declare _seen: unknown;
+  /** the text in the input */
+  declare _text: string;
+  declare _focused: boolean;
+  /** text nodes standing in for empty slots */
+  declare _texts: Record<string, Text | undefined>;
+  declare _onReset: ((e: Event) => void) | undefined;
+  // made on the first render
+  declare _input: HTMLInputElement | undefined;
+  declare _rootBox: HTMLSpanElement;
+  declare _group: HTMLDivElement;
+  declare _box: HTMLSpanElement;
+  declare _prefix: HTMLSpanElement;
+  declare _before: HTMLSpanElement;
+  declare _after: HTMLSpanElement;
+  declare _dec: HTMLButtonElement;
+  declare _inc: HTMLButtonElement;
+  declare _controls: HTMLSpanElement;
+  declare _up: HTMLButtonElement;
+  declare _down: HTMLButtonElement;
+  /** the size the side icons were drawn for */
+  declare _iconSize: string | undefined;
+
+  constructor() {
+    super();
+    this._text = '';
+    this._focused = false;
+    this._texts = {};
+  }
+
+  override connected(): void {
+    if (this._onReset) document.addEventListener('reset', this._onReset, true);
+  }
+
+  override disconnected(): void {
+    if (this._onReset) document.removeEventListener('reset', this._onReset, true);
+  }
+
+  _build(): void {
+    const input = (this._input = h('input', { attrs: { type: 'text', inputmode: 'decimal', role: 'spinbutton', autocomplete: 'off' } }));
+    input.addEventListener('input', (e) => {
+      e.stopPropagation();
+      this._onText();
+    });
+    input.addEventListener('change', (e) => e.stopPropagation());
+    input.addEventListener('focus', () => {
+      this._focused = true;
+    });
+    input.addEventListener('blur', () => {
+      this._focused = false;
+      this._commitText();
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        this._stepBy(e.key === 'ArrowUp' ? 1 : -1);
+      } else if (e.key === 'Enter') {
+        this._commitText(); // an out-of-range number is clamped before a form submits
+      }
+    });
+    const stepButton = (dir: 1 | -1) =>
+      h('button', {
+        attrs: { type: 'button', tabindex: '-1' },
+        on: {
+          // keeps the focus in the input
+          mousedown: (e) => e.preventDefault(),
+          click: () => this._stepBy(dir),
+        },
+      });
+    this._dec = stepButton(-1);
+    this._inc = stepButton(1);
+    this._up = stepButton(1);
+    this._down = stepButton(-1);
+    this._up.append(svgIcon(ChevronUp, { className: INPUT_NUMBER_PARTS.stackedIcon }));
+    this._down.append(svgIcon(ChevronDown, { className: INPUT_NUMBER_PARTS.stackedIcon }));
+    this._controls = h('span', {}, [this._up, this._down]);
+    this._prefix = h('span');
+    this._box = h('span');
+    this._rootBox = h('span');
+    this._group = h('div');
+    this._before = h('span');
+    this._after = h('span');
+    this.slotTarget('prefix', this._prefix);
+    this.slotTarget('addon-before', this._before);
+    this.slotTarget('addon-after', this._after);
+    // a form reset puts the native input back to its default; follow it
+    this._onReset = (e: Event) => {
+      if (!input.form || e.target !== input.form) return;
+      setTimeout(() => {
+        this._text = input.value;
+        this._num = toNumber(input.value);
+        this.requestUpdate();
+      }, 0);
+    };
+    document.addEventListener('reset', this._onReset, true);
+  }
+
+  _limits(): { min: number; max: number; precision: number | undefined } {
+    const p = this.prop('precision');
+    return { min: finite(this.prop('min'), -Infinity), max: finite(this.prop('max'), Infinity), precision: typeof p === 'number' && p >= 0 ? p : undefined };
+  }
+
+  _parse(t: string): number {
+    return Number(t.replace(',', '.'));
+  }
+
+  /** Takes a new number (clamped and rounded); fires change when it differs. Returns it. */
+  _commit(n: number | null): number | null {
+    const { min, max, precision } = this._limits();
+    const next = n === null ? null : Number(Math.min(max, Math.max(min, n)).toFixed(precision ?? 10));
+    if (next !== this._num) {
+      this._num = next;
+      this.emit('change', { value: next } satisfies InputNumberChangeDetail);
+    }
+    return next;
+  }
+
+  _onText(): void {
+    const input = this._input as HTMLInputElement;
+    const t = input.value;
+    // digits, one separator, an optional minus; anything else is put back
+    if (!/^-?\d*[.,]?\d*$/.test(t)) {
+      input.value = this._text;
+      return;
+    }
+    this._text = t;
+    const { min, max } = this._limits();
+    const n = this._parse(t);
+    if (t === '' || t === '-') this._commit(null);
+    else if (!Number.isNaN(n) && n >= min && n <= max) this._commit(n);
+    this.requestUpdate();
+  }
+
+  /** Typed text -> clamped, rounded number (on blur and Enter); the input then shows it. */
+  _commitText(): void {
+    const t = this._text;
+    const n = this._parse(t);
+    const next = this._commit(t === '' || t === '-' || Number.isNaN(n) ? null : n);
+    this._text = toText(next, this._limits().precision);
+    this.requestUpdate();
+  }
+
+  _stepBy(dir: 1 | -1): void {
+    if (this.prop('disabled') || this.prop('readOnly')) return;
+    const step = finite(Number(this.prop('step')), 1);
+    const next = this._commit((this._num ?? 0) + dir * step);
+    this._text = toText(next, this._limits().precision);
+    this.requestUpdate();
+  }
+
+  /** Shows `text` in `target` while slot `name` is empty; true when there is something to show. */
+  _fill(name: string, target: Element, text: string | undefined): boolean {
+    let node = this._texts[name];
+    if (this.hasSlotted(name)) {
+      node?.remove();
+      return true;
+    }
+    if (!text) {
+      node?.remove();
+      return false;
+    }
+    if (!node) node = this._texts[name] = this.mark(document.createTextNode(''));
+    node.data = text;
+    if (node.parentNode !== target) target.append(node);
+    return true;
+  }
+
+  override render(p: ElementProps<typeof EuiInputNumber>): void {
+    if (!this._input) this._build();
+    const input = this._input as HTMLInputElement;
+    const { min, max, precision } = this._limits();
+    // value handling: a new `value` prop replaces the number (and the text, unless typing)
+    if (this._num === undefined) {
+      this._num = toNumber(p.value ?? p.defaultValue);
+      this._seen = p.value;
+      this._text = toText(this._num, precision);
+    } else if (p.value !== this._seen) {
+      this._seen = p.value;
+      const n = toNumber(p.value);
+      if (n !== this._num) {
+        this._num = n;
+        if (!this._focused) this._text = toText(n, precision);
+      }
+    }
+    const value = this._num;
+    const size = p.size ?? this.config.componentSize ?? 'middle';
+    const disabled = !!p.disabled;
+    const status = p.status;
+    const show = !!p.controls && !disabled;
+    const sides = show && p.controlsLayout !== 'stacked';
+    const stacked = show && p.controlsLayout === 'stacked';
+    const part = this.parts(p);
+    const t = this.texts('InputNumber', p.locale);
+
+    const hasPrefix = this._fill('prefix', this._prefix, p.prefixText);
+    const hasBefore = this._fill('addon-before', this._before, p.addonBefore);
+    const hasAfter = this._fill('addon-after', this._after, p.addonAfter);
+
+    // structure: root > [addon-before] box [addon-after]; the root is a span without addons
+    const root = hasBefore || hasAfter ? this._group : this._rootBox;
+    this.own(root);
+    this.drop(root === this._group ? this._rootBox : this._group);
+    place(root, [hasBefore && this._before, this._box, hasAfter && this._after], [this._before, this._box, this._after]);
+    place(
+      this._box,
+      [sides && this._dec, hasPrefix && this._prefix, input, sides && this._inc, stacked && this._controls],
+      [this._dec, this._prefix, input, this._inc, this._controls]
+    );
+
+    if (root === this._group) this.applyPart(root, part('root', inputGroup(size)));
+    else this.applyPart(root, part('root', INPUT_NUMBER_PARTS.root));
+    this.applyPart(
+      this._box,
+      part('box', inputNumberBox({ size, status, disabled, variant: p.variant, controls: sides ? 'sides' : stacked ? 'stacked' : null, addonBefore: hasBefore, addonAfter: hasAfter }))
+    );
+    if (hasBefore) this.applyPart(this._before, part('addon-before', inputAddon('before', size)));
+    if (hasAfter) this.applyPart(this._after, part('addon-after', inputAddon('after', size)));
+    if (hasPrefix) this.applyPart(this._prefix, part('prefix', INPUT_PARTS.icon));
+
+    if (sides) {
+      if (this._iconSize !== size) {
+        const cls = inputNumberSideIcon(size);
+        this._dec.replaceChildren(svgIcon(Minus, { className: cls, strokeWidth: 2.5 }));
+        this._inc.replaceChildren(svgIcon(Plus, { className: cls, strokeWidth: 2.5 }));
+        this._iconSize = size;
+      }
+      for (const [btn, dir] of [
+        [this._dec, -1],
+        [this._inc, 1],
+      ] as const) {
+        this.applyPart(btn, part(dir > 0 ? 'increase' : 'decrease', inputNumberSideButton(dir, size)));
+        const atLimit = value !== null && (dir > 0 ? value >= max : value <= min);
+        setAttrs(btn, { type: 'button', tabindex: '-1', 'aria-label': dir > 0 ? t.increase : t.decrease, disabled: atLimit });
+      }
+    }
+    if (stacked) {
+      this.applyPart(this._controls, part('controls', INPUT_NUMBER_PARTS.controls));
+      this.applyPart(this._up, part('increase', INPUT_NUMBER_PARTS.stackedButton));
+      this.applyPart(this._down, part('decrease', INPUT_NUMBER_PARTS.stackedButton));
+      setAttrs(this._up, { 'aria-label': t.increase });
+      setAttrs(this._down, { 'aria-label': t.decrease });
+    }
+
+    this.applyPart(input, part('input', inputNumberInput(sides)));
+    setAttrs(input, {
+      id: p.id ?? null,
+      type: 'text',
+      inputmode: 'decimal',
+      role: 'spinbutton',
+      name: p.name ?? null,
+      placeholder: p.placeholder ?? null,
+      required: !!p.required,
+      disabled,
+      readonly: !!p.readOnly,
+      form: p.form ?? null,
+      'aria-valuemin': Number.isFinite(min) ? min : null,
+      'aria-valuemax': Number.isFinite(max) ? max : null,
+      'aria-valuenow': value ?? null,
+      'aria-invalid': status === 'error' ? 'true' : null,
+      'aria-label': p.label ?? null,
+      'aria-labelledby': p.labelledby ?? null,
+      'aria-describedby': p.describedby ?? null,
+    });
+    // the starting text is the native default, so a form reset goes back to it
+    const initial = toText(toNumber(p.defaultValue ?? p.value), precision);
+    if (input.defaultValue !== initial) input.defaultValue = initial;
+    if (input.value !== this._text) input.value = this._text;
+  }
+
+  /** Moves focus to the inner input. */
+  override focus(options?: FocusOptions): void {
+    this._input?.focus(options);
+  }
+
+  override blur(): void {
+    this._input?.blur();
+  }
+}
+
+EuiInputNumber.define('eui-input-number');
+
+// the `value` property reads the current number (null when empty); setting it replaces it
+Object.defineProperty(EuiInputNumber.prototype, 'value', {
+  configurable: true,
+  get(this: EuiInputNumber) {
+    return this._num !== undefined ? this._num : toNumber(this.prop('value') ?? this.prop('defaultValue'));
+  },
+  set(this: EuiInputNumber, v: unknown) {
+    this._own.value = v;
+    // taken over on the next render even when it equals the last value set (the user changed it since)
+    if (this._num !== undefined) this._seen = {};
+    this.requestUpdate();
+  },
+});

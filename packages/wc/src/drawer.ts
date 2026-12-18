@@ -40,6 +40,7 @@ import type { EuiOwned } from './config.ts';
 import { h, setAttrs, setStyle, svgIcon } from './dom.ts';
 import { icon as builtInIcon } from './icons.ts';
 import { place } from './portal.ts';
+import drawerTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Drawer.js';
 
 /** detail of the close event: what asked to close (the close button, the mask, Esc) and the DOM event */
 export interface DrawerCloseDetail {
@@ -53,6 +54,7 @@ const SLOTS: string[] = ['default', 'title', 'extra', 'footer', 'close-icon'];
 export class EuiDrawer extends EuiElement {
   static override part = 'drawer';
   static override preset = 'Drawer';
+  static override defaultTexts = { Drawer: drawerTexts };
   static override events = {
     close: "import('./drawer.js').DrawerCloseDetail",
     'open-change': "import('./base.js').OpenChangeDetail",

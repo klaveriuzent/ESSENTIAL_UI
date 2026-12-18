@@ -138,7 +138,8 @@ export default function Splitter(props: SplitterProps) {
   const idOf = (i: number) => ids[i] ?? String(i);
   const isCollapsed = (i: number) => idOf(i) in collapsed;
   const [drag, setDrag] = useState<number | null>(null); // index of the divider being dragged
-  const dragStart = useRef<{ pos: number; sizes: number[] } | null>(null);
+  // the drag in progress, read by move / up: set at once, so a move in the same batch as the press counts
+  const dragStart = useRef<{ d: number; pos: number; sizes: number[] } | null>(null);
   const sizesRef = useRef<number[] | null>(null);
 
   const { min, max } = limitsOf(panels, avail);
@@ -194,13 +195,13 @@ export default function Splitter(props: SplitterProps) {
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     e.currentTarget.focus({ preventScroll: true });
-    dragStart.current = { pos: vertical ? e.clientY : e.clientX, sizes };
+    dragStart.current = { d, pos: vertical ? e.clientY : e.clientX, sizes };
     setDrag(d);
     onResizeStart?.(sizes);
   };
 
   const onPointerMove = (d: number) => (e: PointerEvent<HTMLDivElement>) => {
-    if (drag !== d || !dragStart.current) return;
+    if (dragStart.current?.d !== d) return;
     const delta = (vertical ? e.clientY : e.clientX) - dragStart.current.pos;
     const next = moveDivider(dragStart.current.sizes, d, delta, min, max);
     // dragging a collapsed panel open un-collapses it
@@ -212,7 +213,7 @@ export default function Splitter(props: SplitterProps) {
   };
 
   const endDrag = () => {
-    if (drag === null) return;
+    if (!dragStart.current) return;
     setDrag(null);
     dragStart.current = null;
     onResizeEnd?.(sizesRef.current ?? []);

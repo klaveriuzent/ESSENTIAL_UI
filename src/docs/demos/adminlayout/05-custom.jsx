@@ -18,8 +18,7 @@ export default function Demo() {
     <AdminLayout
       title="Dashboard"
       breadcrumb={[{ title: 'Home', href: '#' }, { title: 'Dashboard' }]}
-      classNames={{ title: 'text-xl font-semibold', content: 'px-6' }}
-      styles={{ main: { background: 'var(--color-page)' } }}
+      classNames={{ title: 'text-xl font-semibold', content: 'px-6', main: 'bg-page dark:bg-page-dark' }}
       header={<AppHeader user={{ name: 'Admin Demo' }} classNames={{ root: 'h-12', toggle: 'size-8 rounded-full' }} />}
       sider={
         <AppSidebar

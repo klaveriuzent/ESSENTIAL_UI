@@ -18,9 +18,9 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 
 // gzip budgets in kB, about 10% above the size when the budget was set
 const CASES = [
-  { name: 'React: Button only', code: "import { Button } from '@klaveriuzent/essential-ui'; console.log(Button);", budget: 6 },
+  { name: 'React: Button only', code: "import { Button } from '@klaveriuzent/essential-ui'; console.log(Button);", budget: 8 }, // 8 since 0.7.0: Button `hold` (core hold engine, ~1 kB)
   { name: 'React: one icon only', code: "import { CheckIcon } from '@klaveriuzent/essential-ui'; console.log(CheckIcon);", budget: 1 },
-  { name: 'React: Table', code: "import { Table } from '@klaveriuzent/essential-ui'; console.log(Table);", budget: 52 },
+  { name: 'React: Table', code: "import { Table } from '@klaveriuzent/essential-ui'; console.log(Table);", budget: 54 }, // 54 since 0.7.0: its Buttons carry `hold`
   { name: 'React: form fields', code: "import { Form, Input, Select, DatePicker } from '@klaveriuzent/essential-ui'; console.log(Form, Input, Select, DatePicker);", budget: 29 }, // 29 since 0.7.0: Form `draft` (autosave, ~2.5 kB)
   { name: 'React: everything', code: "import * as all from '@klaveriuzent/essential-ui'; console.log(all);", budget: 420 }, // 420 since 0.7.0: + Divider, Typography, Segmented, Flex, List, Affix, SelectionBar, CommandPalette, DocumentViewer, Scatter, Treemap, Sankey
   { name: 'Core: computeTax', code: "import { computeTax } from '@klaveriuzent/essential-ui-core'; console.log(computeTax);", budget: 2 },

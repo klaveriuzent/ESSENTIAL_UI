@@ -23,7 +23,7 @@ export default function Demo() {
         onApprove={drop}
         onReject={drop}
         searchable={false}
-        classNames={{ toolbar: 'bg-primary/5', 'item-title': 'text-primary', amount: 'text-lg', action: 'size-9' }}
+        classNames={{ toolbar: 'bg-primary/5', 'item-title': 'text-primary dark:text-primary-light', amount: 'text-lg', action: 'size-9' }}
       />
       <ApprovalInbox
         items={items}

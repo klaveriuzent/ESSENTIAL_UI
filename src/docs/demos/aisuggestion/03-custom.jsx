@@ -22,7 +22,7 @@ export default function Demo() {
           confidence={0.88}
           reason="Sering dipakai di PR gudang"
           onAccept={(v) => message.success(`Diterima: ${v}`)}
-          classNames={{ label: 'font-semibold text-primary', value: 'rounded bg-primary/10 px-1.5', accept: 'bg-primary text-white hover:bg-primary-strong' }}
+          classNames={{ label: 'font-semibold text-primary dark:text-primary-light', value: 'rounded bg-primary/10 px-1.5', accept: 'bg-primary text-white hover:bg-primary-strong dark:text-white' }}
         />
         <AISuggestion
           variant="callout"

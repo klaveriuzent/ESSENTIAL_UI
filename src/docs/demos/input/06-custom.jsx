@@ -15,7 +15,7 @@ export default function Demo() {
         defaultValue="1.250.000"
         allowClear={{ clearIcon: <span className="text-xs">Clear</span> }}
         className="rounded-full"
-        classNames={{ input: 'text-right font-semibold', prefix: 'font-medium text-primary' }}
+        classNames={{ input: 'text-right font-semibold', prefix: 'font-medium text-primary dark:text-primary-light' }}
       />
       <Input
         addonBefore="PO-"
@@ -25,7 +25,7 @@ export default function Demo() {
       <Input.Password
         placeholder="Password"
         iconRender={(visible) => <span className="text-xs font-medium">{visible ? 'Hide' : 'Show'}</span>}
-        classNames={{ toggle: 'text-primary' }}
+        classNames={{ toggle: 'text-primary dark:text-primary-light' }}
       />
       <Input.Search placeholder="Search item, e.g. printer toner" enterButton="Search" classNames={{ search: 'bg-success hover:bg-success/85' }} />
       <Input.TextArea

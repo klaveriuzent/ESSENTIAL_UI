@@ -13,7 +13,7 @@ export default function Demo() {
         total={240}
         defaultCurrent={5}
         showTotal={(total) => `${total} items`}
-        classNames={{ item: 'rounded-full', 'item-active': 'bg-primary text-white border-primary', total: 'font-medium' }}
+        classNames={{ item: 'rounded-full', 'item-active': 'bg-primary text-white border-primary dark:text-white', total: 'font-medium' }}
       />
       <Pagination
         total={240}

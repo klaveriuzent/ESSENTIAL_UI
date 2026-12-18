@@ -14,7 +14,7 @@ export default function Demo() {
         value="GR-2026-000875"
         status="expired"
         onRefresh={() => {}}
-        classNames={{ status: 'bg-surface/95 dark:bg-surface-dark/95', refresh: 'bg-primary text-white hover:bg-primary-strong' }}
+        classNames={{ status: 'bg-surface/95 dark:bg-surface-dark/95 dark:text-ink-dark', refresh: 'bg-primary text-white hover:bg-primary-strong dark:text-white' }}
       />
     </div>
   );

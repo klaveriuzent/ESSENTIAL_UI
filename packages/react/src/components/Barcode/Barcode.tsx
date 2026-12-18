@@ -84,7 +84,7 @@ export default function Barcode(props: BarcodeProps) {
 
   if (!drawn) {
     return (
-      <div role="img" aria-label={locale.invalid} {...rest} {...slot('root', 'inline-flex items-center rounded border border-danger/40 px-3 py-2 text-xs text-danger')}>
+      <div role="img" aria-label={locale.invalid} {...rest} {...slot('root', 'inline-flex items-center rounded border border-danger/40 px-3 py-2 text-xs text-danger dark:text-danger-light')}>
         <span {...slot('error')}>{locale.invalid}</span>
       </div>
     );

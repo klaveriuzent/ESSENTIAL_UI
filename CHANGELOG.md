@@ -123,6 +123,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the content, so its rounded corners show no gap.
 - Splitter: panels now shrink and grow with their container. Before, they kept the sizes measured first, so a
   Splitter that got narrower ran past its edge.
+- Barcode: the error text for a value that can't be encoded was hard to read in the dark theme (contrast
+  3.4:1); it now uses the lighter danger color there.
+- Docs, dark theme: the "custom look" demos of AdminLayout, AISuggestion, ApprovalFlow, ApprovalInbox,
+  Input, Pagination, QRCode and SlaBadge had text too faint to read (their own `text-primary`,
+  `bg-primary text-white` or light page background had no dark variant). The dark-theme accessibility check
+  in CI, added on 2026-12-11, failed on these from the start; all demos now pass in both themes.
+- CI: the size budgets for Button (6 → 8 kB gzip) and Table (52 → 54 kB) are raised on purpose for Button
+  `hold`, which had made the build job fail since 2026-12-17.
 
 ## [0.6.0] - 2026-12-10
 

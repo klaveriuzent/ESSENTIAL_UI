@@ -28,7 +28,7 @@ export default function Demo() {
         classNames={{
           step: 'pb-6',
           title: 'normal-case tracking-normal',
-          name: 'text-primary',
+          name: 'text-primary dark:text-primary-light',
           note: 'border-l-4 border-warning bg-warning/10',
         }}
         styles={{ connector: { width: 3 } }}

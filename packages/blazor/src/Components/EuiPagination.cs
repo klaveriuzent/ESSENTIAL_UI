@@ -17,6 +17,8 @@ public sealed record PaginationChangeEventArgs(int Current, int PageSize);
 /// With <see cref="CurrentChanged"/> or <see cref="PageSizeChanged"/> bound the element does not move by
 /// itself: the bound values drive it. Without them it moves on its own, and a new
 /// <see cref="Current"/> value moves it there.
+/// <see cref="ShowTotalTemplate"/> (filled in by the element) or <see cref="ShowTotal"/> (run in .NET) shows the item count.
+/// Not available: itemRender (it replaces buttons the element makes in the browser, page by page).
 /// Parts: root, total, prev, next, item, item-active, jump, simple, page-of, size-changer, quick-jumper.
 /// </summary>
 public sealed class EuiPagination : EuiComponentBase
@@ -66,6 +68,15 @@ public sealed class EuiPagination : EuiComponentBase
     /// <summary>Disabled.</summary>
     [Parameter] public bool Disabled { get; set; }
 
+    /// <summary>The item count text as a template: <c>{from}</c>, <c>{to}</c> and <c>{total}</c> are filled in, e.g. <c>"{from}-{to} of {total} items"</c>.</summary>
+    [Parameter] public string? ShowTotalTemplate { get; set; }
+
+    /// <summary>
+    /// The item count text, made in .NET from the total and the range shown (1-based, inclusive), e.g.
+    /// <c>(total, range) =&gt; $"{range.From}-{range.To} of {total}"</c>. Wins over <see cref="ShowTotalTemplate"/>.
+    /// </summary>
+    [Parameter] public Func<int, (int From, int To), string>? ShowTotal { get; set; }
+
     /// <summary>Texts, e.g. <c>{ "jumpTo": "Ke", "itemsPerPage": "/ halaman" }</c>.</summary>
     [Parameter] public JsonObject? Locale { get; set; }
 
@@ -76,6 +87,30 @@ public sealed class EuiPagination : EuiComponentBase
     [Parameter] public EventCallback<PaginationChangeEventArgs> OnShowSizeChange { get; set; }
 
     private bool Bound => CurrentChanged.HasDelegate || PageSizeChanged.HasDelegate;
+
+    // the page and size the element moved to by itself (not bound), for ShowTotal; null: the parameters
+    private int? _page;
+    private int? _size;
+    private int _seenCurrent = int.MinValue;
+    private int _seenSize = int.MinValue;
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (Current != _seenCurrent) (_seenCurrent, _page) = (Current, null);
+        if (PageSize != _seenSize) (_seenSize, _size) = (PageSize, null);
+    }
+
+    /// <summary>The text of <see cref="ShowTotal"/> for the page shown.</summary>
+    private string? TotalText()
+    {
+        if (ShowTotal is null) return null;
+        var size = Math.Max(1, _size ?? PageSize);
+        var count = Math.Max(1, (Total + size - 1) / size);
+        var page = Math.Clamp(_page ?? Current, 1, count);
+        var from = Total == 0 ? 0 : (page - 1) * size + 1;
+        return ShowTotal(Total, (from, Math.Min(page * size, Total)));
+    }
 
     /// <inheritdoc />
     protected override IEnumerable<string> OwnEvents => ["euichange", "euishowsizechange"];
@@ -104,7 +139,8 @@ public sealed class EuiPagination : EuiComponentBase
         a.Add("hide-on-single-page", HideOnSinglePage);
         a.Add("disabled", Disabled);
         a.AddJson("locale", Locale);
-        if (Bound || OnChange.HasDelegate) AddHandler(a, "euichange", HandleChange);
+        a.Add("show-total", TotalText() ?? ShowTotalTemplate);
+        if (Bound || OnChange.HasDelegate || ShowTotal is not null) AddHandler(a, "euichange", HandleChange);
         if (OnShowSizeChange.HasDelegate)
             AddHandler(a, "euishowsizechange", e => Read(e) is { } args ? OnShowSizeChange.InvokeAsync(args) : Task.CompletedTask);
     }
@@ -115,6 +151,7 @@ public sealed class EuiPagination : EuiComponentBase
     private async Task HandleChange(EuiEventArgs e)
     {
         if (Read(e) is not { } args) return;
+        if (!Bound) (_page, _size) = (args.Current, args.PageSize);
         if (args.PageSize != PageSize) await PageSizeChanged.InvokeAsync(args.PageSize);
         if (args.Current != Current) await CurrentChanged.InvokeAsync(args.Current);
         await OnChange.InvokeAsync(args);

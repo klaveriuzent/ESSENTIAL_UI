@@ -205,7 +205,11 @@ const CARD: Record<KanbanCardVariant, string> = {
   accent: 'border-l-4 bg-surface shadow-xs ring-1 ring-black/5 dark:bg-surface-dark dark:ring-white/10',
 };
 
-const todayISO = () => new Date().toISOString().slice(0, 10);
+// the local day: toISOString() would give the UTC day, a day off for part of the day east or west of UTC
+const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
 const tagOf = (t: string | KanbanTag): KanbanTag => (typeof t === 'string' ? { label: t } : t);
 
@@ -305,6 +309,8 @@ export default function KanbanBoard<T extends object = KanbanItem>(props: Kanban
   const [announce, setAnnounce] = useState('');
   const boardRef = useRef<HTMLDivElement>(null);
   const press = useRef<{ item: T; x: number; y: number; rect: DOMRect; dragged: boolean } | null>(null);
+  const pressEnd = useRef<(() => void) | null>(null); // removes the window listeners of the current press
+  useEffect(() => () => pressEnd.current?.(), []);
   const dragRef = useRef<typeof drag>(null); // latest drag state for the pointer-up handler
   dragRef.current = drag;
 
@@ -387,6 +393,7 @@ export default function KanbanBoard<T extends object = KanbanItem>(props: Kanban
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>, item: T) => {
     if (disabled || e.button > 0 || held) return;
     const r = e.currentTarget.getBoundingClientRect();
+    pressEnd.current?.(); // a press left over from another pointer
     press.current = { item, x: e.clientX, y: e.clientY, rect: r, dragged: false };
     const move = (ev: PointerEvent) => {
       const p = press.current;
@@ -403,15 +410,23 @@ export default function KanbanBoard<T extends object = KanbanItem>(props: Kanban
         over: targetAt(ev.clientX, ev.clientY, fieldOf(item, rowKey)),
       });
     };
-    const up = () => {
+    const stop = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      const p = press.current;
+      window.removeEventListener('pointercancel', stop);
+      if (pressEnd.current === stop) pressEnd.current = null;
       press.current = null;
+    };
+    const up = () => {
+      const p = press.current;
+      stop();
       if (p && !p.dragged) onItemClick?.(p.item);
     };
+    pressEnd.current = stop;
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    // the browser took the pointer over (a touch scroll): no click comes from this press
+    window.addEventListener('pointercancel', stop);
   };
 
   // ---- keyboard moving: up / down inside the cell, left / right to the next column (same lane) ----

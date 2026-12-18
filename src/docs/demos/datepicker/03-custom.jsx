@@ -43,7 +43,7 @@ export default function Demo() {
   const [date, setDate] = useState(null);
   const [range, setRange] = useState(null);
   return (
-    <div className="grid max-w-md gap-4">
+    <div className="grid max-w-md grid-cols-1 gap-4">
       <DatePicker
         aria-label="Tanggal kirim"
         value={date}

@@ -161,6 +161,46 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Docs: a progress bar along the top of the window while a page's examples load (real progress: examples
   loaded out of all). If they fail, a message with "Try again" and "Reload the page" replaces the
   placeholders; after a new deploy the open tab reloads once by itself to get the new files.
+- Web Components, Vue and Blazor: Form, Popover, Popconfirm, Dropdown, Notification, Steps and Breadcrumb:
+  - Web Components: `<eui-form>` / `<eui-form-item>` (layouts, label columns or width, required marks,
+    rules validated on change or blur, `finish` / `finish-failed` / `values-change`, form methods such as
+    `validate`, `resetFields`, `setFieldsValue`, `scrollToField`; size / disabled / variant handed to the
+    fields inside); `<eui-popover>` (title / content slots, hover / focus / click / contextMenu triggers,
+    placement with flip, arrow, controlled `open`) and `<eui-popconfirm>` (icon, description, okType /
+    okButtonProps, `showCancel`, cancelable `confirm` and async `onConfirm` with a loading OK button,
+    `cancel`, focus on OK, Esc cancels); `<eui-dropdown>` / `<eui-dropdown-button>` (icons, dividers,
+    groups, submenus, hover / click / contextMenu triggers, selectable and multiple, full menu keyboard with
+    typeahead); `notification.open / success / info / warning / error / destroy / config` (placements,
+    actions, update by key, pause on hover or focus, optional progress bar; `message` and `notification`
+    share one toast engine); `<eui-steps>` (bar / numbered / dots, clickable with keyboard, `percent`) and
+    `<eui-breadcrumb>` (cancelable `navigate` for routers, item menus via `<eui-dropdown>`).
+  - Vue: `EuiForm` (v-model of the values; methods on a template ref) / `EuiFormItem`, `EuiPopover`,
+    `EuiPopconfirm` (`@confirm` may return a promise), `EuiDropdown` / `EuiDropdownButton`
+    (`v-model:open`, `v-model:selectedKeys`), `EuiSteps` (`v-model:current`), `EuiBreadcrumb`, and the
+    `notification` export.
+  - Blazor: `EuiForm` (layout inside your EditForm, or renders it from `Model` / `EditContext`) and
+    `EuiFormItem` (`For` shows that field's messages and the `[Required]` mark); `EuiPopover`,
+    `EuiPopconfirm` (`Func<Task> OnConfirm` with loading); `EuiDropdown` / `EuiDropdownButton`
+    (`DropdownItem` menus, `OnSelect` with key path, `@bind-Open`, `@bind-SelectedKeys`); `IEuiNotifications`
+    (button and card callbacks, update in place); `EuiSteps` (`@bind-Current`); `EuiBreadcrumb`
+    (`OnNavigate`, `OnMenuSelect`).
+  - Core: recipes for form, popover, dropdown, notification, steps and breadcrumb; React uses them too (same
+    classes; notification cards also get `motion-reduce:transition-none`).
+- Web Components Table `virtual`: only the rows in view are drawn (tens of thousands of rows), with
+  `{ rowHeight, overscan }`, `scroll.y` 480 by default, `aria-rowcount` / `aria-rowindex`; the focused row
+  stays drawn while scrolled out.
+- Blazor `EuiTable`: `OnExpand`, `@bind-ExpandedRowKeys`, `OnColumnResize`, `@bind-ColumnWidths` and
+  `ExportAsync` (CSV / Excel).
+- Web Components `<eui-input-number>`: `formatter` / `parser` properties and `format="thousands"` with
+  `group-separator` / `decimal-separator`; a formatted field posts the plain number. Blazor `Format`,
+  `GroupSeparator`, `DecimalSeparator`.
+- Web Components `<eui-switch>`: `slot="checked"` / `slot="unchecked"` content (Blazor `CheckedContent` /
+  `UncheckedContent`). `<eui-checkbox-group status="error">` marks every checkbox invalid (Blazor `Status`,
+  shows EditForm errors).
+- Web Components `<eui-pagination show-total="{from}-{to} of {total}">`; the nav and page field names are
+  localized (new Pagination locale keys `ariaLabel` / `pageLabel`). Blazor `ShowTotal` / `ShowTotalTemplate`.
+- SCurveSchedule `hiddenCurves` / `defaultHiddenCurves` / `onHiddenCurvesChange`: which curves are hidden,
+  controlled from outside; the legend follows them.
 
 ### Changed
 
@@ -188,8 +228,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   re-renders with the same value no longer reopen a modal the user closed (set false, then true).
 - Vue: docs recommend `v-model:open` for Modal and Drawer; a dev-only warning when one bound with a
   one-way `:open` closes itself.
-- CI: the Web Components bundle budget is 110 kB gzip (was 104) for the fixes and the new elements in this
-  release.
+- CI: the Web Components bundle budget is 130 kB gzip (was 104) for the fixes and the new elements in this
+  release (the dist bundle carries every element: 129.7 kB with Form, Popover, Popconfirm, Dropdown,
+  Notification, Steps, Breadcrumb and table virtual scroll).
+- Signature: undo takes back only the strokes of the current session, and its button is hidden while there
+  is nothing to undo.
+- SCurveSchedule: the tooltip leaves out hidden curves. In a box too narrow for the timeline, the left
+  columns scroll with it instead of covering every period.
 
 ### Fixed
 
@@ -258,30 +303,73 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Splitter: the first pointer move counts even when it arrives in the same batch as the press.
   - Docs: the example placeholders could stay forever when loading failed (e.g. an open tab asking for files
     removed by a new deploy); a failed load was also kept in the cache, so going back did not help.
+- Fixed from the second bug hunt (2026-12-18), each with a test that failed before:
+  - KanbanBoard: due dates are compared with the local day, so cards no longer miss "overdue" early in the
+    morning east of UTC; a press cancelled by the browser (touch scroll) or cut off by unmount no longer
+    opens the card on the next tap.
+  - PullToRefresh: a failed `onRefresh` no longer shows the done state or leaves an unhandled rejection; the
+    done timer is cleared on unmount.
+  - EditableGrid: pasting `-Rp2.500,00`, `(Rp2.500)` or `−2.500` gives a negative number; the Enter / Tab /
+    Esc that confirms an input-method word no longer ends the cell edit.
+  - Scheduler: slot times stay on wall-clock time on daylight saving days.
+  - PrintLayout: printing keeps what is drawn on canvases (e.g. Signature).
+  - Signature: undo no longer clears a signature that came from outside, and brings back a saved signature
+    drawn over.
+  - LineItems: summary percentages use the locale decimal separator (12,5%).
+  - CurrencyInput: pasting "Rp 1.250.000,50" into a field without decimals gives 1250000 (was 125000050).
+  - TagInput, AutoComplete, Select (search), Input / Input.Search: the Enter that confirms an input-method
+    word (Japanese, Chinese, …) no longer adds a tag, picks a suggestion or option, or fires onPressEnter /
+    onSearch. The same for Web Components `<eui-input>` and `<eui-select>`.
+  - Input: the clear button puts focus back in the field.
+  - ColorPicker: the HEX field keeps what you type; "abc" is no longer expanded to "aabbcc" mid-typing.
+  - Upload: dropping several files without `multiple` adds only one, like the file dialog.
+  - Cascader: with a custom `showSearch.filter` / `limit`, the first highlighted result matches the list, so
+    Enter picks it.
+  - DatePicker: screen readers announce the day highlighted with the arrow keys (`aria-activedescendant`).
+  - SCurveSchedule: the curve no longer drifts off the columns after a zoom change when the system asks for
+    reduced motion; the overlay legend leaves no scrollbar gap at its corners when printed.
+  - Web Components: `<eui-date-picker>` and `<eui-range-picker>` go back to their starting value on a form
+    reset, in both the field and the posted value; `<eui-checkable-tag>` follows the `checked` attribute
+    again after a click (Blazor `Checked`); `<eui-config-provider>` keeps the app's own inline style and
+    properties set before the element was defined.
+  - Web Components: renaming the `slot` attribute of content already slotted moves it to its new slot.
 
 ### Known issues
 
 Still open after the audit of 2026-12-18. Move an entry to "Fixed" when it is solved.
 
-- Web Components, Vue, Blazor: 28 of the React components exist there; the other 86 (Form, Tooltip-like
-  Popover / Popconfirm / Dropdown, Notification, Steps, Breadcrumb, Menu / layout, Upload, TimePicker,
-  the business components, ...) are React only.
-- Web Components Table: no virtual scroll. Blazor `EuiTable` has no export and no `OnExpand` /
-  `OnColumnResize` callbacks (they need new events in the JS module). Blazor works out which rows are on
-  the browser's page only from `change` events.
-- Web Components: a `slot` attribute renamed on an existing child is not noticed (elements watch only
-  added and removed children); in Vue, keyed content avoids it.
-- New Web Components elements vs React: InputNumber has no formatter / parser; Switch labels are text only;
-  groups have no `status` look; Tooltip doesn't pass `id` / `aria-*` to the bubble, Blazor takes one
-  `Trigger`; Pagination's nav label is not localized, Blazor has no `ShowTotal` / `ItemRender`; Message
-  `icon` takes a node only (no icon name) and Blazor `MessageOptions` has no `OnClick`.
+- Web Components, Vue, Blazor: 35 of the React components exist there; the other 79 (Menu / layout, Upload,
+  TimePicker, the business components, ...) are React only.
+- Web Components Table: no arrow-key row navigation; with `virtual`, rows measured taller or shorter than
+  guessed can shift the scroll position a little (as in React), and pagination still applies (use
+  `pagination: false`). Blazor `EuiTable` has no `Virtual` parameter yet, and works out which rows are on the
+  browser's page only from `change` events; a resized column without a `Key` is not reported, and app tests
+  that render `EuiTable` now need an `IJSRuntime`.
+- New Web Components elements vs React: Tooltip doesn't pass `id` / `aria-*` to the bubble, Blazor takes one
+  `Trigger` (also Dropdown and Popover); Blazor Pagination has no `ItemRender`; Message `icon` takes a node
+  only (no icon name) and Blazor `MessageOptions` has no `OnClick`; RadioGroup has no `status`.
+- Form (Web Components, Vue, Blazor): no FormDraft, no `dependencies` / `shouldUpdate`; `valuePropName` is
+  detected, not set; native inputs don't follow the form's `disabled`; the method is `scrollToField()`
+  (`scrollToFirstError` is the prop). Blazor `EuiForm` does not add `DataAnnotationsValidator` itself.
+- Dropdown / Popover / Breadcrumb (Web Components): labels and titles are text, or DOM nodes set from
+  JavaScript (no `popupRender`); no per-item `onClick` (use `select`); a hover-trigger dropdown opens from
+  the keyboard with ArrowDown / Enter / Space, not on focus (as in React). Blazor: a notification action's
+  `@onclick` can't be cancelled (use `CloseOnClick = false`).
+- The new Form, Popover, Popconfirm, Dropdown, Notification, Steps and Breadcrumb elements are tested in
+  happy-dom only; not yet checked by eye in a real browser.
+- Web Components: Modal and Drawer with `keyboard=false` still stop the Esc key from reaching the page;
+  `<eui-tabs>` falls back to the first tab, not `default-active-key`, when the active key leaves `items`.
+- React, suspected and not reproduced: Signature may draw an older image on top when `value` changes twice
+  quickly; EditableGrid may crash when a controlled parent removes the row being edited; Carousel can point
+  at an empty position after slides are removed; TreeSelect Backspace inside the tree might remove the last
+  tag; Tree can't collapse a branch opened by search while searching; RangePicker has no
+  `aria-activedescendant`; Transfer moves ticked items hidden by the search; Rate arrow keys on a fractional
+  value don't round to a whole or half star.
 - Apps that bundle the Web Components themselves still get the whole icon set (only the dist file loads it
   on demand).
 - Vue: one-way `:open="true"` can't reopen a modal the user closed (Vue sees no change); use `v-model:open`.
-- SCurveSchedule: hidden curves can't be controlled from outside yet (no `hidden` / `onHiddenChange`), and
-  the tooltip still lists hidden curves. The overlay legend and the narrow-screen fallback were not yet
-  checked in a real browser; in print a scrollbar gap of up to ~17 px can show at its bottom corners. Zoom
-  scales the period columns only (row height and font stay).
+- SCurveSchedule: zoom scales the period columns only (row height and font stay, on purpose). With
+  `maxHeight`, the inline max-height still applies in print.
 - SCurveSchedule Excel chart: not yet opened in real Excel / LibreOffice (only checked by XML tools); the
   `SUMIF` path for very large schedules with progress is unverified in LibreOffice.
 

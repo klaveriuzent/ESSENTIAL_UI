@@ -8,8 +8,9 @@
  * show-size-changer (default: when total > 50), page-size-options (JSON, default [10, 20, 50, 100]),
  * show-quick-jumper, simple ("< 3 / 12 >"), variant ('outlined' | 'pills' | 'minimal'), size
  * ('default' | 'small'), align ('start' | 'center' | 'end'), hide-on-single-page, disabled, locale
- * (JSON, the Pagination texts). Functions, as JS properties only: showTotal(total, [from, to]) ->
- * string | Node (the item count text), itemRender(page, type, originalElement) -> Node (replace a
+ * (JSON, the Pagination texts), show-total (the item count text as a template: {from}, {to} and
+ * {total} are filled in, e.g. show-total="{from}-{to} of {total} items"). Functions, as JS properties
+ * only: showTotal(total, [from, to]) -> string | Node (instead of the template), itemRender(page, type, originalElement) -> Node (replace a
  * button; type is 'page' | 'prev' | 'next' | 'jump-prev' | 'jump-next'; return originalElement to keep it).
  *
  * Events:
@@ -56,6 +57,10 @@ export interface PaginationLocale {
   prevText?: string;
   nextText?: string;
   pageOf?: (current: number, count: number) => string;
+  /** accessible name of the <nav> */
+  ariaLabel?: string;
+  /** accessible name of the simple form's page field */
+  pageLabel?: string;
 }
 
 /** The inner element events that must not look like the pager's own. */
@@ -78,7 +83,7 @@ export class EuiPagination extends EuiElement {
     showSizeChanger: { type: 'boolean', attribute: 'show-size-changer' },
     pageSizeOptions: { type: 'json', attribute: 'page-size-options', default: [10, 20, 50, 100], tsType: 'number[]' },
     showQuickJumper: { type: 'boolean', attribute: 'show-quick-jumper', default: false },
-    showTotal: { type: 'json', attribute: false, tsType: '(total: number, range: [number, number]) => string | Node' },
+    showTotal: { type: 'json', attribute: 'show-total', tsType: 'string | ((total: number, range: [number, number]) => string | Node)' },
     simple: { type: 'boolean', default: false },
     variant: { type: 'string', default: 'outlined', tsType: "'outlined' | 'pills' | 'minimal'" },
     size: { type: 'string', default: 'default', tsType: "'default' | 'small'" },
@@ -98,7 +103,7 @@ export class EuiPagination extends EuiElement {
   declare showSizeChanger: boolean | undefined;
   declare pageSizeOptions: number[];
   declare showQuickJumper: boolean;
-  declare showTotal: ((total: number, range: [number, number]) => string | Node) | undefined;
+  declare showTotal: string | ((total: number, range: [number, number]) => string | Node) | undefined;
   declare simple: boolean;
   declare variant: 'outlined' | 'pills' | 'minimal';
   declare size: 'default' | 'small';
@@ -170,14 +175,16 @@ export class EuiPagination extends EuiElement {
     const small = p.size === 'small';
     const look = paginationLook({ size: p.size, variant: p.variant, simple: p.simple });
     this.applyPart(nav, part('root', paginationRootClass({ align: p.align, disabled })));
-    setAttrs(nav, { 'aria-label': 'Pagination' });
+    setAttrs(nav, { 'aria-label': t.ariaLabel });
     const render = (page: number, type: PaginationItemType, el: HTMLElement): Node => (typeof p.itemRender === 'function' ? (p.itemRender(page, type, el) ?? el) : el);
     const kids: Node[] = [];
 
-    if (typeof p.showTotal === 'function') {
+    if (p.showTotal !== undefined && p.showTotal !== null && p.showTotal !== '') {
       const from = total === 0 ? 0 : (current - 1) * pageSize + 1;
       const to = Math.min(current * pageSize, total);
-      const shown = p.showTotal(total, [from, to]);
+      const fill: Record<string, number> = { from, to, total };
+      const shown =
+        typeof p.showTotal === 'function' ? p.showTotal(total, [from, to]) : String(p.showTotal).replace(/\{(from|to|total)\}/g, (_, k: string) => String(fill[k]));
       this._total.replaceChildren(...(shown === null || shown === undefined ? [] : [shown]));
       this.applyPart(this._total, part('total', PAGINATION_PARTS.total));
       kids.push(this._total);
@@ -197,7 +204,7 @@ export class EuiPagination extends EuiElement {
       kids.push(this._pageOf);
     } else if (p.simple) {
       this.applyPart(this._simple, part('simple', PAGINATION_PARTS.simple));
-      setProps(this._simpleInput, { size: small ? 'small' : 'middle', disabled, label: 'Page' });
+      setProps(this._simpleInput, { size: small ? 'small' : 'middle', disabled, label: t.pageLabel });
       const value = this._jump ?? String(current);
       if (this._simpleInput.value !== value) this._simpleInput.value = value;
       this._simpleCount.textContent = String(count);

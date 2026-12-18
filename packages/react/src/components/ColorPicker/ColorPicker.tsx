@@ -229,8 +229,11 @@ function Panel({ color, setColor, done, format, setFormat, disabledAlpha, preset
   const rgb = hsvToRgb(c);
   const area = useDrag((x, y) => setColor({ ...c, s: x * 100, v: (1 - y) * 100 }), done);
   const [hexText, setHexText] = useState('');
+  const hexFocused = useRef(false);
   useEffect(() => {
-    setHexText(color ? formatColor(color, 'hex').slice(1) : '');
+    // while typing in the field its text stays as typed ("abc" must not turn into "aabbcc" before "def"
+    // follows); it is rewritten on blur
+    if (!hexFocused.current) setHexText(color ? formatColor(color, 'hex').slice(1) : '');
   }, [color]);
 
   const areaKeys = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -324,7 +327,11 @@ function Panel({ color, setColor, done, format, setFormat, disabledAlpha, preset
               const parsed = [3, 4, 6, 8].includes(t.length) ? parseColor(`#${t}`) : null;
               if (parsed) setColor(disabledAlpha ? { ...parsed, a: 1 } : parsed);
             }}
+            onFocus={() => {
+              hexFocused.current = true;
+            }}
             onBlur={() => {
+              hexFocused.current = false;
               setHexText(color ? formatColor(color, 'hex').slice(1) : '');
               done();
             }}

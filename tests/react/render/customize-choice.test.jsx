@@ -372,7 +372,8 @@ describe('Signature', () => {
       </ConfigProvider>
     );
     expect(part(container, 'signature-toolbar').className).toContain('top-4');
-    expect(part(container, 'signature-undo')).not.toBeNull();
+    // undo takes back strokes of this session only, so a signature from outside shows no undo button
+    expect(part(container, 'signature-undo')).toBeNull();
     expect(part(container, 'signature-clear')).not.toBeNull();
   });
 });

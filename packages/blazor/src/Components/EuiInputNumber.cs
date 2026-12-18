@@ -8,6 +8,15 @@ using Microsoft.AspNetCore.Components.Rendering;
 
 namespace EssentialUI.Blazor;
 
+/// <summary>How <see cref="EuiInputNumber"/> shows its number while it is not focused.</summary>
+public enum InputNumberFormat
+{
+    /// <summary>The plain number, e.g. <c>1250000.5</c>.</summary>
+    None,
+    /// <summary>Digits grouped by thousands, e.g. <c>1.250.000,5</c> (see <see cref="EuiInputNumber.GroupSeparator"/>).</summary>
+    Thousands,
+}
+
 /// <summary>
 /// Number input (<c>&lt;eui-input-number&gt;</c>): typing, ArrowUp / ArrowDown and − / + buttons, clamped
 /// to <see cref="Min"/> / <see cref="Max"/> and rounded to <see cref="Precision"/>. Use <c>@bind-Value</c>
@@ -19,7 +28,8 @@ namespace EssentialUI.Blazor;
 /// The native input inside carries the name and the number as text, so a plain form post sends it.
 /// Echoes of numbers the element reported do not overwrite newer typing while a server round trip is
 /// under way. Inside an <c>EditForm</c> a field with validation messages shows <c>status="error"</c>.
-/// Not available from .NET: formatter / parser (JavaScript functions).
+/// <see cref="Format"/> groups the digits while the field is not focused (the formatter / parser
+/// JavaScript functions are not available from .NET); a form post then sends the plain number.
 /// Parts: root, box, input, prefix, decrease, increase, controls, addon-before, addon-after.
 /// </summary>
 public sealed class EuiInputNumber : EuiComponentBase, IDisposable
@@ -62,6 +72,15 @@ public sealed class EuiInputNumber : EuiComponentBase, IDisposable
 
     /// <summary>Decimal places.</summary>
     [Parameter] public int? Precision { get; set; }
+
+    /// <summary>How the number is shown while the field is not focused. Default: <see cref="InputNumberFormat.None"/>.</summary>
+    [Parameter] public InputNumberFormat? Format { get; set; }
+
+    /// <summary>Thousands separator of <see cref="InputNumberFormat.Thousands"/>. Default: the locale's, else <c>.</c>.</summary>
+    [Parameter] public string? GroupSeparator { get; set; }
+
+    /// <summary>Decimal separator of <see cref="InputNumberFormat.Thousands"/> (also while typing). Default: the locale's, else <c>,</c>.</summary>
+    [Parameter] public string? DecimalSeparator { get; set; }
 
     /// <summary>Shows the step buttons (default true); false hides them.</summary>
     [Parameter] public bool? Controls { get; set; }
@@ -150,6 +169,9 @@ public sealed class EuiInputNumber : EuiComponentBase, IDisposable
         a.Add("max", Num(Max));
         a.Add("step", Num(Step));
         a.Add("precision", Precision);
+        a.Add("format", Format);
+        a.Add("group-separator", GroupSeparator);
+        a.Add("decimal-separator", DecimalSeparator);
         a.AddState("controls", Controls);
         a.Add("controls-layout", ControlsLayout);
         a.Add("placeholder", Placeholder);

@@ -1384,6 +1384,17 @@ export default function FlowDiagram(props: FlowDiagramProps) {
   // ---- side panel of the selected step ----
   const inspected = inspector && sel?.type === 'node' ? byKey.get(sel.key) : undefined;
   const panelOpen = !!inspected;
+  // the issues badge sits top right; when the editor toolbar (top left) leaves no room beside it, e.g.
+  // on a phone, it moves below the toolbar instead of covering its buttons
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const issuesBoxRef = useRef<HTMLDivElement>(null);
+  const [issuesBelow, setIssuesBelow] = useState(false);
+  useLayoutEffect(() => {
+    const bar = toolbarRef.current;
+    const badge = issuesBoxRef.current;
+    const room = size.w - (panelOpen ? inspectorWidth : 0);
+    setIssuesBelow(!!bar && !!badge && size.w > 0 && bar.offsetWidth + badge.offsetWidth + 12 * 2 + 8 > room);
+  }, [size.w, panelOpen, inspectorWidth, issues.length, editable, validate]);
   // a step selected under the panel slides into view
   useEffect(() => {
     const p = inspected && positions.get(inspected.key);
@@ -1825,6 +1836,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
       {editable && (
         // editor toolbar: add a step, undo / redo, delete the selection
         <div
+          ref={toolbarRef}
           {...slot('toolbar', 'absolute top-3 left-3 flex items-center divide-x divide-line overflow-hidden rounded-md border border-line bg-surface shadow-sm dark:divide-line-dark dark:border-line-dark dark:bg-surface-dark')}
           onPointerDown={(e) => e.stopPropagation()}
         >
@@ -1860,7 +1872,11 @@ export default function FlowDiagram(props: FlowDiagramProps) {
       )}
 
       {validate && (
-        <div {...slot('issues', 'absolute top-3 right-3', panelOpen ? { right: inspectorWidth + 12 } : undefined)} onPointerDown={(e) => e.stopPropagation()}>
+        <div
+          ref={issuesBoxRef}
+          {...slot('issues', cx('absolute right-3', issuesBelow ? 'top-14' : 'top-3'), panelOpen ? { right: inspectorWidth + 12 } : undefined)}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
           {issues.length ? (
             <Dropdown
               trigger={['click']}

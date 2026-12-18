@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from '../ConfigProvider/portal.tsx';
 import { Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleX } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
@@ -253,6 +253,8 @@ function CalendarPicker({
   const boxRef = useRef<HTMLSpanElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const baseId = useId();
+  const cellId = (iso: string) => `${baseId}-${iso}`;
 
   useEffect(() => setText(value ?? ''), [value]);
 
@@ -405,6 +407,9 @@ function CalendarPicker({
           role="combobox"
           aria-expanded={open}
           aria-haspopup="dialog"
+          aria-controls={open ? `${baseId}-panel` : undefined}
+          // focus stays in the input: name the day the arrow keys moved to
+          aria-activedescendant={open ? cellId(toISO(view)) : undefined}
           aria-invalid={status === 'error' || undefined}
           {...rest}
           onChange={onText}
@@ -437,6 +442,7 @@ function CalendarPicker({
           <div
             data-popup
             ref={panelRef}
+            id={`${baseId}-panel`}
             role="dialog"
             aria-label={`${locale.months[view.getMonth()]} ${view.getFullYear()}`}
             onMouseDown={(e) => e.preventDefault()} // keep focus in the input
@@ -467,6 +473,7 @@ function CalendarPicker({
                 return (
                   <button
                     key={iso}
+                    id={cellId(iso)}
                     type="button"
                     role="gridcell"
                     tabIndex={-1}

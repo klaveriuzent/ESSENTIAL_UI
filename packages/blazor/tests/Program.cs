@@ -1096,15 +1096,24 @@ Check("conversations: items, active key, search",
 
 // ---------- checkbox, radio, switch, input number (ChoiceTests.cs)
 await ChoiceTests.Run(renderer, Check);
+await ParityTests.Run(renderer, Check);
+await PopoverTests.Run(renderer, Check);
+
+// ---------- table: expand, column resize, export (TableEventsTests.cs)
+await TableEventsTests.Run(renderer, Check);
+await DropdownTests.Run(renderer, Check);
+await FormTests.Run(renderer, Check);
+await NotificationStepsTests.Run(renderer, Check);
 
 Console.WriteLine($"{passed} passed, {failures.Count} failed");
 foreach (var f in failures) Console.WriteLine($"FAIL {f}");
 return failures.Count == 0 ? 0 : 1;
 
-/// <summary>The components need no services.</summary>
+/// <summary>The components need no services, but the JavaScript runtime EuiTable injects (for ExportAsync; records the calls).</summary>
 sealed class NoServices : IServiceProvider
 {
-    public object? GetService(Type serviceType) => null;
+    public FakeJs Js { get; } = new();
+    public object? GetService(Type serviceType) => serviceType == typeof(IJSRuntime) ? Js : null;
 }
 
 /// <summary>A row view model: only the fields the table shows.</summary>

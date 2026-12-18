@@ -18,7 +18,7 @@ export default function Demo() {
     <Splitter className="h-[460px] rounded-lg border border-line dark:border-line-dark">
       <Splitter.Panel defaultSize="40%" min="30%">
         <div className="flex h-full flex-col gap-4 overflow-auto p-4">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-base font-semibold">PO-2026-0418</span>
             <Tag color="warning">Menunggu persetujuan</Tag>
           </div>
@@ -32,7 +32,7 @@ export default function Demo() {
             ]}
           />
           <Input.TextArea rows={3} placeholder="Catatan untuk peminta (opsional)" aria-label="Catatan" />
-          <Space>
+          <Space wrap>
             <Button type="primary" onClick={() => message.success('PO disetujui')}>
               Setujui
             </Button>

@@ -115,7 +115,7 @@ function TinyChart({
       role="img"
       aria-label={label}
       tabIndex={n ? 0 : undefined}
-      {...slot('root', 'relative rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary', { height })}
+      {...slot('root', 'relative rounded contain-inline-size focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary', { height })}
       onPointerMove={pick}
       onPointerLeave={() => setActive(null)}
       onBlur={() => setActive(null)}

@@ -31,7 +31,7 @@ export default function Demo({ readOnly = false, discount = false }) {
         readOnly={readOnly}
         onTotalsChange={setSum}
       />
-      <p className="mt-3 text-sm text-ink/65 dark:text-ink-dark/65">onTotalsChange: {JSON.stringify(sum)}</p>
+      <p className="mt-3 text-sm break-all text-ink/65 dark:text-ink-dark/65">onTotalsChange: {JSON.stringify(sum)}</p>
     </>
   );
 }

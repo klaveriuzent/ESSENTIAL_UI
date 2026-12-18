@@ -1,7 +1,7 @@
 import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useId, useReducer, useRef } from 'react';
-import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { FormConfigContext, FormItemContext } from './context.ts';
 import { RULE_MESSAGES, runRules } from '@klaveriuzent/essential-ui-core/Form/rules.js';
+import { FORM_PARTS, formHelpClass, formItemLook, formRootClass } from '@klaveriuzent/essential-ui-core/recipes/form.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { mergeProps, slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { FormDraftStatus, useFormDraft } from './FormDraft.tsx';
@@ -215,10 +215,6 @@ interface FormContextValue {
 
 const FormContext = createContext<FormContextValue | null>(null);
 
-/** "span" of a 24-column grid's labelCol={{ span: 6 }}. Applied from the sm breakpoint; on phones labels sit above fields. */
-const spanStyle = (col: FormColumn | undefined): CSSVarStyle | undefined => (col?.span ? { '--col': `${(col.span / 24) * 100}%` } : undefined);
-const spanClass = (col: FormColumn | undefined) => col?.span && 'sm:flex-none sm:basis-(--col) sm:max-w-(--col)';
-
 export interface FormProps<V extends object = FormValues>
   extends Omit<FormHTMLAttributes<HTMLFormElement>, 'name' | 'onSubmit' | 'onReset' | 'className' | 'style' | 'children'>,
     PartProps<'root'> {
@@ -374,7 +370,7 @@ function Form<V extends object = FormValues>(props: FormProps<V>) {
             store.resetFields();
             drafts.clear();
           }}
-          {...slot('root', cx(layout === 'inline' && 'flex flex-wrap items-start gap-x-4'))}
+          {...slot('root', formRootClass(layout))}
         >
           {drafts.notice}
           {drafts.provide(children)}
@@ -523,10 +519,8 @@ function Item(props: FormItemProps) {
   const wrapperCol = itemWrapperCol ?? ctx?.wrapperCol;
   const messages: ReactNode[] = help !== undefined ? [help] : errors;
   // a fixed label width (horizontal) replaces the labelCol span
-  const labelWidth = horizontal ? (itemLabelWidth ?? ctx?.labelWidth) : undefined;
-  const hasWidth = labelWidth !== undefined && labelWidth !== null;
-  const labelColStyle: CSSVarStyle | undefined = hasWidth ? { '--label-w': typeof labelWidth === 'number' ? `${labelWidth}px` : labelWidth } : horizontal ? spanStyle(labelCol) : undefined;
-  const labelColWidth = hasWidth ? 'sm:flex-none sm:w-(--label-w)' : spanClass(labelCol);
+  const look = formItemLook({ layout, labelSpan: labelCol?.span, wrapperSpan: wrapperCol?.span, labelWidth: itemLabelWidth ?? ctx?.labelWidth, labelAlign: ctx?.labelAlign });
+  const labelColStyle: CSSVarStyle | undefined = look.labelColStyle;
 
   const mark = itemRequiredMark ?? ctx?.requiredMark ?? true;
   const colonText = horizontal && ctx?.colon === true && typeof label === 'string' && ':';
@@ -544,54 +538,38 @@ function Item(props: FormItemProps) {
         {label}
         {colonText}
         {isRequired && mark !== false && mark !== 'optional' && (
-          <span aria-hidden="true" {...slot('required', 'ml-0.5 text-danger dark:text-danger-light')}>
+          <span aria-hidden="true" {...slot('required', FORM_PARTS.required)}>
             *
           </span>
         )}
-        {!isRequired && mark === 'optional' && <span {...slot('optional', 'ml-1 font-normal text-ink/65 dark:text-ink-dark/65')}>({ctx?.optionalText ?? RULE_MESSAGES.optional})</span>}
+        {!isRequired && mark === 'optional' && <span {...slot('optional', FORM_PARTS.optional)}>({ctx?.optionalText ?? RULE_MESSAGES.optional})</span>}
       </>
     );
 
   return (
-    <div {...slot('root', cx(layout === 'inline' ? 'mb-4' : 'mb-5', layout === 'inline' && 'flex items-start', horizontal && 'flex flex-wrap items-start'))}>
+    <div {...slot('root', look.root)}>
       {label !== undefined ? (
-        <div
-          {...slot(
-            'label-col',
-            cx(
-              horizontal ? cx('w-full min-h-8 py-1.5 sm:pr-3', !hasWidth && 'sm:w-auto', labelColWidth) : layout === 'inline' ? 'min-h-8 py-1.5' : 'pb-1.5',
-              horizontal && ctx?.labelAlign === 'right' && 'sm:text-right',
-              layout === 'inline' && 'pr-2'
-            ),
-            labelColStyle
-          )}
-        >
-          <label id={labelId} htmlFor={id} {...slot('label', 'text-sm font-medium text-ink/85 dark:text-ink-dark/85')}>
+        <div {...slot('label-col', look.labelCol, labelColStyle)}>
+          <label id={labelId} htmlFor={id} {...slot('label', FORM_PARTS.label)}>
             {labelContent}
           </label>
         </div>
       ) : (
-        horizontal && (hasWidth || labelCol?.span) && <div className={cx('hidden sm:block', labelColWidth)} style={labelColStyle} />
+        look.spacer && <div className={look.spacer} style={labelColStyle} />
       )}
-      <div
-        {...slot(
-          'wrapper',
-          cx(horizontal && cx('w-full min-w-0 basis-full sm:w-auto', wrapperCol?.span && !hasWidth ? spanClass(wrapperCol) : 'sm:flex-1 sm:basis-0')),
-          horizontal && !hasWidth ? spanStyle(wrapperCol) : undefined
-        )}
-      >
-        <div {...slot('control', 'flex min-h-8 items-center')}>{content}</div>
+      <div {...slot('wrapper', look.wrapper, look.wrapperStyle as CSSVarStyle | undefined)}>
+        <div {...slot('control', FORM_PARTS.control)}>{content}</div>
         {messages.length > 0 && (
           <div
             role="alert"
-            {...slot('help', cx('mt-1 text-sm', status === 'error' ? 'text-danger dark:text-danger-light' : status === 'warning' ? 'text-amber-600' : 'text-ink/65 dark:text-ink-dark/65'))}
+            {...slot('help', formHelpClass(status))}
           >
             {messages.map((m, i) => (
               <div key={i}>{m}</div>
             ))}
           </div>
         )}
-        {extra && <div {...slot('extra', 'mt-1 text-sm text-ink/65 dark:text-ink-dark/65')}>{extra}</div>}
+        {extra && <div {...slot('extra', FORM_PARTS.extra)}>{extra}</div>}
       </div>
     </div>
   );

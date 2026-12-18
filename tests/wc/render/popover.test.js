@@ -1,0 +1,250 @@
+// <eui-popover> and <eui-popconfirm>: the same parts and looks as the React components, triggers,
+// focus handling, Esc inside a modal, async confirm.
+import { afterEach, describe, expect, it } from 'vitest';
+import { configure } from '@klaveriuzent/essential-ui-wc/config.js';
+import '@klaveriuzent/essential-ui-wc/popover.js';
+import '@klaveriuzent/essential-ui-wc/popconfirm.js';
+import '@klaveriuzent/essential-ui-wc/modal.js';
+import '@klaveriuzent/essential-ui-wc/button.js';
+
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const settle = async (el) => {
+  await el.updateComplete;
+  await tick();
+  await el.updateComplete;
+  await tick();
+};
+async function mount(html) {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = html;
+  document.body.append(wrap);
+  const el = wrap.firstElementChild;
+  await settle(el);
+  return el;
+}
+const part = (root, name) => root.querySelector(`[data-slot="${name}"]`);
+const bubble = (slot) => document.body.querySelector(`:scope > [data-slot="${slot}"]`);
+const esc = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+afterEach(async () => {
+  configure({ locale: {} });
+  document.body.innerHTML = '';
+  await tick();
+});
+
+describe('<eui-popover>', () => {
+  it('hover opens the card into <body> with title and content parts; a tooltip role linked by aria-describedby', async () => {
+    const el = await mount('<eui-popover title="PR-0012" content="Office chairs, 12 units" mouse-enter-delay="0" mouse-leave-delay="0" class="max-w-96"><button>Details</button></eui-popover>');
+    expect(el.hasAttribute('title')).toBe(false);
+    const button = el.querySelector('button');
+    const changes = [];
+    el.addEventListener('open-change', (e) => changes.push(e.detail.open));
+    button.parentElement.dispatchEvent(new MouseEvent('mouseenter'));
+    await tick(5);
+    await settle(el);
+    const root = bubble('popover');
+    expect(root).not.toBeNull();
+    expect(root.hasAttribute('data-popup')).toBe(true);
+    expect(root.getAttribute('role')).toBe('tooltip');
+    expect(root.style.zIndex).toBe('1030');
+    expect(root.className).toContain('rounded-lg');
+    expect(root.className).toContain('max-w-96');
+    expect(part(root, 'popover-title').textContent).toBe('PR-0012');
+    expect(part(root, 'popover-title').className).toContain('border-b');
+    expect(part(root, 'popover-content').textContent).toBe('Office chairs, 12 units');
+    expect(part(root, 'popover-arrow').className).toContain('border-line');
+    expect(button.getAttribute('aria-describedby')).toBe(root.id);
+    button.parentElement.dispatchEvent(new MouseEvent('mouseleave'));
+    await tick(5);
+    await settle(el);
+    expect(bubble('popover')).toBeNull();
+    expect(button.hasAttribute('aria-describedby')).toBe(false);
+    expect(changes).toEqual([true, false]);
+  });
+
+  it('click trigger with focusable content: a dialog, aria-expanded / aria-controls, focus moves in and back on Esc', async () => {
+    const el = await mount(
+      '<eui-popover trigger="click"><span slot="title">Vendor</span><div slot="content">PT Sinar Maju Abadi <a href="#v">Open</a></div><button>Vendor</button></eui-popover>'
+    );
+    const button = el.querySelector('button');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    button.focus();
+    button.click();
+    await settle(el);
+    const root = bubble('popover');
+    expect(root.getAttribute('role')).toBe('dialog');
+    expect(root.getAttribute('aria-labelledby')).toBe(part(root, 'popover-title').id);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(button.getAttribute('aria-controls')).toBe(root.id);
+    expect(document.activeElement).toBe(root.querySelector('a'));
+    esc();
+    await settle(el);
+    expect(bubble('popover')).toBeNull();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.hasAttribute('aria-controls')).toBe(false);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('a press outside closes a click popover; contextmenu opens one; open is controlled; nothing to show = no bubble', async () => {
+    const el = await mount('<eui-popover content="Details" trigger="click"><button>Info</button></eui-popover>');
+    el.querySelector('button').click();
+    await settle(el);
+    expect(bubble('popover')).not.toBeNull();
+    bubble('popover').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await settle(el);
+    expect(bubble('popover')).not.toBeNull(); // a press inside
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await settle(el);
+    expect(bubble('popover')).toBeNull();
+
+    const menu = await mount('<eui-popover content="Row actions" trigger="contextMenu"><span>Row</span></eui-popover>');
+    const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    menu.querySelector('span').dispatchEvent(ev);
+    await settle(menu);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(part(bubble('popover'), 'popover-content').textContent).toBe('Row actions');
+    menu.remove();
+    await settle(el);
+    expect(bubble('popover')).toBeNull();
+
+    const fixed = await mount('<eui-popover content="Always" open><span>x</span></eui-popover>');
+    expect(bubble('popover')).not.toBeNull();
+    esc();
+    await settle(fixed);
+    expect(bubble('popover')).not.toBeNull(); // controlled: the app closes it
+    fixed.open = false;
+    await settle(fixed);
+    expect(bubble('popover')).toBeNull();
+
+    await mount('<eui-popover open><span>y</span></eui-popover>');
+    expect(bubble('popover')).toBeNull();
+  });
+
+  it('inside an open modal: Esc closes only the popover', async () => {
+    const modal = await mount('<eui-modal open title="Edit"><eui-popover content="Hint" trigger="click"><button>Hint</button></eui-popover></eui-modal>');
+    const pop = document.querySelector('eui-popover');
+    pop.querySelector('button').click();
+    await settle(pop);
+    expect(bubble('popover')).not.toBeNull();
+    let cancelled = 0;
+    modal.addEventListener('cancel', () => cancelled++);
+    esc();
+    await settle(pop);
+    expect(bubble('popover')).toBeNull();
+    expect(cancelled).toBe(0);
+    expect(modal.open).toBe(true);
+  });
+});
+
+describe('<eui-popconfirm>', () => {
+  it('opens on click: alertdialog with icon, title, description, locale buttons; focus on OK; Esc = cancel and focus back', async () => {
+    const el = await mount('<eui-popconfirm title="Delete this draft?" description="PR-0012 will be removed."><button>Delete</button></eui-popconfirm>');
+    const button = el.querySelector('button');
+    const events = [];
+    for (const name of ['confirm', 'cancel', 'open-change']) el.addEventListener(name, (e) => events.push(name === 'open-change' ? `open:${e.detail.open}` : name));
+    button.focus();
+    button.click();
+    await settle(el);
+    const root = bubble('popconfirm');
+    expect(root.getAttribute('role')).toBe('alertdialog');
+    expect(root.style.zIndex).toBe('1060');
+    expect(root.getAttribute('aria-labelledby')).toBe(part(root, 'popconfirm-title').id);
+    expect(root.getAttribute('aria-describedby')).toBe(part(root, 'popconfirm-description').id);
+    expect(part(root, 'popconfirm-title').textContent).toBe('Delete this draft?');
+    expect(part(root, 'popconfirm-icon').className).toContain('text-warning');
+    expect(part(root, 'popconfirm-icon').querySelector('svg')).not.toBeNull();
+    const [cancelBtn, okBtn] = part(root, 'popconfirm-buttons').querySelectorAll('eui-button');
+    expect(cancelBtn.textContent).toBe('Cancel');
+    expect(okBtn.textContent).toBe('OK');
+    expect(okBtn.type).toBe('primary');
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(okBtn.contains(document.activeElement)).toBe(true);
+    esc();
+    await settle(el);
+    expect(bubble('popconfirm')).toBeNull();
+    expect(document.activeElement).toBe(button);
+    expect(events).toEqual(['open:true', 'cancel', 'open:false']);
+  });
+
+  it('OK closes with confirm; danger, show-cancel, ok-text, icon="false"; locale from configure', async () => {
+    configure({ locale: { Popconfirm: { okText: 'Ya', cancelText: 'Batal' } } });
+    const el = await mount('<eui-popconfirm title="Hapus?" ok-button-props=\'{"danger":true}\' icon="trash-2"><button>Hapus</button></eui-popconfirm>');
+    el.querySelector('button').click();
+    await settle(el);
+    let root = bubble('popconfirm');
+    expect(part(root, 'popconfirm-icon').className).toContain('text-danger-strong');
+    const [cancelBtn, okBtn] = part(root, 'popconfirm-buttons').querySelectorAll('eui-button');
+    expect(cancelBtn.textContent).toBe('Batal');
+    expect(okBtn.textContent).toBe('Ya');
+    expect(okBtn.danger).toBe(true);
+    let confirmed = 0;
+    el.addEventListener('confirm', () => confirmed++);
+    okBtn.querySelector('button').click();
+    await settle(el);
+    expect(confirmed).toBe(1);
+    expect(bubble('popconfirm')).toBeNull();
+
+    const bare = await mount('<eui-popconfirm title="Sure?" icon="false" show-cancel="false" ok-text="Go"><button>Go</button></eui-popconfirm>');
+    bare.querySelector('button').click();
+    await settle(bare);
+    root = bubble('popconfirm');
+    expect(part(root, 'popconfirm-icon')).toBeNull();
+    expect(part(root, 'popconfirm-buttons').querySelectorAll('eui-button').length).toBe(1);
+    expect(part(root, 'popconfirm-buttons').textContent).toBe('Go');
+  });
+
+  it('async onConfirm: OK loading until the promise settles; a rejection keeps it open; waitUntil works too', async () => {
+    const el = await mount('<eui-popconfirm title="Approve?"><button>Approve</button></eui-popconfirm>');
+    let finish;
+    let fail;
+    el.onConfirm = () => new Promise((resolve, reject) => ((finish = resolve), (fail = reject)));
+    el.querySelector('button').click();
+    await settle(el);
+    const okBtn = () => part(bubble('popconfirm'), 'popconfirm-buttons').querySelectorAll('eui-button')[1];
+    okBtn().querySelector('button').click();
+    await settle(el);
+    expect(okBtn().loading).toBe(true);
+    fail(new Error('no'));
+    await settle(el);
+    expect(bubble('popconfirm')).not.toBeNull();
+    expect(okBtn().loading).toBe(false);
+    okBtn().querySelector('button').click();
+    await settle(el);
+    expect(okBtn().loading).toBe(true);
+    finish();
+    await settle(el);
+    expect(bubble('popconfirm')).toBeNull();
+
+    el.onConfirm = undefined;
+    let release;
+    el.addEventListener('confirm', (e) => e.detail.waitUntil(new Promise((r) => (release = r))));
+    el.querySelector('button').click();
+    await settle(el);
+    okBtn().querySelector('button').click();
+    await settle(el);
+    expect(okBtn().loading).toBe(true);
+    release();
+    await settle(el);
+    expect(bubble('popconfirm')).toBeNull();
+  });
+
+  it('disabled (or a disabled child) does not open; preventDefault on confirm keeps it open', async () => {
+    const el = await mount('<eui-popconfirm title="x" disabled><button>a</button></eui-popconfirm>');
+    el.querySelector('button').click();
+    await settle(el);
+    expect(bubble('popconfirm')).toBeNull();
+    const child = await mount('<eui-popconfirm title="x"><button disabled>b</button></eui-popconfirm>');
+    child.querySelector('span').click();
+    await settle(child);
+    expect(bubble('popconfirm')).toBeNull();
+
+    const kept = await mount('<eui-popconfirm title="x"><button>c</button></eui-popconfirm>');
+    kept.addEventListener('confirm', (e) => e.preventDefault());
+    kept.querySelector('button').click();
+    await settle(kept);
+    part(bubble('popconfirm'), 'popconfirm-buttons').querySelectorAll('eui-button')[1].querySelector('button').click();
+    await settle(kept);
+    expect(bubble('popconfirm')).not.toBeNull();
+  });
+});

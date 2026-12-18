@@ -46,8 +46,12 @@ for (const [name, component] of Object.entries(mod.components)) {
     ...meta.events.map((e) => `  '${e}': (detail: ${detailType(e)}, event: CustomEvent<${detailType(e)}>) => void;`),
     ...meta.models.map((m) => `  'update:${m.prop}': (value: ${modelType(m)}) => void;`),
   ];
+  // element methods the template ref exposes besides el / focus / blur (a form's validate(), ...)
+  const methods = Object.entries(meta.methods ?? {});
+  const exposedType = methods.length ? `${name}Exposed` : 'EuiExposed';
+  const exposed = methods.length ? `/** What a template ref on ${name} gives. */\nexport type ${name}Exposed = EuiExposed & {\n${methods.map(([m, t]) => `  ${m}: ${wcPath(t)};`).join('\n')}\n};\n` : '';
   blocks.push(
-    `/** <${meta.tag}> as a Vue component. */\nexport interface ${name}Props {\n${lines.join('\n')}\n}\n// a type alias (not an interface): Vue's EmitsOptions needs an index-signature-compatible object\nexport type ${name}Emits = {\n${emits.join('\n')}\n};\nexport declare const ${name}: DefineComponent<${name}Props, EuiExposed, {}, {}, {}, {}, {}, ${name}Emits>;`
+    `/** <${meta.tag}> as a Vue component. */\nexport interface ${name}Props {\n${lines.join('\n')}\n}\n// a type alias (not an interface): Vue's EmitsOptions needs an index-signature-compatible object\nexport type ${name}Emits = {\n${emits.join('\n')}\n};\n${exposed}export declare const ${name}: DefineComponent<${name}Props, ${exposedType}, {}, {}, {}, {}, {}, ${name}Emits>;`
   );
   names.push(name);
 }

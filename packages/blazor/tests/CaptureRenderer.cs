@@ -11,7 +11,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 /// </summary>
 sealed class CaptureRenderer : Renderer
 {
-    public CaptureRenderer() : base(new NoServices(), NullLoggerFactory.Instance) { }
+    public CaptureRenderer() : this(new NoServices()) { }
+
+    private CaptureRenderer(NoServices services) : base(services, NullLoggerFactory.Instance) => Services = services;
+
+    /// <summary>The services of the rendered components (its <see cref="NoServices.Js"/> records JavaScript calls).</summary>
+    public NoServices Services { get; }
 
     /// <summary>Attribute name to value, of the last batch (and earlier ones, unless removed).</summary>
     public Dictionary<string, object?> Attributes { get; } = new(StringComparer.Ordinal);

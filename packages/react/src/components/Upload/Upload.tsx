@@ -465,7 +465,8 @@ function Upload(props: UploadInnerProps) {
 
   const addFiles = async (picked: FileList | null) => {
     if (disabled || !picked?.length) return;
-    let files = [...picked];
+    // a drop is not limited by the file dialog: without `multiple` only one file is taken there too
+    let files = multiple ? [...picked] : [...picked].slice(0, 1);
     if (accept) {
       const rules = accept.split(',').map((r) => r.trim().toLowerCase());
       files = files.filter((f) =>

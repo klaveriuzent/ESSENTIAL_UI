@@ -9,12 +9,14 @@
  * to App.razor (or the layout) so the elements still come alive.
  *
  * openDialog / closeDialog serve IEuiDialogs (EuiDialogs.cs), openMessage / closeMessage / destroyMessages
- * serve IEuiMessages (EuiMessages.cs); both import this module.
+ * serve IEuiMessages (EuiMessages.cs), openNotification / updateNotification / closeNotification /
+ * destroyNotifications / configureNotifications serve IEuiNotifications (EuiNotifications.cs); they import
+ * this module, as does EuiTable.ExportAsync (exportTable).
  */
-import { message, modal } from './essential-ui-wc.js';
+import { message, modal, notification } from './essential-ui-wc.js';
 
 // keep in step with EventHandlers in EuiEvents.cs
-const EVENTS = ['change', 'input', 'open-change', 'close', 'after-close', 'search', 'tab-click', 'edit', 'ok', 'cancel', 'selection-change', 'row-click', 'collapse', 'reload', 'after-open-change', 'press-enter', 'send', 'retry', 'load-more', 'copied', 'navigate', 'hold-start', 'hold-cancel', 'hold-progress', 'show-size-change'];
+const EVENTS = ['change', 'input', 'open-change', 'close', 'after-close', 'search', 'tab-click', 'edit', 'ok', 'cancel', 'selection-change', 'select', 'row-click', 'collapse', 'reload', 'after-open-change', 'press-enter', 'send', 'retry', 'load-more', 'copied', 'navigate', 'hold-start', 'hold-cancel', 'hold-progress', 'show-size-change', 'expand', 'column-resize', 'confirm'];
 
 /** The detail as plain JSON data: DOM nodes and functions are left out. */
 function plain(detail) {
@@ -86,6 +88,57 @@ export function closeMessage(id) {
 /** Closes every message, or the ones with the given key. */
 export function destroyMessages(key) {
   message.destroy(key ?? undefined);
+}
+
+/** Downloads a table's rows as a file (EuiTable.ExportAsync): format csv or xlsx, the name without extension. */
+export async function exportTable(element, format, fileName, json) {
+  await customElements.whenDefined(element.localName);
+  await element.exportFile(format, fileName, JSON.parse(json));
+}
+
+// shown notifications of IEuiNotifications by id: their key
+const notifications = new Map();
+
+/** Shows (or updates) a notification; its buttons and card clicks call back into .NET through `ref`. */
+function showNotification(id, type, json, ref) {
+  const config = JSON.parse(json);
+  const key = notifications.get(id) ?? config.key ?? id;
+  const call = (method, ...args) => ref?.invokeMethodAsync(method, id, ...args).catch(() => {});
+  const actions = Array.isArray(config.actions) ? config.actions.map((a, i) => ({ ...a, onClick: () => call('OnNotificationAction', i) })) : undefined;
+  const { clickable, ...rest } = config;
+  notifications.set(id, key);
+  const show = notification[type] ?? notification.open;
+  return show({ ...rest, key, actions, onClick: clickable ? () => call('OnNotificationClick') : undefined });
+}
+
+/** Shows a notification (type: success, info, warning, error, or '' for none); resolves true when it has closed. */
+export function openNotification(id, type, json, ref) {
+  return Promise.resolve(showNotification(id, type, json, ref)).then((closed) => {
+    notifications.delete(id);
+    return closed;
+  });
+}
+
+/** Replaces a shown notification's content in place; false when it is gone. */
+export function updateNotification(id, type, json, ref) {
+  if (!notifications.has(id)) return false;
+  showNotification(id, type, json, ref);
+  return true;
+}
+
+/** Closes a notification from .NET (its handle, or the session ended). */
+export function closeNotification(id) {
+  if (notifications.has(id)) notification.destroy(notifications.get(id));
+}
+
+/** Closes every notification, or the one with the given key. */
+export function destroyNotifications(key) {
+  notification.destroy(key ?? undefined);
+}
+
+/** notification.config() from .NET. */
+export function configureNotifications(json) {
+  notification.config(JSON.parse(json));
 }
 
 // Blazor Web App (.NET 8 and later)

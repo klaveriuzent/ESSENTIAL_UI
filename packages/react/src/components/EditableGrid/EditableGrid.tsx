@@ -486,6 +486,8 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
       'aria-label': locale.cellLabel(editing.r + 1, String(column.title ?? column.key)),
       onBlur: () => finishEdit(),
       onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+        // keys that confirm or cancel an input method word (Chinese, Japanese, ...) belong to it
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         if (e.key === 'Enter') {
           e.preventDefault();
           finishEdit({ r: e.shiftKey ? -1 : 1, c: 0 });

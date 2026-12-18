@@ -31,6 +31,7 @@ public class EuiEventArgs : EventArgs
 [EventHandler("oneuiedit", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
 [EventHandler("oneuiok", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
 [EventHandler("oneuicancel", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
+[EventHandler("oneuiselect", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
 [EventHandler("oneuiselectionchange", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
 [EventHandler("oneuirowclick", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
 [EventHandler("oneuicollapse", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
@@ -46,6 +47,9 @@ public class EuiEventArgs : EventArgs
 [EventHandler("oneuiholdcancel", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
 [EventHandler("oneuiholdprogress", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
 [EventHandler("oneuishowsizechange", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
+[EventHandler("oneuiexpand", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
+[EventHandler("oneuicolumnresize", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
+[EventHandler("oneuiconfirm", typeof(EuiEventArgs), enableStopPropagation: true, enablePreventDefault: true)]
 public static class EventHandlers
 {
 }

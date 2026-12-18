@@ -1,6 +1,20 @@
 import { useState, useSyncExternalStore } from 'react';
 import { CircleAlert, CircleCheck, CircleX, Info, X } from '../../lib/icons.tsx';
-import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
+import {
+  NOTIFICATION_DEFAULTS,
+  NOTIFICATION_PARTS,
+  NOTIFICATION_PLACEMENTS,
+  NOTIFICATION_TYPES,
+  notificationDescriptionClass,
+  notificationIconClass,
+  notificationLook,
+  notificationRole,
+  notificationStackClass,
+  notificationStripClass,
+  notificationTitleClass,
+  notificationTone,
+} from '@klaveriuzent/essential-ui-core/recipes/notification.js';
+import type { NotificationPlacement, NotificationType } from '@klaveriuzent/essential-ui-core/recipes/notification.js';
 import { createToastStore, useToastLifecycle } from '../../lib/toast.ts';
 import { getDetachedIcons, pickIcons } from '../ConfigProvider/icons.ts';
 import { mergeProps, slots } from '../ConfigProvider/componentProps.ts';
@@ -9,11 +23,7 @@ import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { ToastConfig, ToastHandle, ToastItem, ToastKey, ToastProps, ToastStore } from '../../lib/toast.ts';
 import type { MouseEvent, ReactNode } from 'react';
 
-/** Kind of a notification; sets its icon and top strip color. */
-export type NotificationType = 'success' | 'info' | 'warning' | 'error';
-
-/** Screen corner (or edge) of a notification. */
-export type NotificationPlacement = 'topLeft' | 'top' | 'topRight' | 'bottomLeft' | 'bottom' | 'bottomRight';
+export type { NotificationPlacement, NotificationType };
 
 /** Parts of a notification (classNames / styles keys; data-slot="notification-<part>"). */
 export type NotificationPart = 'root' | 'strip' | 'icon' | 'content' | 'title' | 'description' | 'actions' | 'close';
@@ -102,34 +112,6 @@ export interface NotificationApi {
 
 // built-in icons; a ConfigProvider `icons` map may replace them
 const ICONS = { CircleAlert, CircleCheck, CircleX, Info, X };
-const TYPE_ICON: Record<NotificationType, keyof typeof ICONS> = { success: 'CircleCheck', info: 'Info', warning: 'CircleAlert', error: 'CircleX' };
-/** Per type: the strip along the top edge and the tinted square behind the icon. */
-const TONES: Record<NotificationType, { strip: string | null; tile: string }> = {
-  success: { strip: 'bg-success', tile: 'bg-success/10 text-success-strong dark:text-success-light' },
-  info: { strip: 'bg-primary', tile: 'bg-primary/10 text-primary-strong dark:text-primary-light' },
-  warning: { strip: 'bg-warning', tile: 'bg-warning/15 text-warning' },
-  error: { strip: 'bg-danger', tile: 'bg-danger/10 text-danger-strong dark:text-danger-light' },
-};
-const NEUTRAL: { strip: string | null; tile: string } = { strip: null, tile: 'bg-black/5 text-ink/70 dark:bg-white/10 dark:text-ink-dark/70' };
-
-const PLACEMENTS: NotificationPlacement[] = ['topLeft', 'top', 'topRight', 'bottomLeft', 'bottom', 'bottomRight'];
-
-/** Where each corner sits and which way its cards slide in / out. */
-const SPOTS: Record<NotificationPlacement, { box: string; move: string }> = {
-  topLeft: { box: 'left-0 items-start', move: '-translate-x-8' },
-  top: { box: 'inset-x-0 items-center', move: '-translate-y-4' },
-  topRight: { box: 'right-0 items-end', move: 'translate-x-8' },
-  bottomLeft: { box: 'left-0 items-start', move: '-translate-x-8' },
-  bottom: { box: 'inset-x-0 items-center', move: 'translate-y-4' },
-  bottomRight: { box: 'right-0 items-end', move: 'translate-x-8' },
-};
-// Static class strings (Tailwind only generates classes it can read in full).
-const ENTER: Record<string, string | undefined> = {
-  '-translate-x-8': 'starting:-translate-x-8',
-  'translate-x-8': 'starting:translate-x-8',
-  '-translate-y-4': 'starting:-translate-y-4',
-  'translate-y-4': 'starting:translate-y-4',
-};
 
 /** The look keys of notification.config() (className, style, classNames, styles, closeIcon) under the item's own. */
 function itemLook(config: NotificationStoreConfig, item: ToastItem<NotificationConfig>): ToastItem<NotificationConfig> {
@@ -141,12 +123,12 @@ function itemLook(config: NotificationStoreConfig, item: ToastItem<NotificationC
 function NotificationItem({
   store,
   item: own,
-  move,
+  placement,
   config,
 }: {
   store: NotificationStore;
   item: ToastItem<NotificationConfig>;
-  move: string;
+  placement: NotificationPlacement;
   config: NotificationStoreConfig;
 }) {
   const [hover, setHover] = useState(false);
@@ -156,35 +138,25 @@ function NotificationItem({
   const title = item.message ?? item.title;
   const actions = item.btn ?? item.actions;
   const I = pickIcons(ICONS, getDetachedIcons());
-  const TypeIcon = item.type ? I[TYPE_ICON[item.type]] : undefined;
+  const TypeIcon = item.type ? I[NOTIFICATION_TYPES[item.type]?.icon as keyof typeof ICONS] : undefined;
   const icon = item.icon ?? (TypeIcon && <TypeIcon />);
-  const tone = (item.type ? TONES[item.type] : undefined) ?? NEUTRAL;
+  const tone = notificationTone(item.type);
   const closable = item.closable !== false && item.closeIcon !== null && item.closeIcon !== false;
 
   return (
     <div
-      role={item.type === 'error' || item.type === 'warning' ? 'alert' : 'status'}
+      role={notificationRole(item.type)}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       onClick={item.onClick}
-      {...slot(
-        'root',
-        cx(
-        'pointer-events-auto relative flex w-96 max-w-[calc(100vw-32px)] gap-3 overflow-hidden rounded-md bg-surface p-4 text-sm text-ink shadow-lg shadow-black/10 ring-1 ring-black/5',
-        'dark:bg-surface-dark dark:text-ink-dark dark:ring-white/10',
-        'transition-[opacity,translate] duration-200 starting:opacity-0',
-        ENTER[move],
-        item.closing && cx(move, 'opacity-0'),
-        item.onClick && 'cursor-pointer'
-        )
-      )}
+      {...slot('root', notificationLook({ placement, closing: item.closing, clickable: !!item.onClick }))}
     >
-      {tone.strip && <span aria-hidden="true" {...slot('strip', cx('absolute inset-x-0 top-0 h-1', tone.strip))} />}
-      {icon && <span {...slot('icon', cx('flex size-9 shrink-0 items-center justify-center rounded-md [&_svg]:size-5', tone.tile))}>{icon}</span>}
-      <div {...slot('content', 'min-w-0 flex-1 self-center break-words')}>
-        {title && <div {...slot('title', cx('font-semibold', !!item.description && 'mb-0.5', closable && 'pr-5'))}>{title}</div>}
-        {item.description && <div {...slot('description', cx('text-ink/70 dark:text-ink-dark/70', closable && !title && 'pr-5'))}>{item.description}</div>}
-        {actions && <div {...slot('actions', 'mt-3 flex gap-2')}>{actions}</div>}
+      {tone.strip && <span aria-hidden="true" {...slot('strip', notificationStripClass(tone.strip))} />}
+      {icon && <span {...slot('icon', notificationIconClass(tone.tile))}>{icon}</span>}
+      <div {...slot('content', NOTIFICATION_PARTS.content)}>
+        {title && <div {...slot('title', notificationTitleClass({ description: !!item.description, closable }))}>{title}</div>}
+        {item.description && <div {...slot('description', notificationDescriptionClass({ title: !!title, closable }))}>{item.description}</div>}
+        {actions && <div {...slot('actions', NOTIFICATION_PARTS.actions)}>{actions}</div>}
       </div>
       {closable && (
         <button
@@ -194,10 +166,7 @@ function NotificationItem({
             e.stopPropagation();
             store.close(item.key);
           }}
-          {...slot(
-            'close',
-            'absolute top-3 right-3 flex cursor-pointer rounded p-0.5 text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-4'
-          )}
+          {...slot('close', NOTIFICATION_PARTS.close)}
         >
           {item.closeIcon ?? <I.X />}
         </button>
@@ -212,20 +181,19 @@ function NotificationHost({ store }: { store: NotificationStore }) {
   // One live region that always exists, so screen readers announce new cards.
   return (
     <div aria-live="polite">
-      {PLACEMENTS.map((placement) => {
+      {NOTIFICATION_PLACEMENTS.map((placement) => {
         const list = items.filter((i) => (i.placement ?? config.placement) === placement);
         if (!list.length) return null;
         const isTop = placement.startsWith('top');
-        const spot = SPOTS[placement];
         return (
           <div
             key={placement}
-            className={cx('pointer-events-none fixed z-[2010] flex gap-3 px-4', isTop ? 'flex-col' : 'flex-col-reverse', spot.box)}
+            className={notificationStackClass(placement)}
             style={isTop ? { top: config.top } : { bottom: config.bottom }}
           >
             {/* newest first; with flex-col-reverse that puts it nearest the bottom edge */}
             {[...list].reverse().map((item) => (
-              <NotificationItem key={item.key} store={store} item={item} move={spot.move} config={config} />
+              <NotificationItem key={item.key} store={store} item={item} placement={placement} config={config} />
             ))}
           </div>
         );
@@ -234,7 +202,7 @@ function NotificationHost({ store }: { store: NotificationStore }) {
   );
 }
 
-const store = createToastStore<NotificationConfig, NotificationStoreConfig>(NotificationHost, { placement: 'topRight', top: 24, bottom: 24, duration: 4.5, maxCount: 0 });
+const store = createToastStore<NotificationConfig, NotificationStoreConfig>(NotificationHost, { ...NOTIFICATION_DEFAULTS });
 
 const typed =
   (type: NotificationType): NotificationMethod =>

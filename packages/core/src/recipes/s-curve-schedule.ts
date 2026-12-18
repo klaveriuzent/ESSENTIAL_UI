@@ -14,9 +14,12 @@ export const SCHEDULE_TITLE = 'me-auto text-base font-semibold';
 export const SCHEDULE_LEGEND = 'flex flex-wrap items-center gap-x-4 gap-y-1 text-xs';
 /** Where the legend sits outside the bar: its own row above or below the table. */
 export const SCHEDULE_LEGEND_ROW = { top: 'mb-2', bottom: 'mt-2' } as const;
-/** The legend as a small box over the curve area (placed by the component). */
+/**
+ * The legend as a small box over the curve area (placed by the component). Its offsets add the scroll box's
+ * scrollbars (--schedule-bar-x / -y, set on the root); a printout has none.
+ */
 export const SCHEDULE_LEGEND_OVERLAY =
-  'absolute z-[12] max-w-[calc(100%-1rem)] rounded-md border border-line bg-surface/95 px-2 py-1 shadow-sm dark:border-line-dark dark:bg-surface-dark/95';
+  'absolute z-[12] max-w-[calc(100%-1rem)] rounded-md border border-line bg-surface/95 px-2 py-1 shadow-sm dark:border-line-dark dark:bg-surface-dark/95 print:[--schedule-bar-x:0px] print:[--schedule-bar-y:0px]';
 /** A legend entry: a button that hides / shows its curve, or plain text when the legend is not interactive. */
 export function scheduleLegendItemClass(interactive: boolean, off: boolean): string {
   return cx(
@@ -33,7 +36,9 @@ export const SCHEDULE_SUMMARY = 'flex flex-col gap-y-2 text-sm';
 export const SCHEDULE_SUMMARY_PLACE = { top: 'order-last basis-full', bottom: 'mt-3' } as const;
 export const SCHEDULE_SCROLL =
   'relative overflow-auto rounded-lg border border-line bg-surface dark:border-line-dark dark:bg-surface-dark print:max-h-none print:overflow-visible';
-export const SCHEDULE_TABLE = 'relative table-fixed border-separate border-spacing-0 text-[11px] leading-tight';
+// no transitions on the cells: the curve is measured from their sizes as soon as the zoom changes them (a
+// reduce-motion page gives every element a tiny transition, which would hand the measurement the old sizes)
+export const SCHEDULE_TABLE = 'relative table-fixed border-separate border-spacing-0 text-[11px] leading-tight [&_td]:transition-none [&_th]:transition-none';
 
 const EDGE = 'border-b border-e border-line dark:border-line-dark';
 /** The header block: stays at the top while the rows scroll. */
@@ -72,7 +77,7 @@ export const SCHEDULE_GROUP_CELL = 'm-px rounded-[2px] bg-primary/35 px-0.5 py-0
 /** The open / close button of a group: fills the name cell. */
 export const SCHEDULE_TOGGLE =
   'flex w-full cursor-pointer items-center gap-1 py-1 pe-1.5 text-start font-semibold hover:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary dark:hover:bg-white/10';
-export const SCHEDULE_CURVE = 'pointer-events-none absolute start-0 top-0 z-[5] overflow-visible';
+export const SCHEDULE_CURVE = 'pointer-events-none absolute start-0 top-0 z-[5] overflow-visible transition-none';
 /** The box with the numbers of the period under the pointer. */
 export const SCHEDULE_TIP =
   'pointer-events-none absolute z-[15] min-w-40 rounded-md border border-line bg-surface px-3 py-2 text-xs whitespace-nowrap shadow-lg dark:border-line-dark dark:bg-surface-dark';

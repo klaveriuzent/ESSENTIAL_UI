@@ -31,6 +31,9 @@ internal sealed class EuiFieldValidation(Action changed) : IDisposable
     /// <summary>True when the field has validation messages.</summary>
     public bool Invalid => _context is not null && _field is FieldIdentifier f && _context.GetValidationMessages(f).Any();
 
+    /// <summary>The field's validation messages (none without an edit context or expression).</summary>
+    public IEnumerable<string> Messages => _context is not null && _field is FieldIdentifier f ? _context.GetValidationMessages(f) : [];
+
     /// <summary>Tells the edit context the field changed (it validates the field).</summary>
     public void NotifyChanged()
     {

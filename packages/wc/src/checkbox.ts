@@ -19,6 +19,7 @@
  * <eui-checkbox-group>
  *   Props: options (JSON: plain values or { label, value, disabled }), value / default-value (JSON
  *   array), disabled, name (given to every checkbox, so a form post sends each checked value),
+ *   status ('error' marks every checkbox aria-invalid, like a checkbox inside an invalid form field),
  *   aria-label / aria-labelledby. Extra <eui-checkbox value="..."> children come after the options.
  *   Parts: root (data-slot="checkbox-group", role="group") and item (every checkbox's root).
  *   Events: `change` (detail { value }: the checked values in the options' order), cancelable. The
@@ -182,7 +183,7 @@ export class EuiCheckbox extends EuiElement {
       required: !group && !!p.required,
       form: p.form ?? null,
       disabled,
-      'aria-invalid': p.status === 'error' ? 'true' : null,
+      'aria-invalid': (p.status || state?.status) === 'error' ? 'true' : null,
       'aria-label': p.label ?? null,
       'aria-labelledby': p.labelledby ?? null,
       'aria-describedby': p.describedby ?? null,
@@ -216,6 +217,7 @@ export class EuiCheckboxGroup extends EuiElement implements ChoiceGroupHost {
     defaultValue: { type: 'json', attribute: 'default-value', tsType: '(string | number)[]' },
     disabled: { type: 'boolean' },
     name: { type: 'string' },
+    status: { type: 'string', tsType: "'error' | 'warning' | ''" },
     label: { type: 'string', attribute: 'aria-label' },
     labelledby: { type: 'string', attribute: 'aria-labelledby' },
   } satisfies PropDefs;
@@ -225,6 +227,7 @@ export class EuiCheckboxGroup extends EuiElement implements ChoiceGroupHost {
   declare defaultValue: (string | number)[] | undefined;
   declare disabled: boolean | undefined;
   declare name: string | undefined;
+  declare status: 'error' | 'warning' | '' | undefined;
   declare label: string | undefined;
   declare labelledby: string | undefined;
 
@@ -253,8 +256,8 @@ export class EuiCheckboxGroup extends EuiElement implements ChoiceGroupHost {
     return this._current().some((v) => sameValue(v, value));
   }
 
-  _memberState(): { disabled: boolean; name: string | undefined; classNames: PartClassNames | undefined; styles: PartStyles | undefined } {
-    return { disabled: !!this.prop('disabled'), name: this.prop('name'), classNames: this.prop('classNames'), styles: this.prop('styles') };
+  _memberState(): { disabled: boolean; name: string | undefined; classNames: PartClassNames | undefined; styles: PartStyles | undefined; status: string | undefined } {
+    return { disabled: !!this.prop('disabled'), name: this.prop('name'), classNames: this.prop('classNames'), styles: this.prop('styles'), status: this.prop('status') };
   }
 
   /** A member was toggled: the values with or without it, in the options' order. */

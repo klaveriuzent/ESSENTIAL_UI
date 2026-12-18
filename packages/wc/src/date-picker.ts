@@ -97,6 +97,23 @@ export function syncProxy(input: HTMLInputElement, { name, value, required, disa
   if (input.value !== value) input.value = value;
 }
 
+/**
+ * Follows a reset of the picker's form (its `form` attribute, else the form around it): once the
+ * browser has reset the fields, `restore()` puts the starting value back. Returns the listener to
+ * add on connect and remove on disconnect (capture phase on the document).
+ */
+export function formResetListener(el: EuiElement, restore: () => void): (e: Event) => void {
+  return (e: Event) => {
+    const id = el.prop('form');
+    const form = typeof id === 'string' && id ? document.getElementById(id) : el.closest('form');
+    if (!form || e.target !== form) return;
+    // the browser resets the fields after the event (and not at all when it is cancelled)
+    setTimeout(() => {
+      if (!e.defaultPrevented) restore();
+    }, 0);
+  };
+}
+
 /** Options of popupListeners(). */
 export interface PopupListenerOptions {
   /** true for a press inside the picker (field or popup) */
@@ -240,6 +257,8 @@ export class EuiDatePicker extends EuiElement {
   declare _extraNodes: Node[];
   /** removes the popup listeners */
   declare _off: (() => void) | undefined;
+  /** follows a reset of the form */
+  declare _onReset: ((e: Event) => void) | undefined;
   /** true: the calendar field was built, false: the browser input */
   declare _mode: boolean | undefined;
   declare _root: HTMLSpanElement | undefined;
@@ -269,7 +288,19 @@ export class EuiDatePicker extends EuiElement {
     super.attributeChangedCallback(name);
   }
 
+  override connected(): void {
+    // a form reset goes back to the starting value (the value attribute, else default-value)
+    this._onReset ??= formResetListener(this, () => {
+      delete this._own.value;
+      this._close(false);
+      this._seen = undefined;
+      this.requestUpdate();
+    });
+    document.addEventListener('reset', this._onReset, true);
+  }
+
   override disconnected(): void {
+    if (this._onReset) document.removeEventListener('reset', this._onReset, true);
     this._close(false);
   }
 

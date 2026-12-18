@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { arrowStyle, computePosition } from '@klaveriuzent/essential-ui-core/floating.js';
+import { DROPDOWN_PARTS, dropdownItemClass, dropdownSubmenuClass } from '@klaveriuzent/essential-ui-core/recipes/dropdown.js';
 import { inNestedPopup, useEscapeLayer } from '../../lib/overlay.ts';
 import Button from '../Button/Button.tsx';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
@@ -200,15 +201,7 @@ const DEFAULT_LOCALE = { more: 'More actions' };
  * Menu items: { key, label, icon?, danger?, disabled?, extra?, children? } | { type: 'divider' } | { type: 'group', label, children }
  */
 
-const itemClass = (danger: boolean | undefined, active: boolean | undefined, disabled: boolean | undefined) =>
-  cx(
-    'flex w-full items-center gap-2 rounded px-3 py-1.5 text-left whitespace-nowrap transition-colors outline-none [&_svg]:size-4 [&_svg]:shrink-0',
-    disabled
-      ? 'cursor-not-allowed opacity-40'
-      : danger
-        ? 'cursor-pointer text-danger dark:text-danger-light hover:bg-danger/10 focus-visible:bg-danger/10'
-        : cx('cursor-pointer hover:bg-black/5 focus-visible:bg-black/5 dark:hover:bg-white/10 dark:focus-visible:bg-white/10', active && 'bg-primary/10 font-medium text-primary-strong dark:text-primary-light')
-  );
+const itemClass = dropdownItemClass;
 
 // Items of this menu level, including those inside a type: 'group', but not those of a submenu.
 const LEVEL_ITEMS = [':scope > li > [role=menuitem]', ':scope > li > ul[role=group] > li > [role=menuitem]']
@@ -258,20 +251,17 @@ function MenuList({ items, menu, selectedKeys, onPick, parentKeys = [], nested =
       onKeyDown={onMenuKeyDown}
       {...slot(
         'menu',
-        cx(
-          'min-w-40 rounded-md border border-line bg-surface p-1 text-sm text-ink shadow-lg dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark',
-          nested && cx('absolute top-0', fit.left ? 'right-full mr-1' : 'left-full ml-1')
-        ),
+        nested ? dropdownSubmenuClass(fit.left) : DROPDOWN_PARTS.menu,
         nested && fit.top ? { top: fit.top } : undefined
       )}
     >
       {items.map((item, i) => {
         if (!item) return null;
-        if (item.type === 'divider') return <li key={`d-${i}`} role="separator" {...slot('divider', 'my-1 border-t border-line dark:border-line-dark')} />;
+        if (item.type === 'divider') return <li key={`d-${i}`} role="separator" {...slot('divider', DROPDOWN_PARTS.divider)} />;
         if (item.type === 'group') {
           return (
             <li key={item.key ?? `g-${i}`} role="presentation" {...slot('group')}>
-              <div {...slot('group-title', 'px-3 pt-2 pb-1 text-xs text-ink/65 dark:text-ink-dark/65')}>{item.label}</div>
+              <div {...slot('group-title', DROPDOWN_PARTS.groupTitle)}>{item.label}</div>
               <ul role="group">
                 {item.children?.map((child) => (
                   <MenuEntry key={child.key} item={child} menu={menu} selectedKeys={selectedKeys} onPick={onPick} parentKeys={parentKeys} openSub={openSub} setOpenSub={setOpenSub} slot={slot} />
@@ -296,7 +286,7 @@ function MenuEntry({ item, menu, selectedKeys, onPick, parentKeys, openSub, setO
   return (
     <li
       role="presentation"
-      className="relative"
+      className={DROPDOWN_PARTS.entry}
       onMouseEnter={() => {
         setByKeyboard(false);
         setOpenSub(hasChildren ? item.key : null);
@@ -326,9 +316,9 @@ function MenuEntry({ item, menu, selectedKeys, onPick, parentKeys, openSub, setO
         {...slot('item', itemClass(item.danger, selectedKeys?.includes(item.key), item.disabled))}
       >
         {item.icon}
-        <span {...slot('label', 'flex-1')}>{item.label}</span>
-        {item.extra && <span {...slot('extra', 'ml-4 text-xs text-ink/65 dark:text-ink-dark/65')}>{item.extra}</span>}
-        {hasChildren && <ChevronRight className="!size-3.5 text-ink/65 dark:text-ink-dark/65" />}
+        <span {...slot('label', DROPDOWN_PARTS.label)}>{item.label}</span>
+        {item.extra && <span {...slot('extra', DROPDOWN_PARTS.extra)}>{item.extra}</span>}
+        {hasChildren && <ChevronRight className={DROPDOWN_PARTS.submenuIcon} />}
       </button>
       {hasChildren && open && (
         <div
@@ -475,7 +465,7 @@ export default function Dropdown(props: DropdownProps) {
       <span
         {...rest}
         ref={triggerRef}
-        {...slot('root', 'inline-flex')}
+        {...slot('root', DROPDOWN_PARTS.root)}
         onMouseEnter={hoverOpen}
         onMouseLeave={hoverClose}
         onClick={(e) => {
@@ -509,10 +499,10 @@ export default function Dropdown(props: DropdownProps) {
             ref={popupRef}
             onMouseEnter={() => triggers.includes('hover') && clearTimeout(hoverTimer.current)}
             onMouseLeave={hoverClose}
-            {...slot('popup', 'z-[1050] transition-opacity duration-100 starting:opacity-0', { position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999 })}
+            {...slot('popup', DROPDOWN_PARTS.popup, { position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999 })}
           >
             {arrow && pos && (
-              <span aria-hidden="true" {...slot('arrow', cx(arrowStyle(pos).className, 'border border-line bg-surface dark:border-line-dark dark:bg-surface-dark'), arrowStyle(pos, 10).style)} />
+              <span aria-hidden="true" {...slot('arrow', cx(arrowStyle(pos).className, DROPDOWN_PARTS.arrow), arrowStyle(pos, 10).style)} />
             )}
             {/* positioned, so it paints over the inner half of the arrow */}
             <div className="relative">{render ? render(menuNode) : menuNode}</div>
@@ -549,7 +539,7 @@ function DropdownButton({
   const locale = useComponentLocale('Dropdown', DEFAULT_LOCALE, localeProp);
   return (
     // className / style belong to the whole button group (before, they landed on the arrow button's wrapper only)
-    <span className={cx('inline-flex [&>*:first-child]:rounded-r-none [&>*:last-child_button]:-ml-px [&>*:last-child_button]:rounded-l-none', className)} style={style}>
+    <span className={cx(DROPDOWN_PARTS.buttonGroup, className)} style={style}>
       <Button type={type} danger={danger} size={size} disabled={disabled} loading={loading} onClick={onClick}>
         {children}
       </Button>

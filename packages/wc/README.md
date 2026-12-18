@@ -88,6 +88,10 @@ In a Tailwind v4 app, instead of `style.css`:
 - **Messages**: `message.success('Saved')` (also `info`, `warning`, `error`, `loading`; `message.open({...})`,
   `message.config({...})`, `message.destroy()`) shows a short notice at the top of the page and returns a
   handle: call it to close, or `await` it to wait until it closes.
+- **Notifications**: `notification.success({ message, description })` (also `info`, `warning`, `error`,
+  `open`; `notification.config({...})`, `notification.destroy()`) shows a card in a corner of the screen
+  (`placement`), with `actions` buttons, `duration` (0 = stays), `key` (update in place), `pauseOnHover` and
+  `showProgress`; it returns the same kind of handle.
 
 Each element's source file starts with a comment listing its attributes, slots, events, methods, parts and
 form behaviour.
@@ -109,16 +113,23 @@ form behaviour.
 | `<eui-switch>` | Switch |
 | `<eui-select>` | Select |
 | `<eui-date-picker>`, `<eui-range-picker>` | DatePicker, DatePicker.RangePicker |
+| `<eui-form>`, `<eui-form-item>` | Form, Form.Item |
 | `<eui-table>` | Table |
 | `<eui-modal>` (+ `modal.confirm` and friends) | Modal |
 | `<eui-drawer>` | Drawer |
 | `<eui-config-provider>` (+ `configure()`) | ConfigProvider |
 | `<eui-chat>`, `<eui-conversations>` | Chat, Conversations |
 | `<eui-tooltip>` | Tooltip |
+| `<eui-popover>` | Popover |
+| `<eui-popconfirm>` | Popconfirm |
+| `<eui-dropdown>`, `<eui-dropdown-button>` | Dropdown, Dropdown.Button |
 | `<eui-spin>` | Spin |
 | `<eui-empty>` | Empty |
 | `<eui-pagination>` | Pagination |
 | `message.success / info / warning / error / loading` (no element) | Message |
+| `notification.open / success / info / warning / error` (no element) | Notification |
+| `<eui-steps>` | Steps |
+| `<eui-breadcrumb>` | Breadcrumb |
 | `<eui-anchor>` | Anchor |
 | `<eui-ribbon>` | Badge.Ribbon |
 | `<eui-background>` | Background |

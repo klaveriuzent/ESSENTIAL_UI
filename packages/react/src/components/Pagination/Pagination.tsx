@@ -93,6 +93,9 @@ const DEFAULT_LOCALE = {
   prevText: 'Previous',
   nextText: 'Next',
   pageOf: (current: number, count: number) => `Page ${current} of ${count}`,
+  // accessible names of the <nav> and of the simple form's page field
+  ariaLabel: 'Pagination',
+  pageLabel: 'Page',
 };
 
 /** Ellipsis that turns into a double arrow on hover. */
@@ -242,7 +245,7 @@ export default function Pagination(props: PaginationProps) {
 
   return (
     <nav
-      aria-label="Pagination"
+      aria-label={locale.ariaLabel}
       {...rest}
       {...slot('root', paginationRootClass({ align, disabled }))}
     >
@@ -269,7 +272,7 @@ export default function Pagination(props: PaginationProps) {
             onPressEnter={jumpTo}
             onBlur={jumpTo}
             disabled={disabled}
-            aria-label="Page"
+            aria-label={locale.pageLabel}
             className="w-12 text-center"
           />
           <span className="text-ink/65 dark:text-ink-dark/65">/</span>

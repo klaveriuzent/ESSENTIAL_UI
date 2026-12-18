@@ -47,7 +47,15 @@
  * its own parts: prev, next, item, item-active,
  * jump, total, page-of).
  *
- * Not in this element yet (React only): virtual scrolling, groupBy, filterRow, column chooser, the
+ * Virtual scrolling: `virtual` (bare attribute, true, or { rowHeight, overscan }) draws only the rows in
+ * view plus `overscan` (8) above and below, for tens of thousands of rows (usually with pagination
+ * false). It needs scroll.y (480 when missing). Rows are measured once shown, so expanded rows may be
+ * taller; rowHeight is the first guess. Selection, select all (every row of the page), expanded rows,
+ * summary, resizable and fixed columns work as usual; slot="cell-*" content is placed only while its row
+ * is drawn; the row holding the focus stays drawn when it scrolls out; the <table> gets aria-rowcount
+ * and each row aria-rowindex. column.onCell rowSpan does not suit it (as in React).
+ *
+ * Not in this element yet (React only): groupBy, filterRow, column chooser, the
  * export button and print, onHeaderRow / onHeaderCell, the pager's size changer, quick jumper and
  * simple mode.
  */
@@ -74,6 +82,7 @@ import {
 import { PAGINATION_PARTS, paginationLook, paginationRootClass } from '@klaveriuzent/essential-ui-core/recipes/pagination.js';
 import { CHOICE_PARTS, choiceInputClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
 import { columnKey, defaultCompare, getValue, toCsv, toXlsxSheet } from '@klaveriuzent/essential-ui-core/Table/tableUtils.js';
+import { averageHeight, buildOffsets, visibleRange } from '@klaveriuzent/essential-ui-core/Table/virtualUtils.js';
 import { downloadBytes, writeXlsx } from '@klaveriuzent/essential-ui-core/xlsx/xlsx.js';
 import { pageItems } from '@klaveriuzent/essential-ui-core/Pagination/pageItems.js';
 import { slots } from '@klaveriuzent/essential-ui-core/slots.js';
@@ -282,6 +291,24 @@ interface TableView {
   /** the table's width while resized columns lock it (null: follows its container) */
   tableWidth: () => number | null;
 }
+/** The virtual window of the last render (read again on scroll). */
+interface VirtualWindow {
+  offsets: Float64Array;
+  start: number;
+  end: number;
+  overscan: number;
+  /** scroll.y, for the viewport height before the table is laid out */
+  height: number;
+  /** height assumed for rows not measured yet */
+  guess: number;
+}
+/** One body item: a row, or the expanded row under it. */
+interface BodyItem {
+  record: unknown;
+  index: number;
+  key: string | number;
+  expanded: boolean;
+}
 /** Key -> wrapper of slotted content (cell or expanded row) placed into rebuilt cells. */
 type SlotHosts = Map<string, HTMLElement>;
 /** Options of _choice(). */
@@ -305,6 +332,11 @@ interface PagerOptions {
 }
 
 const ROW_ESTIMATE_CELL = 48; // width of the selection column, as in React
+/** First guess of a row's height per size, before rows are measured (virtual), as in React. */
+const ROW_HEIGHT: Record<string, number> = { large: 47, middle: 39, small: 31 };
+
+/** Key of a body item in the virtual window (and of its measured height). */
+const vkeyOf = (it: BodyItem) => `${it.expanded ? 'x' : 'r'}:${String(it.key)}`;
 
 /** Text or nodes as children. */
 const content = (v: unknown): (Node | string)[] => (v === null || v === undefined || v === false ? [] : Array.isArray(v) ? v.flatMap(content) : [v instanceof Node ? v : String(v)]);
@@ -339,6 +371,7 @@ export class EuiTable extends EuiElement {
     expandable: { type: 'json', tsType: "boolean | import('./table.js').TableExpandable" },
     summary: { type: 'json', tsType: "import('./table.js').TableSummary" },
     resizable: { type: 'json', tsType: 'boolean | { fit?: boolean }' },
+    virtual: { type: 'json', tsType: 'boolean | { rowHeight?: number; overscan?: number }' },
     title: { type: 'string', consume: true },
     label: { type: 'string', attribute: 'aria-label' },
     labelledby: { type: 'string', attribute: 'aria-labelledby' },
@@ -363,6 +396,7 @@ export class EuiTable extends EuiElement {
   declare expandable: boolean | TableExpandable | undefined;
   declare summary: TableSummary | undefined;
   declare resizable: boolean | { fit?: boolean } | undefined;
+  declare virtual: boolean | { rowHeight?: number; overscan?: number } | undefined;
   declare label: string | undefined;
   declare labelledby: string | undefined;
 
@@ -416,6 +450,16 @@ export class EuiTable extends EuiElement {
   declare _drag: (() => void) | null;
   /** wrappers of slotted cell / expanded-row content, by slot name */
   declare _hosts: SlotHosts;
+  /** virtual: measured row heights by item key ('r:{rowKey}' / 'x:{rowKey}'), for this data */
+  declare _heights: Map<string, number>;
+  declare _heightsFor: unknown[] | undefined;
+  /** virtual: the window of the last render (null: not virtual) */
+  declare _win: VirtualWindow | null | undefined;
+  declare _frame: number | undefined;
+  declare _vro: ResizeObserver | null | undefined;
+  /** the next render only moves the virtual window: the filtered, sorted rows of the last one still hold */
+  declare _reuse: boolean | undefined;
+  declare _rowsMemo: unknown[] | undefined;
 
   constructor() {
     super();
@@ -432,6 +476,7 @@ export class EuiTable extends EuiElement {
     this._frozen = null;
     this._drag = null;
     this._hosts = new Map();
+    this._heights = new Map();
   }
 
   override disconnected(): void {
@@ -439,6 +484,15 @@ export class EuiTable extends EuiElement {
     this._drag?.();
     this._ro?.disconnect();
     this._ro = null;
+    this._vro?.disconnect();
+    this._vro = null;
+    if (this._frame) cancelAnimationFrame(this._frame);
+  }
+
+  override requestUpdate(): void {
+    // any change other than a scroll works the rows out again
+    this._reuse = false;
+    super.requestUpdate();
   }
 
   /** A JSON flag prop: also on as a bare attribute (<eui-table resizable>). */
@@ -510,26 +564,35 @@ export class EuiTable extends EuiElement {
 
     // remember the focused control, so it can be focused again after the parts are rebuilt
     const active = document.activeElement as Keyed | null;
-    const focusKey = active && this.contains(active) ? active._euiKey : undefined;
+    const inside = !!active && this.contains(active);
+    const focusKey = inside ? active?._euiKey : undefined;
+    // virtual: the body row holding the focus stays drawn when it scrolls out
+    const focusRow = inside && this._win ? ((active?.closest('tr[data-vkey]') as HTMLElement | null)?.dataset.vkey ?? null) : null;
 
-    // --- data pipeline: filter -> sort -> page (as in React)
-    let rows = data.filter((record) =>
-      cols.every((c) => {
-        const chosen = this._filters[c._key];
-        if (chosen?.length && c.filters) {
-          const test = typeof c.onFilter === 'function' ? c.onFilter : (v: unknown, r: unknown) => getValue(r, c.dataIndex) === v;
-          if (!chosen.some((v) => test(v, record))) return false;
-        }
-        return true;
-      })
-    );
+    // --- data pipeline: filter -> sort -> page (as in React); a scroll of the virtual window keeps the rows
     const sorter = this._sorter;
-    const sortCol = sorter && cols.find((c) => c._key === sorter.columnKey);
-    if (sortCol) {
-      const cmp = typeof sortCol.sorter === 'function' ? sortCol.sorter : (a: unknown, b: unknown) => defaultCompare(getValue(a, sortCol.dataIndex), getValue(b, sortCol.dataIndex));
-      const dir = sorter.order === 'descend' ? -1 : 1;
-      rows = [...rows].sort((a, b) => dir * cmp(a, b));
+    let rows: unknown[];
+    if (this._reuse && this._rowsMemo) rows = this._rowsMemo;
+    else {
+      rows = data.filter((record) =>
+        cols.every((c) => {
+          const chosen = this._filters[c._key];
+          if (chosen?.length && c.filters) {
+            const test = typeof c.onFilter === 'function' ? c.onFilter : (v: unknown, r: unknown) => getValue(r, c.dataIndex) === v;
+            if (!chosen.some((v) => test(v, record))) return false;
+          }
+          return true;
+        })
+      );
+      const sortCol = sorter && cols.find((c) => c._key === sorter.columnKey);
+      if (sortCol) {
+        const cmp = typeof sortCol.sorter === 'function' ? sortCol.sorter : (a: unknown, b: unknown) => defaultCompare(getValue(a, sortCol.dataIndex), getValue(b, sortCol.dataIndex));
+        const dir = sorter.order === 'descend' ? -1 : 1;
+        rows = [...rows].sort((a, b) => dir * cmp(a, b));
+      }
     }
+    this._reuse = false;
+    this._rowsMemo = rows;
     const pagination: TablePagination | null = p.pagination === false ? null : { ...(p.pagination && typeof p.pagination === 'object' ? p.pagination : {}) };
     const pageSize = pagination?.pageSize ?? pagination?.defaultPageSize ?? 10;
     const total = rows.length;
@@ -643,7 +706,10 @@ export class EuiTable extends EuiElement {
     }
 
     this.applyPart(this._container, part('container', tableContainerClass({ bordered, hasTitle, hasFooter })));
-    const scrollY = p.scrollConfig?.y;
+    // virtual scrolling: the body draws only the rows in view (see the body below)
+    const vt = this._flag(p.virtual, 'virtual');
+    const vopt = vt ? (typeof vt === 'object' ? vt : {}) : null;
+    const scrollY = p.scrollConfig?.y ?? (vopt ? 480 : undefined);
     this.applyPart(this._scroll, part('scroll', TABLE_PARTS.scroll, scrollY ? { maxHeight: scrollY } : undefined));
     const minWidth = p.scrollConfig?.x === true ? 'max-content' : p.scrollConfig?.x;
     this.applyPart(this._table, part('table', tableClass({ detached }), { minWidth, ...(detached ? { width: detachedWidth, tableLayout: 'fixed' } : {}) }));
@@ -760,6 +826,8 @@ export class EuiTable extends EuiElement {
     const colCount = cols.length + lead;
     const used = new Set<string>();
     const trs: HTMLElement[] = [];
+    let win: VirtualWindow | null = null;
+    let rowCount: number | null = null;
     if (pageData.length === 0) {
       const td = h('td', { attrs: { colspan: colCount } }, [this._empty(texts.emptyText)]);
       this.applyPart(td, part('empty', TABLE_PARTS.empty));
@@ -780,13 +848,13 @@ export class EuiTable extends EuiElement {
         return (rowCls[k] ??= part('row', tableRowClass({ selected, stripe, clickable })).className ?? '');
       };
       const rowStyle = styles?.row;
-      pageData.forEach((record, i) => {
-        const key = getKey(record);
+      const expandedSet = new Set(expandedKeys);
+      const buildRow = (record: unknown, i: number, key: string | number): HTMLElement => {
         const selected = selectedSet.has(key);
         const rowProps: TableRowProps = (typeof p.onRow === 'function' && p.onRow(record, i)) || {};
         const rowClass = typeof p.rowClassName === 'function' ? p.rowClassName(record, i) : p.rowClassName;
         const expandableRow = canExpand(record, key);
-        const expanded = expandableRow && expandedKeys.includes(key);
+        const expanded = expandableRow && expandedSet.has(key);
         const byClick = expandableRow && !!exp?.expandRowByClick;
         const toggle = () => exp && this._toggleExpand(exp, record, key);
         const tr = h('tr', {
@@ -858,19 +926,66 @@ export class EuiTable extends EuiElement {
           );
           tr.append(td);
         });
-        trs.push(tr);
-        if (expanded) {
-          const slotName = `expanded-${String(key)}`;
-          const kids = typeof exp?.expandedRowRender === 'function' ? content(exp.expandedRowRender(record, i, 0, true)) : [this._slotHost(slotName, used)];
-          const td = h('td', { attrs: { colspan: colCount } }, kids);
-          this.applyPart(td, expandedCell);
-          const row = h('tr', {}, [td]);
-          this.applyPart(row, expandedRow);
-          trs.push(row);
-        }
+        return tr;
+      };
+      const buildExpanded = (record: unknown, i: number, key: string | number): HTMLElement => {
+        const slotName = `expanded-${String(key)}`;
+        const kids = typeof exp?.expandedRowRender === 'function' ? content(exp.expandedRowRender(record, i, 0, true)) : [this._slotHost(slotName, used)];
+        const td = h('td', { attrs: { colspan: colCount } }, kids);
+        this.applyPart(td, expandedCell);
+        const row = h('tr', {}, [td]);
+        this.applyPart(row, expandedRow);
+        return row;
+      };
+      // body items: each row, and the expanded row under it
+      const items: BodyItem[] = [];
+      pageData.forEach((record, index) => {
+        const key = getKey(record);
+        items.push({ record, index, key, expanded: false });
+        if (exp && expandedSet.has(key) && canExpand(record, key)) items.push({ record, index, key, expanded: true });
       });
+      const build = (n: number) => {
+        const it = items[n];
+        const tr = it.expanded ? buildExpanded(it.record, it.index, it.key) : buildRow(it.record, it.index, it.key);
+        if (vopt) setAttrs(tr, { 'data-vkey': vkeyOf(it), 'aria-rowindex': n + 2 });
+        return tr;
+      };
+      if (!vopt) for (let n = 0; n < items.length; n++) trs.push(build(n));
+      else {
+        // virtual: the rows in view (plus overscan), spacer rows for the others (React's window logic, from core)
+        if (this._heightsFor !== data) {
+          this._heights.clear();
+          this._heightsFor = data;
+        }
+        const guess = vopt.rowHeight ?? averageHeight(this._heights, ROW_HEIGHT[p.size] ?? 47);
+        const offsets = buildOffsets(items.map((it) => this._heights.get(vkeyOf(it)) ?? guess));
+        const overscan = vopt.overscan ?? 8;
+        const height = Number.parseFloat(String(scrollY)) || 480;
+        const view = this._viewport(height);
+        const { start, end } = visibleRange(offsets, view.top, view.height, overscan);
+        win = { offsets, start, end, overscan, height, guess };
+        const show: number[] = [];
+        for (let n = start; n < end; n++) show.push(n);
+        const pinned = focusRow ? items.findIndex((it) => vkeyOf(it) === focusRow) : -1;
+        if (pinned >= 0 && (pinned < start || pinned >= end)) show.splice(pinned < start ? 0 : show.length, 0, pinned);
+        let at = 0;
+        const gap = (to: number) => {
+          const px = offsets[to] - offsets[at];
+          if (px > 0) trs.push(h('tr', { attrs: { 'aria-hidden': 'true' } }, [h('td', { attrs: { colspan: colCount }, style: { height: px, padding: 0, border: 0 } })]));
+        };
+        for (const n of show) {
+          gap(n);
+          trs.push(build(n));
+          at = n + 1;
+        }
+        gap(items.length);
+        rowCount = items.length + 1;
+      }
     }
+    this._win = win;
     this._tbody.replaceChildren(...trs);
+    setAttrs(this._table, { 'aria-rowcount': rowCount });
+    setAttrs(this._headRow, { 'aria-rowindex': win ? 1 : null });
     // slotted cells / expanded rows not on this page wait out of the page
     for (const name of this._hosts.keys()) {
       if (used.has(name)) continue;
@@ -922,9 +1037,22 @@ export class EuiTable extends EuiElement {
     if (!p.loading && this._loading.parentNode) this._loading.remove();
 
     // focus back on the rebuilt control
+    // (preventScroll: a focused row kept drawn while scrolled out must not pull the view back)
     if (focusKey) {
       const again = [...root.querySelectorAll<HTMLElement>('button, input, [role="separator"]')].find((el) => (el as Keyed)._euiKey === focusKey);
-      again?.focus();
+      again?.focus({ preventScroll: true });
+    } else if (inside && active && active !== document.activeElement && active.isConnected && this.contains(active)) {
+      // slotted content moved into a rebuilt cell
+      (active as unknown as HTMLElement).focus?.({ preventScroll: true });
+    }
+
+    // virtual: measure the rows just drawn, follow the viewport
+    if (win) {
+      this._measureRows(win);
+      if (!this._vro && typeof ResizeObserver !== 'undefined') {
+        this._vro = new ResizeObserver(() => this._checkWindow());
+        this._vro.observe(this._scroll);
+      }
     }
 
     // the popup's filter list follows the column (closed when its column went away)
@@ -1318,8 +1446,55 @@ export class EuiTable extends EuiElement {
   }
 
   _onScroll(): void {
+    if (this._win) {
+      if (this._frame) cancelAnimationFrame(this._frame);
+      this._frame = requestAnimationFrame(() => {
+        this._frame = 0;
+        this._checkWindow();
+      });
+    }
     if (!this._view?.cols.some((c) => c.fixed)) return;
     if (!this._updatePing()) this.requestUpdate();
+  }
+
+  // ---------- virtual scrolling
+
+  /** The body's part of the viewport: { top, height } below the sticky header. */
+  _viewport(fallback: number): { top: number; height: number } {
+    const el = this._scroll;
+    const head = this._thead.offsetHeight || 0;
+    return { top: el.scrollTop - head, height: (el.clientHeight || fallback) - head };
+  }
+
+  /** Renders again for a moved window, reusing the filtered, sorted rows. */
+  _moveWindow(): void {
+    if (this._queued) return; // a render is coming anyway
+    this.requestUpdate();
+    this._reuse = true;
+  }
+
+  /** Renders again when the rows in view are not the ones drawn. */
+  _checkWindow(): void {
+    const w = this._win;
+    if (!w || !this.isConnected) return;
+    const v = this._viewport(w.height);
+    const r = visibleRange(w.offsets, v.top, v.height, w.overscan);
+    if (r.start !== w.start || r.end !== w.end) this._moveWindow();
+  }
+
+  /** Stores the heights of the rows drawn; a row not as tall as assumed lays the window out again. */
+  _measureRows(w: VirtualWindow): void {
+    let changed = false;
+    for (const tr of this._tbody.children as HTMLCollectionOf<HTMLElement>) {
+      const k = tr.dataset.vkey;
+      const px = k ? tr.offsetHeight : 0;
+      if (!k || !px) continue;
+      // (1px either way is rounding, not worth a new layout)
+      if (Math.abs(px - (this._heights.get(k) ?? w.guess)) > 1) changed = true;
+      this._heights.set(k, px);
+    }
+    if (changed) this._moveWindow();
+    else this._checkWindow();
   }
 }
 

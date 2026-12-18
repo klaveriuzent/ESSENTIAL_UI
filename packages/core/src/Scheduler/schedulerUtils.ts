@@ -116,8 +116,9 @@ export function buildSlots(startHour = 8, endHour = 17, slotMinutes = 30): Slot[
 export function slotRange(day: Date, a: number, b: number, startHour: number, slotMinutes: number): [Date, Date] {
   const lo = Math.min(a, b);
   const hi = Math.max(a, b);
-  const base = new Date(day.getFullYear(), day.getMonth(), day.getDate(), startHour);
-  return [new Date(base.getTime() + lo * slotMinutes * MIN), new Date(base.getTime() + (hi + 1) * slotMinutes * MIN)];
+  // wall-clock minutes (the Date constructor carries them over), so a daylight saving change keeps the labels
+  const at = (m: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), startHour, m);
+  return [at(lo * slotMinutes), at((hi + 1) * slotMinutes)];
 }
 
 /** Events with start / end as Dates; events without a valid range are dropped, end before start is swapped. */

@@ -25,11 +25,13 @@ import { mergeProps, slots } from '@klaveriuzent/essential-ui-core/slots.js';
 import { CircleAlert, CircleCheck, CircleX, Info, Loader2 } from '@klaveriuzent/essential-ui-core/icons.js';
 import { applyPart, h, setAttrs, setStyle, svgIcon } from './dom.ts';
 import type { IconShapes } from './dom.ts';
+import { createToasts } from './toast.ts';
+import type { ToastHandle, ToastItem, ToastKey } from './toast.ts';
 
 export type { MessageType };
 
 /** Key of a message: given by the caller (to update or close it later) or made up. */
-export type MessageKey = string | number;
+export type MessageKey = ToastKey;
 
 /** message.open(config), or the object form of message.success(...) and the others. */
 export interface MessageConfig {
@@ -66,7 +68,7 @@ export interface MessageGlobalConfig {
 }
 
 /** What the functions return: call it to close the message; await it to know when it closed (true). */
-export type MessageHandle = (() => void) & PromiseLike<boolean>;
+export type MessageHandle = ToastHandle;
 
 /** message.success / info / warning / error / loading: (content, duration?, onClose?) or (config). */
 export type MessageMethod = (content: string | Node | MessageConfig, duration?: number | (() => void), onClose?: () => void) => MessageHandle;
@@ -88,41 +90,9 @@ export interface MessageApi {
 
 const ICONS: Record<string, IconShapes> = { CircleAlert, CircleCheck, CircleX, Info, Loader2 };
 
-interface Item {
-  key: MessageKey;
-  config: MessageConfig;
-  el: HTMLDivElement;
-  closing: boolean;
-  timer: ReturnType<typeof setTimeout> | undefined;
-  resolve: ((closed: boolean) => void)[];
-}
-
-let seq = 0;
 let settings: Required<Pick<MessageGlobalConfig, 'top' | 'duration' | 'maxCount'>> & MessageGlobalConfig = { ...MESSAGE_DEFAULTS };
-let host: HTMLDivElement | null = null;
-const items = new Map<MessageKey, Item>();
-// messages opened before the live region was in the page wait a moment (in order), so screen readers
-// already know the (empty) region when the text arrives and announce it; null once it is there
-let queue: [MessageConfig, MessageKey, ((closed: boolean) => void)][] | null = null;
 
-/** The live region in <body> (made again when the page removed it). */
-function stack(): HTMLDivElement {
-  if (!host || !host.isConnected) {
-    host = h('div', { className: MESSAGE_PARTS.host, attrs: { 'aria-live': 'polite', 'data-eui-message': '' } });
-    document.body.append(host);
-    items.clear();
-    queue = [];
-    setTimeout(() => {
-      const pending = queue ?? [];
-      queue = null;
-      for (const [config, key, resolve] of pending) add(config, key, resolve);
-    }, 100);
-  }
-  setStyle(host, { top: settings.top });
-  return host;
-}
-
-function draw(item: Item): void {
+function draw(item: ToastItem<MessageConfig>): void {
   const { className, style, classNames, styles } = settings;
   const own = item.config;
   const look = className || style || classNames || styles ? mergeProps({ className, style, classNames, styles }, own) : own;
@@ -145,81 +115,20 @@ function draw(item: Item): void {
   el.replaceChildren(...kids);
 }
 
-function startTimer(item: Item): void {
-  clearTimeout(item.timer);
-  const duration = item.config.duration ?? settings.duration;
-  if (!item.closing && duration > 0) item.timer = setTimeout(() => close(item.key), duration * 1000);
-}
-
-function add(config: MessageConfig, key: MessageKey, resolve: (closed: boolean) => void): void {
-  const box = stack();
-  const existing = items.get(key);
-  if (existing && !existing.closing) {
-    existing.config = config;
-    existing.resolve.push(resolve);
-    draw(existing);
-    startTimer(existing);
-    return;
-  }
-  const el = h('div', { on: { click: (e) => items.get(key)?.config.onClick?.(e) } });
-  const item: Item = { key, config, el, closing: false, timer: undefined, resolve: [resolve] };
-  if (existing) remove(existing.key);
-  items.set(key, item);
-  draw(item);
-  box.append(el);
-  startTimer(item);
-  if (settings.maxCount > 0) {
-    // too many on screen: close the oldest ones
-    const active = [...items.values()].filter((i) => !i.closing);
-    for (const old of active.slice(0, Math.max(0, active.length - settings.maxCount))) close(old.key);
-  }
-}
-
-/** Starts the leave animation; the message is removed when it ends. */
-function close(key: MessageKey): void {
-  if (queue) {
-    const waiting = queue.filter(([, k]) => k === key);
-    if (waiting.length) {
-      queue = queue.filter(([, k]) => k !== key);
-      waiting.at(-1)?.[0].onClose?.();
-      for (const [, , resolve] of waiting) resolve(true);
-      return;
-    }
-  }
-  const item = items.get(key);
-  if (!item || item.closing) return;
-  item.closing = true;
-  clearTimeout(item.timer);
-  draw(item);
-  setTimeout(() => remove(key, item), MESSAGE_EXIT_MS);
-}
-
-function remove(key: MessageKey, only?: Item): void {
-  const item = items.get(key);
-  if (!item || (only && item !== only)) return;
-  items.delete(key);
-  clearTimeout(item.timer);
-  item.el.remove();
-  item.config.onClose?.();
-  for (const r of item.resolve) r(true);
-}
+// one live region fixed at the top of <body>
+const toasts = createToasts<MessageConfig>({
+  prefix: 'message',
+  exitMs: MESSAGE_EXIT_MS,
+  makeHost: () => h('div', { className: MESSAGE_PARTS.host, attrs: { 'aria-live': 'polite', 'data-eui-message': '' } }),
+  refresh: (host) => setStyle(host, { top: settings.top }),
+  place: (item, host) => host.append(item.el),
+  draw,
+  duration: (config) => config.duration ?? settings.duration,
+  maxCount: () => settings.maxCount,
+});
 
 /** Shows a message (or updates the one with the same key). */
-function open(config: MessageConfig): MessageHandle {
-  const key = config.key ?? `message-${++seq}`;
-  let resolve: (closed: boolean) => void = () => {};
-  const promise = new Promise<boolean>((r) => {
-    resolve = r;
-  });
-  if (typeof document !== 'undefined') {
-    stack();
-    if (queue) queue.push([{ ...config }, key, resolve]);
-    else add({ ...config }, key, resolve);
-  }
-  const handle = (() => close(key)) as MessageHandle;
-  handle.then = (onFulfilled, onRejected) => promise.then(onFulfilled, onRejected);
-  return handle;
-}
+const open = (config: MessageConfig): MessageHandle => toasts.open(config);
 
 const isConfig = (value: unknown): value is MessageConfig =>
   !!value && typeof value === 'object' && !(typeof Node !== 'undefined' && value instanceof Node) && !Array.isArray(value) && 'content' in value;
@@ -244,16 +153,9 @@ export const message: MessageApi = {
   warning: (content, duration, onClose) => call('warning', content, duration, onClose),
   error: (content, duration, onClose) => call('error', content, duration, onClose),
   loading: (content, duration, onClose) => call('loading', content, duration, onClose),
-  destroy: (key) => {
-    if (key !== undefined) return close(key);
-    for (const [, k] of [...(queue ?? [])]) close(k);
-    for (const k of [...items.keys()]) close(k);
-  },
+  destroy: (key) => toasts.destroy(key),
   config: (options) => {
     settings = { ...settings, ...options };
-    if (host?.isConnected) {
-      setStyle(host, { top: settings.top });
-      for (const item of items.values()) draw(item);
-    }
+    toasts.redraw();
   },
 };

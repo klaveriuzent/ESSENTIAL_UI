@@ -38,9 +38,15 @@ import { EuiTabs as TabsElement } from '@klaveriuzent/essential-ui-wc/tabs.js';
 import { EuiCheckableTag as CheckableTagElement, EuiTag as TagElement } from '@klaveriuzent/essential-ui-wc/tag.js';
 import { EuiTextarea as TextareaElement } from '@klaveriuzent/essential-ui-wc/textarea.js';
 import { EuiTooltip as TooltipElement } from '@klaveriuzent/essential-ui-wc/tooltip.js';
+import { EuiPopover as PopoverElement } from '@klaveriuzent/essential-ui-wc/popover.js';
+import { EuiPopconfirm as PopconfirmElement } from '@klaveriuzent/essential-ui-wc/popconfirm.js';
+import { EuiDropdown as DropdownElement, EuiDropdownButton as DropdownButtonElement } from '@klaveriuzent/essential-ui-wc/dropdown.js';
 import { EuiSpin as SpinElement } from '@klaveriuzent/essential-ui-wc/spin.js';
 import { EuiEmpty as EmptyElement } from '@klaveriuzent/essential-ui-wc/empty.js';
 import { EuiPagination as PaginationElement } from '@klaveriuzent/essential-ui-wc/pagination.js';
+import { EuiSteps as StepsElement } from '@klaveriuzent/essential-ui-wc/steps.js';
+import { EuiBreadcrumb as BreadcrumbElement } from '@klaveriuzent/essential-ui-wc/breadcrumb.js';
+import { EuiForm as FormElement, EuiFormItem as FormItemElement } from '@klaveriuzent/essential-ui-wc/form.js';
 import type { App, Plugin } from 'vue';
 import { euiComponent } from './create.ts';
 import type { ComponentConfig, ElementClass, HandleContext, ModelConfig } from './create.ts';
@@ -49,6 +55,7 @@ export { euiComponent } from './create.ts';
 export { configure } from '@klaveriuzent/essential-ui-wc/config.js';
 export { confirm, error, info, success, warning } from '@klaveriuzent/essential-ui-wc/modal.js';
 export { message } from '@klaveriuzent/essential-ui-wc/message.js';
+export { notification } from '@klaveriuzent/essential-ui-wc/notification.js';
 
 /** The plugin options: what configure() takes. */
 type EuiOptions = Parameters<typeof configure>[0];
@@ -168,6 +175,24 @@ export const EuiDrawer = euiComponent('EuiDrawer', 'eui-drawer', DrawerElement, 
 export const EuiTooltip = euiComponent('EuiTooltip', 'eui-tooltip', TooltipElement, {
   models: [{ prop: 'open', element: 'open', event: 'open-change', read: (d) => d?.open, tsType: 'boolean' }],
 });
+// v-model:open makes the popover controlled, like the tooltip
+export const EuiPopover = euiComponent('EuiPopover', 'eui-popover', PopoverElement, {
+  models: [{ prop: 'open', element: 'open', event: 'open-change', read: (d) => d?.open, tsType: 'boolean' }],
+});
+// @confirm is the element's onConfirm property (Vue passes it as the onConfirm prop): it gets the click
+// event, and a returned promise keeps OK loading until it settles. The confirm event itself is not
+// emitted again, or the handler would run twice.
+export const EuiPopconfirm = euiComponent('EuiPopconfirm', 'eui-popconfirm', PopconfirmElement, {
+  events: ['cancel', 'open-change'],
+  models: [{ prop: 'open', element: 'open', event: 'open-change', read: (d) => d?.open, tsType: 'boolean' }],
+});
+/** v-model:open (controlled) and v-model:selectedKeys on a dropdown: the bound values decide */
+const dropdownModels: ModelConfig[] = [
+  { prop: 'open', element: 'open', event: 'open-change', read: (d) => d?.open, tsType: 'boolean' },
+  { prop: 'selectedKeys', element: 'selectedKeys', event: 'select', read: (d) => d?.selectedKeys, tsType: '(string | number)[]' },
+];
+export const EuiDropdown = euiComponent('EuiDropdown', 'eui-dropdown', DropdownElement, { models: dropdownModels });
+export const EuiDropdownButton = euiComponent('EuiDropdownButton', 'eui-dropdown-button', DropdownButtonElement, { models: dropdownModels });
 export const EuiSpin = euiComponent('EuiSpin', 'eui-spin', SpinElement);
 export const EuiEmpty = euiComponent('EuiEmpty', 'eui-empty', EmptyElement);
 // v-model:current / v-model:pageSize: the bound values alone decide (the element does not move itself)
@@ -177,6 +202,32 @@ export const EuiPagination = euiComponent('EuiPagination', 'eui-pagination', Pag
     { prop: 'pageSize', element: 'pageSize', event: 'change', read: (d) => d?.pageSize, controlled: true, tsType: 'number' },
   ],
 });
+// v-model:current (controlled, like the pager); steps are clickable when v-model:current or @change is bound
+export const EuiSteps = euiComponent('EuiSteps', 'eui-steps', StepsElement, {
+  models: [{ prop: 'current', element: 'current', event: 'change', read: (d) => d?.current, controlled: true, tsType: 'number' }],
+  mapProps: (props, bound) => (props.clickable === undefined && (bound('update:current') || bound('change')) ? { ...props, clickable: true } : props),
+});
+// @navigate (cancelable: event.preventDefault() then router.push(detail.href)) and @select (item menus)
+export const EuiBreadcrumb = euiComponent('EuiBreadcrumb', 'eui-breadcrumb', BreadcrumbElement);
+// v-model: the values object (each change gives all values); @finish / @finish-failed after a submit.
+// A template ref also gives the form's methods: validate(), resetFields(), setFieldsValue(), ...
+export const EuiForm = euiComponent('EuiForm', 'eui-form', FormElement, {
+  models: [{ prop: 'modelValue', element: 'values', event: 'values-change', read: (d) => d?.allValues, tsType: 'Record<string, unknown>' }],
+  methods: {
+    validate: "(names?: string[]) => Promise<import('./form.js').FormValues>",
+    validateFields: "(names?: string[]) => Promise<import('./form.js').FormValues>",
+    validateField: '(name: string) => Promise<string[]>',
+    getFieldsValue: "() => import('./form.js').FormValues",
+    getFieldValue: '(name: string) => unknown',
+    getFieldError: '(name: string) => string[]',
+    setFieldsValue: "(values: Partial<import('./form.js').FormValues>) => void",
+    setFieldValue: '(name: string, value: unknown) => void',
+    resetFields: '(names?: string[]) => void',
+    submit: '() => Promise<void>',
+    scrollToField: '(name?: string) => void',
+  },
+});
+export const EuiFormItem = euiComponent('EuiFormItem', 'eui-form-item', FormItemElement);
 
 // <eui-config-provider> keeps its settings as plain properties (no static props): declared here
 const ConfigProviderClass = ConfigProviderElement as ElementClass;
@@ -191,9 +242,17 @@ export const EuiConfigProvider = euiComponent('EuiConfigProvider', 'eui-config-p
 /** Every component, by name. */
 export const components = {
   EuiTooltip,
+  EuiPopover,
+  EuiPopconfirm,
+  EuiDropdown,
+  EuiDropdownButton,
   EuiSpin,
   EuiEmpty,
   EuiPagination,
+  EuiSteps,
+  EuiBreadcrumb,
+  EuiForm,
+  EuiFormItem,
   EuiAlert,
   EuiAnchor,
   EuiBadge,

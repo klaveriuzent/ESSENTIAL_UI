@@ -216,6 +216,8 @@ export class EuiElement extends Base {
   declare _pending: Promise<void> | null;
   declare _internal: number;
   declare _observer: MutationObserver | undefined;
+  /** watches the slot attribute of slotted content (see _observeTargets) */
+  declare _renames: MutationObserver | undefined;
   /** the resolved props, until something they depend on changes (see _invalidate) */
   declare _cache: Record<string, unknown> | null | undefined;
   declare _cfg: ResolvedConfig | null | undefined;
@@ -540,6 +542,16 @@ export class EuiElement extends Base {
     this._observer.disconnect();
     for (const s of this._slotMap.values()) if (s.target) this._observer.observe(s.target, { childList: true });
     this._observer.observe(this, { childList: true });
+    // slot="..." changed on content already slotted: slotted nodes live in the targets (or the holder),
+    // not in the host, so a second observer watches only the slot attribute there (cheap: nothing else
+    // is reported). Renames not delivered yet are handled before it starts over.
+    const renames = (this._renames ??= new MutationObserver((records) => this._onMutations(records)));
+    const pending = renames.takeRecords();
+    renames.disconnect();
+    const opts: MutationObserverInit = { attributes: true, attributeFilter: ['slot'], subtree: true };
+    for (const s of this._slotMap.values()) if (s.target) renames.observe(s.target, opts);
+    renames.observe(this._holder, opts);
+    if (pending.length) this._onMutations(pending);
   }
 
   /**
@@ -566,6 +578,15 @@ export class EuiElement extends Base {
   _onMutations(records: MutationRecord[]): void {
     let changed = false;
     for (const r of records) {
+      // a slotted node's slot attribute changed: move it to its new slot (nested content is not ours)
+      if (r.type === 'attributes') {
+        const found = this._findSlot(r.target);
+        if (found && found[0] !== this._slotNameOf(r.target)) {
+          this._assign(r.target, null);
+          changed = true;
+        }
+        continue;
+      }
       // nodes that ended up directly in the host, or next to slotted nodes in a target
       for (const n of r.addedNodes) {
         if (this._managed.has(n) || this._findSlot(n)) continue;

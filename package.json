@@ -36,6 +36,7 @@
     "visual": "node scripts/visual.mjs",
     "visual:update": "node scripts/visual.mjs --update",
     "a11y": "node scripts/a11y.mjs",
+    "qa:visual": "node scripts/qa-visual.mjs",
     "gen:locale": "node scripts/run-source.mjs scripts/gen-locale-en.mjs",
     "size": "node scripts/size.mjs",
     "smoke": "node scripts/pack-smoke.mjs"

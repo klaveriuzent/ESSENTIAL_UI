@@ -2,6 +2,7 @@ import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutE
 import { createPortal } from '../ConfigProvider/portal.tsx';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import { arrowStyle, computePosition } from '@klaveriuzent/essential-ui-core/floating.js';
+import { POPOVER_PARTS, POPOVER_Z_INDEX, popoverTitleClass } from '@klaveriuzent/essential-ui-core/recipes/popover.js';
 import { inNestedPopup, useEscapeLayer } from '../../lib/overlay.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartClassNames, PartProps, PartStyles, Slot } from '../ConfigProvider/componentProps.ts';
@@ -358,8 +359,8 @@ export default function Popover(props: PopoverProps) {
     title || content ? (
       <>
         {/* the title gets its own header row with a line under it */}
-        {title && <div {...slot('title', cx('px-4 py-2.5 font-semibold', !!content && 'border-b border-line dark:border-line-dark'))}>{title}</div>}
-        {content && <div {...slot('content', 'px-4 py-3 text-ink/80 dark:text-ink-dark/80')}>{content}</div>}
+        {title && <div {...slot('title', popoverTitleClass(!!content))}>{title}</div>}
+        {content && <div {...slot('content', POPOVER_PARTS.content)}>{content}</div>}
       </>
     ) : null;
 
@@ -373,16 +374,10 @@ export default function Popover(props: PopoverProps) {
       mouseEnterDelay={mouseEnterDelay}
       mouseLeaveDelay={mouseLeaveDelay}
       role="dialog"
-      zIndex={1030}
+      zIndex={POPOVER_Z_INDEX}
       popup={popup}
-      // the content box takes the bubble's background and corners, so it covers the inner half of the arrow
-      contentClassName="relative rounded-[inherit] bg-inherit"
-      {...bubbleProps(
-        slot,
-        'max-w-80 min-w-44 rounded-lg border border-line bg-surface text-sm text-ink shadow-lg dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark',
-        'border border-line bg-inherit dark:border-line-dark',
-        rest
-      )}
+      contentClassName={POPOVER_PARTS.box}
+      {...bubbleProps(slot, POPOVER_PARTS.root, POPOVER_PARTS.arrow, rest)}
     >
       {children}
     </FloatingTrigger>

@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.Rendering;
 
 namespace EssentialUI.Blazor;
 
@@ -192,6 +193,7 @@ public sealed class EuiRadioButton : EuiRadioBase
 /// <code>
 /// &lt;EuiSwitch @bind-Checked="notify" AriaLabel="Email notifications" /&gt;
 /// &lt;EuiSwitch Variant="SwitchVariant.Segmented" CheckedChildren="EN" UnCheckedChildren="ID" /&gt;
+/// &lt;EuiSwitch&gt;&lt;CheckedContent&gt;&lt;svg ...&gt;&lt;/svg&gt;&lt;/CheckedContent&gt;&lt;/EuiSwitch&gt;
 /// </code>
 /// Parts: root, label, thumb; segmented: option.
 /// </summary>
@@ -212,6 +214,12 @@ public sealed class EuiSwitch : EuiCheckedBase
     /// <summary>Text inside when off (segmented: the left label).</summary>
     [Parameter] public string? UnCheckedChildren { get; set; }
 
+    /// <summary>Any content inside when on, e.g. an icon (rendered as <c>&lt;span slot="checked"&gt;</c>); wins over <see cref="CheckedChildren"/>.</summary>
+    [Parameter] public RenderFragment? CheckedContent { get; set; }
+
+    /// <summary>Any content inside when off (rendered as <c>&lt;span slot="unchecked"&gt;</c>); wins over <see cref="UnCheckedChildren"/>.</summary>
+    [Parameter] public RenderFragment? UncheckedContent { get; set; }
+
     /// <summary>Look. Default: <see cref="SwitchVariant.Pill"/>.</summary>
     [Parameter] public SwitchVariant? Variant { get; set; }
 
@@ -228,6 +236,14 @@ public sealed class EuiSwitch : EuiCheckedBase
         a.Add("un-checked-children", UnCheckedChildren);
         a.Add("variant", Variant);
         a.AddJson("locale", Locale);
+    }
+
+    /// <inheritdoc />
+    protected override void BuildContent(RenderTreeBuilder builder)
+    {
+        builder.AddContent(0, ChildContent);
+        AddSlot(builder, 1, "checked", CheckedContent);
+        AddSlot(builder, 2, "unchecked", UncheckedContent);
     }
 }
 
@@ -282,6 +298,9 @@ public sealed class EuiCheckboxGroup : EuiComponentBase, IDisposable
     /// <summary>Id of the element that names the group.</summary>
     [Parameter] public string? AriaLabelledBy { get; set; }
 
+    /// <summary>Validation status: <see cref="FieldStatus.Error"/> marks every checkbox invalid. Inside an <c>EditForm</c> a field with validation messages shows it.</summary>
+    [Parameter] public FieldStatus? Status { get; set; }
+
     /// <inheritdoc />
     protected override IEnumerable<string> OwnEvents => ["euichange"];
 
@@ -302,6 +321,7 @@ public sealed class EuiCheckboxGroup : EuiComponentBase, IDisposable
         a.AddJson("default-value", DefaultValue);
         a.Add("disabled", Disabled);
         a.Add("name", Name);
+        a.Add("status", _validation.Invalid ? FieldStatus.Error : Status);
         a.Add("aria-label", AriaLabel);
         a.Add("aria-labelledby", AriaLabelledBy);
         if (ValueChanged.HasDelegate) AddHandler(a, "euichange", HandleChange);

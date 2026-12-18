@@ -157,7 +157,19 @@ export function printSheet(sheet: HTMLElement | null | undefined, { onBeforePrin
   if (!sheet || typeof window === 'undefined') return;
   const portal = document.createElement('div');
   portal.className = 'eui-print-portal';
-  portal.appendChild(sheet.cloneNode(true));
+  const copy = sheet.cloneNode(true) as HTMLElement;
+  // a cloned canvas starts blank: draw each one (a Signature, a chart) from its original
+  const canvases = sheet.querySelectorAll('canvas');
+  copy.querySelectorAll('canvas').forEach((c, i) => {
+    const src = canvases[i];
+    if (!src?.width || !src.height) return;
+    try {
+      c.getContext('2d')?.drawImage(src, 0, 0);
+    } catch {
+      // a canvas tainted by another site's image stays blank
+    }
+  });
+  portal.appendChild(copy);
   document.body.appendChild(portal);
   document.documentElement.classList.add('eui-print-mode');
   let done = false;

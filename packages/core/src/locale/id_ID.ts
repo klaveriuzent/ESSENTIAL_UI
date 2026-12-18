@@ -579,6 +579,8 @@ export const idID = {
     prevText: 'Sebelumnya',
     nextText: 'Berikutnya',
     pageOf: (current: number, count: number) => `Halaman ${current} dari ${count}`,
+    ariaLabel: 'Navigasi halaman',
+    pageLabel: 'Halaman',
   },
   Popconfirm: { okText: 'OK', cancelText: 'Batal' },
   PrintLayout: {

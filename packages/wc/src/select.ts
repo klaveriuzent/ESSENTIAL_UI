@@ -471,7 +471,8 @@ export class EuiSelect extends EuiElement {
 
   _onKey(e: KeyboardEvent): void {
     const p = this.props as SelectProps;
-    if (p.disabled) return;
+    // keys of an input method composing a word (Enter confirms the word) are not the select's
+    if (p.disabled || e.isComposing || e.keyCode === 229) return;
     const multiple = p.mode === 'multiple';
     const searchable = p.showSearch || multiple;
     const list = this._list(multiple);

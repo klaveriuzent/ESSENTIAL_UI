@@ -150,9 +150,17 @@ export const WC_ELEMENTS = [
   { tag: 'eui-code-block', file: 'code-block.ts', component: 'codeblock' },
   { tag: 'eui-conversations', file: 'conversations.ts', component: 'conversations' },
   { tag: 'eui-tooltip', file: 'tooltip.ts', component: 'tooltip' },
+  { tag: 'eui-popover', file: 'popover.ts', component: 'popover' },
+  { tag: 'eui-popconfirm', file: 'popconfirm.ts', component: 'popconfirm' },
+  { tag: 'eui-dropdown', file: 'dropdown.ts', component: 'dropdown' },
+  { tag: 'eui-dropdown-button', file: 'dropdown.ts', component: 'dropdown' },
   { tag: 'eui-spin', file: 'spin.ts', component: 'spin' },
   { tag: 'eui-empty', file: 'empty.ts', component: 'empty' },
   { tag: 'eui-pagination', file: 'pagination.ts', component: 'pagination' },
+  { tag: 'eui-steps', file: 'steps.ts', component: 'steps' },
+  { tag: 'eui-breadcrumb', file: 'breadcrumb.ts', component: 'breadcrumb' },
+  { tag: 'eui-form', file: 'form.ts', component: 'form' },
+  { tag: 'eui-form-item', file: 'form.ts', component: 'form' },
 ];
 
 /** Every public Blazor component, its file in packages/blazor/src/Components, and its docs component. */
@@ -192,9 +200,17 @@ export const BLAZOR_COMPONENTS = [
   { name: 'EuiCodeBlock', file: 'EuiCodeBlock.cs', component: 'codeblock' },
   { name: 'EuiConversations', file: 'EuiConversations.cs', component: 'conversations' },
   { name: 'EuiTooltip', file: 'EuiTooltip.cs', component: 'tooltip' },
+  { name: 'EuiPopover', file: 'EuiPopover.cs', component: 'popover' },
+  { name: 'EuiPopconfirm', file: 'EuiPopconfirm.cs', component: 'popconfirm' },
+  { name: 'EuiDropdown', file: 'EuiDropdown.cs', component: 'dropdown' },
+  { name: 'EuiDropdownButton', file: 'EuiDropdown.cs', component: 'dropdown' },
   { name: 'EuiSpin', file: 'EuiSpin.cs', component: 'spin' },
   { name: 'EuiEmpty', file: 'EuiEmpty.cs', component: 'empty' },
   { name: 'EuiPagination', file: 'EuiPagination.cs', component: 'pagination' },
+  { name: 'EuiSteps', file: 'EuiSteps.cs', component: 'steps' },
+  { name: 'EuiBreadcrumb', file: 'EuiBreadcrumb.cs', component: 'breadcrumb' },
+  { name: 'EuiForm', file: 'EuiForm.cs', component: 'form' },
+  { name: 'EuiFormItem', file: 'EuiForm.cs', component: 'form' },
 ];
 
 /** Every Vue component exported by packages/vue/src/index.ts (`components`), the element it renders, and its docs component. */
@@ -232,9 +248,17 @@ export const VUE_COMPONENTS = [
   { name: 'EuiCodeBlock', tag: 'eui-code-block', component: 'codeblock' },
   { name: 'EuiConversations', tag: 'eui-conversations', component: 'conversations' },
   { name: 'EuiTooltip', tag: 'eui-tooltip', component: 'tooltip' },
+  { name: 'EuiPopover', tag: 'eui-popover', component: 'popover' },
+  { name: 'EuiPopconfirm', tag: 'eui-popconfirm', component: 'popconfirm' },
+  { name: 'EuiDropdown', tag: 'eui-dropdown', component: 'dropdown' },
+  { name: 'EuiDropdownButton', tag: 'eui-dropdown-button', component: 'dropdown' },
   { name: 'EuiSpin', tag: 'eui-spin', component: 'spin' },
   { name: 'EuiEmpty', tag: 'eui-empty', component: 'empty' },
   { name: 'EuiPagination', tag: 'eui-pagination', component: 'pagination' },
+  { name: 'EuiSteps', tag: 'eui-steps', component: 'steps' },
+  { name: 'EuiBreadcrumb', tag: 'eui-breadcrumb', component: 'breadcrumb' },
+  { name: 'EuiForm', tag: 'eui-form', component: 'form' },
+  { name: 'EuiFormItem', tag: 'eui-form-item', component: 'form' },
 ];
 
 /** The elements / Blazor components / Vue components of a docs component id. */
@@ -530,6 +554,9 @@ table.addEventListener('row-click', (e) => open(e.detail.record.no));
 table.expandable = { expandedRowRender: (record) => \`Vendor: \${record.vendor}\`, expandRowByClick: true };
 // summary cells count the selection and expand columns too
 table.summary = (pageData) => [{ content: 'Total', colSpan: 3 }, { content: pageData.reduce((sum, r) => sum + r.amount, 0), align: 'right' }];
+// tens of thousands of rows: draw only the rows in view (needs a height; 480 when scroll.y is missing)
+// <eui-table virtual pagination="false" scroll='{"y":400}'>, or:
+// Object.assign(table, { virtual: true, pagination: false, scrollConfig: { y: 400 } });
 // the filtered, sorted rows of every page; Excel keeps numbers as numbers
 document.querySelector('#export').addEventListener('click', () => table.exportFile('xlsx', 'orders'));`,
     vue: `<EuiTable ref="table" row-key="no" :columns="columns" :data-source="rows" :row-selection="{ type: 'checkbox' }"
@@ -543,6 +570,7 @@ document.querySelector('#export').addEventListener('click', () => table.exportFi
   </template>
 </EuiTable>
 <!-- the exposed el is the table element: table.value.el.exportFile('csv', 'orders') -->
+<!-- 10k rows: <EuiTable virtual :pagination="false" :scroll-config="{ y: 400 }" ...> draws only the rows in view -->
 
 <script setup>
 import { ref } from 'vue';
@@ -557,11 +585,14 @@ const columns = [
 ];
 const open = (no) => { /* ... */ };
 </script>`,
-    blazor: `<EuiTable DataSource="rows" ItemTypeInfo="AppJson.Default.OrderRow" Columns="columns" RowKey="no"
+    blazor: `<EuiTable @ref="table" DataSource="rows" ItemTypeInfo="AppJson.Default.OrderRow" Columns="columns" RowKey="no"
           SelectionType="TableSelectionType.Checkbox" @bind-SelectedRowKeys="selected"
-          OnRowClick="e => Open(e.Record)" Resizable Summary="summary">
+          OnRowClick="e => Open(e.Record)" Resizable @bind-ColumnWidths="widths" Summary="summary"
+          @bind-ExpandedRowKeys="expanded" OnExpand="Expanded">
     <ExpandedRowTemplate>Delivery notes for @context.No</ExpandedRowTemplate>
 </EuiTable>
+<!-- the filtered, sorted rows of every page, made in the browser (interactive render modes) -->
+<EuiButton OnClick="Export">Export</EuiButton>
 
 @code {
     // a view model with only the shown fields: every property is written into the page
@@ -569,6 +600,10 @@ const open = (no) => { /* ... */ };
 
     IReadOnlyList<OrderRow> rows = [new("PO-001", "PT Alfa Jaya", 3000m), new("PO-002", "CV Beta Mandiri", 1250m)];
     IReadOnlyList<string> selected = [];
+    IReadOnlyList<string> expanded = [];
+    // column key -> pixels; keep it (e.g. per user) to restore the widths next time
+    IReadOnlyDictionary<string, int> widths = new Dictionary<string, int>();
+    EuiTable<OrderRow> table = default!;
     TableColumn[] columns =
     [
         new("Number", "no") { Sorter = true },
@@ -579,6 +614,9 @@ const open = (no) => { /* ... */ };
     // summary cells count the selection and expand columns too
     TableSummaryCell[] summary = [new("Total") { ColSpan = 4 }, new("4.250") { Align = ColumnAlign.Right }];
     void Open(OrderRow row) { /* ... */ }
+    // e.Record is the server's own row (found by key), never the browser's copy
+    void Expanded(TableExpandEventArgs<OrderRow> e) { /* e.Record, e.Key, e.Expanded */ }
+    Task Export() => table.ExportAsync(TableExportFormat.Xlsx, "orders");
 }
 
 // AppJson.cs: source-generated JSON (no reflection; safe with trimming and AOT)
@@ -881,21 +919,25 @@ const chats = [
   },
   inputnumber: {
     html: `<eui-input-number name="qty" min="1" max="99" value="1"></eui-input-number>
-<eui-input-number name="price" step="0.5" precision="2" addon-before="Rp" controls-layout="stacked"></eui-input-number>`,
+<eui-input-number name="price" step="0.5" precision="2" addon-before="Rp" controls-layout="stacked"></eui-input-number>
+<eui-input-number name="budget" format="thousands" addon-before="Rp"></eui-input-number>`,
     js: `document.querySelector('eui-input-number[name="qty"]').addEventListener('change', (e) => console.log(e.detail.value)); // a number, or null`,
     vue: `<EuiInputNumber v-model="qty" name="qty" :min="1" :max="99" />
 <EuiInputNumber v-model="price" :step="0.5" :precision="2" addon-before="Rp" controls-layout="stacked" />
+<EuiInputNumber v-model="budget" format="thousands" addon-before="Rp" />
 
 <script setup>
 import { ref } from 'vue';
 const qty = ref(1);
 const price = ref(null);
+const budget = ref(1250000);
 </script>`,
     blazor: `<EuiInputNumber @bind-Value="qty" Name="qty" Min="1" Max="99" />
 <EuiInputNumber @bind-Value="price" Step="0.5m" Precision="2" AddonBefore="Rp" ControlsLayout="InputNumberControlsLayout.Stacked" />
+<EuiInputNumber @bind-Value="budget" Format="InputNumberFormat.Thousands" AddonBefore="Rp" />
 
 @code {
-    decimal? qty = 1;
+    decimal? qty = 1, price, budget = 1250000;
     decimal? price;
 }`,
   },
@@ -1006,6 +1048,106 @@ const hint = ref(false);
     bool hint;
 }`,
   },
+  dropdown: {
+    html: `<eui-dropdown trigger="click" menu='[{"key":"edit","label":"Edit","icon":"pencil"},{"key":"more","label":"Export","children":[{"key":"pdf","label":"PDF"},{"key":"xlsx","label":"Excel"}]},{"type":"divider"},{"key":"delete","label":"Delete","danger":true}]'>
+  <eui-button icon="chevron-down">Actions</eui-button>
+</eui-dropdown>
+<eui-dropdown-button type="primary" menu='[{"key":"draft","label":"Save as draft"},{"key":"template","label":"Save as template"}]'>
+  Submit PO-0012
+</eui-dropdown-button>`,
+    js: `document.querySelector('eui-dropdown').addEventListener('select', (e) => console.log(e.detail.key, e.detail.keyPath));
+document.querySelector('eui-dropdown-button').addEventListener('click', () => console.log('submit'));`,
+    vue: `<EuiDropdown :menu="actions" trigger="click" v-model:open="open" @select="(d) => run(d.key)">
+  <EuiButton icon="chevron-down">Actions</EuiButton>
+</EuiDropdown>
+<EuiDropdownButton type="primary" :menu="saveAs" @click="submit" @select="(d) => run(d.key)">Submit PO-0012</EuiDropdownButton>
+
+<script setup>
+import { ref } from 'vue';
+const open = ref(false);
+const actions = [{ key: 'edit', label: 'Edit', icon: 'pencil' }, { type: 'divider' }, { key: 'delete', label: 'Delete', danger: true }];
+const saveAs = [{ key: 'draft', label: 'Save as draft' }, { key: 'template', label: 'Save as template' }];
+const run = (key) => { /* ... */ };
+const submit = () => { /* ... */ };
+</script>`,
+    blazor: `<EuiDropdown Menu="actions" Trigger="DropdownTrigger.Click" @bind-Open="open" OnSelect="Run">
+    <EuiButton Icon="chevron-down">Actions</EuiButton>
+</EuiDropdown>
+<EuiDropdownButton Type="ButtonType.Primary" Menu="saveAs" OnClick="Submit" OnSelect="Run">Submit PO-0012</EuiDropdownButton>
+
+@code {
+    bool open;
+    DropdownItem[] actions = [new("edit", "Edit") { Icon = "pencil" }, DropdownItem.Divider(), new("delete", "Delete") { Danger = true }];
+    DropdownItem[] saveAs = [new("draft", "Save as draft"), new("template", "Save as template")];
+    void Run(DropdownSelectEventArgs e) { /* e.Key, e.KeyPath, e.Item */ }
+    void Submit() { }
+}`,
+  },
+  popover: {
+    html: `<eui-popover title="PR-0012" content="Office chairs, 12 units">
+  <eui-button>Details</eui-button>
+</eui-popover>
+<eui-popover trigger="click" placement="bottomLeft">
+  <span slot="title">Vendor</span>
+  <div slot="content">PT Sinar Maju Abadi <a href="/vendors/12">Open</a></div>
+  <eui-button>Vendor</eui-button>
+</eui-popover>`,
+    js: `document.querySelector('eui-popover').addEventListener('open-change', (e) => console.log(e.detail.open));`,
+    vue: `<EuiPopover title="PR-0012" content="Office chairs, 12 units">
+  <EuiButton>Details</EuiButton>
+</EuiPopover>
+<EuiPopover v-model:open="vendor" trigger="click" placement="bottomLeft">
+  <template #title>Vendor</template>
+  <template #content>PT Sinar Maju Abadi <a href="/vendors/12">Open</a></template>
+  <EuiButton>Vendor</EuiButton>
+</EuiPopover>
+
+<script setup>
+import { ref } from 'vue';
+const vendor = ref(false);
+</script>`,
+    blazor: `<EuiPopover Title="PR-0012">
+    <Content>Office chairs, 12 units</Content>
+    <ChildContent><EuiButton>Details</EuiButton></ChildContent>
+</EuiPopover>
+<EuiPopover @bind-Open="vendor" Trigger="PopoverTrigger.Click" Placement="TooltipPlacement.BottomLeft">
+    <TitleContent>Vendor</TitleContent>
+    <Content>PT Sinar Maju Abadi <a href="/vendors/12">Open</a></Content>
+    <ChildContent><EuiButton>Vendor</EuiButton></ChildContent>
+</EuiPopover>
+
+@code {
+    bool vendor;
+}`,
+  },
+  popconfirm: {
+    html: `<eui-popconfirm title="Delete this draft?" description="PR-0012 will be removed." ok-text="Delete" ok-button-props='{"danger":true}'>
+  <eui-button danger>Delete</eui-button>
+</eui-popconfirm>`,
+    js: `const pop = document.querySelector('eui-popconfirm');
+// a promise keeps OK loading until it settles; a rejection keeps the bubble open
+pop.onConfirm = () => fetch('/api/drafts/PR-0012', { method: 'DELETE' });
+pop.addEventListener('cancel', () => console.log('kept'));`,
+    vue: `<EuiPopconfirm title="Delete this draft?" description="PR-0012 will be removed." ok-text="Delete" :ok-button-props="{ danger: true }" @confirm="remove" @cancel="kept">
+  <EuiButton danger>Delete</EuiButton>
+</EuiPopconfirm>
+
+<script setup>
+// @confirm gets the click event; a returned promise keeps OK loading until it settles
+const remove = () => fetch('/api/drafts/PR-0012', { method: 'DELETE' });
+const kept = () => console.log('kept');
+</script>`,
+    blazor: `<EuiPopconfirm Title="Delete this draft?" Description="PR-0012 will be removed." OkText="Delete"
+               OkButtonProps="new() { Danger = true }" OnConfirm="DeleteAsync" OnCancel="Kept">
+    <EuiButton Danger>Delete</EuiButton>
+</EuiPopconfirm>
+
+@code {
+    // the OK button spins until the task completes; then the bubble closes
+    async Task DeleteAsync() => await Http.DeleteAsync("api/drafts/PR-0012");
+    void Kept() { }
+}`,
+  },
   spin: {
     html: `<eui-spin></eui-spin>
 <eui-spin tip="Loading orders" delay="300">
@@ -1051,7 +1193,8 @@ spin.spinning = false;`,
   },
   pagination: {
     html: `<eui-pagination total="230" page-size="20" show-size-changer show-quick-jumper></eui-pagination>
-<eui-pagination simple total="120"></eui-pagination>`,
+<eui-pagination simple total="120"></eui-pagination>
+<eui-pagination total="230" show-total="{from}-{to} of {total} orders"></eui-pagination>`,
     js: `const pager = document.querySelector('eui-pagination');
 pager.showTotal = (total, [from, to]) => \`\${from}-\${to} of \${total} orders\`;
 pager.addEventListener('change', (e) => loadPage(e.detail.current, e.detail.pageSize));`,
@@ -1063,9 +1206,105 @@ const page = ref(1);
 const size = ref(20);
 </script>`,
     blazor: `<EuiPagination @bind-Current="page" @bind-PageSize="size" Total="230" ShowSizeChanger="true" ShowQuickJumper />
+<EuiPagination Total="230" ShowTotal="@((total, range) => $"{range.From}-{range.To} of {total} orders")" />
 
 @code {
     int page = 1, size = 20;
+}`,
+  },
+  form: {
+    html: `<eui-form layout="vertical" initial-values='{"vendor":"PT Alfa Jaya"}' scroll-to-first-error>
+  <eui-form-item name="vendor" label="Vendor" rules='[{"required":true}]'>
+    <eui-input></eui-input>
+  </eui-form-item>
+  <eui-form-item name="email" label="Email" rules='[{"required":true},{"type":"email"}]' extra="We send the PO here">
+    <eui-input></eui-input>
+  </eui-form-item>
+  <eui-form-item name="delivery" label="Delivery date" tooltip="Leave empty for the earliest date">
+    <eui-date-picker></eui-date-picker>
+  </eui-form-item>
+  <eui-button type="primary" html-type="submit">Save</eui-button>
+</eui-form>`,
+    js: `const form = document.querySelector('eui-form');
+form.addEventListener('finish', (e) => save(e.detail.values)); // after validation passes
+form.addEventListener('finish-failed', (e) => console.log(e.detail.errorFields));
+// a validator is a function, so it is a property
+form.querySelector('eui-form-item[name="vendor"]').rules = [{ required: true }, { validator: async (rule, value) => { if (await isBlocked(value)) throw new Error('Vendor is blocked'); } }];
+await form.validate(); // resolves with the values, rejects with { values, errorFields }
+form.resetFields();`,
+    vue: `<EuiForm ref="form" v-model="order" layout="vertical" @finish="save">
+  <EuiFormItem name="vendor" label="Vendor" :rules="[{ required: true }]">
+    <EuiInput />
+  </EuiFormItem>
+  <EuiFormItem name="email" label="Email" :rules="[{ required: true }, { type: 'email' }]" extra="We send the PO here">
+    <EuiInput />
+  </EuiFormItem>
+  <EuiButton type="primary" html-type="submit">Save</EuiButton>
+</EuiForm>
+
+<script setup>
+import { ref } from 'vue';
+const form = ref(null); // form.value.validate(), form.value.resetFields()
+const order = ref({ vendor: 'PT Alfa Jaya', email: '' });
+const save = (values) => { /* ... */ };
+</script>`,
+    blazor: `<EuiForm Model="order" OnValidSubmit="Save" Layout="FormLayout.Vertical">
+    <DataAnnotationsValidator />
+    <EuiFormItem Label="Vendor" For="() => order.Vendor">
+        <EuiInput @bind-Value="order.Vendor" />
+    </EuiFormItem>
+    <EuiFormItem Label="Email" For="() => order.Email" Extra="We send the PO here">
+        <EuiInput @bind-Value="order.Email" />
+    </EuiFormItem>
+    <EuiButton Type="ButtonType.Primary" HtmlType="ButtonHtmlType.Submit">Save</EuiButton>
+</EuiForm>
+
+@code {
+    OrderForm order = new();
+    void Save() { /* ... */ }
+
+    class OrderForm
+    {
+        [Required] public string? Vendor { get; set; }
+        [Required, EmailAddress] public string? Email { get; set; }
+    }
+}`,
+  },
+  steps: {
+    html: `<eui-steps current="1" items='[{"title":"Request"},{"title":"Approval","description":"Manager"},{"title":"Order"}]'></eui-steps>
+<eui-steps clickable type="numbered" direction="vertical" current="0" items='[{"title":"Request"},{"title":"Approval"},{"title":"Order","icon":"truck"}]'></eui-steps>`,
+    js: `const steps = document.querySelector('eui-steps[clickable]');
+steps.addEventListener('change', (e) => console.log('step', e.detail.current));`,
+    vue: `<EuiSteps v-model:current="step" :items="items" type="numbered" />
+
+<script setup>
+import { ref } from 'vue';
+const step = ref(1);
+const items = [{ title: 'Request' }, { title: 'Approval', description: 'Manager' }, { title: 'Order', icon: 'truck' }];
+</script>`,
+    blazor: `<EuiSteps Items="steps" @bind-Current="step" Type="StepsType.Numbered" />
+
+@code {
+    int step = 1;
+    StepItem[] steps = [new("Request"), new("Approval") { Description = "Manager" }, new("Order") { Icon = "truck" }];
+}`,
+  },
+  breadcrumb: {
+    html: `<eui-breadcrumb items='[{"title":"Home","href":"/","icon":"house"},{"title":"Purchasing","href":"/purchasing"},{"title":"PR-2026-0012"}]'></eui-breadcrumb>`,
+    js: `const trail = document.querySelector('eui-breadcrumb');
+trail.addEventListener('navigate', (e) => {
+  e.preventDefault(); // let the router take over
+  router.push(e.detail.href);
+});`,
+    vue: `<EuiBreadcrumb :items="trail" @navigate="(detail, event) => { event.preventDefault(); router.push(detail.href); }" />
+
+<script setup>
+const trail = [{ title: 'Home', href: '/', icon: 'house' }, { title: 'Purchasing', href: '/purchasing' }, { title: 'PR-2026-0012' }];
+</script>`,
+    blazor: `<EuiBreadcrumb Items="trail" />
+
+@code {
+    BreadcrumbItem[] trail = [new("Home") { Href = "/", Icon = "house" }, new("Purchasing") { Href = "purchasing" }, new("PR-2026-0012")];
 }`,
   },
 };
@@ -1077,7 +1316,6 @@ export const NEAREST = {
   autocomplete: { to: 'select', how: { id: '`<eui-select show-search>` / `<EuiSelect ShowSearch>`', en: '`<eui-select show-search>` / `<EuiSelect ShowSearch>`' } },
   taginput: { to: 'select', how: { id: '`<eui-select mode="multiple">` / `<EuiSelect Multiple>`', en: '`<eui-select mode="multiple">` / `<EuiSelect Multiple>`' } },
   reasonmodal: { to: 'modal', how: { id: '`<eui-modal>` berisi `<eui-textarea>` / `<EuiModal>` berisi `<EuiTextarea>`', en: '`<eui-modal>` holding an `<eui-textarea>` / `<EuiModal>` holding an `<EuiTextarea>`' } },
-  popconfirm: { to: 'modal', how: { id: '`modal.confirm()` dari paket Web Components, atau `<EuiModal>`', en: '`modal.confirm()` from the Web Components package, or an `<EuiModal>`' } },
 };
 
 /** Conventions shared by every <eui-*> element (and, through them, the Blazor components). */

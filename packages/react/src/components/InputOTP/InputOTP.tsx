@@ -187,7 +187,7 @@ export default function InputOTP(props: InputOTPProps) {
   const shownChar = (c: string) => (c && mask ? (mask === true ? '•' : mask) : c);
 
   return (
-    <div role="group" {...rest} {...nameProps(ariaLabel, ariaLabelledby, labelId)} {...slot('root', 'inline-flex items-center gap-2')}>
+    <div role="group" {...rest} {...nameProps(ariaLabel, ariaLabelledby, labelId)} {...slot('root', 'inline-flex max-w-full items-center gap-2')}>
       {rendered.map((c, i) => (
         <Fragment key={i}>
           <input
@@ -224,6 +224,8 @@ export default function InputOTP(props: InputOTPProps) {
               cx(
                 fieldBox({ status, disabled, variant, rounded: 'rounded-md' }),
                 BOX[size] ?? BOX.middle,
+                // boxes narrow (keeping their height) when the row is wider than the space, e.g. 8 boxes on a phone
+                'min-w-0',
                 'text-center font-semibold tabular-nums caret-primary outline-none focus:border-primary focus:ring-2 focus:ring-primary/20',
                 c && variant === 'outlined' && !status && 'border-ink/25 dark:border-ink-dark/30'
               )

@@ -257,7 +257,8 @@ export class EuiInput extends EuiElement {
     wireField(this, this._input);
     document.addEventListener('reset', this._onReset as (e: Event) => void, true);
     this._input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
+      // isComposing / 229: the Enter that confirms a word of an input method is not a press-enter
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
       // InputValueDetail: the value accessor (textValueAccessor) always returns a string
       this.emit('press-enter', { value: this.value });
       if (kind === 'search') this._search();

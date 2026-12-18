@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CircleAlert } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
-import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
+import { POPCONFIRM_PARTS, POPCONFIRM_Z_INDEX, POPOVER_PARTS, popconfirmIconClass } from '@klaveriuzent/essential-ui-core/recipes/popover.js';
 import Button from '../Button/Button.tsx';
 import { FloatingTrigger, bubbleProps, bubbleSlots } from '../Popover/Popover.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
@@ -157,34 +157,27 @@ export default function Popconfirm(props: PopconfirmProps) {
       onOpenChange={setOpen}
       disabled={disabled}
       role="alertdialog"
-      zIndex={1060}
+      zIndex={POPCONFIRM_Z_INDEX}
       autoFocusPanel
       arrow={arrow}
-      // the content box takes the bubble's background and corners, so it covers the inner half of the arrow
-      contentClassName="relative rounded-[inherit] bg-inherit"
+      contentClassName={POPOVER_PARTS.box}
       popup={
-        <div {...slot('body', 'p-3')}>
-          <div className="flex gap-3">
+        <div {...slot('body', POPCONFIRM_PARTS.body)}>
+          <div className={POPCONFIRM_PARTS.row}>
             {icon && (
               <span
                 aria-hidden="true"
-                {...slot(
-                  'icon',
-                  cx(
-                    'flex size-8 shrink-0 items-center justify-center rounded-md [&_svg]:size-4',
-                    okButtonProps?.danger ? 'bg-danger/10 text-danger-strong dark:text-danger-light' : 'bg-warning/15 text-warning'
-                  )
-                )}
+                {...slot('icon', popconfirmIconClass(!!okButtonProps?.danger))}
               >
                 {icon}
               </span>
             )}
-            <div className="min-w-0 self-center">
-              {title && <div {...slot('title', 'font-semibold')}>{title}</div>}
-              {description && <div {...slot('description', 'mt-0.5 text-ink/70 dark:text-ink-dark/70')}>{description}</div>}
+            <div className={POPCONFIRM_PARTS.text}>
+              {title && <div {...slot('title', POPCONFIRM_PARTS.title)}>{title}</div>}
+              {description && <div {...slot('description', POPCONFIRM_PARTS.description)}>{description}</div>}
             </div>
           </div>
-          <div {...slot('buttons', 'mt-3 flex justify-end gap-2 border-t border-line pt-3 dark:border-line-dark')}>
+          <div {...slot('buttons', POPCONFIRM_PARTS.buttons)}>
             {showCancel && (
               <Button size="small" {...cancelButtonProps} onClick={cancel}>
                 {cancelText}
@@ -196,12 +189,7 @@ export default function Popconfirm(props: PopconfirmProps) {
           </div>
         </div>
       }
-      {...bubbleProps(
-        slot,
-        'max-w-80 min-w-60 rounded-lg border border-line bg-surface text-sm text-ink shadow-lg dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark',
-        'border border-line bg-inherit dark:border-line-dark',
-        rest
-      )}
+      {...bubbleProps(slot, POPCONFIRM_PARTS.root, POPOVER_PARTS.arrow, rest)}
     >
       {children}
     </FloatingTrigger>

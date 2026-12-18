@@ -14,12 +14,18 @@
  * Props: value, default-value, min, max, step (default 1), precision, controls, controls-layout,
  * placeholder, name, required, disabled, readonly, form, size, variant, status, prefix, addon-before,
  * addon-after, locale (JSON, { increase, decrease }), aria-label / aria-labelledby / aria-describedby.
+ * Shown text: format="thousands" groups the digits while the field is not focused ("1.250.000,5"),
+ * with group-separator / decimal-separator (default: the locale's global groupSeparator /
+ * decimalSeparator, else "." and ","); typed decimals use the decimal separator. As JS properties:
+ * formatter(text) -> string (the text shown while not focused; wins over `format`) and parser(text)
+ * -> number | string (reads typed text; with it any character may be typed). While focused the field
+ * shows the plain number, so the caret stays where the user puts it. With a format and `name`, a
+ * hidden input posts the plain number (the visible text is not sent).
  * Slots: slot="prefix", slot="addon-before", slot="addon-after" (they win over the text attributes).
  * Parts: root, box, input, prefix, decrease, increase, controls, addon-before, addon-after
  * (data-slot="input-number-<part>").
  * Events: `change` (detail { value }: a number, or null when empty) whenever the number changes.
  * The `value` property reads the current number (null when empty). Methods: focus(), blur().
- * Not available: formatter / parser (JavaScript functions in React).
  */
 import { INPUT_NUMBER_PARTS, inputNumberBox, inputNumberInput, inputNumberSideButton, inputNumberSideIcon } from '@klaveriuzent/essential-ui-core/recipes/input-number.js';
 import { INPUT_PARTS, inputAddon, inputGroup } from '@klaveriuzent/essential-ui-core/recipes/input.js';
@@ -38,6 +44,12 @@ export interface InputNumberChangeDetail {
 
 const toText = (n: number | null, precision: number | undefined): string =>
   n === null || Number.isNaN(n) ? '' : precision !== undefined ? n.toFixed(precision) : String(n);
+
+/** "-1250000.5" -> "-1.250.000,5" (digits grouped by `group`, decimals after `decimal`); other text stays. */
+const groupText = (t: string, group: string, decimal: string): string => {
+  const m = /^(-?)(\d*)(?:[.,](\d*))?$/.exec(t);
+  return m ? m[1] + m[2].replace(/\B(?=(\d{3})+(?!\d))/g, group) + (m[3] !== undefined ? decimal + m[3] : '') : t;
+};
 
 const finite = (n: number | undefined, fallback: number): number => (typeof n === 'number' && !Number.isNaN(n) ? n : fallback);
 
@@ -70,6 +82,11 @@ export class EuiInputNumber extends EuiElement {
     addonBefore: { type: 'string', attribute: 'addon-before' },
     addonAfter: { type: 'string', attribute: 'addon-after' },
     locale: { type: 'json', tsType: '{ increase?: string; decrease?: string }' },
+    format: { type: 'string', tsType: "'thousands' | ''" },
+    groupSeparator: { type: 'string', attribute: 'group-separator' },
+    decimalSeparator: { type: 'string', attribute: 'decimal-separator' },
+    formatter: { type: 'json', attribute: false, tsType: '(text: string) => string' },
+    parser: { type: 'json', attribute: false, tsType: '(text: string) => number | string' },
     id: { type: 'string', consume: true },
     label: { type: 'string', attribute: 'aria-label' },
     labelledby: { type: 'string', attribute: 'aria-labelledby' },
@@ -98,6 +115,11 @@ export class EuiInputNumber extends EuiElement {
   declare addonBefore: string | undefined;
   declare addonAfter: string | undefined;
   declare locale: { increase?: string; decrease?: string } | undefined;
+  declare format: 'thousands' | '' | undefined;
+  declare groupSeparator: string | undefined;
+  declare decimalSeparator: string | undefined;
+  declare formatter: ((text: string) => string) | undefined;
+  declare parser: ((text: string) => number | string) | undefined;
   declare label: string | undefined;
   declare labelledby: string | undefined;
   declare describedby: string | undefined;
@@ -115,6 +137,8 @@ export class EuiInputNumber extends EuiElement {
   declare _onReset: ((e: Event) => void) | undefined;
   // made on the first render
   declare _input: HTMLInputElement | undefined;
+  /** posts the plain number while the shown text is formatted */
+  declare _hidden: HTMLInputElement;
   declare _rootBox: HTMLSpanElement;
   declare _group: HTMLDivElement;
   declare _box: HTMLSpanElement;
@@ -153,6 +177,8 @@ export class EuiInputNumber extends EuiElement {
     input.addEventListener('change', (e) => e.stopPropagation());
     input.addEventListener('focus', () => {
       this._focused = true;
+      // the plain number while typing (a formatted text goes away at once, before the first key)
+      if (input.value !== this._text) input.value = this._text;
     });
     input.addEventListener('blur', () => {
       this._focused = false;
@@ -182,6 +208,7 @@ export class EuiInputNumber extends EuiElement {
     this._up.append(svgIcon(ChevronUp, { className: INPUT_NUMBER_PARTS.stackedIcon }));
     this._down.append(svgIcon(ChevronDown, { className: INPUT_NUMBER_PARTS.stackedIcon }));
     this._controls = h('span', {}, [this._up, this._down]);
+    this._hidden = this.mark(h('input', { attrs: { type: 'hidden' } }));
     this._prefix = h('span');
     this._box = h('span');
     this._rootBox = h('span');
@@ -209,7 +236,31 @@ export class EuiInputNumber extends EuiElement {
   }
 
   _parse(t: string): number {
-    return Number(t.replace(',', '.'));
+    const parser = this.prop('parser');
+    return typeof parser === 'function' ? Number(parser(t)) : Number(t.replace(',', '.'));
+  }
+
+  /** The separators of format="thousands", or null without it. */
+  _sep(): { group: string; decimal: string } | null {
+    if (this.prop('format') !== 'thousands') return null;
+    const g = this.config.locale?.global as { groupSeparator?: string; decimalSeparator?: string } | undefined;
+    return { group: this.prop('groupSeparator') ?? g?.groupSeparator ?? '.', decimal: this.prop('decimalSeparator') ?? g?.decimalSeparator ?? ',' };
+  }
+
+  /** The text of a number while typing (the format's decimal separator). */
+  _toText(n: number | null): string {
+    const t = toText(n, this._limits().precision);
+    const sep = this._sep();
+    return sep ? t.replace('.', sep.decimal) : t;
+  }
+
+  /** The text shown: formatted while not focused. */
+  _shown(): string {
+    if (this._focused) return this._text;
+    const formatter = this.prop('formatter');
+    if (typeof formatter === 'function') return String(formatter(this._text));
+    const sep = this._sep();
+    return sep ? groupText(this._text, sep.group, sep.decimal) : this._text;
   }
 
   /** Takes a new number (clamped and rounded); fires change when it differs. Returns it. */
@@ -225,11 +276,19 @@ export class EuiInputNumber extends EuiElement {
 
   _onText(): void {
     const input = this._input as HTMLInputElement;
-    const t = input.value;
-    // digits, one separator, an optional minus; anything else is put back
-    if (!/^-?\d*[.,]?\d*$/.test(t)) {
+    let t = input.value;
+    // digits, one separator, an optional minus; anything else is put back (a parser reads any text)
+    if (typeof this.prop('parser') !== 'function' && !/^-?\d*[.,]?\d*$/.test(t)) {
       input.value = this._text;
       return;
+    }
+    // with a format, either separator typed becomes its decimal separator (same length: the caret stays)
+    const sep = this._sep();
+    if (sep && sep.decimal.length === 1 && /[.,]/.test(t) && !t.includes(sep.decimal)) {
+      const at = input.selectionStart;
+      t = t.replace(/[.,]/, sep.decimal);
+      input.value = t;
+      if (at !== null) input.setSelectionRange(at, at);
     }
     this._text = t;
     const { min, max } = this._limits();
@@ -244,7 +303,7 @@ export class EuiInputNumber extends EuiElement {
     const t = this._text;
     const n = this._parse(t);
     const next = this._commit(t === '' || t === '-' || Number.isNaN(n) ? null : n);
-    this._text = toText(next, this._limits().precision);
+    this._text = this._toText(next);
     this.requestUpdate();
   }
 
@@ -252,7 +311,7 @@ export class EuiInputNumber extends EuiElement {
     if (this.prop('disabled') || this.prop('readOnly')) return;
     const step = finite(Number(this.prop('step')), 1);
     const next = this._commit((this._num ?? 0) + dir * step);
-    this._text = toText(next, this._limits().precision);
+    this._text = this._toText(next);
     this.requestUpdate();
   }
 
@@ -281,13 +340,13 @@ export class EuiInputNumber extends EuiElement {
     if (this._num === undefined) {
       this._num = toNumber(p.value ?? p.defaultValue);
       this._seen = p.value;
-      this._text = toText(this._num, precision);
+      this._text = this._toText(this._num);
     } else if (p.value !== this._seen) {
       this._seen = p.value;
       const n = toNumber(p.value);
       if (n !== this._num) {
         this._num = n;
-        if (!this._focused) this._text = toText(n, precision);
+        if (!this._focused) this._text = this._toText(n);
       }
     }
     const value = this._num;
@@ -350,12 +409,14 @@ export class EuiInputNumber extends EuiElement {
     }
 
     this.applyPart(input, part('input', inputNumberInput(sides)));
+    const formatted = typeof p.formatter === 'function' || !!this._sep();
     setAttrs(input, {
       id: p.id ?? null,
       type: 'text',
       inputmode: 'decimal',
       role: 'spinbutton',
-      name: p.name ?? null,
+      // a formatted text is not posted: the hidden input sends the plain number
+      name: (formatted ? null : p.name) ?? null,
       placeholder: p.placeholder ?? null,
       required: !!p.required,
       disabled,
@@ -370,9 +431,14 @@ export class EuiInputNumber extends EuiElement {
       'aria-describedby': p.describedby ?? null,
     });
     // the starting text is the native default, so a form reset goes back to it
-    const initial = toText(toNumber(p.defaultValue ?? p.value), precision);
+    const initial = this._toText(toNumber(p.defaultValue ?? p.value));
     if (input.defaultValue !== initial) input.defaultValue = initial;
-    if (input.value !== this._text) input.value = this._text;
+    const shown = this._shown();
+    if (input.value !== shown) input.value = shown;
+    if (formatted && p.name) {
+      this.own(this._hidden);
+      setAttrs(this._hidden, { type: 'hidden', name: p.name, value: toText(value, precision), form: p.form ?? null, disabled });
+    } else this.drop(this._hidden);
   }
 
   /** Moves focus to the inner input. */

@@ -35,7 +35,7 @@ import type { Slot } from '@klaveriuzent/essential-ui-core/slots.js';
 import { EuiElement } from './base.ts';
 import type { ComponentTextsMap, ElementProps, EventDefs, OpenChangeDetail, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
-import { formProxy, headerButton, placeUnder, popupListeners, putContent, syncProxy, withPopupAlias } from './date-picker.ts';
+import { formProxy, formResetListener, headerButton, placeUnder, popupListeners, putContent, syncProxy, withPopupAlias } from './date-picker.ts';
 import rangePickerTexts from '@klaveriuzent/essential-ui-core/locale/en_US/RangePicker.js';
 
 /** detail of the change event: the ISO start and end dates (null when cleared), and the same as texts */
@@ -150,6 +150,8 @@ export class EuiRangePicker extends EuiElement {
   declare _presetList: RangePresetItem[];
   /** removes the listeners of the open popup */
   declare _off: (() => void) | undefined;
+  /** follows a reset of the form */
+  declare _onReset: ((e: Event) => void) | undefined;
   declare _root: HTMLSpanElement | undefined;
   // made by _build(), with _root
   declare _inputs: HTMLInputElement[] | undefined;
@@ -192,9 +194,18 @@ export class EuiRangePicker extends EuiElement {
       this._cursor = parseISO(v?.[0]) ?? startOfToday();
       this._view = firstOfMonth(this._cursor);
     }
+    // a form reset goes back to the starting value (the value attribute, else default-value)
+    this._onReset ??= formResetListener(this, () => {
+      delete this._own.value;
+      this._close(false);
+      this._seen = undefined;
+      this.requestUpdate();
+    });
+    document.addEventListener('reset', this._onReset, true);
   }
 
   override disconnected(): void {
+    if (this._onReset) document.removeEventListener('reset', this._onReset, true);
     this._close(false);
   }
 

@@ -225,6 +225,12 @@ export interface SCurveScheduleProps extends Omit<HTMLAttributes<HTMLDivElement>
    * @default { position: 'top-end', interactive: true }
    */
   legend?: boolean | ScheduleLegendOptions;
+  /** The curves left out of the drawing and the tooltip (controlled); the legend shows their entries dimmed. */
+  hiddenCurves?: readonly ScheduleCurve[];
+  /** The curves hidden at first (uncontrolled). @default [] */
+  defaultHiddenCurves?: readonly ScheduleCurve[];
+  /** Called with the hidden curves when a legend entry is clicked. */
+  onHiddenCurvesChange?: (curves: ScheduleCurve[]) => void;
   /**
    * The summary: actual vs plan with the deviation level, the expected finish, and the earned value line.
    * false hides it; an object moves it under the table (position: 'bottom'), picks its pieces (items) or
@@ -453,6 +459,9 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     zoomable = true,
     zoomLevels: zoomLevelsProp,
     legend = true,
+    hiddenCurves: hiddenCurvesProp,
+    defaultHiddenCurves,
+    onHiddenCurvesChange,
     summary = true,
     locale: localeProp,
     className,
@@ -580,10 +589,12 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   const svgRef = useRef<SVGSVGElement>(null);
   // the curve stops at the edge of the fixed columns, so none of it shows through between their cells
   const leadWidth = leftOf[leads.length - 1] + leads[leads.length - 1].width;
+  // a box too narrow to show the periods beside the fixed columns (a phone): the left columns scroll away too
+  const [loose, setLoose] = useState(false);
   const clipCurve = () => {
     const box = scrollRef.current;
     const svg = svgRef.current;
-    if (box && svg) svg.style.clipPath = `inset(0 0 0 ${box.scrollLeft + leadWidth}px)`;
+    if (box && svg) svg.style.clipPath = `inset(0 0 0 ${(loose ? 0 : box.scrollLeft) + leadWidth}px)`;
   };
   useLayoutEffect(clipCurve);
 
@@ -678,6 +689,17 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     <ZoomControls zoom={zoom} levels={levels} fitting={fitting} locale={locale} onZoom={(z) => (setFitting(false), setZoom(z))} onFit={() => setFitting((f) => !f)} />
   );
 
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    if (!box || fit) return setLoose(false);
+    const update = () => setLoose(box.clientWidth > 0 && box.clientWidth - leadWidth < Math.max(2 * colW, 96));
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [fit, leadWidth, colW]);
+
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const colRefs = useRef<(HTMLTableCellElement | null)[]>([]);
   const [geo, setGeo] = useState<Geometry | null>(null);
@@ -754,18 +776,18 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   const legendOpts: ScheduleLegendOptions | null = legend === false ? null : legend === true ? {} : legend;
   const legendAt = legendOpts?.position ?? 'top-end';
   const legendInteractive = legendOpts?.interactive !== false;
-  const [hiddenCurves, setHiddenCurves] = useState<ReadonlySet<ScheduleCurve>>(() => new Set());
-  const showCurve = (c: ScheduleCurve) => !legendInteractive || !hiddenCurves.has(c);
-  const toggleCurve = (c: ScheduleCurve) =>
-    setHiddenCurves((prev) => {
-      const next = new Set(prev);
-      if (next.has(c)) next.delete(c);
-      else next.add(c);
-      return next;
-    });
+  const [innerHidden, setInnerHidden] = useState<readonly ScheduleCurve[]>(defaultHiddenCurves ?? []);
+  // a legend that is not interactive drops the clicks made before, keeping only the given curves hidden
+  const hiddenCurves = new Set(hiddenCurvesProp ?? (legendInteractive ? innerHidden : (defaultHiddenCurves ?? [])));
+  const showCurve = (c: ScheduleCurve) => !hiddenCurves.has(c);
+  const toggleCurve = (c: ScheduleCurve) => {
+    const next = hiddenCurves.has(c) ? [...hiddenCurves].filter((k) => k !== c) : [...hiddenCurves, c];
+    if (hiddenCurvesProp === undefined) setInnerHidden(next);
+    onHiddenCurvesChange?.(next);
+  };
   // the overlay legend's offsets from the root's edges: inside the curve area, clear of the sticky header,
   // the fixed columns, the footer rows and the scrollbars; narrow = no room beside the fixed columns
-  const [overlayBox, setOverlayBox] = useState<{ top: number; bottom: number; left: number; right: number; narrow: boolean } | null>(null);
+  const [overlayBox, setOverlayBox] = useState<{ top: number; bottom: number; left: number; right: number; barX: number; barY: number; narrow: boolean } | null>(null);
   const overlayOn = !!legendOpts && legendAt === 'overlay' && curve;
   const overlayLead = leftOf[leads.length - 1] + leads[leads.length - 1].width;
   useLayoutEffect(() => {
@@ -781,11 +803,14 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
       const barY = box.offsetWidth - box.clientWidth - 2 * box.clientLeft;
       // a table narrower than its box: the curve area ends where the table does (before the % column)
       const spare = geo && geo.width * scale < box.clientWidth ? box.clientWidth - geo.width * scale + AXIS * scale : 0;
+      // the scrollbars go in separately (CSS variables): a printout has none
       const next = {
         top: box.offsetTop + box.clientTop + head + GAP,
-        bottom: root.clientHeight - (box.offsetTop + box.offsetHeight) + box.clientTop + barX + foot + GAP,
+        bottom: root.clientHeight - (box.offsetTop + box.offsetHeight) + box.clientTop + foot + GAP,
         left: box.offsetLeft + box.clientLeft + overlayLead * scale + GAP,
-        right: root.clientWidth - (box.offsetLeft + box.offsetWidth) + box.clientLeft + barY + spare + GAP,
+        right: root.clientWidth - (box.offsetLeft + box.offsetWidth) + box.clientLeft + spare + GAP,
+        barX,
+        barY,
         narrow: box.clientWidth > 0 && box.clientWidth - overlayLead * scale < 220,
       };
       setOverlayBox((o) => (o && JSON.stringify(o) === JSON.stringify(next) ? o : next));
@@ -1014,11 +1039,11 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     const gap = layout.deviation[i];
     const lvl = gap === null ? null : level(gap, layout.planCumulative[i]);
     const rows: { name: string; value: string; color?: string; tone?: string }[] = [
-      { name: locale.plan, value: `${fmt(layout.planCumulative[i])}%`, color: PLAN_COLOR },
-      ...(before.length ? [{ name: locale.baseline, value: `${fmt(before[i])}%`, color: BASELINE_COLOR }] : []),
-      ...(layout.actualCumulative[i] !== null ? [{ name: locale.actual, value: `${fmt(layout.actualCumulative[i])}%`, color: ACTUAL_COLOR }] : []),
+      ...(showCurve('plan') ? [{ name: locale.plan, value: `${fmt(layout.planCumulative[i])}%`, color: PLAN_COLOR }] : []),
+      ...(before.length && showCurve('baseline') ? [{ name: locale.baseline, value: `${fmt(before[i])}%`, color: BASELINE_COLOR }] : []),
+      ...(layout.actualCumulative[i] !== null && showCurve('actual') ? [{ name: locale.actual, value: `${fmt(layout.actualCumulative[i])}%`, color: ACTUAL_COLOR }] : []),
       ...(gap !== null ? [{ name: lvl && lvl !== 'ok' ? `${locale.deviation} · ${locale.level[lvl]}` : locale.deviation, value: `${gap > 0 ? '+' : ''}${fmt(gap)}%`, tone: scheduleLevelClass(lvl) }] : []),
-      ...(ahead && i >= ahead.elapsed && ahead.values[i] !== null ? [{ name: locale.forecast, value: `${fmt(ahead.values[i])}%`, color: ACTUAL_COLOR }] : []),
+      ...(ahead && showCurve('forecast') && i >= ahead.elapsed && ahead.values[i] !== null ? [{ name: locale.forecast, value: `${fmt(ahead.values[i])}%`, color: ACTUAL_COLOR }] : []),
     ];
     return (
       <div
@@ -1089,8 +1114,11 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     downloadBytes(bytes, name.endsWith('.xlsx') ? name : `${name}.xlsx`);
   };
 
+  // loose: still positioned (their layers stay above the curve), but no longer stuck to the left
+  const unstuck: CSSProperties | undefined = loose ? { position: 'relative', left: 0 } : undefined;
   const leadStyle = (i: number, extra?: CSSProperties): CSSProperties => ({
     left: leftOf[i],
+    ...unstuck,
     width: leads[i].width,
     minWidth: leads[i].width,
     maxWidth: leads[i].width,
@@ -1219,17 +1247,17 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     if (legendPlace === 'top' || legendPlace === 'bottom') place = SCHEDULE_LEGEND_ROW[legendPlace];
     else if (legendPlace === 'overlay') {
       const corner = legendOpts.corner ?? 'top-start';
-      const o = overlayBox ?? { top: 0, bottom: 0, left: 0, right: 0, narrow: false };
+      const o = overlayBox ?? { top: 0, bottom: 0, left: 0, right: 0 };
       place = SCHEDULE_LEGEND_OVERLAY;
       placeStyle = {
-        ...(corner.startsWith('top') ? { top: o.top } : { bottom: o.bottom }),
-        ...(corner.endsWith('start') ? { left: o.left } : { right: o.right }),
+        ...(corner.startsWith('top') ? { top: o.top } : { bottom: `calc(${o.bottom}px + var(--schedule-bar-x, 0px))` }),
+        ...(corner.endsWith('start') ? { left: o.left } : { right: `calc(${o.right}px + var(--schedule-bar-y, 0px))` }),
       };
     }
     return (
       <ul aria-label={locale.legend} data-position={legendPlace} {...slot('legend', cx(SCHEDULE_LEGEND, place), placeStyle)}>
         {curveEntries.map((c) => {
-          const off = legendInteractive && hiddenCurves.has(c.key);
+          const off = hiddenCurves.has(c.key);
           return (
             <li key={c.key} data-curve={c.key} {...slot('legend-item', off ? SCHEDULE_LEGEND_OFF : '')}>
               {legendInteractive ? (
@@ -1237,8 +1265,8 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
                   {swatch(c.color, c.dashed, off)} {c.label}
                 </button>
               ) : (
-                <span className={scheduleLegendItemClass(false, false)}>
-                  {swatch(c.color, c.dashed)} {c.label}
+                <span className={scheduleLegendItemClass(false, off)}>
+                  {swatch(c.color, c.dashed, off)} {c.label}
                 </span>
               )}
             </li>
@@ -1249,7 +1277,14 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   })();
 
   return (
-    <div {...rest} {...slot('root', cx(SCHEDULE_ROOT, legendPlace === 'overlay' && legendBlock && 'relative'))}>
+    <div
+      {...rest}
+      {...slot(
+        'root',
+        cx(SCHEDULE_ROOT, legendPlace === 'overlay' && legendBlock && 'relative'),
+        legendPlace === 'overlay' && overlayBox ? ({ '--schedule-bar-x': `${overlayBox.barX}px`, '--schedule-bar-y': `${overlayBox.barY}px` } as CSSProperties) : undefined,
+      )}
+    >
       <div {...slot('bar', SCHEDULE_BAR)}>
         {title ? <div className={SCHEDULE_TITLE}>{title}</div> : <span className="me-auto" />}
         {summaryAt === 'top' && summaryBlock}
@@ -1459,7 +1494,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
             <tfoot {...slot('foot', '')}>
               {footRows.map((f) => (
                 <tr key={f.key}>
-                  <th scope="row" colSpan={lastLead} className={scheduleLeadClass({ foot: true })} style={{ left: 0 }}>
+                  <th scope="row" colSpan={lastLead} className={scheduleLeadClass({ foot: true })} style={{ left: 0, ...unstuck }}>
                     {f.label}
                   </th>
                   {periods.map((p) => {

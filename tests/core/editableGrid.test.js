@@ -46,6 +46,14 @@ describe('editable grid: reading values', () => {
     assert.ok(Number.isNaN(parseNumber('1.25.000')));
   });
 
+  it('reads negative amounts as a spreadsheet copies them (sign or brackets around the currency)', () => {
+    assert.equal(parseNumber('-Rp2.500,00'), -2500);
+    assert.equal(parseNumber('-Rp 1.250.000,50'), -1250000.5);
+    assert.equal(parseNumber('(Rp2.500)'), -2500);
+    assert.equal(parseNumber('Rp-2.500'), -2500);
+    assert.equal(parseNumber('−2.500'), -2500); // the minus sign character
+  });
+
   it('formats numbers rupiah style', () => {
     assert.equal(formatNumber(1250000.5), '1.250.000,5');
     assert.equal(formatNumber(-1250, { precision: 2 }), '-1.250,00');

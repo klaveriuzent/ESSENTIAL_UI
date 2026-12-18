@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.JSInterop;
 
 namespace EssentialUI.Blazor;
 
@@ -16,7 +17,8 @@ namespace EssentialUI.Blazor;
 /// the browser's memory). Pass a view model with only the displayed fields; cost prices, internal
 /// notes and other sensitive fields must not be in it. The rows in <see cref="OnSelectionChange"/> /
 /// <see cref="OnRowClick"/> are the server-side objects of <see cref="DataSource"/>, found by
-/// <see cref="RowKey"/> (the browser's copy of a row is never trusted; unknown keys are dropped).
+/// <see cref="RowKey"/> (the browser's copy of a row is never trusted; unknown keys are dropped), and so
+/// is the row of <see cref="OnExpand"/>.
 /// </para>
 /// <code>
 /// &lt;EuiTable DataSource="orders" ItemTypeInfo="AppJson.Default.Order" Columns="columns" RowKey="no"
@@ -62,6 +64,7 @@ public sealed class EuiTable<TItem> : EuiComponentBase
     private string? _dataJson;
     private bool _stale;
     private IReadOnlyList<TableColumn>? _columnsFor;
+    private IReadOnlyDictionary<string, int>? _widthsFor;
     private string? _columnsJson;
     // every row of the current DataSource with its key and JSON, in order (for the templates' rows)
     private List<(string Key, TItem Item, JsonObject Row)>? _rowList;
@@ -163,6 +166,15 @@ public sealed class EuiTable<TItem> : EuiComponentBase
     /// <summary>The rows expanded at the start (with <see cref="ExpandedRowTemplate"/>).</summary>
     [Parameter] public IReadOnlyList<string>? DefaultExpandedRowKeys { get; set; }
 
+    /// <summary>The expanded rows (controlled with <c>@bind-ExpandedRowKeys</c>; with <see cref="ExpandedRowTemplate"/>).</summary>
+    [Parameter] public IReadOnlyList<string>? ExpandedRowKeys { get; set; }
+
+    /// <summary>A row was expanded or collapsed: the new expanded keys (for <c>@bind-ExpandedRowKeys</c>).</summary>
+    [Parameter] public EventCallback<IReadOnlyList<string>> ExpandedRowKeysChanged { get; set; }
+
+    /// <summary>A row was expanded or collapsed: the matching row of <see cref="DataSource"/> (found by key; nothing fires for an unknown key).</summary>
+    [Parameter] public EventCallback<TableExpandEventArgs<TItem>> OnExpand { get; set; }
+
     /// <summary>Summary cells under the rows (e.g. totals), one row; count the selection / expand columns when using <see cref="TableSummaryCell.ColSpan"/>.</summary>
     [Parameter] public IReadOnlyList<TableSummaryCell>? Summary { get; set; }
 
@@ -171,6 +183,19 @@ public sealed class EuiTable<TItem> : EuiComponentBase
 
     /// <summary>Columns can be resized by dragging (or with the arrow keys on) the right edge of their title; see also <see cref="TableColumn.Resizable"/>.</summary>
     [Parameter] public bool Resizable { get; set; }
+
+    /// <summary>
+    /// Column widths in pixels by column key, over <see cref="TableColumn.Width"/> (bind with
+    /// <c>@bind-ColumnWidths</c> to keep the user's widths, e.g. saved per user and passed back next time).
+    /// Double-clicking a column's edge returns it to this width.
+    /// </summary>
+    [Parameter] public IReadOnlyDictionary<string, int>? ColumnWidths { get; set; }
+
+    /// <summary>A column was resized: <see cref="ColumnWidths"/> with its new width (for <c>@bind-ColumnWidths</c>).</summary>
+    [Parameter] public EventCallback<IReadOnlyDictionary<string, int>> ColumnWidthsChanged { get; set; }
+
+    /// <summary>A column was resized by the user: its key, the new width and the matching <see cref="Columns"/> entry.</summary>
+    [Parameter] public EventCallback<TableColumnResizeEventArgs> OnColumnResize { get; set; }
 
     /// <summary>Accessible name of the &lt;table&gt;.</summary>
     [Parameter] public string? AriaLabel { get; set; }
@@ -187,8 +212,10 @@ public sealed class EuiTable<TItem> : EuiComponentBase
     /// <summary>A row was clicked: the matching row of <see cref="DataSource"/> (found by key; nothing fires for an unknown key).</summary>
     [Parameter] public EventCallback<TableRowClickEventArgs<TItem>> OnRowClick { get; set; }
 
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
     /// <inheritdoc />
-    protected override IEnumerable<string> OwnEvents => ["euichange", "euiselectionchange", "euirowclick"];
+    protected override IEnumerable<string> OwnEvents => ["euichange", "euiselectionchange", "euirowclick", "euiexpand", "euicolumnresize"];
 
     private JsonTypeInfo<TItem> TypeInfo => EuiJson.Resolve(ItemTypeInfo, nameof(ItemTypeInfo));
 
@@ -196,14 +223,20 @@ public sealed class EuiTable<TItem> : EuiComponentBase
     protected override void AddAttributes(EuiAttributes a)
     {
         a.AddRaw("data-source", DataSourceJson());
-        if (!CacheData || !ReferenceEquals(Columns, _columnsFor))
+        if (!CacheData || !ReferenceEquals(Columns, _columnsFor) || !ReferenceEquals(ColumnWidths, _widthsFor))
         {
             _columnsFor = Columns;
+            _widthsFor = ColumnWidths;
             _columnsJson = null;
             if (Columns is not null)
             {
                 var cols = new JsonArray();
-                foreach (var c in Columns) cols.Add((JsonNode)c.ToJson());
+                for (var i = 0; i < Columns.Count; i++)
+                {
+                    var o = Columns[i].ToJson();
+                    if (ColumnWidths is not null && ColumnWidths.TryGetValue(Columns[i].ElementKey(i), out var w)) o["width"] = w;
+                    cols.Add((JsonNode)o);
+                }
                 _columnsJson = cols.ToJsonString();
             }
         }
@@ -229,6 +262,7 @@ public sealed class EuiTable<TItem> : EuiComponentBase
             var exp = new JsonObject();
             if (ExpandRowByClick) exp["expandRowByClick"] = true;
             if (DefaultExpandedRowKeys is not null) exp["defaultExpandedRowKeys"] = Keys(DefaultExpandedRowKeys);
+            if (ExpandedRowKeysChanged.HasDelegate || ExpandedRowKeys is not null) exp["expandedRowKeys"] = Keys(ExpandedRowKeys ?? []);
             a.AddJson("expandable", exp);
         }
         if (Summary is not null)
@@ -242,6 +276,8 @@ public sealed class EuiTable<TItem> : EuiComponentBase
         if (OnChange.HasDelegate || HasTemplates) AddHandler(a, "euichange", HandleChange);
         if (SelectedRowKeysChanged.HasDelegate || OnSelectionChange.HasDelegate) AddHandler(a, "euiselectionchange", HandleSelection);
         if (OnRowClick.HasDelegate) AddHandler(a, "euirowclick", HandleRowClick);
+        if (ExpandedRowKeysChanged.HasDelegate || OnExpand.HasDelegate) AddHandler(a, "euiexpand", HandleExpand);
+        if (ColumnWidthsChanged.HasDelegate || OnColumnResize.HasDelegate) AddHandler(a, "euicolumnresize", HandleColumnResize);
     }
 
     /// <summary>
@@ -388,6 +424,59 @@ public sealed class EuiTable<TItem> : EuiComponentBase
         var rowKey = string.IsNullOrEmpty(RowKey) ? "key" : RowKey;
         if (!EuiDetail.TryGet(e.Detail, "record", out var r) || EuiDetail.Str(r, rowKey) is not { } key || RowsOf([key]) is not [var record]) return Task.CompletedTask;
         return OnRowClick.InvokeAsync(new TableRowClickEventArgs<TItem>(record, EuiDetail.Int(e.Detail, "index") ?? -1));
+    }
+
+    private async Task HandleExpand(EuiEventArgs e)
+    {
+        if (!EuiDetail.TryGet(e.Detail, "expandedRowKeys", out var k)) return;
+        var keys = EuiDetail.Strings(k);
+        await ExpandedRowKeysChanged.InvokeAsync(keys);
+        var rowKey = string.IsNullOrEmpty(RowKey) ? "key" : RowKey;
+        if (OnExpand.HasDelegate && EuiDetail.TryGet(e.Detail, "record", out var r) && EuiDetail.Str(r, rowKey) is { } key && RowsOf([key]) is [var record])
+            await OnExpand.InvokeAsync(new TableExpandEventArgs<TItem>(record, key, keys.Contains(key), keys));
+    }
+
+    private async Task HandleColumnResize(EuiEventArgs e)
+    {
+        if (Columns is null || EuiDetail.Int(e.Detail, "width") is not int width || width <= 0 || !EuiDetail.TryGet(e.Detail, "column", out var c)) return;
+        // the element's column key: key, else the data index (a path joined with dots)
+        var key = EuiDetail.Str(c, "key")
+            ?? (EuiDetail.TryGet(c, "dataIndex", out var di) && di.ValueKind == JsonValueKind.Array ? string.Join('.', EuiDetail.Strings(di)) : EuiDetail.Str(c, "dataIndex"));
+        TableColumn? column = null;
+        for (var i = 0; i < Columns.Count && column is null; i++)
+            if (!Columns[i].Hidden && Columns[i].ElementKey(i) == key) column = Columns[i];
+        if (key is null || column is null) return; // not one of this table's columns
+        if (ColumnWidthsChanged.HasDelegate)
+        {
+            var widths = ColumnWidths is null ? new Dictionary<string, int>(StringComparer.Ordinal) : new Dictionary<string, int>(ColumnWidths, StringComparer.Ordinal);
+            widths[key] = width;
+            await ColumnWidthsChanged.InvokeAsync(widths);
+        }
+        await OnColumnResize.InvokeAsync(new TableColumnResizeEventArgs(key, width, column));
+    }
+
+    /// <summary>
+    /// Downloads the filtered, sorted rows (every page, the visible columns) as a CSV or Excel file,
+    /// made in the browser by the element. Interactive render modes only: while prerendering or on a
+    /// static page it throws <see cref="InvalidOperationException"/>; call it from an event (e.g. a button click).
+    /// </summary>
+    /// <param name="format">CSV or Excel (xlsx).</param>
+    /// <param name="fileName">The file name without the extension.</param>
+    /// <param name="options">CSV separator, sheet name.</param>
+    public async Task ExportAsync(TableExportFormat format = TableExportFormat.Csv, string fileName = "table", TableExportOptions? options = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(fileName);
+        if (!IsInteractive || string.IsNullOrEmpty(Element.Id))
+            throw new InvalidOperationException("EuiTable.ExportAsync runs in the browser: call it in an interactive render mode after the table has rendered (e.g. from a button click), not while prerendering or on a static page.");
+        var module = await JS.InvokeAsync<IJSObjectReference>("import", EuiDialogs.ModulePath);
+        try
+        {
+            await module.InvokeVoidAsync("exportTable", Element, EuiEnum.ToAttribute(format), fileName, (options ?? new()).ToJson().ToJsonString());
+        }
+        finally
+        {
+            await module.DisposeAsync();
+        }
     }
 
     /// <summary>
@@ -636,6 +725,38 @@ public sealed record TableSorter(string? ColumnKey, string? Field, SortOrder Ord
 /// <param name="SelectedRowKeys">The selected keys, as text.</param>
 /// <param name="SelectedRows">The selected rows: the table's own <c>DataSource</c> objects with these keys (keys not in the data are left out).</param>
 public sealed record TableSelectionChangeEventArgs<TItem>(IReadOnlyList<string> SelectedRowKeys, IReadOnlyList<TItem> SelectedRows);
+
+/// <summary>A row was expanded or collapsed.</summary>
+/// <typeparam name="TItem">The row type.</typeparam>
+/// <param name="Record">The row: the table's own <c>DataSource</c> object with that key.</param>
+/// <param name="Key">Its key, as text.</param>
+/// <param name="Expanded">True when it is now expanded.</param>
+/// <param name="ExpandedRowKeys">Every expanded key now, as text.</param>
+public sealed record TableExpandEventArgs<TItem>(TItem Record, string Key, bool Expanded, IReadOnlyList<string> ExpandedRowKeys);
+
+/// <summary>A column was resized by the user.</summary>
+/// <param name="ColumnKey">The column's key (its <c>Key</c>, else its data index).</param>
+/// <param name="Width">The new width in pixels.</param>
+/// <param name="Column">The matching entry of the table's <c>Columns</c>.</param>
+public sealed record TableColumnResizeEventArgs(string ColumnKey, int Width, TableColumn Column);
+
+/// <summary>Options of <see cref="EuiTable{TItem}.ExportAsync"/>.</summary>
+public sealed record TableExportOptions
+{
+    /// <summary>CSV separator, e.g. <c>;</c> for spreadsheet apps set to Indonesian. Default: <c>,</c>.</summary>
+    public string? Separator { get; init; }
+    /// <summary>Name of the Excel sheet. Default: Sheet1.</summary>
+    public string? SheetName { get; init; }
+
+    /// <summary>The options as the JSON the element's <c>exportFile</c> reads.</summary>
+    public JsonObject ToJson()
+    {
+        var o = new JsonObject();
+        if (Separator is not null) o["separator"] = Separator;
+        if (SheetName is not null) o["sheetName"] = SheetName;
+        return o;
+    }
+}
 
 /// <summary>A row was clicked.</summary>
 /// <typeparam name="TItem">The row type.</typeparam>

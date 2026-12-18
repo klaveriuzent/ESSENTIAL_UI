@@ -27,7 +27,7 @@ export const optionList = (options: unknown): ChoiceOption[] => (Array.isArray(o
 /** What a group gives its members. */
 export interface ChoiceGroupHost extends EuiElement {
   /** the members' shared state, or null before the group has props */
-  _memberState(): { disabled: boolean; name: string | undefined; classNames: PartClassNames | undefined; styles: PartStyles | undefined };
+  _memberState(): { disabled: boolean; name: string | undefined; classNames: PartClassNames | undefined; styles: PartStyles | undefined; status?: string | undefined };
 }
 
 /**

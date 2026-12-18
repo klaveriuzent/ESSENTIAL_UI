@@ -39,6 +39,12 @@ export type LiveElement = Element & { requestUpdate?(): void };
  */
 export type EuiOwned = Element & { euiOwner?: Element | null };
 
+/**
+ * An element that gives the elements inside it settings like a provider does (an <eui-form> hands its
+ * size / disabled / variant to the fields inside as component presets): see configFor.
+ */
+export type EuiScope = Element & { euiScope?(): EuiConfig | undefined };
+
 const globalConfig: ResolvedConfig = { components: {}, locale: {} };
 
 /** Connected elements, so a configure() call updates the page. */
@@ -73,14 +79,15 @@ export const getConfig = (): ResolvedConfig => globalConfig;
  * provider (in <body>) and copy themeVars(theme) onto themselves.
  * A popup root in <body> may set the JS property `euiOwner` to the element it belongs to: elements
  * inside the popup (slotted content, inner buttons) then read the owner's providers.
+ * An element with an `euiScope()` method (see EuiScope) counts as a provider too.
  */
 export function configFor(el: Element): ResolvedConfig {
   const chain: Element[] = [];
-  for (let n: Element | null = el.parentElement; n; n = (n as EuiOwned).euiOwner ?? n.parentElement) if (n.localName === 'eui-config-provider') chain.unshift(n);
+  for (let n: Element | null = el.parentElement; n; n = (n as EuiOwned).euiOwner ?? n.parentElement) if (n.localName === 'eui-config-provider' || typeof (n as EuiScope).euiScope === 'function') chain.unshift(n);
   let out = globalConfig;
   for (const provider of chain) {
     // undefined while the provider is not defined yet (its script has not run)
-    const own = (provider as Element & { config?: EuiConfig }).config;
+    const own = provider.localName === 'eui-config-provider' ? (provider as Element & { config?: EuiConfig }).config : (provider as EuiScope).euiScope?.();
     if (!own) continue;
     out = { ...out, components: { ...out.components }, locale: { ...out.locale }, theme: own.theme ? { ...out.theme, ...own.theme } : out.theme };
     for (const [name, preset] of Object.entries(own.components ?? {})) out.components[name] = mergeProps(out.components[name], preset);

@@ -8,7 +8,7 @@ import { Input, MailIcon, UserIcon } from '@/components';
 
 export default function Demo() {
   return (
-    <div className="grid max-w-md gap-3">
+    <div className="grid max-w-md grid-cols-1 gap-3">
       <Input prefix={<UserIcon />} placeholder="Username" aria-label="Username" />
       <Input suffix={<MailIcon />} placeholder="Email" aria-label="Email" />
       <Input addonBefore="https://" addonAfter=".co.id" defaultValue="company" aria-label="Website" />

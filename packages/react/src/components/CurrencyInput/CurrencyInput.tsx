@@ -5,7 +5,7 @@ import { useFormatLocale } from '../ConfigProvider/context.ts';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { useFieldPreset, useFieldProps } from '../Form/context.ts';
 import type { InputChangeEvent, InputPart, InputProps } from '../Input/Input.tsx';
-import type { FocusEvent, ReactNode } from 'react';
+import type { ClipboardEvent, FocusEvent, ReactNode } from 'react';
 
 /** Parts of a CurrencyInput: the Input parts (data-slot="input-<part>"). */
 export type CurrencyInputPart = InputPart;
@@ -64,6 +64,7 @@ export default function CurrencyInput(props: CurrencyInputProps) {
     max,
     allowNegative = false,
     onBlur,
+    onPaste,
     size: _size, // resolved below, so a preset size sits under the Form size
     disabled: _disabled,
     variant: _variant,
@@ -112,6 +113,24 @@ export default function CurrencyInput(props: CurrencyInputProps) {
     emit(n);
   };
 
+  // Without decimals a pasted "Rp 1.250.000,50" would read as 125000050: drop the cents (1-2 digits after
+  // the last decimal separator) before formatting. Typing is unchanged.
+  const paste = (e: ClipboardEvent<HTMLInputElement>) => {
+    onPaste?.(e);
+    if (e.defaultPrevented || precision > 0) return;
+    const pasted = e.clipboardData.getData('text');
+    const cut = pasted.lastIndexOf(decimalSeparator);
+    if (cut < 0 || !/^\d{1,2}\s*$/.test(pasted.slice(cut + 1))) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    const start = el.selectionStart ?? el.value.length;
+    const raw = el.value.slice(0, start) + pasted.slice(0, cut) + el.value.slice(el.selectionEnd ?? start);
+    const { text: next, value: n } = formatTyping(raw, opts);
+    setText(next);
+    caret.current = positionAfter(next, significantBefore(raw, start + cut, decimalSeparator), decimalSeparator);
+    emit(n);
+  };
+
   const blur = (e: FocusEvent<HTMLInputElement>) => {
     let n = formatTyping(text, opts).value;
     if (n !== null) {
@@ -135,6 +154,7 @@ export default function CurrencyInput(props: CurrencyInputProps) {
       value={text}
       onChange={change}
       onBlur={blur}
+      onPaste={paste}
     />
   );
 }

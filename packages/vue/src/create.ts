@@ -95,8 +95,13 @@ export interface ComponentConfig {
   models?: ModelConfig[];
   /** extra handling of an event (modal / drawer closing under v-model:open) */
   handle?: (ctx: HandleContext) => void;
-  /** last change to the element props */
-  mapProps?: (props: Record<string, unknown>) => Record<string, unknown>;
+  /** last change to the element props; `bound` tells whether the parent listens to an event (incl. update:x) */
+  mapProps?: (props: Record<string, unknown>, bound: (name: string) => boolean) => Record<string, unknown>;
+  /**
+   * element methods the template ref also exposes (validate, resetFields, ...): name -> TypeScript
+   * type of the method (scripts/component-types.mjs)
+   */
+  methods?: Record<string, string>;
 }
 
 /** What a component wraps (its `__eui` property): read by scripts/component-types.mjs and tooling. */
@@ -107,6 +112,8 @@ export interface EuiComponentMeta {
   events: string[];
   /** the element's `static events`: event name -> TypeScript type of its detail */
   eventTypes: Record<string, string>;
+  /** element methods exposed on the template ref: name -> TypeScript type */
+  methods: Record<string, string>;
 }
 
 /** What a template ref on any component gives: the <eui-*> element, focus() and blur(). */
@@ -196,6 +203,13 @@ export function euiComponent(name: string, tag: string, Element: ElementClass, c
         focus: (...a: Parameters<HTMLElement['focus']>) => host.value?.focus?.(...a),
         blur: (...a: Parameters<HTMLElement['blur']>) => host.value?.blur?.(...a),
       };
+      // the element's own methods (a form's validate(), resetFields(), ...), called on the element
+      for (const method of Object.keys(config.methods ?? {})) {
+        Object.defineProperty(exposed, method, {
+          enumerable: true,
+          value: (...a: unknown[]) => (host.value as unknown as Record<string, ((...args: unknown[]) => unknown) | undefined> | null)?.[method]?.(...a),
+        });
+      }
       expose(exposed);
 
       const isLazy = (m: ModelConfig): boolean => Boolean(m.prop === 'modelValue' && (p.modelModifiers as { lazy?: boolean } | undefined)?.lazy && m.lazyEvent);
@@ -239,7 +253,7 @@ export function euiComponent(name: string, tag: string, Element: ElementClass, c
           values[m.element] = p[m.prop];
           if (holding(m)) asProperty.add(m.element);
         }
-        if (config.mapProps) values = config.mapProps(values);
+        if (config.mapProps) values = config.mapProps(values, bound);
 
         const data: Record<string, unknown> = { ref: host, ...listeners };
         for (const [prop, value] of Object.entries(values)) {
@@ -268,7 +282,7 @@ export function euiComponent(name: string, tag: string, Element: ElementClass, c
     },
   });
   // what the component wraps, for scripts/component-types.mjs (types) and tooling
-  const meta: EuiComponentMeta = { tag, defs, models, events, eventTypes: { ...(Element.events ?? {}) } };
+  const meta: EuiComponentMeta = { tag, defs, models, events, eventTypes: { ...(Element.events ?? {}) }, methods: { ...(config.methods ?? {}) } };
   Object.defineProperty(component, '__eui', { value: meta });
   return component as EuiComponent;
 }

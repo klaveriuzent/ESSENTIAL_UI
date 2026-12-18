@@ -129,17 +129,26 @@ export default function PullToRefresh(props: PullToRefreshProps) {
     if (s.refreshing) return;
     setRefreshing(true);
     setDistance(s.threshold);
+    let ok = true;
     try {
       await s.onRefresh?.();
-    } finally {
-      setRefreshing(false);
-      setDone(true);
-      setTimeout(() => {
-        setDone(false);
-        setDistance(0);
-      }, s.completeDelay);
+    } catch {
+      ok = false; // the app shows its own error; the indicator must not say "updated"
     }
+    setRefreshing(false);
+    if (!ok) {
+      setDistance(0);
+      return;
+    }
+    setDone(true);
+    clearTimeout(doneTimer.current);
+    doneTimer.current = setTimeout(() => {
+      setDone(false);
+      setDistance(0);
+    }, s.completeDelay);
   };
+  const doneTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(doneTimer.current), []);
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
 

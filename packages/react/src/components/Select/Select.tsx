@@ -322,7 +322,8 @@ export default function Select<O extends SelectOptionType = SelectOptionType>(pr
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (disabled) return;
+    // keys of an input method (Japanese, Chinese, ...) in the search field belong to the word being composed
+    if (disabled || e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (!open && ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key) && !(e.key === ' ' && searchable)) {
       e.preventDefault();
       openList();

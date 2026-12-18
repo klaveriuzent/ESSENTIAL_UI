@@ -307,7 +307,8 @@ export default function AutoComplete<O extends AutoCompleteOptionType = AutoComp
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (disabled) return;
+    // keys of an input method (Japanese, Chinese, ...) belong to the word being composed
+    if (disabled || e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!open) return show();

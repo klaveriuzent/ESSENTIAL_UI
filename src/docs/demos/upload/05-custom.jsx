@@ -14,7 +14,7 @@ const files = [
 
 export default function Demo() {
   return (
-    <div className="grid max-w-3xl gap-6 md:grid-cols-2">
+    <div className="grid max-w-3xl grid-cols-1 gap-6 md:grid-cols-2">
       <Upload
         customRequest={fakeRequest}
         defaultFileList={files}

@@ -10,7 +10,7 @@ import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { ComponentSize, FieldChangeEvent, FieldStatus, FieldVariant } from '../Form/context.ts';
 export type { FieldChangeEvent };
-import type { ChangeEvent, InputHTMLAttributes, KeyboardEvent, ReactNode, Ref, SyntheticEvent, TextareaHTMLAttributes } from 'react';
+import type { ChangeEvent, InputHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode, Ref, SyntheticEvent, TextareaHTMLAttributes } from 'react';
 
 // built-in icons; a ConfigProvider `icons` map may replace them
 const ICONS = { CircleX, Eye, EyeOff, Loader2, Search: SearchIcon };
@@ -117,14 +117,17 @@ export default function Input(props: InputProps) {
     setValue(e.target.value);
     onChange?.(e);
   };
-  const clear = () => {
+  const clear = (e: MouseEvent<HTMLButtonElement>) => {
+    // the button disappears with the text: keep the keyboard in the field
+    e.currentTarget.parentElement?.querySelector('input')?.focus();
     setValue('');
     onChange?.(fakeEvent('', rest.name));
   };
 
   const boxBase = inputBox({ size, status, disabled, variant, addonBefore: !!addonBefore, addonAfter: !!addonAfter });
   // without addons the box is the outer element, so it takes className / style and classNames.root too
-  const boxProps = hasAddon ? slot('box', boxBase) : slot('root', slot.cls('box', boxBase), slot.sty('box'));
+  // between addons the box may narrow below its input's own width, so a narrow screen keeps the addons in view
+  const boxProps = hasAddon ? slot('box', `${boxBase} min-w-0`) : slot('root', slot.cls('box', boxBase), slot.sty('box'));
 
   const box = (
     <span {...boxProps}>
@@ -138,7 +141,8 @@ export default function Input(props: InputProps) {
         aria-invalid={status === 'error' || undefined}
         onChange={change}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') onPressEnter?.(e);
+          // not the Enter that confirms a word of an input method (Japanese, Chinese, ...)
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) onPressEnter?.(e);
           onKeyDown?.(e);
         }}
         {...slot('input', innerInput)}

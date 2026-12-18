@@ -245,6 +245,8 @@ export default function LineItems<L extends LineItem = LineItem>(props: LineItem
   const currency = currencyProp === undefined ? (fmt.currencySymbol ?? 'Rp') : currencyProp;
   const sep = { group: fmt.groupSeparator ?? '.', decimal: fmt.decimalSeparator ?? ',' };
   const money = (n: number) => `${currency ? `${currency} ` : ''}${formatAmount(n, { precision, ...sep })}`;
+  // a rate as "12,5%" with the locale's decimal separator (as TaxSummary writes it)
+  const pct = (r: number) => `${String(Math.round(r * 1000) / 10).replace('.', sep.decimal)}%`;
   const sum = totals(rows, { taxRate, discount, discountType, precision });
   const editable = !readOnly;
   useEffect(() => {
@@ -331,8 +333,8 @@ export default function LineItems<L extends LineItem = LineItem>(props: LineItem
 
   const summaryList: (SummaryLine | false)[] = [
     { key: 'subtotal', label: locale.subtotal, amount: money(sum.subtotal) },
-    discount > 0 && { key: 'discount', label: `${locale.discount}${discountType === 'percent' ? ` ${Math.round(discount * 1000) / 10}%` : ''}`, amount: `- ${money(sum.discount)}` },
-    taxRate > 0 && { key: 'tax', label: taxLabel ?? `${locale.tax} ${Math.round(taxRate * 1000) / 10}%`, amount: money(sum.tax) },
+    discount > 0 && { key: 'discount', label: `${locale.discount}${discountType === 'percent' ? ` ${pct(discount)}` : ''}`, amount: `- ${money(sum.discount)}` },
+    taxRate > 0 && { key: 'tax', label: taxLabel ?? `${locale.tax} ${pct(taxRate)}`, amount: money(sum.tax) },
     { key: 'total', label: locale.total, amount: money(sum.total), strong: true },
   ];
   const summaryLines = summaryList.filter((l): l is SummaryLine => l !== false);

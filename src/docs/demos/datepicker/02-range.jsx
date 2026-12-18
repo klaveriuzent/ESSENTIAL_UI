@@ -22,7 +22,7 @@ export default function Demo() {
   const [range, setRange] = useState(['2026-12-01', '2026-12-07']);
 
   return (
-    <div className="grid max-w-sm gap-3">
+    <div className="grid max-w-sm grid-cols-1 gap-3">
       <RangePicker presets value={range} onChange={setRange} />
       <p className="text-sm text-ink/65 dark:text-ink-dark/65">value: {JSON.stringify(range)}</p>
       <RangePicker presets={fiscal} placeholder={['From', 'Until']} />

@@ -13,4 +13,7 @@ export default {
   prevText: 'Previous',
   nextText: 'Next',
   pageOf: (current: number, count: number) => `Page ${current} of ${count}`,
+  // accessible names of the <nav> and of the simple form's page field
+  ariaLabel: 'Pagination',
+  pageLabel: 'Page',
 } satisfies NonNullable<LocalePack['Pagination']>;

@@ -390,7 +390,7 @@ export function ChartFrame({ className, style, classNames, styles, rootProps, he
         {!empty && header}
         {legend?.position === 'top' && legend.node}
         <Spin spinning={!!loading}>
-          <div ref={ref} {...plotProps} {...slot('plot', plotClass ?? 'relative', { height, ...plotStyle })}>
+          <div ref={ref} {...plotProps} {...slot('plot', cx(plotClass ?? 'relative', 'contain-inline-size'), { height, ...plotStyle })}>
             {empty ? (
               <div className="flex h-full items-center justify-center">
                 <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />

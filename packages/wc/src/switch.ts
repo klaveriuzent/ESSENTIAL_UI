@@ -13,6 +13,8 @@
  * disabled, checked-children / un-checked-children (text inside; segmented: the right / left label,
  * default the locale's On / Off), variant ('pill' | 'segmented'), name, value, form, locale (JSON,
  * { on, off }), aria-label / aria-labelledby / aria-describedby.
+ * Slots: slot="checked" / slot="unchecked": any content (an icon, markup) shown instead of
+ * checked-children / un-checked-children, e.g. <svg slot="checked" ...>.
  * Parts: root (the button, also the track), label, thumb; segmented: option (data-slot="switch", ...).
  * Events: `change` (detail { checked }: the new state), cancelable. When no listener cancels it the
  * element takes the new state itself; frameworks that bind `checked` keep it controlled as in React.
@@ -85,6 +87,11 @@ export class EuiSwitch extends EuiElement {
   declare _off: HTMLSpanElement;
   declare _on: HTMLSpanElement;
   declare _hidden: HTMLInputElement;
+  /** hold the content of slot="checked" / slot="unchecked" */
+  declare _onSlot: HTMLSpanElement;
+  declare _offSlot: HTMLSpanElement;
+  /** the text shown in a part while its slot is empty */
+  declare _texts: Map<Element, Text>;
   /** the icon drawn in the knob / the current side ('check', 'loading' or ''), and its node */
   declare _iconKey: string | undefined;
   declare _icon: SVGSVGElement | null | undefined;
@@ -104,6 +111,11 @@ export class EuiSwitch extends EuiElement {
     this._off = h('span');
     this._on = h('span');
     this._hidden = h('input', { attrs: { type: 'hidden' } });
+    this._onSlot = h('span', { className: 'inline-flex items-center' });
+    this._offSlot = h('span', { className: 'inline-flex items-center' });
+    this._texts = new Map();
+    this.slotTarget('checked', this._onSlot);
+    this.slotTarget('unchecked', this._offSlot);
     this.own(this._root);
     // a form reset: back to the starting state
     this._onReset = (e: Event) => {
@@ -114,6 +126,16 @@ export class EuiSwitch extends EuiElement {
       }, 0);
     };
     document.addEventListener('reset', this._onReset, true);
+  }
+
+  /** Shows in `target` the icon, else the slot's content, else `text`. */
+  _content(target: Element, on: boolean, text: string, icon: Node | null): void {
+    const holder = on ? this._onSlot : this._offSlot;
+    let node = this._texts.get(target);
+    if (!node) this._texts.set(target, (node = document.createTextNode('')));
+    if (node.data !== text) node.data = text;
+    const want = icon ?? (this.hasSlotted(on ? 'checked' : 'unchecked') ? holder : node);
+    place(target, [want], [icon, this._onSlot, this._offSlot, node]);
   }
 
   _toggle(): void {
@@ -162,18 +184,14 @@ export class EuiSwitch extends EuiElement {
         [this._on, on, p.checkedChildren ?? t.on],
       ] as const) {
         this.applyPart(side, part('option', switchOptionClass({ active, small })));
-        if (active && icon) {
-          if (side.firstChild !== icon || side.childNodes.length !== 1) side.replaceChildren(icon);
-        }
-        else if (side.textContent !== text || side.firstElementChild) side.textContent = text;
+        this._content(side, side === this._on, text, active ? icon : null);
       }
     } else {
       this.applyPart(root, part('root', switchRootClass({ checked: on, small })));
       place(root, [this._label, this._thumb], [this._label, this._thumb, this._off, this._on]);
       this.applyPart(this._label, part('label', switchLabelClass({ checked: on, small })));
       this.applyPart(this._thumb, part('thumb', switchThumbClass({ checked: on, small })));
-      const text = (on ? p.checkedChildren : p.unCheckedChildren) ?? '';
-      if (this._label.textContent !== text) this._label.textContent = text;
+      this._content(this._label, on, (on ? p.checkedChildren : p.unCheckedChildren) ?? '', null);
       place(this._thumb, [icon], [icon]);
     }
     setAttrs(root, {

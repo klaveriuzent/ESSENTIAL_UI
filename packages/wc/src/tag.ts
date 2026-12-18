@@ -175,6 +175,12 @@ export class EuiCheckableTag extends EuiElement {
   declare _builtIn: SVGSVGElement | null | undefined;
   declare _iconName: string | undefined;
 
+  override attributeChangedCallback(name: string, old?: string | null, next?: string | null): void {
+    // a new checked attribute takes over from the state a click left (server-driven pages, Blazor)
+    if (name === 'checked' && !this._internal && old !== next) delete this._own.checked;
+    super.attributeChangedCallback(name);
+  }
+
   override render(p: ElementProps<typeof EuiCheckableTag>): void {
     if (!this._root) {
       this._root = h('span', {

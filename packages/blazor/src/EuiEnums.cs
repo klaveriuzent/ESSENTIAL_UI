@@ -324,6 +324,15 @@ public enum TableSelectionType
     Radio,
 }
 
+/// <summary>File format of <see cref="EuiTable{TItem}.ExportAsync"/>.</summary>
+public enum TableExportFormat
+{
+    /// <summary>Comma-separated text (UTF-8 with a byte order mark, so spreadsheet apps read accents correctly).</summary>
+    Csv,
+    /// <summary>An Excel workbook (.xlsx).</summary>
+    Xlsx,
+}
+
 /// <summary>Look of the pager.</summary>
 public enum PaginationVariant
 {
@@ -628,6 +637,47 @@ public enum TooltipTrigger
     Click,
 }
 
+/// <summary>How <see cref="EuiDropdown"/> opens.</summary>
+public enum DropdownTrigger
+{
+    /// <summary>Pointer over the trigger (the default of <see cref="EuiDropdown"/>).</summary>
+    Hover,
+    /// <summary>A click toggles it (the default of <see cref="EuiDropdownButton"/>).</summary>
+    Click,
+    /// <summary>A right click opens it at the pointer.</summary>
+    ContextMenu,
+}
+
+/// <summary>Where the menu of <see cref="EuiDropdown"/> sits; it flips up or down when it does not fit.</summary>
+public enum DropdownPlacement
+{
+    /// <summary>Below, aligned with the start edge (the default of <see cref="EuiDropdown"/>).</summary>
+    BottomLeft,
+    /// <summary>Below, centered.</summary>
+    Bottom,
+    /// <summary>Below, aligned with the end edge (the default of <see cref="EuiDropdownButton"/>).</summary>
+    BottomRight,
+    /// <summary>Above, aligned with the start edge.</summary>
+    TopLeft,
+    /// <summary>Above, centered.</summary>
+    Top,
+    /// <summary>Above, aligned with the end edge.</summary>
+    TopRight,
+}
+
+/// <summary>How <see cref="EuiPopover"/> opens.</summary>
+public enum PopoverTrigger
+{
+    /// <summary>Pointer over the element, or keyboard focus (the default).</summary>
+    Hover,
+    /// <summary>Focus only.</summary>
+    Focus,
+    /// <summary>A click toggles it; a click outside closes it.</summary>
+    Click,
+    /// <summary>A right click (context menu) opens it; a click outside closes it.</summary>
+    ContextMenu,
+}
+
 /// <summary>Size of <see cref="EuiSpin"/>.</summary>
 public enum SpinSize
 {
@@ -663,6 +713,129 @@ public enum MessageType
     Error,
     /// <summary>A spinner; stays until closed when the duration is 0.</summary>
     Loading,
+}
+
+/// <summary>Kind of a notification of <see cref="IEuiNotifications"/>: its icon and top strip color.</summary>
+public enum NotificationType
+{
+    /// <summary>Green check.</summary>
+    Success,
+    /// <summary>Blue info.</summary>
+    Info,
+    /// <summary>Yellow warning.</summary>
+    Warning,
+    /// <summary>Red error.</summary>
+    Error,
+}
+
+/// <summary>Screen corner (or edge) of a notification.</summary>
+public enum NotificationPlacement
+{
+    /// <summary>Top right (the default).</summary>
+    TopRight,
+    /// <summary>Top left.</summary>
+    TopLeft,
+    /// <summary>Top, centered.</summary>
+    Top,
+    /// <summary>Bottom right.</summary>
+    BottomRight,
+    /// <summary>Bottom left.</summary>
+    BottomLeft,
+    /// <summary>Bottom, centered.</summary>
+    Bottom,
+}
+
+/// <summary>Status of a step of <see cref="EuiSteps"/>.</summary>
+public enum StepStatus
+{
+    /// <summary>Not reached yet.</summary>
+    Wait,
+    /// <summary>In progress.</summary>
+    Process,
+    /// <summary>Done.</summary>
+    Finish,
+    /// <summary>Failed.</summary>
+    Error,
+}
+
+/// <summary>Layout direction of <see cref="EuiSteps"/>.</summary>
+public enum StepsDirection
+{
+    /// <summary>A row (turns vertical when narrow, unless Responsive is false).</summary>
+    Horizontal,
+    /// <summary>A column.</summary>
+    Vertical,
+}
+
+/// <summary>Where the texts of <see cref="EuiSteps"/> sit: beside or below the icons.</summary>
+public enum StepsLabelPlacement
+{
+    /// <summary>Beside the icons.</summary>
+    Horizontal,
+    /// <summary>Below the icons.</summary>
+    Vertical,
+}
+
+/// <summary>Size of <see cref="EuiSteps"/>.</summary>
+public enum StepsSize
+{
+    /// <summary>32 px circles.</summary>
+    Default,
+    /// <summary>24 px circles.</summary>
+    Small,
+}
+
+/// <summary>Look of <see cref="EuiSteps"/>.</summary>
+public enum StepsType
+{
+    /// <summary>Each step a segment of one progress bar with a "Step N" caption (horizontal only).</summary>
+    Bar,
+    /// <summary>Numbered circles joined by lines.</summary>
+    Numbered,
+}
+
+/// <summary>Where labels sit in an <c>EuiForm</c>.</summary>
+public enum FormLayout
+{
+    /// <summary>Label beside the field (from the sm breakpoint; above it on phones). The default.</summary>
+    Horizontal,
+    /// <summary>Label above the field.</summary>
+    Vertical,
+    /// <summary>Items side by side in a wrapping row.</summary>
+    Inline,
+}
+
+/// <summary>Label alignment in the horizontal form layout.</summary>
+public enum FormLabelAlign
+{
+    /// <summary>Left (the default).</summary>
+    Left,
+    /// <summary>Right, next to the field.</summary>
+    Right,
+}
+
+/// <summary>Mark on form labels.</summary>
+public enum FormRequiredMark
+{
+    /// <summary>A red * after the label of required fields (the default).</summary>
+    Shown,
+    /// <summary>No mark.</summary>
+    Hidden,
+    /// <summary>"(optional)" after the label of fields that are not required.</summary>
+    Optional,
+}
+
+/// <summary>Status shown by an <c>EuiFormItem</c> (help text color, feedback icon).</summary>
+public enum FormItemStatus
+{
+    /// <summary>Red: invalid.</summary>
+    Error,
+    /// <summary>Amber.</summary>
+    Warning,
+    /// <summary>Green check (with HasFeedback).</summary>
+    Success,
+    /// <summary>Spinner while checking.</summary>
+    Validating,
 }
 
 /// <summary>Attribute values of the enums (no reflection, so it is safe with trimming and AOT).</summary>
@@ -711,6 +884,7 @@ public static class EuiEnum
         ColumnFixed f => f switch { ColumnFixed.Right => "right", _ => "left" },
         SortOrder o => o switch { SortOrder.Descend => "descend", _ => "ascend" },
         TableSelectionType t => t switch { TableSelectionType.Radio => "radio", _ => "checkbox" },
+        TableExportFormat f => f switch { TableExportFormat.Xlsx => "xlsx", _ => "csv" },
         PaginationVariant v => v switch { PaginationVariant.Pills => "pills", PaginationVariant.Minimal => "minimal", _ => "outlined" },
         PaginationSize s => s switch { PaginationSize.Small => "small", _ => "default" },
         PaginationAlign a => a switch { PaginationAlign.Start => "start", PaginationAlign.Center => "center", _ => "end" },
@@ -735,6 +909,7 @@ public static class EuiEnum
         SwitchSize s => s switch { SwitchSize.Small => "small", _ => "default" },
         SwitchVariant v => v switch { SwitchVariant.Segmented => "segmented", _ => "pill" },
         InputNumberControlsLayout l => l switch { InputNumberControlsLayout.Stacked => "stacked", _ => "sides" },
+        InputNumberFormat f => f switch { InputNumberFormat.Thousands => "thousands", _ => "none" },
         TooltipPlacement p => p switch
         {
             TooltipPlacement.TopLeft => "topLeft",
@@ -751,9 +926,31 @@ public static class EuiEnum
             _ => "top",
         },
         TooltipTrigger t => t switch { TooltipTrigger.Focus => "focus", TooltipTrigger.Click => "click", _ => "hover" },
+        PopoverTrigger t => t switch { PopoverTrigger.Focus => "focus", PopoverTrigger.Click => "click", PopoverTrigger.ContextMenu => "contextMenu", _ => "hover" },
+        DropdownTrigger t => t switch { DropdownTrigger.Click => "click", DropdownTrigger.ContextMenu => "contextMenu", _ => "hover" },
+        DropdownPlacement p => p switch
+        {
+            DropdownPlacement.Bottom => "bottom",
+            DropdownPlacement.BottomRight => "bottomRight",
+            DropdownPlacement.TopLeft => "topLeft",
+            DropdownPlacement.Top => "top",
+            DropdownPlacement.TopRight => "topRight",
+            _ => "bottomLeft",
+        },
         SpinSize s => s switch { SpinSize.Small => "small", SpinSize.Large => "large", _ => "default" },
         EmptyImage i => i switch { EmptyImage.Simple => "simple", EmptyImage.None => "false", _ => "default" },
         MessageType t => t switch { MessageType.Success => "success", MessageType.Warning => "warning", MessageType.Error => "error", MessageType.Loading => "loading", _ => "info" },
+        NotificationType t => t switch { NotificationType.Success => "success", NotificationType.Warning => "warning", NotificationType.Error => "error", _ => "info" },
+        NotificationPlacement p => p switch { NotificationPlacement.TopLeft => "topLeft", NotificationPlacement.Top => "top", NotificationPlacement.BottomRight => "bottomRight", NotificationPlacement.BottomLeft => "bottomLeft", NotificationPlacement.Bottom => "bottom", _ => "topRight" },
+        StepStatus s => s switch { StepStatus.Wait => "wait", StepStatus.Finish => "finish", StepStatus.Error => "error", _ => "process" },
+        StepsDirection d => d switch { StepsDirection.Vertical => "vertical", _ => "horizontal" },
+        StepsLabelPlacement l => l switch { StepsLabelPlacement.Vertical => "vertical", _ => "horizontal" },
+        StepsSize s => s switch { StepsSize.Small => "small", _ => "default" },
+        StepsType t => t switch { StepsType.Numbered => "numbered", _ => "bar" },
+        FormLayout l => l switch { FormLayout.Vertical => "vertical", FormLayout.Inline => "inline", _ => "horizontal" },
+        FormLabelAlign a => a switch { FormLabelAlign.Right => "right", _ => "left" },
+        FormRequiredMark m => m switch { FormRequiredMark.Hidden => "false", FormRequiredMark.Optional => "optional", _ => "true" },
+        FormItemStatus s => s switch { FormItemStatus.Success => "success", FormItemStatus.Warning => "warning", FormItemStatus.Validating => "validating", _ => "error" },
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown ESSENTIAL UI enum"),
     };
 

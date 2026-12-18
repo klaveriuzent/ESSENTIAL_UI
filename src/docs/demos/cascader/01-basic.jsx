@@ -13,7 +13,7 @@ export default function Demo({ expandTrigger = 'click' }) {
   const [path, setPath] = useState(['SIM', 'MDN1', 'WH-MDN-02']);
 
   return (
-    <div className="mx-auto grid max-w-md gap-2">
+    <div className="mx-auto grid max-w-md grid-cols-1 gap-2">
       <span className="text-sm font-medium">Lokasi penerimaan barang</span>
       <Cascader options={LOCATIONS} value={path} onChange={setPath} expandTrigger={expandTrigger} allowClear placeholder="Pilih perusahaan / plant / gudang" aria-label="Lokasi penerimaan barang" />
       <p className="text-sm text-ink/65 dark:text-ink-dark/65">value: {JSON.stringify(path)}</p>

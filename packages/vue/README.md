@@ -179,6 +179,8 @@ to `false`, and the element does not close by itself: the state decides. With an
 open until the app sets the state to `false`; without one, OK closes it like Cancel. `confirm`, `info`,
 `success`, `warning` and `error` open dialogs without markup. `message.success('Saved')` (also `info`,
 `warning`, `error`, `loading`) shows a short notice and returns a handle: call it to close, or `await` it.
+`notification.success({ message, description })` (also `info`, `warning`, `error`, `open`) shows a card in a
+corner of the screen, with the same kind of handle.
 
 ### Table with `v-model:selectedRowKeys`
 
@@ -224,7 +226,8 @@ Each component emits its element's events again, with the event detail and the o
 
 Dashed names are written as they are: `@open-change`, `@row-click`, `@press-enter`, `@selection-change`.
 `event.preventDefault()` still works for cancelable events (`close` on a tag keeps it). `@click` on `EuiButton`
-is the normal DOM click.
+is the normal DOM click. `@confirm` on `EuiPopconfirm` is the element's `onConfirm`: it gets the click event, and a
+returned promise keeps the OK button loading until it settles (a rejection keeps the bubble open).
 
 | v-model | Components | Updated on |
 | --- | --- | --- |
@@ -238,7 +241,11 @@ is the normal DOM click.
 | `v-model:collapsed` | `EuiCard` | `collapse` |
 | `v-model:selectedRowKeys` | `EuiTable` | `selection-change` |
 | `v-model:open` | `EuiTooltip` (controlled) | `open-change` |
+| `v-model:open` | `EuiPopover`, `EuiPopconfirm` (controlled) | `open-change` |
+| `v-model:open`, `v-model:selectedKeys` | `EuiDropdown`, `EuiDropdownButton` (controlled) | `open-change`, `select` |
 | `v-model:current`, `v-model:pageSize` | `EuiPagination` (controlled) | `change` |
+| `v-model:current` | `EuiSteps` (controlled; makes the steps clickable) | `change` |
+| `v-model` | `EuiForm` (the values object; a template ref also gives `validate()`, `resetFields()`, `setFieldsValue()`, ...) | `values-change` |
 
 ## Slots
 
@@ -310,16 +317,23 @@ import type { EuiSelectProps } from '@klaveriuzent/essential-ui-vue';
 | `EuiSwitch` | `<eui-switch>` | Switch |
 | `EuiSelect` | `<eui-select>` | Select |
 | `EuiDatePicker`, `EuiRangePicker` | `<eui-date-picker>`, `<eui-range-picker>` | DatePicker, DatePicker.RangePicker |
+| `EuiForm`, `EuiFormItem` | `<eui-form>`, `<eui-form-item>` | Form, Form.Item |
 | `EuiTable` | `<eui-table>` | Table |
 | `EuiModal` (+ `confirm` and friends) | `<eui-modal>` | Modal |
 | `EuiDrawer` | `<eui-drawer>` | Drawer |
 | `EuiConfigProvider` (+ `configure()`) | `<eui-config-provider>` | ConfigProvider |
 | `EuiChat`, `EuiConversations` | `<eui-chat>`, `<eui-conversations>` | Chat, Conversations |
 | `EuiTooltip` | `<eui-tooltip>` | Tooltip |
+| `EuiPopover` | `<eui-popover>` | Popover |
+| `EuiPopconfirm` | `<eui-popconfirm>` | Popconfirm |
+| `EuiDropdown`, `EuiDropdownButton` | `<eui-dropdown>`, `<eui-dropdown-button>` | Dropdown, Dropdown.Button |
 | `EuiSpin` | `<eui-spin>` | Spin |
 | `EuiEmpty` | `<eui-empty>` | Empty |
 | `EuiPagination` | `<eui-pagination>` | Pagination |
 | `message` (a function, no component) | - | Message |
+| `notification` (a function, no component) | - | Notification |
+| `EuiSteps` | `<eui-steps>` | Steps |
+| `EuiBreadcrumb` | `<eui-breadcrumb>` | Breadcrumb |
 | `EuiAnchor` | `<eui-anchor>` | Anchor |
 | `EuiRibbon` | `<eui-ribbon>` | Badge.Ribbon |
 | `EuiBackground` | `<eui-background>` | Background |

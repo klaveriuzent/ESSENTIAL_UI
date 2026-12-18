@@ -319,6 +319,71 @@ describe('SCurveSchedule legend and summary', () => {
     expect(paths()).toHaveLength(3); // nothing stays hidden
   });
 
+  it('hiddenCurves: controlled, defaultHiddenCurves at first, onHiddenCurvesChange on a click', () => {
+    const onChange = vi.fn();
+    const paths = (c) => c.querySelectorAll('[data-slot="s-curve-schedule-curve"] path');
+    const { container, getByRole, rerender } = render(<SCurveSchedule {...base} hiddenCurves={['actual']} onHiddenCurvesChange={onChange} />);
+    expect(paths(container)).toHaveLength(2);
+    expect(getByRole('button', { name: 'Actual' }).getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(getByRole('button', { name: 'Plan' }));
+    expect(onChange).toHaveBeenLastCalledWith(['actual', 'plan']);
+    expect(paths(container)).toHaveLength(2); // controlled: stays until the prop changes
+    rerender(<SCurveSchedule {...base} hiddenCurves={['actual', 'plan']} onHiddenCurvesChange={onChange} />);
+    expect(paths(container)).toHaveLength(1);
+    fireEvent.click(getByRole('button', { name: 'Actual' }));
+    expect(onChange).toHaveBeenLastCalledWith(['plan']);
+    // uncontrolled, also with a legend that is not interactive (its entry shows struck through)
+    const other = render(<SCurveSchedule {...base} defaultHiddenCurves={['forecast']} legend={{ interactive: false }} />);
+    expect(paths(other.container)).toHaveLength(2);
+    expect(other.container.querySelector('[data-curve="forecast"] span').className).toContain('line-through');
+  });
+
+  it('the tooltip leaves out the hidden curves', () => {
+    const { container, getByRole } = render(<SCurveSchedule {...base} />);
+    const tipText = () => {
+      fireEvent.mouseOver(container.querySelector('tbody td[data-period="1"]'));
+      return container.querySelector('[data-slot="s-curve-schedule-tooltip"]').textContent;
+    };
+    expect(tipText()).toMatch(/Plan/);
+    expect(tipText()).toMatch(/Actual/);
+    fireEvent.click(getByRole('button', { name: 'Actual' }));
+    fireEvent.click(getByRole('button', { name: 'Plan' }));
+    const text = tipText();
+    expect(text).not.toMatch(/Plan|Actual/);
+    expect(text).toMatch(/Deviation/); // the deviation is no curve
+  });
+
+  it('the overlay legend adds the scrollbars through variables that print drops', () => {
+    const { container } = render(<SCurveSchedule {...base} legend={{ position: 'overlay', corner: 'bottom-end' }} />);
+    const legend = q(container, 'legend');
+    expect(legend.style.bottom).toMatch(/var\(--schedule-bar-x/);
+    expect(legend.style.right).toMatch(/var\(--schedule-bar-y/);
+    expect(legend.className).toContain('print:[--schedule-bar-x:0px]');
+    expect(container.firstChild.style.getPropertyValue('--schedule-bar-x')).toMatch(/px$/);
+    // no (reduce-motion) transitions on the measured cells and the curve
+    expect(q(container, 'table').className).toContain('[&_td]:transition-none');
+    expect(q(container, 'curve').getAttribute('class')).toContain('transition-none');
+  });
+
+  it('in a box too narrow for the periods, the left columns stop sticking', () => {
+    const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        return this.getAttribute('data-slot') === 's-curve-schedule-scroll' ? 320 : 0;
+      },
+    });
+    try {
+      const { container } = render(<SCurveSchedule {...base} />);
+      expect(container.querySelector('tbody th[scope=row]').style.position).toBe('relative');
+      expect(container.querySelector('tfoot th').style.position).toBe('relative');
+    } finally {
+      if (desc) Object.defineProperty(HTMLElement.prototype, 'clientWidth', desc);
+    }
+    const { container } = render(<SCurveSchedule {...base} />);
+    expect(container.querySelector('tbody th[scope=row]').style.position).toBe('');
+  });
+
   it('moves the summary under the table, picks its pieces, or hides it', () => {
     const { container, rerender } = render(<SCurveSchedule {...base} budget={1000} summary={{ position: 'bottom' }} />);
     let summary = q(container, 'summary');

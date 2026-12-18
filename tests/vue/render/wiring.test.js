@@ -33,7 +33,10 @@ const type = (input, text) => {
 
 describe('Vue wiring', () => {
   it('every component emits exactly the events of its element', () => {
-    for (const [name, c] of Object.entries(components)) expect(c.__eui.events, name).toEqual(Object.keys(c.__eui.eventTypes));
+    // EuiPopconfirm: @confirm is the element's onConfirm prop (its promise drives the OK spinner), not a re-emitted event
+    const viaProp = { EuiPopconfirm: ['confirm'] };
+    for (const [name, c] of Object.entries(components)) expect(c.__eui.events, name).toEqual(Object.keys(c.__eui.eventTypes).filter((e) => !viaProp[name]?.includes(e)));
+    expect(Object.keys(components.EuiPopconfirm.__eui.defs)).toContain('onConfirm');
     expect(EuiButton.__eui.events).toEqual(['hold-start', 'hold-cancel', 'hold-progress']);
   });
 

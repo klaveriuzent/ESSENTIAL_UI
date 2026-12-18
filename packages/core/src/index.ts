@@ -44,14 +44,23 @@ export type { SpinLookOptions, SpinSize } from './recipes/spin.ts';
 export { EMPTY_IMAGES, emptyLook } from './recipes/empty.ts';
 export type { EmptyImageLook } from './recipes/empty.ts';
 export { TOOLTIP_COLORS, TOOLTIP_PARTS, TOOLTIP_Z_INDEX, tooltipLook } from './recipes/tooltip.ts';
+export { POPCONFIRM_PARTS, POPCONFIRM_Z_INDEX, POPOVER_PARTS, POPOVER_Z_INDEX, popconfirmIconClass, popoverTitleClass } from './recipes/popover.ts';
+export { DROPDOWN_PARTS, DROPDOWN_Z_INDEX, dropdownItemClass, dropdownSubmenuClass } from './recipes/dropdown.ts';
 export { MESSAGE_DEFAULTS, MESSAGE_EXIT_MS, MESSAGE_PARTS, MESSAGE_TYPES, messageLook, messageRole } from './recipes/message.ts';
 export type { MessageType } from './recipes/message.ts';
+export { NOTIFICATION_DEFAULTS, NOTIFICATION_EXIT_MS, NOTIFICATION_NEUTRAL, NOTIFICATION_PARTS, NOTIFICATION_PLACEMENTS, NOTIFICATION_SPOTS, NOTIFICATION_TYPES, notificationDescriptionClass, notificationIconClass, notificationLook, notificationProgressClass, notificationRole, notificationStackClass, notificationStripClass, notificationTitleClass, notificationTone } from './recipes/notification.ts';
+export type { NotificationPlacement, NotificationType } from './recipes/notification.ts';
+export { STEPS_NARROW_PX, STEPS_PARTS, STEP_CIRCLE, STEP_TITLE, stepActionClass, stepBarFillClass, stepBarLabelClass, stepBarTitleClass, stepBarTrackClass, stepCircleClass, stepConnectorClass, stepCustomIconClass, stepDescriptionClass, stepDotClass, stepIconBoxClass, stepItemClass, stepLineColor, stepMarkClass, stepStatusOf, stepTitleClass, stepVerticalTextClass, stepsRootClass } from './recipes/steps.ts';
+export type { StepStatus } from './recipes/steps.ts';
+export { BREADCRUMB_PARTS, breadcrumbHrefs, breadcrumbMenuClass } from './recipes/breadcrumb.ts';
 export { CHOICE_GROUP_CLASS, CHOICE_PARTS, choiceInputClass, choiceRootClass, radioButtonClass, radioGroupClass } from './recipes/choice.ts';
 export type { RadioButtonLookOptions } from './recipes/choice.ts';
 export { SWITCH_PARTS, SWITCH_SEGMENTED_ROOT, switchLabelClass, switchOptionClass, switchRootClass, switchSpinnerClass, switchThumbClass } from './recipes/switch.ts';
 export type { SwitchLookOptions } from './recipes/switch.ts';
 export { INPUT_NUMBER_PARTS, inputNumberBox, inputNumberInput, inputNumberSideButton, inputNumberSideIcon } from './recipes/input-number.ts';
 export type { InputNumberBoxOptions } from './recipes/input-number.ts';
+export { FORM_PARTS, formFeedbackClass, formHelpClass, formItemLook, formRootClass } from './recipes/form.ts';
+export type { FormItemLook, FormItemLookOptions, FormItemStatus, FormLayout, FormVarStyle } from './recipes/form.ts';
 
 // texts
 export { mergeLocale } from './locale/merge.ts';

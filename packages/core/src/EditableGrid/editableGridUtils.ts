@@ -77,6 +77,8 @@ export function parseNumber(text: unknown, { decimal = ID_NUMBERS.decimal }: Num
   let s = String(text ?? '')
     .replace(/[\s ]/g, '')
     .replace(/^(rp|idr|usd|\$|€)/i, '');
+  // the sign or brackets may sit outside the currency ("-Rp2.500,00", "(Rp2.500)"); "−" is a minus too
+  s = s.replace(/^−/, '-').replace(/^([-(])(rp|idr|usd|\$|€)/i, '$1');
   if (s === '' || s === '-') return null;
   const negative = /^-|^\(.*\)$/.test(s);
   s = s.replace(/^[-(]|\)$/g, '');

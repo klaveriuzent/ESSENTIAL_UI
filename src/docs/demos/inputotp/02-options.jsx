@@ -7,12 +7,12 @@
  */
 import { InputOTP } from '@/components';
 
-const row = 'grid gap-1.5';
+const row = 'grid grid-cols-1 gap-1.5';
 const label = 'text-sm font-medium';
 
 export default function Demo({ variant = 'outlined' }) {
   return (
-    <div className="mx-auto grid max-w-md gap-5">
+    <div className="mx-auto grid max-w-md grid-cols-1 gap-5">
       <div className={row}>
         <span className={label}>Kode voucher vendor (huruf besar, 4-4)</span>
         <InputOTP length={8} type="alphanumeric" formatter={(c) => c.toUpperCase()} separator={(i) => (i === 3 ? '–' : null)} variant={variant} aria-label="Kode voucher" />

@@ -10,7 +10,6 @@ import { themeVars } from '@klaveriuzent/essential-ui-core/theme.js';
 import type { Theme } from '@klaveriuzent/essential-ui-core/theme.js';
 import { live } from './config.ts';
 import type { EuiConfig } from './config.ts';
-import { setStyle } from './dom.ts';
 
 const HAS_DOM = typeof HTMLElement !== 'undefined';
 // without a DOM the class is defined on a stand-in that is never registered (see base.ts)
@@ -31,6 +30,8 @@ export class EuiConfigProvider extends Base {
 
   /** settings given as properties */
   declare _own: EuiConfig;
+  /** the theme variables last set on the provider */
+  declare _vars: string[] | undefined;
 
   constructor() {
     super();
@@ -77,6 +78,13 @@ export class EuiConfigProvider extends Base {
   }
 
   connectedCallback(): void {
+    // settings set as properties before the element was defined hide the accessors: move them over
+    for (const name of ['theme', 'components', 'locale', 'componentSize'] as const) {
+      if (!Object.prototype.hasOwnProperty.call(this, name)) continue;
+      const value = this[name];
+      delete this[name];
+      (this as Record<string, unknown>)[name] = value;
+    }
     this.setAttribute('data-eui-host', '');
     this._update();
   }
@@ -89,7 +97,11 @@ export class EuiConfigProvider extends Base {
     if (!this.isConnected) return;
     const lang = this.config.locale?.global?.lang as string | undefined;
     if (lang) this.setAttribute('lang', lang);
-    setStyle(this, this.config.theme ? themeVars(this.config.theme) : null);
+    // only the theme variables: the app's own inline style stays
+    const vars = themeVars(this.config.theme);
+    for (const name of this._vars ?? []) if (!(name in vars)) this.style.removeProperty(name);
+    for (const [name, value] of Object.entries(vars)) if (this.style.getPropertyValue(name) !== value) this.style.setProperty(name, value);
+    this._vars = Object.keys(vars);
     for (const el of live) if (this.contains(el)) el.requestUpdate?.();
   }
 }

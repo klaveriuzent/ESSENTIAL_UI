@@ -532,7 +532,8 @@ export default function Cascader<O extends CascaderOptionType = CascaderOptionTy
               {...comboProps}
               onChange={(e) => {
                 setSearch(e.target.value);
-                setSearchActive(Math.max(0, nextEnabled(searchPaths(options, e.target.value, { changeOnSelect, separator }), -1, 1)));
+                // the same results the list shows (custom filter and limit included), so Enter picks the row marked first
+                setSearchActive(Math.max(0, nextEnabled(searchPaths(options, e.target.value, { changeOnSelect, separator, limit: searchOpts.limit ?? 50, filter: searchOpts.filter }), -1, 1)));
                 if (!open) show();
               }}
               onFocus={() => !open && show()}

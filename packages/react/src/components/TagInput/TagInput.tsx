@@ -181,6 +181,8 @@ export default function TagInput(props: TagInputProps) {
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // keys of an input method (Japanese, Chinese, ...) belong to the word being composed
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') {
       if (text.trim()) {
         e.preventDefault();

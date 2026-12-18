@@ -118,6 +118,8 @@ export default function Signature(props: SignatureProps) {
   const strokes = useRef<Point[][]>([]); // strokes drawn in this session, in CSS pixels
   const drawing = useRef<Point[] | null>(null);
   const lastEmitted = useRef<string | null | undefined>(undefined);
+  const before = useRef<string | null>(null); // the value before the first stroke of this session (undo goes back to it)
+  const [drawn, setDrawn] = useState(false); // strokes of this session exist (undo has something to take back)
   const [width, setWidth] = useState(0);
   const [hasInk, setHasInk] = useState(!!value);
   const locked = disabled || readOnly;
@@ -164,6 +166,7 @@ export default function Signature(props: SignatureProps) {
   useEffect(() => {
     if (value !== lastEmitted.current) {
       strokes.current = [];
+      setDrawn(false);
       setHasInk(!!value);
     }
     redraw();
@@ -186,10 +189,14 @@ export default function Signature(props: SignatureProps) {
     e.preventDefault();
     canvas().setPointerCapture?.(e.pointerId);
     // signing over an image from outside starts a fresh signature
-    if (!strokes.current.length && value) redrawEmpty();
+    if (!strokes.current.length) {
+      before.current = value ?? null;
+      if (value) redrawEmpty();
+    }
     drawing.current = [pointAt(e)];
     strokes.current.push(drawing.current);
     setHasInk(true);
+    setDrawn(true);
     redraw();
   };
   const move = (e: PointerEvent<HTMLCanvasElement>) => {
@@ -209,13 +216,21 @@ export default function Signature(props: SignatureProps) {
 
   const clear = () => {
     strokes.current = [];
+    setDrawn(false);
     setHasInk(false);
     emit(null);
     redraw();
   };
   const undo = () => {
+    if (!strokes.current.length) return;
     strokes.current = strokes.current.slice(0, -1);
-    if (!strokes.current.length) return clear();
+    if (!strokes.current.length) {
+      // back to what was there before signing: empty, or the signature from outside
+      setDrawn(false);
+      setHasInk(!!before.current);
+      emit(before.current); // the new value redraws the pad (effect above)
+      return;
+    }
     redraw();
     emit(canvas().toDataURL('image/png'));
   };
@@ -256,6 +271,8 @@ export default function Signature(props: SignatureProps) {
       )}
       {!locked && !empty && (
         <span {...slot('toolbar', 'absolute top-2 right-2 flex gap-1')}>
+          {/* undo takes back strokes of this session only; a signature from outside has none */}
+          {drawn && (
           <button
             type="button"
             onClick={undo}
@@ -265,6 +282,7 @@ export default function Signature(props: SignatureProps) {
           >
             <RotateCcw />
           </button>
+          )}
           {allowClear && (
             <button
               type="button"

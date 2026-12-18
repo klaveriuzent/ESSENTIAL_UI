@@ -39,14 +39,14 @@ export const SLIDES = [
 /** One banner: label, title, text and an action on the left, a large icon on the right. */
 export function Slide({ tag, title, text, action, icon: Icon, tone }) {
   return (
-    <div className={`relative flex h-52 items-center gap-6 overflow-hidden bg-linear-to-br px-14 pb-4 text-white ${tone}`}>
+    <div className={`relative flex h-full min-h-52 items-center gap-6 overflow-hidden bg-linear-to-br px-14 pt-5 pb-10 text-white sm:pt-0 sm:pb-4 ${tone}`}>
       {/* soft circles for depth */}
       <span className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-white/10" />
       <span className="pointer-events-none absolute -bottom-24 right-32 size-44 rounded-full bg-white/[0.07]" />
 
       <div className="relative min-w-0 flex-1">
         <span className="inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium tracking-wide">{tag}</span>
-        <h3 className="mt-2 text-xl leading-snug font-semibold">{title}</h3>
+        <h3 className="mt-2 text-lg leading-snug font-semibold sm:text-xl">{title}</h3>
         <p className="mt-1 max-w-md text-sm text-white/85">{text}</p>
         <button type="button" className="mt-3 cursor-pointer rounded-md bg-white px-3 py-1.5 text-sm font-medium text-ink shadow-sm transition-colors hover:bg-white/90">
           {action} →

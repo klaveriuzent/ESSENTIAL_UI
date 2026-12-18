@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import { ChevronDown, ChevronRight } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
+import { BREADCRUMB_PARTS, breadcrumbMenuClass } from '@klaveriuzent/essential-ui-core/recipes/breadcrumb.js';
 import Dropdown from '../Dropdown/Dropdown.tsx';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
@@ -48,12 +49,6 @@ export interface BreadcrumbProps extends Omit<HTMLAttributes<HTMLElement>, 'clas
 // built-in icons; a ConfigProvider `icons` map may replace them
 const ICONS = { ChevronDown, ChevronRight };
 
-// the current (last) item: full text color and a heavier weight, not the muted link color
-const currentClass = 'inline-flex items-center gap-1 font-medium text-ink dark:text-ink-dark [&_svg]:size-4';
-
-const linkClass =
-  'inline-flex items-center gap-1 rounded px-1 -mx-1 text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-4';
-
 const DEFAULT_LOCALE = { label: 'Breadcrumb' };
 
 /**
@@ -77,8 +72,8 @@ export default function Breadcrumb(props: BreadcrumbProps) {
   const paths: string[] = [];
 
   return (
-    <nav aria-label={locale.label} {...rest} {...slot('root', 'text-sm')}>
-      <ol {...slot('list', 'flex flex-wrap items-center gap-y-1')}>
+    <nav aria-label={locale.label} {...rest} {...slot('root', BREADCRUMB_PARTS.root)}>
+      <ol {...slot('list', BREADCRUMB_PARTS.list)}>
         {items.map((item, i) => {
           const last = i === items.length - 1;
           if (item.path) paths.push(item.path.replace(/^\//, ''));
@@ -89,7 +84,7 @@ export default function Breadcrumb(props: BreadcrumbProps) {
             node = itemRender(item, params, items, [...paths]);
           } else if (last) {
             node = (
-              <span aria-current="page" {...slot('current', currentClass)}>
+              <span aria-current="page" {...slot('current', BREADCRUMB_PARTS.current)}>
                 {item.title}
               </span>
             );
@@ -101,22 +96,22 @@ export default function Breadcrumb(props: BreadcrumbProps) {
                   if (!href) e.preventDefault(); // onClick only: do not jump to "#"
                   item.onClick?.(e);
                 }}
-                {...slot('link', linkClass)}
+                {...slot('link', BREADCRUMB_PARTS.link)}
               >
                 {item.title}
               </a>
             );
           } else {
-            node = <span {...slot('text', 'inline-flex items-center gap-1 text-ink/65 dark:text-ink-dark/65 [&_svg]:size-4')}>{item.title}</span>;
+            node = <span {...slot('text', BREADCRUMB_PARTS.text)}>{item.title}</span>;
           }
 
           if (item.menu && !itemRender) {
             // the title itself opens the menu; no extra link styling around it
             node = (
               <Dropdown menu={item.menu} placement="bottomLeft">
-                <span {...slot(last ? 'current' : 'link', cx(last ? currentClass : linkClass, 'cursor-pointer'))}>
+                <span {...slot(last ? 'current' : 'link', breadcrumbMenuClass(last))}>
                   {item.title}
-                  <ChevronDown className="!size-3.5" />
+                  <ChevronDown className={BREADCRUMB_PARTS.menuIcon} />
                 </span>
               </Dropdown>
             );
@@ -124,9 +119,9 @@ export default function Breadcrumb(props: BreadcrumbProps) {
 
           return (
             <Fragment key={item.key ?? i}>
-              <li {...slot('item', cx('inline-flex items-center', item.className))}>{node}</li>
+              <li {...slot('item', cx(BREADCRUMB_PARTS.item, item.className))}>{node}</li>
               {!last && (
-                <li aria-hidden="true" {...slot('separator', 'mx-1.5 inline-flex items-center text-ink/65 dark:text-ink-dark/65 [&_svg]:size-3.5')}>
+                <li aria-hidden="true" {...slot('separator', BREADCRUMB_PARTS.separator)}>
                   {item.separator ?? separator}
                 </li>
               )}

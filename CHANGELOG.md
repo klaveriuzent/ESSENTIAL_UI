@@ -37,6 +37,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `buttonStyle="solid"`) slides to the newly chosen option (React and `<eui-radio-group>`, so also Vue and
   Blazor). It is the group's new `thumb` part; core: `radioThumbClass` and `radioButtonClass({ thumbReady })`.
   The docs site's demo controls (e.g. small / middle / large) slide with it.
+  In both, the chosen side takes its background over once the slide has ended, so its text keeps a real
+  background (screen contrast checks, no CSS transitions).
 - CodeBlock with several languages: the line under the open tab slides to the picked tab (React and
   `<eui-code-block>`, so also Vue and Blazor). It is the new `indicator` part; core: `codeBlockIndicatorClass`,
   `CODE_BLOCK_INK_INSET` and `codeBlockTabClass({ inkReady })`.

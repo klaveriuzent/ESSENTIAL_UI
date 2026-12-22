@@ -99,7 +99,9 @@ describe('Switch segmented', () => {
       const { container, getByRole } = render(<Switch variant="segmented" unCheckedChildren="ID" checkedChildren="EN" />);
       const thumb = part(container, 'switch-thumb');
       expect(thumb.style.left).toBe('2px');
-      expect(parts(container, 'switch-option')[0].className).not.toMatch(/(^| )bg-primary( |$)/);
+      // the side takes the fill over once the thumb has arrived (its background waits 200 ms)
+      expect(parts(container, 'switch-option')[0].className).toContain('bg-primary');
+      expect(parts(container, 'switch-option')[0].className).toContain('background-color_0s_200ms');
       await userEvent.click(getByRole('switch'));
       expect(part(container, 'switch-thumb')).toBe(thumb);
       expect(thumb.style.left).toBe('32px');
@@ -128,7 +130,9 @@ describe('Radio.Group button look', () => {
       const thumb = part(container, 'radio-group-thumb');
       expect(thumb.className).toContain(bg);
       expect(thumb.style.left).toBe('2px');
-      expect(parts(container, 'radio')[0].className).not.toMatch(new RegExp('(^| )' + bg + '( |$)'));
+      // the segment takes the background over once the thumb has arrived (it waits 200 ms)
+      expect(parts(container, 'radio')[0].className).toContain(bg);
+      expect(parts(container, 'radio')[0].className).toContain('background-color_0s_200ms');
       await userEvent.click(getByLabelText('large'));
       expect(part(container, 'radio-group-thumb')).toBe(thumb);
       expect(thumb.style.left).toBe('106px');

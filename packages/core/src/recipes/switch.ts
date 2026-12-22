@@ -56,15 +56,24 @@ export const SWITCH_SEGMENTED_ROOT = cx(
 );
 
 /**
+ * With a sliding thumb the chosen side still gets its own background, but only once the thumb has
+ * arrived (after 200 ms, at once): the slide looks the same, and the side's text is checked and read
+ * against its real background. Leaving a side drops its background at once (the thumb still covers it).
+ */
+const SETTLE_IN = '[transition:color_200ms,background-color_0s_200ms,box-shadow_0s_200ms]';
+const SETTLE_OUT = '[transition:color_200ms,background-color_0s,box-shadow_0s]';
+
+/**
  * One side of the segmented switch; `active` is the current one. thumbReady: the primary fill is drawn by
- * the sliding thumb (SWITCH_SEGMENTED_THUMB), so the active side leaves out its own; before the thumb is
- * measured the side keeps it.
+ * the sliding thumb (SWITCH_SEGMENTED_THUMB) while it moves, and the active side takes it over once the
+ * thumb has arrived (SETTLE_IN); before the thumb is measured the side simply keeps it.
  */
 export const switchOptionClass = ({ active = false, small = false, thumbReady = false }: { active?: boolean; small?: boolean; thumbReady?: boolean } = {}): string =>
   cx(
-    'flex items-center justify-center gap-1 rounded transition-colors duration-200',
+    'flex items-center justify-center gap-1 rounded',
+    thumbReady ? (active ? SETTLE_IN : SETTLE_OUT) : 'transition-colors duration-200',
     small ? 'min-w-6 px-1.5 py-px' : 'min-w-8 px-2 py-1',
-    active ? cx('text-white', !thumbReady && 'bg-primary') : 'text-ink/65 dark:text-ink-dark/65'
+    active ? 'bg-primary text-white' : 'text-ink/65 dark:text-ink-dark/65'
   );
 
 /**

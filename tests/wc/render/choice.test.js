@@ -249,7 +249,8 @@ describe('<eui-switch>', () => {
       expect(thumb.style.left).toBe('2px');
       const sides = el.querySelectorAll('[data-slot="switch-option"]');
       // the fill is the thumb's, not the side's
-      expect(sides[0].className).not.toMatch(/(^| )bg-primary( |$)/);
+      // the side takes the fill over once the thumb has arrived (its background waits 200 ms)
+      expect(sides[0].className).toContain('background-color_0s_200ms');
       el.firstElementChild.click();
       await settle(el);
       expect(slot(el, 'switch-thumb')).toBe(thumb);
@@ -272,7 +273,7 @@ describe('<eui-switch>', () => {
       const thumb = slot(el, 'radio-group-thumb');
       expect(thumb.className).toContain('bg-primary');
       expect(thumb.style.left).toBe('2px');
-      expect(el.querySelectorAll('[data-slot="radio"]')[0].className).not.toMatch(/(^| )bg-primary( |$)/);
+      expect(el.querySelectorAll('[data-slot="radio"]')[0].className).toContain('background-color_0s_200ms');
       el.querySelectorAll('input[type="radio"]')[2].click();
       await settle(el);
       expect(slot(el, 'radio-group-thumb')).toBe(thumb);

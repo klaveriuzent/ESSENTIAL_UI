@@ -55,24 +55,32 @@ export interface RadioButtonLookOptions {
   /** the chosen segment is filled with the primary color (buttonStyle 'solid') instead of raised white */
   solid?: boolean;
   disabled?: boolean;
-  /** the group's sliding thumb (radioThumbClass) draws the chosen segment's background, so it leaves its own out */
+  /** the group's sliding thumb (radioThumbClass) draws the chosen segment's background while it moves; the segment takes it over once the thumb has arrived */
   thumbReady?: boolean;
 }
 
+/**
+ * With a sliding thumb the chosen side still gets its own background, but only once the thumb has
+ * arrived (after 200 ms, at once): the slide looks the same, and the side's text is checked and read
+ * against its real background. Leaving a side drops its background at once (the thumb still covers it).
+ */
+const SETTLE_IN = '[transition:color_200ms,background-color_0s_200ms,box-shadow_0s_200ms]';
+const SETTLE_OUT = '[transition:color_200ms,background-color_0s,box-shadow_0s]';
 const RAISED = 'bg-surface shadow-sm ring-1 ring-black/5 dark:bg-surface-dark dark:ring-white/10';
 const FILLED = 'bg-primary shadow-sm';
 
 /** Root (<label>) of a radio shown as a segment of a Radio.Group with optionType 'button'; its input is hidden (sr-only). */
 export const radioButtonClass = ({ size = 'middle', checked = false, solid = false, disabled = false, thumbReady = false }: RadioButtonLookOptions = {}): string =>
   cx(
-    'relative inline-flex items-center rounded-md px-3 transition-colors duration-200 select-none',
+    'relative inline-flex items-center rounded-md px-3 select-none',
+    thumbReady ? (checked ? SETTLE_IN : SETTLE_OUT) : 'transition-colors duration-200',
     SEGMENT_H[size] ?? SEGMENT_H.middle,
     (FIELD_SIZES[size] ?? FIELD_SIZES.middle).text,
     disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
     checked
       ? solid
-        ? cx('font-medium text-white', !thumbReady && FILLED)
-        : cx('font-medium text-ink dark:text-ink-dark', !thumbReady && RAISED)
+        ? cx('font-medium text-white', FILLED)
+        : cx('font-medium text-ink dark:text-ink-dark', RAISED)
       : 'text-ink/65 hover:text-ink dark:text-ink-dark/65 dark:hover:text-ink-dark',
     'has-focus-visible:ring-2 has-focus-visible:ring-primary/30'
   );

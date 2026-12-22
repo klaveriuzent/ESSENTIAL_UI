@@ -7,7 +7,7 @@ the following third-party material.
 
 The icon shapes in `packages/core/src/icons.js` of the repository (`src/icons.js` in the
 `@klaveriuzent/essential-ui-core` package; drawn by `lib/lib/icons.js` in `@klaveriuzent/essential-ui`) come from Lucide
-(https://lucide.dev), version 1.84.0.
+(https://lucide.dev), version 1.95.0.
 
 ISC License
 

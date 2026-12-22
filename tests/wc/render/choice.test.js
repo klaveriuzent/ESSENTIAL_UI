@@ -235,6 +235,54 @@ describe('<eui-switch>', () => {
     expect(sides[1].className).toContain('bg-primary');
   });
 
+  it('segmented: once the sides are laid out, a primary fill slides to the current side', async () => {
+    // the test DOM does not lay out: give each side a width and a place
+    const w = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    const l = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetLeft');
+    const box = (el) => (el.getAttribute('data-slot') === 'switch-option' ? [...el.parentNode.querySelectorAll('[data-slot="switch-option"]')].indexOf(el) : -1);
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { return box(this) >= 0 ? 30 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, 'offsetLeft', { configurable: true, get() { return box(this) >= 0 ? 2 + box(this) * 30 : 0; } });
+    try {
+      const el = await mount('<eui-switch variant="segmented" checked-children="EN" un-checked-children="ID"></eui-switch>');
+      const thumb = slot(el, 'switch-thumb');
+      expect(thumb.className).toContain('transition-[left,width]');
+      expect(thumb.style.left).toBe('2px');
+      const sides = el.querySelectorAll('[data-slot="switch-option"]');
+      // the fill is the thumb's, not the side's
+      expect(sides[0].className).not.toMatch(/(^| )bg-primary( |$)/);
+      el.firstElementChild.click();
+      await settle(el);
+      expect(slot(el, 'switch-thumb')).toBe(thumb);
+      expect(thumb.style.left).toBe('32px');
+      expect(thumb.style.width).toBe('30px');
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', w);
+      Object.defineProperty(HTMLElement.prototype, 'offsetLeft', l);
+    }
+  });
+
+  it('radio group, button look: the chosen background slides between segments once laid out', async () => {
+    const w = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    const l = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetLeft');
+    const index = (el) => (el.getAttribute('data-slot') === 'radio' ? [...el.closest('[role="radiogroup"]').querySelectorAll('[data-slot="radio"]')].indexOf(el) : -1);
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { return index(this) >= 0 ? 50 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, 'offsetLeft', { configurable: true, get() { return index(this) >= 0 ? 2 + index(this) * 52 : 0; } });
+    try {
+      const el = await mount(`<eui-radio-group option-type="button" button-style="solid" options='["small","middle","large"]' value="small"></eui-radio-group>`);
+      const thumb = slot(el, 'radio-group-thumb');
+      expect(thumb.className).toContain('bg-primary');
+      expect(thumb.style.left).toBe('2px');
+      expect(el.querySelectorAll('[data-slot="radio"]')[0].className).not.toMatch(/(^| )bg-primary( |$)/);
+      el.querySelectorAll('input[type="radio"]')[2].click();
+      await settle(el);
+      expect(slot(el, 'radio-group-thumb')).toBe(thumb);
+      expect(thumb.style.left).toBe('106px');
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', w);
+      Object.defineProperty(HTMLElement.prototype, 'offsetLeft', l);
+    }
+  });
+
   it('with name, a hidden input posts the value while on', async () => {
     const form = document.createElement('form');
     form.innerHTML = '<eui-switch name="notify" default-checked></eui-switch>';

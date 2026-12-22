@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Check, Loader2, X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
@@ -81,6 +82,15 @@ const COLORS: Partial<Record<string, string>> = {
   info: 'var(--color-info)',
 };
 const DONE = new Set<string | undefined>(['green', 'success']);
+// Color changes play in turn: each changed event waits for the one before it (finishing steps go
+// down the list, undoing them goes back up); TURN_MS per event, at most TURNS_MAX_MS in all.
+const TURN_MS = 300;
+const TURNS_MAX_MS = 1200;
+// the dot's colors fade; the delay comes from --eui-tl-delay (set per event while colors change)
+const FADE = 'transition-[background-color,border-color,color] duration-300 delay-[var(--eui-tl-delay,0ms)] motion-reduce:transition-none';
+// steps look: the line is a grey track with a colored fill (::after) that grows from the top / left
+const FILL =
+  'after:absolute after:inset-0 after:rounded-full after:bg-[var(--eui-tl-fill)] after:transition-transform after:duration-[var(--eui-tl-ms,300ms)] after:delay-[var(--eui-tl-delay,0ms)] motion-reduce:after:transition-none';
 const FAILED = new Set<string | undefined>(['red', 'danger']);
 
 /*
@@ -154,16 +164,31 @@ export default function Timeline(props: TimelineProps) {
   const twoSided = effectiveMode === 'alternate' || effectiveMode === 'right' || hasLabel;
 
   const colorOf = (item: Entry): string | undefined => COLORS[item.color ?? 'blue'] ?? item.color;
+
+  // which events changed color since the last change, so they can play in turn
+  const colors = list.map((item) => `${item.key ?? ''}:${item.color ?? ''}`);
+  const memory = useRef<{ now: string[]; delays: number[]; ms: number }>({ now: colors, delays: [], ms: TURN_MS });
+  if (memory.current.now.join('|') !== colors.join('|')) {
+    const prev = memory.current.now;
+    const changed = colors.map((c, i) => i).filter((i) => prev[i] !== undefined && prev[i] !== colors[i]);
+    // something became finished: play down the list; else (undone / other colors): back up
+    if (!changed.some((i) => DONE.has(list[i].color))) changed.reverse();
+    const ms = Math.round(Math.min(TURN_MS, TURNS_MAX_MS / Math.max(1, changed.length)));
+    const delays: number[] = [];
+    changed.forEach((i, n) => (delays[i] = n * ms));
+    memory.current = { now: colors, delays, ms };
+  }
+  const delayVar = (i: number): CSSProperties => ({ '--eui-tl-delay': `${memory.current.delays[i] ?? 0}ms`, '--eui-tl-ms': `${memory.current.ms}ms` }) as CSSProperties;
   const done = (item: Entry): boolean => DONE.has(item.color);
   const muted = 'text-ink/65 dark:text-ink-dark/65';
 
-  const dotOf = (item: Entry): ReactElement => {
+  const dotOf = (item: Entry, i: number): ReactElement => {
     const el = dotNode(item);
-    return { ...el, props: { ...el.props, 'data-slot': 'timeline-dot', className: slot.cls('dot', el.props.className), style: slot.sty('dot', el.props.style) } };
+    return { ...el, props: { ...el.props, 'data-slot': 'timeline-dot', className: slot.cls('dot', el.props.className), style: slot.sty('dot', { ...delayVar(i), ...el.props.style }) } };
   };
   const dotNode = (item: Entry): ReactElement<{ className?: string; style?: CSSProperties }> => {
     const color = colorOf(item);
-    const box = 'relative z-10 flex shrink-0 items-center justify-center';
+    const box = cx('relative z-10 flex shrink-0 items-center justify-center', FADE);
     const style = { width: v.size, height: v.size };
     if (item.pending && !item.dot) {
       return (
@@ -202,14 +227,21 @@ export default function Timeline(props: TimelineProps) {
     }
     return (
       <span className={cx(box, '[:where(&)_svg]:size-4')} style={{ ...style, color }}>
-        {item.dot ?? <span className="size-2.5 rounded-full border-2 bg-surface dark:bg-surface-dark" style={{ borderColor: color }} />}
+        {item.dot ?? <span className={cx('size-2.5 rounded-full border-2 bg-surface dark:bg-surface-dark', FADE)} style={{ borderColor: color }} />}
       </span>
     );
   };
 
-  /** Line after item i: in the steps look it takes the item's color once that step is finished. */
-  const lineColor = (item: Entry) => (variant === 'steps' && done(item) ? colorOf(item) : undefined);
-  const lineClass = (item: Entry) => (lineColor(item) ? '' : 'bg-line dark:bg-line-dark');
+  /**
+   * Line after an event: a grey track; in the steps look a fill in the event's color grows over it once
+   * that step is finished (and shrinks back when it is not).
+   */
+  const lineClass = (item: Entry, horizontal: boolean) =>
+    cx(
+      'bg-line dark:bg-line-dark',
+      variant === 'steps' && cx(FILL, horizontal ? 'after:origin-left' : 'after:origin-top', done(item) ? (horizontal ? 'after:scale-x-100' : 'after:scale-y-100') : horizontal ? 'after:scale-x-0' : 'after:scale-y-0')
+    );
+  const lineStyle = (item: Entry, i: number): CSSProperties => (variant === 'steps' ? ({ ...delayVar(i), '--eui-tl-fill': colorOf(item) } as CSSProperties) : {});
 
   /** The event's own block: text plus, outside the classic look, its time / note. */
   const bodyOf = (item: Entry, align: Align): ReactNode => {
@@ -298,15 +330,15 @@ export default function Timeline(props: TimelineProps) {
             <div className="relative flex justify-center">
               {i < list.length - 1 && (
                 <span
-                  {...slot('tail', cx('absolute top-1/2 -translate-y-1/2 rounded-full', lineClass(item)), {
+                  {...slot('tail', cx('absolute top-1/2 -translate-y-1/2 rounded-full', lineClass(item, true)), {
+                    ...lineStyle(item, i),
                     left: `calc(50% + ${reach})`,
                     right: `calc(-50% + ${reach})`,
                     height: v.line,
-                    background: lineColor(item),
                   })}
                 />
               )}
-              {dotOf(item)}
+              {dotOf(item, i)}
             </div>
             <div className={cx('min-w-0 px-2 text-center', v.hgap)}>{bottom}</div>
           </li>
@@ -325,15 +357,15 @@ export default function Timeline(props: TimelineProps) {
                 (gapPx) and `top` into the next item, where its dot sits */}
             {!last && (
               <span
-                {...slot('tail', cx('absolute rounded-full', lineClass(item)), {
+                {...slot('tail', cx('absolute rounded-full', lineClass(item, false)), {
+                  ...lineStyle(item, i),
                   top: v.top + v.size + 3,
                   bottom: -(v.gapPx + v.top - 3),
                   width: v.line,
-                  background: lineColor(item),
                 })}
               />
             )}
-            <span style={{ marginTop: v.top }}>{dotOf(item)}</span>
+            <span style={{ marginTop: v.top }}>{dotOf(item, i)}</span>
           </span>
         );
 

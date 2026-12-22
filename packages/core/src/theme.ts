@@ -58,6 +58,10 @@ export type ThemeKey = keyof typeof THEME_VARS;
  */
 export type Theme = { [K in ThemeKey]?: string | number | null } & { borderRadius?: string | number | null };
 
+/** A text color that is the base color in light mode and its -light shade in dark mode. */
+const fgVar = (key: 'primary' | 'secondary' | 'success' | 'danger'): string =>
+  `color-mix(in oklab, var(--color-${key}) calc(100% - var(--eui-dark, 0) * 100%), var(--color-${key}-light))`;
+
 // THEME_VARS looked up by any key of a theme object (a key it does not know gives undefined)
 const VAR_OF: Record<string, string | undefined> = THEME_VARS;
 
@@ -84,10 +88,11 @@ export function themeVars(theme: Theme | null | undefined): Record<string, strin
   for (const [base, strong] of Object.entries(STRONG_OF) as [ThemeKey, ThemeKey][]) {
     if (theme[base] && !theme[strong]) vars[THEME_VARS[strong]] = `color-mix(in oklab, ${theme[base]} 78%, black)`;
   }
-  // inline text colors (--fg-*) resolve at :root, so follow the overrides here too
-  if (vars['--color-primary']) vars['--fg-primary'] = vars['--color-primary'];
-  if (vars['--color-secondary']) vars['--fg-secondary'] = vars['--color-secondary'];
-  if (vars['--color-success']) vars['--fg-success'] = vars['--color-success'];
-  if (vars['--color-danger']) vars['--fg-danger'] = vars['--color-danger'];
+  // Inline text colors (--fg-*) resolve at :root, so they are set again here, next to the overrides. They
+  // must still switch with the mode like theme.css does (base color in light mode, the -light shade in
+  // dark mode): --eui-dark (0 / 1, set by theme.css on :root / .eui-light / .dark) picks one of the two.
+  for (const key of ['primary', 'secondary', 'success', 'danger'] as const) {
+    if (vars[THEME_VARS[key]]) vars[`--fg-${key}`] = fgVar(key);
+  }
   return vars;
 }

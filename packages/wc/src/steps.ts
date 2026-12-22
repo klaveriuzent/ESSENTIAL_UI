@@ -24,6 +24,10 @@
  *
  * Parts (data-slot="steps-<part>", classNames / styles keys): root, item, icon, title, subtitle,
  * description, connector, bar, bar-fill, label, progress.
+ *
+ * A change of step is animated, forward and back, like the React component: the steps are drawn anew, so
+ * each changed part plays from its old look to the new one (colors, a connector line filling or emptying,
+ * the bar's fill). Not with the system "reduce motion" setting.
  */
 import {
   STEPS_NARROW_PX,
@@ -41,12 +45,13 @@ import {
   stepIconBoxClass,
   stepItemClass,
   stepMarkClass,
+  stepMoveTiming,
   stepStatusOf,
   stepTitleClass,
   stepVerticalTextClass,
   stepsRootClass,
 } from '@klaveriuzent/essential-ui-core/recipes/steps.js';
-import type { StepStatus } from '@klaveriuzent/essential-ui-core/recipes/steps.js';
+import type { StepMoveTiming, StepStatus } from '@klaveriuzent/essential-ui-core/recipes/steps.js';
 import { Check, X } from '@klaveriuzent/essential-ui-core/icons.js';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { EuiElement } from './base.ts';
@@ -132,6 +137,8 @@ export class EuiSteps extends EuiElement {
   /** the step shown as current; a new `current` prop replaces it */
   declare _current: number | undefined;
   declare _seen: number | undefined;
+  /** the step drawn last time, to animate a move from there */
+  declare _drawn: number | undefined;
   declare _narrow: boolean;
   declare _resize: ResizeObserver | undefined;
 
@@ -260,7 +267,11 @@ export class EuiSteps extends EuiElement {
       this.applyPart(li, itemPart);
       return li;
     });
+    const before = snapshotSteps(root);
+    const from = this._drawn ?? current;
+    this._drawn = current;
     root.replaceChildren(...kids);
+    playSteps(before, kids, (i) => stepMoveTiming(from, current, i));
     if (focused >= 0 && kids[focused]) {
       const target = kids[focused].querySelector('button') ?? kids[focused];
       if (target === kids[focused]) setAttrs(target, { tabindex: '-1' });
@@ -326,3 +337,69 @@ export class EuiSteps extends EuiElement {
 }
 
 EuiSteps.define('eui-steps');
+
+/**
+ * What changes between two looks of the steps, per part: [selector inside a step, pseudo-element, CSS
+ * properties, fill]. Like the transitions of the core recipe (recipes/steps.ts): colors fade in 300 ms, the
+ * fills (connector line, bar) take the move's time per step and join into one sweep.
+ */
+const MORPH: [string, string | null, string[], boolean][] = [
+  ['[data-slot="steps-connector"]', '::after', ['scale'], true],
+  ['[data-slot="steps-icon"] > span', null, ['color', 'background-color', 'border-color', 'width', 'height'], false],
+  ['[data-slot="steps-title"]', null, ['color'], false],
+  ['[data-slot="steps-description"]', null, ['color'], false],
+  ['[data-slot="steps-label"]', null, ['color'], false],
+  ['[data-slot="steps-bar"]', null, ['background-color'], false],
+  ['[data-slot="steps-bar-fill"]', null, ['width', 'background-color'], true],
+];
+
+type StepsSnapshot = Record<string, string>[][][];
+
+const canAnimate = (): boolean =>
+  typeof Element !== 'undefined' &&
+  typeof Element.prototype.animate === 'function' &&
+  !(typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+/** The computed values of the animated parts of every step now on screen (null on the first draw). */
+function snapshotSteps(root: Element): StepsSnapshot | null {
+  if (!root.isConnected || !root.children.length || !canAnimate()) return null;
+  return [...root.children].map((step) =>
+    MORPH.map(([selector, pseudo, props]) =>
+      [...step.querySelectorAll(selector)].map((el) => {
+        const cs = getComputedStyle(el, pseudo);
+        return Object.fromEntries(props.map((prop) => [prop, cs.getPropertyValue(prop)]));
+      })
+    )
+  );
+}
+
+const camel = (prop: string): string => prop.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+
+/**
+ * Plays each changed part of the new steps from its old values (same number of steps only), step `i` after
+ * timing(i).delay; until then the part keeps its old look.
+ */
+function playSteps(before: StepsSnapshot | null, steps: Element[], timing: (i: number) => StepMoveTiming): void {
+  if (!before || before.length !== steps.length) return;
+  steps.forEach((step, i) => {
+    const { delay, ms, ease } = timing(i);
+    MORPH.forEach(([selector, pseudo, props, isFill], m) => {
+      const old = before[i][m];
+      [...step.querySelectorAll(selector)].forEach((el, k) => {
+        if (!old[k]) return;
+        const cs = getComputedStyle(el, pseudo);
+        const from: Record<string, string> = {};
+        const to: Record<string, string> = {};
+        for (const prop of props) {
+          const now = cs.getPropertyValue(prop);
+          if (now && old[k][prop] && now !== old[k][prop]) {
+            from[camel(prop)] = old[k][prop];
+            to[camel(prop)] = now;
+          }
+        }
+        if (!Object.keys(from).length) return;
+        el.animate([from, to], { duration: isFill ? ms : 300, easing: isFill ? ease : 'ease', delay, fill: 'backwards', ...(pseudo ? { pseudoElement: pseudo } : {}) });
+      });
+    });
+  });
+}

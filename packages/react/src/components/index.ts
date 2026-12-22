@@ -41,7 +41,7 @@ export { default as CommentThread } from './CommentThread/CommentThread.tsx';
 export { default as Column } from './Chart/Column.tsx';
 export { default as DocumentViewer } from './DocumentViewer/DocumentViewer.tsx';
 export { default as Conversations } from './Conversations/Conversations.tsx';
-export { default as ConfigProvider, themeVars } from './ConfigProvider/ConfigProvider.tsx';
+export { default as ConfigProvider, setDarkMode, themeVars, transitionTheme } from './ConfigProvider/ConfigProvider.tsx';
 export { useComponentLocale, useConfig, useFormatLocale } from './ConfigProvider/context.ts';
 export { useIcons } from './ConfigProvider/icons.ts';
 export { idID } from '@klaveriuzent/essential-ui-core/locale/id_ID.js';
@@ -452,7 +452,7 @@ export type { CommentAttachment, CommentPerson, CommentSubmitInfo, CommentThread
 export type { ColumnChartProps, ColumnPart } from './Chart/Column.tsx';
 export type { DocumentKind, DocumentViewerFile, DocumentViewerPart, DocumentViewerProps } from './DocumentViewer/DocumentViewer.tsx';
 export type { ConversationItem, ConversationKey, ConversationsPart, ConversationsProps } from './Conversations/Conversations.tsx';
-export type { ComponentLocale, ComponentLocaleProp, ComponentPresetName, ComponentSize, ComponentsConfig, ConfigProviderProps, ConfigValue, FieldStatus, FieldVariant, IconsConfig, Locale, LocaleComponentName, LocaleGlobal, ThemeConfig, ThemeVars } from './ConfigProvider/ConfigProvider.tsx';
+export type { ComponentLocale, ComponentLocaleProp, ComponentPresetName, ComponentSize, ComponentsConfig, ConfigProviderProps, ConfigValue, FieldStatus, FieldVariant, IconsConfig, Locale, LocaleComponentName, LocaleGlobal, ThemeConfig, ThemeTransitionOptions, ThemeTransitionPoint, ThemeVars } from './ConfigProvider/ConfigProvider.tsx';
 export type { IconSet } from './ConfigProvider/icons.ts';
 export type { CurrencyInputPart, CurrencyInputProps } from './CurrencyInput/CurrencyInput.tsx';
 export type { DatePickerCellInfo, DatePickerPart, DatePickerProps, DatePickerRangePickerProps, DatePickerType, DateRangeValue, RangePickerCellInfo, RangePickerPart, RangePickerPreset } from './DatePicker/DatePicker.tsx';

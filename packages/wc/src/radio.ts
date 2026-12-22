@@ -23,11 +23,12 @@
  *   option-type ('default' | 'button'), button-style ('outline' | 'solid'), size (button look),
  *   disabled, name (generated when not set), aria-label / aria-labelledby.
  *   Extra <eui-radio> children come after the options. Parts: root (data-slot="radio-group",
- *   role="radiogroup") and item (every radio's root).
+ *   role="radiogroup"), item (every radio's root) and thumb (button look: the background that slides to
+ *   the chosen segment).
  *   Events: `change` (detail { value }: the chosen value; a number option gives a number), cancelable.
  *   Preset key: 'Radio.Group'.
  */
-import { CHOICE_PARTS, choiceInputClass, choiceRootClass, radioButtonClass, radioGroupClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
+import { CHOICE_PARTS, choiceInputClass, choiceRootClass, radioButtonClass, radioGroupClass, radioThumbClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PartClassNames, PartStyles, PropDefs } from './base.ts';
 import { h, setAttrs } from './dom.ts';
@@ -168,7 +169,7 @@ export class EuiRadio extends EuiElement {
     const button = state?.optionType === 'button';
 
     if (button) {
-      this.applyPart(root, part('root', radioButtonClass({ size: state.size, checked, solid: state.buttonStyle === 'solid', disabled })));
+      this.applyPart(root, part('root', radioButtonClass({ size: state.size, checked, solid: state.buttonStyle === 'solid', disabled, thumbReady: state.thumbReady })));
       this.applyPart(input, part('control', 'sr-only'));
       // the text sits in the root next to the hidden input
       place(root, [input, this._label], [this._box, input, this._label, this._dot]);
@@ -197,6 +198,8 @@ export class EuiRadio extends EuiElement {
     const initial = group ? checked : !!(p.defaultChecked ?? p.checked);
     if (input.defaultChecked !== initial) input.defaultChecked = initial;
     if (input.checked !== checked) input.checked = checked;
+    // button look: the group's background slides to the chosen segment
+    if (button && checked) group?._placeThumb(root);
   }
 
   /** Moves focus to the inner input. */
@@ -223,6 +226,8 @@ interface RadioMemberState {
   optionType: 'default' | 'button';
   buttonStyle: 'outline' | 'solid';
   size: 'large' | 'middle' | 'small';
+  /** button look: the group's sliding thumb draws the chosen segment's background */
+  thumbReady: boolean;
 }
 
 export class EuiRadioGroup extends EuiElement implements ChoiceGroupHost {
@@ -261,6 +266,10 @@ export class EuiRadioGroup extends EuiElement implements ChoiceGroupHost {
   declare _autoName: string;
   declare _root: HTMLDivElement | undefined;
   declare _made: Map<string, EuiRadio> | undefined;
+  /** button look: the background that slides to the chosen segment, and where it sits (null: not measured) */
+  declare _thumb: HTMLSpanElement | undefined;
+  declare _box: { left: number; top: number; width: number; height: number } | null | undefined;
+  declare _resize: ResizeObserver | undefined;
 
   constructor() {
     super();
@@ -290,7 +299,39 @@ export class EuiRadioGroup extends EuiElement implements ChoiceGroupHost {
       optionType: this.prop('optionType') === 'button' ? 'button' : 'default',
       buttonStyle: this.prop('buttonStyle') === 'solid' ? 'solid' : 'outline',
       size: this.prop('size') ?? this.config.componentSize ?? 'middle',
+      thumbReady: this.prop('optionType') === 'button' && !!this._box,
     };
+  }
+
+  /** Button look: moves the sliding background to the chosen segment (its root, a <label>). */
+  _placeThumb(segment: HTMLElement): void {
+    const root = this._root;
+    const thumb = this._thumb;
+    if (!root || !thumb || this.prop('optionType') !== 'button' || !root.contains(segment)) return;
+    const box = segment.offsetWidth ? { left: segment.offsetLeft, top: segment.offsetTop, width: segment.offsetWidth, height: segment.offsetHeight } : null;
+    const was = this._box;
+    this._box = box;
+    if (box) {
+      this.applyPart(thumb, this.parts(this.props)('thumb', radioThumbClass(this.prop('buttonStyle') === 'solid'), box));
+      thumb.setAttribute('aria-hidden', 'true');
+      if (thumb.parentNode !== root) root.prepend(thumb);
+    } else thumb.remove();
+    // the segments draw their own background while there is no thumb, and leave it out once there is
+    if (!!box !== !!was) refreshMembers(this, GROUP, MEMBERS);
+  }
+
+  override connected(): void {
+    if (typeof ResizeObserver === 'undefined' || this._resize) return;
+    this._resize = new ResizeObserver(() => {
+      const chosen = this._root?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.closest<HTMLElement>('[data-slot="radio"]');
+      if (chosen) this._placeThumb(chosen);
+    });
+    if (this._root) this._resize.observe(this._root);
+  }
+
+  override disconnected(): void {
+    this._resize?.disconnect();
+    this._resize = undefined;
   }
 
   /** A member was chosen. */
@@ -305,8 +346,10 @@ export class EuiRadioGroup extends EuiElement implements ChoiceGroupHost {
   override render(p: ElementProps<typeof EuiRadioGroup>): void {
     if (!this._root) {
       this._root = h('div', { attrs: { role: 'radiogroup' } });
+      this._thumb = h('span');
       this._made = new Map();
       this.own(this._root);
+      this._resize?.observe(this._root);
       this.slotTarget('default', this._root);
     }
     this._current();
@@ -337,6 +380,11 @@ export class EuiRadioGroup extends EuiElement implements ChoiceGroupHost {
       made.delete(key);
     }
     place(root, kids, [...made.values()]);
+    // no button look, or nothing chosen: no sliding background (a chosen segment places it when it draws)
+    if (p.optionType !== 'button' || this._current() === undefined) {
+      this._thumb?.remove();
+      this._box = null;
+    }
     refreshMembers(this, GROUP, MEMBERS);
   }
 }

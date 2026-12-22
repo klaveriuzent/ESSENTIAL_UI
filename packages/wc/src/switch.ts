@@ -15,12 +15,13 @@
  * { on, off }), aria-label / aria-labelledby / aria-describedby.
  * Slots: slot="checked" / slot="unchecked": any content (an icon, markup) shown instead of
  * checked-children / un-checked-children, e.g. <svg slot="checked" ...>.
- * Parts: root (the button, also the track), label, thumb; segmented: option (data-slot="switch", ...).
+ * Parts: root (the button, also the track), label, thumb; segmented: option, and thumb is the primary fill
+ * that slides to the current side (data-slot="switch", ...).
  * Events: `change` (detail { checked }: the new state), cancelable. When no listener cancels it the
  * element takes the new state itself; frameworks that bind `checked` keep it controlled as in React.
  * The `checked` property reads the current state. Methods: focus(), blur().
  */
-import { SWITCH_PARTS, SWITCH_SEGMENTED_ROOT, switchLabelClass, switchOptionClass, switchRootClass, switchSpinnerClass, switchThumbClass } from '@klaveriuzent/essential-ui-core/recipes/switch.js';
+import { SWITCH_PARTS, SWITCH_SEGMENTED_ROOT, SWITCH_SEGMENTED_THUMB, switchLabelClass, switchOptionClass, switchRootClass, switchSpinnerClass, switchThumbClass } from '@klaveriuzent/essential-ui-core/recipes/switch.js';
 import { Check, Loader2 } from '@klaveriuzent/essential-ui-core/icons.js';
 import switchTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Switch.js';
 import { EuiElement } from './base.ts';
@@ -95,6 +96,10 @@ export class EuiSwitch extends EuiElement {
   /** the icon drawn in the knob / the current side ('check', 'loading' or ''), and its node */
   declare _iconKey: string | undefined;
   declare _icon: SVGSVGElement | null | undefined;
+  /** segmented: where the sliding fill sits (the current side's box), null before it can be measured */
+  declare _box: { left: number; width: number } | null | undefined;
+  /** segmented: measures again when a side changes size (web font loaded, a hidden parent shown) */
+  declare _resize: ResizeObserver | undefined;
 
   override connected(): void {
     if (this._onReset) document.addEventListener('reset', this._onReset, true);
@@ -102,6 +107,11 @@ export class EuiSwitch extends EuiElement {
 
   override disconnected(): void {
     if (this._onReset) document.removeEventListener('reset', this._onReset, true);
+  }
+
+  /** segmented: the current side's box, or null while it is not laid out. */
+  _measure(side: HTMLElement): { left: number; width: number } | null {
+    return side.isConnected && side.offsetWidth ? { left: side.offsetLeft, width: side.offsetWidth } : null;
   }
 
   _build(): void {
@@ -117,6 +127,15 @@ export class EuiSwitch extends EuiElement {
     this.slotTarget('checked', this._onSlot);
     this.slotTarget('unchecked', this._offSlot);
     this.own(this._root);
+    if (typeof ResizeObserver !== 'undefined') {
+      this._resize = new ResizeObserver(() => {
+        if (this.prop('variant') !== 'segmented') return;
+        const box = this._measure(this._checked ? this._on : this._off);
+        if (box?.left !== this._box?.left || box?.width !== this._box?.width) this.requestUpdate();
+      });
+      this._resize.observe(this._off);
+      this._resize.observe(this._on);
+    }
     // a form reset: back to the starting state
     this._onReset = (e: Event) => {
       if (!this._hidden.form || e.target !== this._hidden.form) return;
@@ -178,15 +197,25 @@ export class EuiSwitch extends EuiElement {
     if (segmented) {
       const t = this.texts('Switch', p.locale);
       this.applyPart(root, part('root', SWITCH_SEGMENTED_ROOT));
-      place(root, [this._off, this._on], [this._label, this._thumb, this._off, this._on]);
-      for (const [side, active, text] of [
+      const all = [this._label, this._thumb, this._off, this._on];
+      const sides = [
         [this._off, !on, p.unCheckedChildren ?? t.off],
         [this._on, on, p.checkedChildren ?? t.on],
-      ] as const) {
-        this.applyPart(side, part('option', switchOptionClass({ active, small })));
-        this._content(side, side === this._on, text, active ? icon : null);
-      }
+      ] as const;
+      const paint = (thumbReady: boolean) => {
+        for (const [side, active] of sides) this.applyPart(side, part('option', switchOptionClass({ active, small, thumbReady })));
+      };
+      // the sides first (the thumb stays where it is, so it can slide), then the fill on the current side
+      if (this._off.parentNode !== root) place(root, [this._off, this._on], all);
+      paint(!!this._box);
+      for (const [side, active, text] of sides) this._content(side, side === this._on, text, active ? icon : null);
+      const box = this._measure(on ? this._on : this._off);
+      if (box) this.applyPart(this._thumb, part('thumb', SWITCH_SEGMENTED_THUMB, box));
+      place(root, box ? [this._thumb, this._off, this._on] : [this._off, this._on], all);
+      if (!!box !== !!this._box) paint(!!box);
+      this._box = box;
     } else {
+      this._box = null;
       this.applyPart(root, part('root', switchRootClass({ checked: on, small })));
       place(root, [this._label, this._thumb], [this._label, this._thumb, this._off, this._on]);
       this.applyPart(this._label, part('label', switchLabelClass({ checked: on, small })));

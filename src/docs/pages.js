@@ -662,10 +662,10 @@ const entries = [
           [
             'classNames / styles',
             {
-              id: 'Class / style per bagian: root (data-slot="radio-group") dan item, yaitu setiap radio di dalam grup (data-slot="radio")',
-              en: 'Class / style per part: root (data-slot="radio-group") and item, every radio in the group (data-slot="radio")',
+              id: 'Class / style per bagian: root (data-slot="radio-group"), item, yaitu setiap radio di dalam grup (data-slot="radio"), dan thumb, latar yang bergeser ke segmen terpilih (gaya tombol)',
+              en: 'Class / style per part: root (data-slot="radio-group"), item, every radio in the group (data-slot="radio"), and thumb, the background that slides to the chosen segment (button style)',
             },
-            "Partial<Record<'root' | 'item', string>> / Partial<Record<'root' | 'item', React.CSSProperties>>",
+            "Partial<Record<'root' | 'item' | 'thumb', string>> / Partial<Record<'root' | 'item' | 'thumb', React.CSSProperties>>",
             '-',
           ],
         ],
@@ -2576,6 +2576,15 @@ const entries = [
             "(theme: 'light' | 'dark') => void",
             '-',
           ],
+          [
+            'themeTransition',
+            {
+              id: 'Animasi tombol terang / gelap: tampilan baru menyebar berbentuk lingkaran dari tombol (butuh onThemeChange yang mengubah state React; browser tanpa View Transitions atau "kurangi gerakan" langsung berganti)',
+              en: 'Animate the light / dark button: the new look spreads in a circle from it (needs onThemeChange to update React state; browsers without View Transitions, or "reduce motion", switch at once)',
+            },
+            'boolean',
+            'true',
+          ],
           ['children', { id: 'Isi bebas di kanan sebelum actions, mis. kotak pencarian', en: 'Free content on the right before the actions, e.g. a search box' }, 'ReactNode', '-'],
           [
             'subHeader',
@@ -2666,8 +2675,8 @@ const entries = [
     group: 'navigation',
     title: 'Tabs',
     description: {
-      id: 'Membagi isi menjadi beberapa tab.',
-      en: "Splits content into tabs.",
+      id: 'Membagi isi menjadi beberapa tab. Saat tab berganti, garis (line) atau latar tab aktif (pills, segmented) bergeser ke tab yang dipilih.',
+      en: "Splits content into tabs. When the tab changes, the line (line) or the active background (pills, segmented) slides to the chosen tab.",
     },
     api: [
       {
@@ -2704,8 +2713,8 @@ const entries = [
           [
             'indicator',
             {
-              id: 'Garis tab aktif (type line): false menyembunyikannya; size memendekkannya (angka px, atau fungsi dari panjang penuh), align menaruhnya di awal, tengah, atau akhir tab',
-              en: 'Active line (line type): false hides it; size shortens it (px, or a function of the full length), align puts it at the start, center or end of the tab',
+              id: 'Garis tab aktif (type line): false menyembunyikannya; size memendekkannya (angka px, atau fungsi dari panjang penuh), align menaruhnya di awal, tengah, atau akhir tab. Type pills / segmented: false mematikan latar yang bergeser (tab aktif memakai latarnya sendiri)',
+              en: 'Active line (line type): false hides it; size shortens it (px, or a function of the full length), align puts it at the start, center or end of the tab. Pills / segmented type: false turns off the sliding background (the active tab gets its own)',
             },
             "false | { size?: number | ((full) => number), align?: 'start' | 'center' | 'end' }",
             '-',
@@ -3028,8 +3037,8 @@ const entries = [
     group: 'navigation',
     title: 'Steps',
     description: {
-      id: 'Menunjukkan urutan proses dan posisi saat ini, mis. alur approval atau form bertahap.',
-      en: "Shows a sequence of steps and where you are, e.g. an approval flow or a multi-step form.",
+      id: 'Menunjukkan urutan proses dan posisi saat ini, mis. alur approval atau form bertahap. Perpindahan step beranimasi berurutan: saat maju, bar / garis step sekarang terisi penuh dulu baru step berikutnya; saat mundur, step sekarang dikosongkan dulu. Garis penghubung adalah lapisan ::after di atas jalur abu-abu, jadi warnai isinya dengan classNames connector after:bg-…',
+      en: "Shows a sequence of steps and where you are, e.g. an approval flow or a multi-step form. Moving between steps is animated one step after another: moving on, the current step's bar / line fills up first, then the next; moving back, the current step empties first. A connector line is a ::after fill over a gray track, so color the fill with classNames connector after:bg-…",
     },
     api: [
       {
@@ -3220,8 +3229,8 @@ const entries = [
     group: 'dataDisplay',
     title: 'Timeline',
     description: {
-      id: 'Urutan kejadian dari waktu ke waktu, mis. riwayat approval, tegak atau mendatar.',
-      en: "Events in time order, e.g. an approval history, vertical or horizontal.",
+      id: 'Urutan kejadian dari waktu ke waktu, mis. riwayat approval, tegak atau mendatar. Saat warna kejadian berubah, titiknya memudar ke warna baru secara bergiliran; di variant steps garisnya terisi turun (langkah selesai) atau kosong naik (dibatalkan). Isi garis memakai ::after, jadi warnanya diubah dengan after:bg-….',
+      en: "Events in time order, e.g. an approval history, vertical or horizontal. When an event's color changes its dot fades to the new color in turn; in the steps variant the line fills down (steps finished) or empties back up (undone). The line's fill is ::after, so color it with after:bg-….",
     },
     api: [
       {
@@ -3453,8 +3462,8 @@ const entries = [
     group: 'feedback',
     title: 'Progress',
     description: {
-      id: 'Menunjukkan kemajuan suatu proses dalam bentuk bar atau lingkaran.',
-      en: "Shows how far a process has gone, as a bar or a circle.",
+      id: 'Menunjukkan kemajuan suatu proses dalam bentuk bar atau lingkaran. Saat nilainya berubah, bar dan lingkaran bergerak ke nilai baru; dengan steps, blok terisi satu per satu (atau kosong mulai dari blok terakhir).',
+      en: "Shows how far a process has gone, as a bar or a circle. When the value changes the bar and circle move to it; with steps the blocks fill one after another (or empty from the last one).",
     },
     api: [
       {
@@ -4789,7 +4798,7 @@ const entries = [
           ['maxHeight', { id: 'Batas tinggi; kode yang lebih panjang bisa digulir', en: 'Height limit; longer code scrolls' }, 'number | string', '-'],
           ['variant', { id: 'dark = panel gelap di kedua mode; light = ikut permukaan halaman (gelap di mode gelap)', en: 'dark = a dark panel in both modes; light = the page surface (dark in dark mode)' }, "'dark' | 'light'", "'dark'"],
           ['locale', { id: 'Teks: copy, copied, copyFailed, tabs', en: 'Texts: copy, copied, copyFailed, tabs' }, 'object', '-'],
-          ...custom('code-block', ['header', 'title', 'tabs', 'tab', 'copy', 'body', 'line', 'lineNumber']),
+          ...custom('code-block', ['header', 'title', 'tabs', 'tab', 'indicator', 'copy', 'body', 'line', 'lineNumber']),
         ],
       },
     ],

@@ -16,7 +16,7 @@ export default function Demo() {
   }, []);
   return (
     <Splitter className="h-[460px] rounded-lg border border-line dark:border-line-dark">
-      <Splitter.Panel defaultSize="40%" min="30%">
+      <Splitter.Panel defaultSize="32%" min="26%" max="45%">
         <div className="flex h-full flex-col gap-4 overflow-auto p-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-base font-semibold">PO-2026-0418</span>
@@ -42,7 +42,7 @@ export default function Demo() {
           </Space>
         </div>
       </Splitter.Panel>
-      <Splitter.Panel>
+      <Splitter.Panel min="55%">
         <DocumentViewer
           files={files}
           activeKey={active}

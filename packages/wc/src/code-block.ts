@@ -10,17 +10,20 @@
  * (JSON), active-key, default-active-key, copyable (default true), line-numbers (true or the first
  * number), highlight-lines ("2, 4-6" or JSON list), wrap, max-height (JSON: number = px, or a CSS length),
  * variant (dark | light), locale.
- * Parts: root, header, title, tabs, tab, copy, body, line, lineNumber (data-slot="code-block", ...).
+ * Parts: root, header, title, tabs, tab, indicator (the line that slides to the open tab), copy, body, line,
+ * lineNumber (data-slot="code-block", ...).
  * Events: change ({ activeKey }), copied ({ text, key }).
  */
 import { Check, Copy } from '@klaveriuzent/essential-ui-core/icons.js';
 import { codeLines, dedentCode, highlightCode, lineSet } from '@klaveriuzent/essential-ui-core/CodeBlock/highlight.js';
 import {
+  CODE_BLOCK_INK_INSET,
   CODE_BLOCK_TABS,
   codeBlockBodyClass,
   codeBlockCodeClass,
   codeBlockCopyClass,
   codeBlockHeaderClass,
+  codeBlockIndicatorClass,
   codeBlockLineClass,
   codeBlockLineNumberClass,
   codeBlockNumberWidth,
@@ -139,6 +142,10 @@ export class EuiCodeBlock extends EuiElement {
   declare _title: HTMLSpanElement;
   declare _tablist: HTMLDivElement;
   declare _tabs: Map<string, HTMLButtonElement>;
+  /** the line that slides to the open tab, and where it sits (null: not measured, the tab draws its own) */
+  declare _ink: HTMLSpanElement;
+  declare _inkBox: { left: number; width: number } | null | undefined;
+  declare _resize: ResizeObserver | undefined;
   declare _copy: HTMLButtonElement;
   declare _body: HTMLPreElement;
   declare _code: HTMLElement;
@@ -151,6 +158,13 @@ export class EuiCodeBlock extends EuiElement {
 
   override disconnected(): void {
     clearTimeout(this._timer);
+  }
+
+  /** The open tab's line box, or null while the tab is not laid out. */
+  _measureInk(): { left: number; width: number } | null {
+    const active = this._active;
+    const tab = active ? this._tabs?.get(String(active.key)) : undefined;
+    return tab && tab.isConnected && tab.offsetWidth ? { left: tab.offsetLeft + CODE_BLOCK_INK_INSET, width: Math.max(0, tab.offsetWidth - 2 * CODE_BLOCK_INK_INSET) } : null;
   }
 
   get _items(): CodeBlockItem[] {
@@ -218,6 +232,15 @@ export class EuiCodeBlock extends EuiElement {
       this._header = this.mark(h('div'));
       this._title = this.mark(h('span'));
       this._tablist = this.mark(h('div', { attrs: { role: 'tablist' }, on: { keydown: (e) => this._onTabKey(e as KeyboardEvent) } }));
+      this._ink = this.mark(h('span', { attrs: { 'aria-hidden': 'true' } }));
+      // tabs change size without a render too (web font loaded, a hidden parent shown)
+      if (typeof ResizeObserver !== 'undefined') {
+        this._resize = new ResizeObserver(() => {
+          const box = this._measureInk();
+          if (box?.left !== this._inkBox?.left || box?.width !== this._inkBox?.width) this.requestUpdate();
+        });
+        this._resize.observe(this._tablist);
+      }
       this._copy = this.mark(h('button', { attrs: { type: 'button' }, on: { click: () => void this._doCopy() } }));
       this._body = this.mark(h('pre', { attrs: { tabindex: '0' } }));
       this._code = this.mark(h('code'));
@@ -258,9 +281,10 @@ export class EuiCodeBlock extends EuiElement {
           if (!btn) {
             btn = h('button', { attrs: { type: 'button', role: 'tab' }, on: { click: () => this._pick(key) } });
             this._tabs.set(key, btn);
+            this._resize?.observe(btn);
           }
           const on = !!active && String(item.key) === String(active.key);
-          this.applyPart(btn, part('tab', codeBlockTabClass({ active: on, variant })));
+          this.applyPart(btn, part('tab', codeBlockTabClass({ active: on, variant, inkReady: !!this._inkBox })));
           setAttrs(btn, { id: `${this._id}-tab-${i}`, 'aria-selected': String(on), 'aria-controls': `${this._id}-panel`, tabindex: on ? '0' : '-1' });
           btn.textContent = String(item.label ?? key);
           if (this._tablist.children[i] !== btn) this._tablist.insertBefore(btn, this._tablist.children[i] ?? null);
@@ -268,7 +292,21 @@ export class EuiCodeBlock extends EuiElement {
         if (this._tablist.parentNode !== this._header) this._header.insertBefore(this._tablist, this._title.parentNode === this._header ? this._title.nextSibling : this._header.firstChild);
       } else this._tablist.remove();
       if (root.firstChild !== this._header) root.prepend(this._header);
-    } else this._header.remove();
+      // the line under the open tab: one element that slides to the picked tab
+      const box = items.length ? this._measureInk() : null;
+      if (box) {
+        this.applyPart(this._ink, part('indicator', codeBlockIndicatorClass(variant), box));
+        if (this._tablist.lastChild !== this._ink) this._tablist.append(this._ink);
+      } else this._ink.remove();
+      if (!!box !== !!this._inkBox) {
+        // the tabs draw their own line while there is no indicator, and leave it out once there is
+        for (const item of items) {
+          const on = !!active && String(item.key) === String(active.key);
+          this.applyPart(this._tabs.get(String(item.key)) as HTMLButtonElement, part('tab', codeBlockTabClass({ active: on, variant, inkReady: !!box })));
+        }
+      }
+      this._inkBox = box;
+    } else (this._header.remove(), (this._inkBox = null));
 
     // copy button: in the header, or floating in the corner
     if (copyable) {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Alert, Anchor, Button, HistoryIcon, LoadingBar, MoonIcon, Skeleton, SparklesIcon, SunIcon } from '@/components';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import Demo from './Demo.jsx';
@@ -157,7 +158,18 @@ function DemoPlaceholders({ count }) {
 function LangToggle() {
   const { lang, setLang, t } = useLang();
   return (
-    <div role="group" aria-label={t(UI.language)} className="flex h-8 shrink-0 items-stretch rounded-md border border-gray-300 p-0.5 text-xs font-medium dark:border-white/15">
+    <div
+      role="group"
+      aria-label={t(UI.language)}
+      className="relative isolate grid h-8 shrink-0 auto-cols-fr grid-flow-col items-stretch rounded-md border border-gray-300 p-0.5 text-xs font-medium dark:border-white/15"
+    >
+      {/* the blue fill slides to the chosen language; the columns share the width evenly, so it moves by
+          whole columns */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0.5 left-0.5 -z-10 rounded bg-blue-600 transition-transform duration-200 ease-out motion-reduce:transition-none"
+        style={{ width: `calc((100% - 4px) / ${LANGS.length})`, transform: `translateX(${Math.max(0, LANGS.indexOf(lang)) * 100}%)` }}
+      />
       {LANGS.map((l) => (
         <button
           key={l}
@@ -165,8 +177,8 @@ function LangToggle() {
           onClick={() => setLang(l)}
           aria-pressed={lang === l}
           className={cx(
-            'flex cursor-pointer items-center rounded px-2 uppercase transition-colors',
-            lang === l ? 'bg-blue-600 text-white' : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100'
+            'flex cursor-pointer items-center justify-center rounded px-2 uppercase transition-colors duration-200',
+            lang === l ? 'text-white' : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100'
           )}
         >
           {l}
@@ -185,10 +197,10 @@ function ThemeToggle() {
   return (
     <button
       type="button"
-      onClick={() => {
+      onClick={(e) => {
         const next = dark ? 'light' : 'dark';
-        saveTheme(next);
-        setTheme(next);
+        // the new theme spreads from the middle of this button (also when pressed with the keyboard)
+        saveTheme(next, { from: e.currentTarget, update: () => flushSync(() => setTheme(next)) });
       }}
       aria-label={label}
       title={label}

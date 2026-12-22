@@ -174,6 +174,20 @@ export default function Dashboard() {
         <C>var(--fg-success)</C> dan sejenisnya yang berganti sendiri. Latar seperti <C>bg-primary</C> tetap memakai warna
         dasar, jadi teks putih di atasnya tetap terbaca.
       </P>
+      <P>
+        Untuk mengganti mode dengan animasi (tampilan baru menyebar berbentuk lingkaran dari tombol yang diklik), pakai{' '}
+        <C>setDarkMode</C>. Tombol gelap/terang di <C>AppHeader</C> sudah memakainya (matikan dengan{' '}
+        <C>themeTransition={'{false}'}</C>). Untuk perubahan tema buatan sendiri, bungkus dengan <C>transitionTheme</C>; di React
+        pembaruan state-nya dibungkus <C>flushSync</C> supaya halaman sudah berubah saat gambar barunya diambil. Browser yang
+        belum mendukung View Transitions, atau pengaturan sistem "kurangi gerakan", langsung berganti tanpa animasi.
+      </P>
+      <CodeBlock>{`import { setDarkMode, transitionTheme } from '@/components';
+
+// cukup class dark di <html>
+<button onClick={(e) => setDarkMode(!dark, { from: e.currentTarget })}>Mode gelap</button>
+
+// atau state sendiri (mis. diteruskan ke AdminLayout theme)
+transitionTheme(() => flushSync(() => setTheme(next)), { from: e.currentTarget });`}</CodeBlock>
 
       <H3>Mengubah tampilan dengan className</H3>
       <P>

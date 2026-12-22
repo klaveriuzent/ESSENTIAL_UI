@@ -10,10 +10,11 @@
  *
  * openDialog / closeDialog serve IEuiDialogs (EuiDialogs.cs), openMessage / closeMessage / destroyMessages
  * serve IEuiMessages (EuiMessages.cs), openNotification / updateNotification / closeNotification /
- * destroyNotifications / configureNotifications serve IEuiNotifications (EuiNotifications.cs); they import
+ * destroyNotifications / configureNotifications serve IEuiNotifications (EuiNotifications.cs), isDarkMode /
+ * setDarkMode serve IEuiDarkMode (EuiDarkMode.cs); they import
  * this module, as does EuiTable.ExportAsync (exportTable).
  */
-import { message, modal, notification } from './essential-ui-wc.js';
+import { message, modal, notification, setDarkMode as setDark } from './essential-ui-wc.js';
 
 // keep in step with EventHandlers in EuiEvents.cs
 const EVENTS = ['change', 'input', 'open-change', 'close', 'after-close', 'search', 'tab-click', 'edit', 'ok', 'cancel', 'selection-change', 'select', 'row-click', 'collapse', 'reload', 'after-open-change', 'press-enter', 'send', 'retry', 'load-more', 'copied', 'navigate', 'hold-start', 'hold-cancel', 'hold-progress', 'show-size-change', 'expand', 'column-resize', 'confirm'];
@@ -142,6 +143,16 @@ export function configureNotifications(json) {
 }
 
 // Blazor Web App (.NET 8 and later)
+/** Whether the page is in dark mode (the "dark" class on <html>). */
+export function isDarkMode() {
+  return document.documentElement.classList.contains('dark');
+}
+
+/** Turns dark mode on or off, animated from the element `from` (or the middle of the window). */
+export function setDarkMode(dark, from) {
+  return setDark(dark, { from: from instanceof Element ? from : null });
+}
+
 export function afterWebStarted(blazor) {
   register(blazor);
 }

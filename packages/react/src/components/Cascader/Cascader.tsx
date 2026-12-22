@@ -488,7 +488,7 @@ export default function Cascader<O extends CascaderOptionType = CascaderOptionTy
     ))
   );
 
-  const valueClass = cx('pointer-events-none absolute inset-0 truncate', open && 'opacity-50');
+  const valueClass = cx('pointer-events-none absolute inset-0 truncate leading-6', open && 'opacity-50');
   const placeholderClass = 'text-ink/65 dark:text-ink-dark/65';
 
   return (
@@ -520,7 +520,7 @@ export default function Cascader<O extends CascaderOptionType = CascaderOptionTy
               (hasValue ? (
                 <span {...slot('value', valueClass)}>{shownText}</span>
               ) : (
-                <span {...slot('placeholder', cx('pointer-events-none absolute inset-0 truncate', placeholderClass))}>{placeholder}</span>
+                <span {...slot('placeholder', cx('pointer-events-none absolute inset-0 truncate leading-6', placeholderClass))}>{placeholder}</span>
               ))}
             <input
               ref={inputRef}

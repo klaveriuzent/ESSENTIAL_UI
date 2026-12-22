@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { transitionTheme } from '@klaveriuzent/essential-ui-core/themeTransition.js';
 import { ChevronDown, Maximize, Menu, Minimize, Moon, Sun } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
@@ -72,6 +74,12 @@ export interface AppHeaderProps extends Omit<HTMLAttributes<HTMLElement>, 'class
   theme?: 'light' | 'dark';
   /** Shows a moon / sun button next to fullscreen; pass the value on to AdminLayout's theme (and save it if needed) */
   onThemeChange?: (theme: 'light' | 'dark') => void;
+  /**
+   * Animate the light / dark button: the new look spreads in a circle from it (where the browser supports
+   * view transitions and "reduce motion" is off). It needs onThemeChange to update React state (rendered
+   * at once); turn it off when the app changes the theme some other way, e.g. after a request. @default true
+   */
+  themeTransition?: boolean;
   /** Free content on the right before the actions, e.g. a search box */
   children?: ReactNode;
   /** A second row under the header for anything, e.g. a Breadcrumb, the page title or tabs; it stays in view with the header */
@@ -186,6 +194,7 @@ function UserMenu({ user, menu, slot }: { user: HeaderUser; menu?: DropdownMenu;
  * @param {'light'|'dark'} theme             current theme, for the light / dark button
  * @param {(theme: 'light'|'dark') => void} onThemeChange   shows a light / dark button next to fullscreen;
  *                                            pass the new theme on to AdminLayout's `theme` (and save it)
+ * @param {boolean} themeTransition          animate that button: the new look spreads in a circle from it
  * @param {(item, info: { active }) => React.ReactNode} menuItemRender   content of a menuItems link
  * @param {object} classNames / styles   class / style per part: root, toggle, menu, menu-item, actions, action, user
  *                                       (parts carry data-slot="app-header-<part>")
@@ -204,6 +213,7 @@ export default function AppHeader(props: AppHeaderProps) {
   showFullscreen = true,
   theme = 'light',
   onThemeChange,
+  themeTransition = true,
   menuItemRender,
   className,
   style,
@@ -265,7 +275,13 @@ export default function AppHeader(props: AppHeaderProps) {
           <HeaderActionButton key={key ?? a.title ?? i} {...a} slot={slot} />
         ))}
         {onThemeChange && (
-          <button type="button" title={themeLabel} aria-label={themeLabel} onClick={() => onThemeChange(dark ? 'light' : 'dark')} {...slot('action', iconButton)}>
+          <button type="button" title={themeLabel} aria-label={themeLabel} onClick={(e) => {
+              const next = dark ? 'light' : 'dark';
+              if (!themeTransition) onThemeChange(next);
+              else void transitionTheme(() => flushSync(() => onThemeChange(next)), { from: e.currentTarget });
+            }}
+            {...slot('action', iconButton)}
+          >
             {dark ? <Sun /> : <Moon />}
           </button>
         )}

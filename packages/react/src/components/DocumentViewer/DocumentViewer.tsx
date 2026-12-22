@@ -169,12 +169,17 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
   const [failed, setFailed] = useState(false);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const fileKey = file ? keyOf(file) : '';
-  useEffect(() => {
+  // reset while rendering the new file, not in an effect after it was painted: the new picture must not
+  // show one frame with the old file's size, and a cached picture may load (onLoad) before such an
+  // effect would run, which then wiped its size and left it hidden
+  const [shownKey, setShownKey] = useState(fileKey);
+  if (shownKey !== fileKey) {
+    setShownKey(fileKey);
     setZoom(null);
     setTurn(0);
     setFailed(false);
     setNatural(null);
-  }, [fileKey]);
+  }
 
   // the size of the view, for "fit"
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -252,7 +257,9 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
   else if (kind === 'image') {
     const imgStyle: CSSProperties = natural
       ? { width: natural.w * scale, height: natural.h * scale, transform: turn ? `rotate(${turn}deg)` : undefined }
-      : { maxWidth: '100%', visibility: 'hidden' };
+      : // until it has loaded and its size is known: tiny and invisible, so it adds no scrollbars and
+        // the view does not jump from 100% to the fitted size
+        { width: 1, height: 1, opacity: 0 };
     content = (
       <div className={DOCUMENT_VIEWER_STAGE}>
         <div className="flex shrink-0 items-center justify-center" style={natural ? { width: boxW * scale, height: boxH * scale } : undefined}>
@@ -310,7 +317,8 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
               <>
                 {tool(locale.zoomOut, <icons.ZoomOut aria-hidden="true" />, () => setZoom(nextZoom(scale, -1)), scale <= 0.25 + 1e-6)}
                 <button type="button" className={`${DOCUMENT_VIEWER_ZOOM} cursor-pointer rounded-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:hover:text-ink-dark`} onClick={() => setZoom(null)} aria-label={locale.fit}>
-                  {Math.round(scale * 100)}%
+                  {/* hidden until the picture has loaded: its fitted size is not known yet */}
+                  <span className={natural || zoom !== null ? undefined : 'invisible'}>{Math.round(scale * 100)}%</span>
                 </button>
                 {tool(locale.zoomIn, <icons.ZoomIn aria-hidden="true" />, () => setZoom(nextZoom(scale, 1)), scale >= 4 - 1e-6)}
               </>

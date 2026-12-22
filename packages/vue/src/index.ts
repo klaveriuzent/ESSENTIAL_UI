@@ -53,6 +53,8 @@ import type { ComponentConfig, ElementClass, HandleContext, ModelConfig } from '
 
 export { euiComponent } from './create.ts';
 export { configure } from '@klaveriuzent/essential-ui-wc/config.js';
+export { setDarkMode, transitionTheme } from '@klaveriuzent/essential-ui-wc/theme-transition.js';
+export type { ThemeTransitionOptions, ThemeTransitionPoint } from '@klaveriuzent/essential-ui-wc/theme-transition.js';
 export { confirm, error, info, success, warning } from '@klaveriuzent/essential-ui-wc/modal.js';
 export { message } from '@klaveriuzent/essential-ui-wc/message.js';
 export { notification } from '@klaveriuzent/essential-ui-wc/notification.js';

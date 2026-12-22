@@ -43,6 +43,7 @@ import {
   tabsPanelsClass,
   tabsRootClass,
   tabsTabClass,
+  tabsThumbClass,
 } from '@klaveriuzent/essential-ui-core/recipes/tabs.js';
 import { Plus, X } from '@klaveriuzent/essential-ui-core/icons.js';
 import type { TabsInkBox } from '@klaveriuzent/essential-ui-core/recipes/tabs.js';
@@ -256,17 +257,26 @@ export class EuiTabs extends EuiElement {
     return t;
   }
 
-  /** Line type: places the ink bar under / next to the active tab and scrolls it into view. */
+  /** Whether something slides to the active tab: the ink bar (line) or the thumb (pills / segmented). */
+  get _slides(): boolean {
+    const { noInk, thumb } = tabsMode(this.prop('type'), this.prop('tabPosition'));
+    return (!noInk || thumb) && this.prop('indicator') !== false;
+  }
+
+  /** Measures where the ink bar (line) or the thumb (pills / segmented) goes: the active tab's box. */
   _measure(): void {
     const list = this._list;
     const el = this._tabs.get(this._activeKey ?? '')?.tab;
-    if (!list || !el || !el.isConnected || tabsMode(this.prop('type'), this.prop('tabPosition')).noInk) return;
-    const vertical = this.prop('tabPosition') === 'left' || this.prop('tabPosition') === 'right';
+    if (!list || !el || !el.isConnected || !this._slides) return;
+    const { vertical, thumb } = tabsMode(this.prop('type'), this.prop('tabPosition'));
     const a = el.getBoundingClientRect();
     const b = list.getBoundingClientRect();
-    const ink = vertical ? { top: a.top - b.top + list.scrollTop, height: el.offsetHeight } : { left: a.left - b.left + list.scrollLeft, width: el.offsetWidth };
+    const left = a.left - b.left + list.scrollLeft;
+    const top = a.top - b.top + list.scrollTop;
+    // the thumb covers the whole tab; the ink bar only needs the length along the bar
+    const ink: TabsInkBox = thumb ? { left, top, width: el.offsetWidth, height: el.offsetHeight } : vertical ? { top, height: el.offsetHeight } : { left, width: el.offsetWidth };
     const prev = this._ink;
-    if (!prev || Object.entries(ink).some(([k, v]) => (prev as Record<string, number | undefined>)[k] !== v)) {
+    if (!prev || Object.keys(prev).length !== Object.keys(ink).length || Object.entries(ink).some(([k, v]) => (prev as Record<string, number | undefined>)[k] !== v)) {
       this._ink = ink;
       this.requestUpdate();
     }
@@ -304,7 +314,10 @@ export class EuiTabs extends EuiElement {
     const items = this._items;
     const activeKey = this._activeKey;
     const { type, size, tabPosition } = p;
-    const { vertical, noInk } = tabsMode(type, tabPosition);
+    const { vertical, thumb } = tabsMode(type, tabPosition);
+    const slides = this._slides;
+    if (!slides) this._ink = null;
+    const thumbReady = thumb && slides && !!this._ink;
     const destroy = p.destroyOnHidden ?? p.destroyInactiveTabPane;
     const texts = this.texts('Tabs', p.locale);
 
@@ -335,7 +348,7 @@ export class EuiTabs extends EuiElement {
       // tab button: icon + label
       const tab = t.tab;
       tab.setAttribute('data-slot', 'tabs-tab');
-      tab.className = tw(part.cls('tab', tabsTabClass({ type, size, active, closable })), item.classNames?.tab, item.className);
+      tab.className = tw(part.cls('tab', tabsTabClass({ type, size, active, closable, thumbReady })), item.classNames?.tab, item.className);
       setStyle(tab, joinStyles(part.sty('tab'), item.styles?.tab, item.style));
       setAttrs(tab, {
         id: `${this._id}-tab-${item.key}`,
@@ -365,10 +378,10 @@ export class EuiTabs extends EuiElement {
       return t.item;
     });
 
-    // ink bar of the line type
-    const inkStyle = tabsInkStyle(this._ink, p.indicator, vertical);
-    const showInk = !noInk && p.indicator !== false && !!inkStyle;
-    if (showInk) this.applyPart(this._indicator, part('indicator', tabsIndicatorClass(tabPosition), inkStyle as TabsInkBox));
+    // ink bar of the line type, or the sliding background of pills / segmented
+    const inkStyle = thumb ? this._ink : tabsInkStyle(this._ink, p.indicator, vertical);
+    const showInk = slides && !!inkStyle;
+    if (showInk) this.applyPart(this._indicator, part('indicator', thumb ? tabsThumbClass(type) : tabsIndicatorClass(tabPosition), inkStyle as TabsInkBox));
     arrange(this._list, showInk ? [...boxes, this._indicator] : boxes, [...[...this._tabs.values()].map((t) => t.item), this._indicator]);
     this.applyPart(this._list, part('list', tabsListClass({ type, tabPosition, centered: p.centered })));
     this._list.setAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal');
@@ -412,18 +425,18 @@ export class EuiTabs extends EuiElement {
     this.applyPart(this._root, part('root', tabsRootClass(vertical)));
     arrange(this._root, tabPosition === 'bottom' || tabPosition === 'right' ? [this._panels, this._nav] : [this._nav, this._panels], []);
 
-    // line type: measure the ink bar once the layout is there, and again when sizes change
+    // measure the ink bar / thumb once the layout is there, and again when sizes change
     const activeTab = this._tabs.get(activeKey ?? '')?.tab ?? null;
-    if (this._resize && !noInk && this._observed !== activeTab) {
+    if (this._resize && slides && this._observed !== activeTab) {
       this._resize.disconnect();
       this._resize.observe(this._list);
       if (activeTab) this._resize.observe(activeTab);
       this._observed = activeTab;
     }
-    const key = `${activeKey}|${type}|${tabPosition}|${size}|${items.length}`;
+    const key = `${activeKey}|${type}|${tabPosition}|${size}|${items.length}|${slides}`;
     if (this._measuredKey !== key) {
       this._measuredKey = key;
-      if (!noInk) {
+      if (slides) {
         this._measure();
         this._scrollIntoList();
       }

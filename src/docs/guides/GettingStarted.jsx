@@ -175,6 +175,20 @@ export default function Dashboard() {
         <C>var(--fg-success)</C> and the like, which switch by themselves. Backgrounds such as <C>bg-primary</C> keep the
         base color, so white text on them stays readable.
       </P>
+      <P>
+        To switch the mode with an animation (the new look spreads in a circle from the button that was clicked), use{' '}
+        <C>setDarkMode</C>. The light / dark button of <C>AppHeader</C> already does (turn it off with{' '}
+        <C>themeTransition={'{false}'}</C>). For a theme change of your own, wrap it in <C>transitionTheme</C>; in React wrap
+        the state update in <C>flushSync</C> so the page has changed when the new picture is taken. Browsers without View
+        Transitions, and the system "reduce motion" setting, switch at once.
+      </P>
+      <CodeBlock>{`import { setDarkMode, transitionTheme } from '@/components';
+
+// just the dark class on <html>
+<button onClick={(e) => setDarkMode(!dark, { from: e.currentTarget })}>Dark mode</button>
+
+// or your own state (e.g. passed on to AdminLayout theme)
+transitionTheme(() => flushSync(() => setTheme(next)), { from: e.currentTarget });`}</CodeBlock>
 
       <H3>Changing the look with className</H3>
       <P>

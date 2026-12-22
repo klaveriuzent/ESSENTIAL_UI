@@ -1,11 +1,13 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { codeLines, highlightCode, lineSet } from '@klaveriuzent/essential-ui-core/CodeBlock/highlight.js';
 import {
+  CODE_BLOCK_INK_INSET,
   CODE_BLOCK_TABS,
   codeBlockBodyClass,
   codeBlockCodeClass,
   codeBlockCopyClass,
   codeBlockHeaderClass,
+  codeBlockIndicatorClass,
   codeBlockLineClass,
   codeBlockLineNumberClass,
   codeBlockNumberWidth,
@@ -122,6 +124,26 @@ export default function CodeBlock(props: CodeBlockProps) {
   const text = (active ? active.code : code) ?? '';
   const lang = active?.language ?? language;
 
+  // the line under the open tab slides between the measured tabs
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [ink, setInk] = useState<{ left: number; width: number } | null>(null);
+  const activeIndex = list && active ? list.indexOf(active) : -1;
+  const measureInk = () => {
+    const tab = activeIndex >= 0 ? tabRefs.current[activeIndex] : null;
+    const box = tab && tab.offsetWidth ? { left: tab.offsetLeft + CODE_BLOCK_INK_INSET, width: Math.max(0, tab.offsetWidth - 2 * CODE_BLOCK_INK_INSET) } : null;
+    setInk((prev) => (prev?.left === box?.left && prev?.width === box?.width ? prev : box));
+  };
+  useLayoutEffect(measureInk);
+  // tabs change size without a render too (web font loaded, a hidden parent shown)
+  useLayoutEffect(() => {
+    const el = tabsRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measureInk());
+    ro.observe(el);
+    for (const tab of tabRefs.current) if (tab) ro.observe(tab);
+    return () => ro.disconnect();
+  }, [list?.length, activeIndex]); // eslint-disable-line react-hooks/exhaustive-deps -- measureInk reads the same values
+
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -169,7 +191,7 @@ export default function CodeBlock(props: CodeBlockProps) {
         <div {...slot('header', codeBlockHeaderClass(variant))}>
           {title != null && <span {...slot('title', codeBlockTitleClass(variant))}>{title}</span>}
           {list && (
-            <div role="tablist" aria-label={locale.tabs} {...slot('tabs', CODE_BLOCK_TABS)}>
+            <div ref={tabsRef} role="tablist" aria-label={locale.tabs} {...slot('tabs', CODE_BLOCK_TABS)}>
               {list.map((it, i) => {
                 const on = it === active;
                 return (
@@ -186,12 +208,13 @@ export default function CodeBlock(props: CodeBlockProps) {
                     tabIndex={on ? 0 : -1}
                     onClick={() => pick(String(it.key))}
                     onKeyDown={(e) => onTabKey(e, i)}
-                    {...slot('tab', codeBlockTabClass({ active: on, variant }))}
+                    {...slot('tab', codeBlockTabClass({ active: on, variant, inkReady: !!ink }))}
                   >
                     {it.label}
                   </button>
                 );
               })}
+              {ink && <span aria-hidden="true" {...slot('indicator', codeBlockIndicatorClass(variant), ink)} />}
             </div>
           )}
           {copyButton}

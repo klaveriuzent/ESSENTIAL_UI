@@ -260,7 +260,10 @@ describe('<eui-tabs>', () => {
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(tabs[0].tabIndex).toBe(0);
     expect(tabs[1].tabIndex).toBe(-1);
-    expect(tabs[0].className).toContain('bg-primary/10');
+    // pills: the active background is a thumb that slides behind the active tab
+    const thumb = part(el, 'tabs-indicator');
+    expect(thumb.className).toContain('bg-primary/10');
+    expect(tabs[0].className).not.toContain('bg-primary/10');
     expect(tabs[1].querySelector('svg')).not.toBeNull();
     expect(tabs[2].disabled).toBe(true);
     expect(parts(el, 'tabs-item')[0].hasAttribute('data-active')).toBe(true);

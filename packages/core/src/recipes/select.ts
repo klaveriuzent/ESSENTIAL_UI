@@ -49,9 +49,10 @@ export const SELECT_PARTS = {
   /** the chosen label / placeholder when there is no search input */
   value: 'flex-1 truncate',
   placeholder: 'flex-1 truncate text-ink/65 dark:text-ink-dark/65',
-  /** the chosen label / placeholder laid over the search input */
-  searchValue: 'pointer-events-none absolute inset-0 truncate',
-  searchPlaceholder: 'pointer-events-none absolute inset-0 truncate text-ink/65 dark:text-ink-dark/65',
+  /** the chosen label / placeholder laid over the search input; leading-6 = the input's height (h-6), so the
+   *  text sits in the middle like the input's own text */
+  searchValue: 'pointer-events-none absolute inset-0 truncate leading-6',
+  searchPlaceholder: 'pointer-events-none absolute inset-0 truncate leading-6 text-ink/65 dark:text-ink-dark/65',
   arrow: 'pointer-events-none absolute top-1/2 right-2.5 flex -translate-y-1/2 text-ink/65 dark:text-ink-dark/65 [&_svg]:size-4',
   spinner: 'animate-spin',
   clear:

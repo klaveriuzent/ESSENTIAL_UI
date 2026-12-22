@@ -73,6 +73,8 @@
 @layer base {
   :root,
   .eui-light {
+    /* 0 in light mode, 1 in dark mode: lets inline theme colors (ConfigProvider) follow the mode */
+    --eui-dark: 0;
     --fg-primary: var(--color-primary);
     --fg-secondary: var(--color-secondary);
     --fg-success: var(--color-success);
@@ -81,6 +83,7 @@
     --fg-danger: var(--color-danger);
   }
   .dark {
+    --eui-dark: 1;
     --fg-primary: var(--color-primary-light);
     --fg-secondary: var(--color-secondary-light);
     --fg-success: var(--color-success-light);
@@ -270,6 +273,23 @@
     --color-chart-7: #9887ef;
     --color-chart-8: #eb6263;
   }
+}
+
+/*
+ * Animated light / dark switch (transitionTheme / setDarkMode in themeTransition.ts): the new look spreads in a
+ * circle over a still picture of the old one. Only while the class is on <html>, so an app's own view
+ * transitions keep the browser's cross-fade.
+ */
+.eui-theme-switching::view-transition-old(root),
+.eui-theme-switching::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+.eui-theme-switching::view-transition-old(root) {
+  z-index: 1;
+}
+.eui-theme-switching::view-transition-new(root) {
+  z-index: 2;
 }
 
 /* A light island: everything inside keeps the light look in dark mode (paper, print previews). */

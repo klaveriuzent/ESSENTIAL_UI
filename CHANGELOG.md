@@ -6,6 +6,86 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Animated light / dark switch: the new look spreads in a circle from the button that was pressed (View
+  Transitions API), in 700 ms by default. Browsers without view transitions, and the system "reduce motion"
+  setting, switch at once.
+  - Core: `setDarkMode(dark, { from })` (the `dark` class and color scheme on `<html>`) and
+    `transitionTheme(update, { from, duration, easing })` for an app's own change of theme; the CSS is in
+    `theme.css` and only applies while a switch runs, so an app's own view transitions are left alone.
+  - React: exported from the package; AppHeader's light / dark button uses it, `themeTransition={false}`
+    turns it off.
+  - Web Components and Vue: `setDarkMode` and `transitionTheme` exported (also
+    `@klaveriuzent/essential-ui-wc/theme-transition.js`).
+  - Blazor: `IEuiDarkMode` (`SetAsync(dark, from)`, `IsDarkAsync()`), registered by `AddEssentialUI()`.
+  - Docs site: the light / dark button uses it, and the demo iframes change in the same step.
+
+- Steps: moving between steps is animated, in every look (bar, numbered, dots) and in both directions,
+  one step after another: moving on, the current step's bar / connector line fills up first, then the next
+  step; moving back, the current step empties first, then the one before. Colors fade with it. 400 ms per
+  step, a long jump shares 1.6 s. Core: `stepMoveTiming(from, to, i)`, `stepMoveVars(timing)` and
+  `STEP_FADE`; `<eui-steps>` (also Vue and Blazor) plays the same animation. Not with "reduce motion".
+- Tabs, pills and segmented types: the active background now slides to the chosen tab, as the line type's
+  ink bar already did (React and `<eui-tabs>`, so also Vue and Blazor). It is the `indicator` part;
+  `indicator={false}` turns it off and the active tab gets its own background again. Core: `tabsThumbClass`,
+  `tabsMode(...).thumb` and `tabsTabClass({ thumbReady })`.
+- Switch, `variant="segmented"`: the primary fill slides to the other side when the state changes
+  (React and `<eui-switch>`, so also Vue and Blazor). It is the `thumb` part; core:
+  `SWITCH_SEGMENTED_THUMB` and `switchOptionClass({ thumbReady })`. The docs site's ID / EN switch slides
+  the same way.
+- Radio.Group with `optionType="button"`: the chosen segment's background (raised white, or primary with
+  `buttonStyle="solid"`) slides to the newly chosen option (React and `<eui-radio-group>`, so also Vue and
+  Blazor). It is the group's new `thumb` part; core: `radioThumbClass` and `radioButtonClass({ thumbReady })`.
+  The docs site's demo controls (e.g. small / middle / large) slide with it.
+- CodeBlock with several languages: the line under the open tab slides to the picked tab (React and
+  `<eui-code-block>`, so also Vue and Blazor). It is the new `indicator` part; core: `codeBlockIndicatorClass`,
+  `CODE_BLOCK_INK_INSET` and `codeBlockTabClass({ inkReady })`.
+- Progress with `steps`: the blocks fill one after another (and empty from the last one), 150 ms each, at
+  most 600 ms in all. The inner percentage that sits just after a short fill now moves with the bar.
+- Timeline: dot colors fade when an event's color changes, in turn (finishing steps play down the list,
+  undoing them back up; 300 ms each, at most 1.2 s). In the steps variant the line after a finished step
+  fills like the Steps connector. Not with "reduce motion".
+
+### Changed
+- Web Components bundle size budget raised from 130 to 135 kB (gzip) for the switch above.
+- Steps: a connector line is now a gray track with a primary `::after` fill (that is what animates). A
+  `classNames.connector` background color now colors the track only; color the fill with `after:bg-…`.
+- Development tools updated: vite 8.4.5, @vitejs/plugin-react 6.3.1, vue 3.5.48 (tests and docs),
+  oxlint 1.99.0, @types/react 19.3.4, @testing-library/user-event 14.6.15, lucide-react 1.95.0 (icon test
+  reference only). TypeScript stays at 5.9.
+- Built-in icons follow the shapes of v1.95.0 of the icon set they come from (was v1.84.0): 29 icons are
+  drawn a little differently, most only with shorter paths; Link, Unlink, Send and Star change the most.
+  BadgeCheck, BookOpen, Boxes, CalendarClock, CalendarOff, CalendarPlus, CircleHelp, ClipboardPaste, Cloud,
+  CloudUpload, Database, DollarSign, EyeOff, Hand, Headset, IdCard, Inbox, Leaf, Link, Plane, Redo2, Route,
+  Send, Ship, Star, ThumbsUp, Undo2, Unlink, Wheat. THIRD_PARTY_NOTICES names the new version.
+- Steps (React): with `onChange`, the current step stays a button (not clickable, out of the Tab order)
+  instead of turning into a `div`, so its transitions run and focus stays on the clicked step.
+- Tabs, pills and segmented types: the active tab no longer carries its background itself once the sliding
+  background is there; a `classNames.indicator` / `styles.indicator` now also styles that background.
+- Timeline, steps variant: the line is now a gray track with an `::after` fill in the step's color (that is
+  what animates); a `classNames.tail` background colors the track only, color the fill with `after:bg-…`.
+
+### Fixed
+- FloatButton: a badge count was partly covered by the next button of a group (e.g. the shape="square"
+  strip); it now sits above its neighbours. Checked across every docs example with a badge (62): no count is
+  covered any more.
+- DocumentViewer: switching to a picture showed it for a moment at its full size with scrollbars, and the zoom
+  at 100%, before it jumped to the fitted size; the picture now waits, invisible and without taking room,
+  until its size is known, and the zoom shows once it is. Each file's zoom / rotation now reset as the file
+  opens, so a picture that loads from the browser cache right away is no longer left hidden.
+- Docs: the DocumentViewer example next to an approval form gives the viewer more room (the form panel
+  starts at 32%, between 26% and 45%).
+- Select, TreeSelect and Cascader with `showSearch`: the chosen value and the placeholder sat 2 px above
+  the middle of the field (they lie over the search input but had a shorter line height); they are centered
+  now, also in `<eui-select>`.
+- ConfigProvider with a theme color: in dark mode, theme-colored text set through `--fg-primary` /
+  `--fg-secondary` / `--fg-success` / `--fg-danger` (e.g. SlaBadge, colored icons and values) now uses the
+  lighter shade, as without a theme color; it stayed the base color and was hard to read on dark
+  backgrounds. theme.css sets `--eui-dark` (0 in light mode, 1 in dark mode) and `themeVars()` picks the
+  shade with it.
+- Tests: the Changelog page search test and the DiffViewer size-limit test no longer time out now and
+  then when every test file runs at once (the search text is pasted in one go, and both get 20 s).
+
 ## [0.7.0] - 2026-12-18
 
 ### Added

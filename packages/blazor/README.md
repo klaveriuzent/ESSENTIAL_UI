@@ -363,6 +363,23 @@ await Notifications.OpenAsync(new()
 
 - `SuccessAsync`, `InfoAsync`, `WarningAsync` and `ErrorAsync` take the title, an optional description and duration (default 4.5 seconds; 0 stays). `NotificationOptions` also has `Placement`, `Key`, `Icon`, `Closable`, `CloseIcon`, `PauseOnHover`, `ShowProgress`, `Class`, `Actions` (buttons with `OnClick` callbacks; they close the card unless `CloseOnClick = false`) and `OnClick` (the card).
 - The returned `EuiNotificationHandle` has `UpdateAsync(options)` (same card, in place), `CloseAsync()` and `Closed`. `DestroyAsync()` closes them all; `ConfigAsync(new() { Placement = ..., MaxCount = 3, CloseLabel = "Tutup" })` sets the defaults.
+### Light / dark mode from code
+
+`IEuiDarkMode` (registered by `AddEssentialUI()` too) switches dark mode for the whole page with an animation: the new look spreads in a circle from the button that was pressed. Browsers without view transitions, and the system "reduce motion" setting, switch at once.
+
+```razor
+@inject IEuiDarkMode DarkMode
+
+<button @ref="toggle" @onclick="Toggle">Dark mode</button>
+
+@code {
+    ElementReference toggle;
+    async Task Toggle() => await DarkMode.SetAsync(!await DarkMode.IsDarkAsync(), toggle);
+}
+```
+
+- Leave `from` out and the circle starts in the middle of the window. Save the choice yourself (a cookie or the user's profile) and render the `dark` class on `<html>` from it, so the first paint is already right.
+
 - `EuiSteps` takes `Items` (`StepItem` records) and `@bind-Current` (which also makes the steps clickable). `EuiBreadcrumb` takes `Items` (`BreadcrumbItem` records, `Menu` as `DropdownItem`s); its links are plain hrefs that Blazor's router handles, and with `OnNavigate` bound the app navigates itself (`Nav.NavigateTo(e.Href)`).
 
 - `EuiForm` lays out an `EditForm` (give it `Model` / `EditContext` and `OnValidSubmit`, or put it inside your own `EditForm`): `Layout`, `LabelCol` / `WrapperCol` (spans of 24) or `LabelWidth`, `LabelAlign`, `Colon`, `RequiredMark`, and `Size` / `Disabled` / `Variant` for every field inside. `EuiFormItem For="() => model.Email"` shows that field's validation messages under it (aria-invalid and aria-describedby on the field), a `*` for `[Required]` properties, and `Help`, `Extra`, `Tooltip`, `HasFeedback`.

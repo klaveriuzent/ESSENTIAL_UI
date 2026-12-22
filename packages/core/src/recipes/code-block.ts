@@ -8,7 +8,7 @@ import type { CodeTokenType } from '../CodeBlock/highlight.ts';
 
 export type CodeBlockVariant = 'dark' | 'light';
 /** Parts (classNames / styles keys; data-slot="code-block-<part>"). */
-export type CodeBlockPart = 'root' | 'header' | 'title' | 'tabs' | 'tab' | 'copy' | 'body' | 'line' | 'lineNumber';
+export type CodeBlockPart = 'root' | 'header' | 'title' | 'tabs' | 'tab' | 'indicator' | 'copy' | 'body' | 'line' | 'lineNumber';
 
 const DARK_TOKENS: Record<CodeTokenType, string> = {
   plain: '',
@@ -47,18 +47,38 @@ export const codeBlockHeaderClass = (variant: CodeBlockVariant = 'dark'): string
 export const codeBlockTitleClass = (variant: CodeBlockVariant = 'dark'): string =>
   cx('min-w-0 truncate px-2 font-mono text-xs', variant === 'light' ? 'text-ink/75 dark:text-gray-300' : 'text-gray-300');
 
-export const CODE_BLOCK_TABS = 'flex min-w-0 flex-1 self-stretch overflow-x-auto';
+export const CODE_BLOCK_TABS = 'relative flex min-w-0 flex-1 self-stretch overflow-x-auto';
 
-/** A language tab; the active one has a line under it. */
-export const codeBlockTabClass = ({ active, variant = 'dark' }: { active: boolean; variant?: CodeBlockVariant }): string =>
+/**
+ * A language tab; the active one has a line under it. inkReady: the line is drawn by the sliding
+ * indicator (codeBlockIndicatorClass), so the tab leaves out its own; before the indicator is measured
+ * the tab keeps it.
+ */
+export const codeBlockTabClass = ({ active, variant = 'dark', inkReady = false }: { active: boolean; variant?: CodeBlockVariant; inkReady?: boolean }): string =>
   cx(
-    'relative flex shrink-0 cursor-pointer items-center px-3 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset',
-    'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full',
+    'relative flex shrink-0 cursor-pointer items-center px-3 text-xs font-medium whitespace-nowrap transition-colors duration-300 outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset',
+    !inkReady && 'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full',
     active
-      ? cx('after:bg-primary', variant === 'light' ? 'text-primary-strong dark:text-primary-light dark:after:bg-primary-light' : 'text-white after:bg-primary-light')
+      ? cx(
+          !inkReady && (variant === 'light' ? 'after:bg-primary dark:after:bg-primary-light' : 'after:bg-primary-light'),
+          variant === 'light' ? 'text-primary-strong dark:text-primary-light' : 'text-white'
+        )
       : variant === 'light'
         ? 'text-ink/70 hover:text-ink dark:text-gray-400 dark:hover:text-gray-100'
         : 'text-gray-400 hover:text-gray-100'
+  );
+
+/** Inset of the active line from each side of its tab (px), as the tab's own line (after:inset-x-2). */
+export const CODE_BLOCK_INK_INSET = 8;
+
+/**
+ * The line under the active tab as one element that slides to the picked tab (indicator part); left /
+ * width come from the tab's offsetLeft / offsetWidth, less CODE_BLOCK_INK_INSET on each side.
+ */
+export const codeBlockIndicatorClass = (variant: CodeBlockVariant = 'dark'): string =>
+  cx(
+    'pointer-events-none absolute bottom-0 h-0.5 rounded-full transition-[left,width] duration-300 ease-out motion-reduce:transition-none',
+    variant === 'light' ? 'bg-primary dark:bg-primary-light' : 'bg-primary-light'
   );
 
 /** The copy button: in the header, or in the top-right corner when there is no header. */

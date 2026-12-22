@@ -17,6 +17,7 @@ import {
   tabsPanelsClass,
   tabsRootClass,
   tabsTabClass,
+  tabsThumbClass,
 } from '@klaveriuzent/essential-ui-core/recipes/tabs.js';
 import { useControlled } from '../Form/context.ts';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
@@ -92,7 +93,7 @@ export interface TabsProps<T extends TabItem = TabItem> extends Omit<HTMLAttribu
   destroyInactiveTabPane?: boolean;
   /** Content of a tab button in place of icon + label (the button itself, keyboard and accessibility stay) */
   tabRender?: { tabRender(item: T, state: { active: boolean; disabled: boolean }): ReactNode }['tabRender'];
-  /** Active line (line type): false hides it; size shortens it (px, or a function of the full length), align puts it at the start, center or end of the tab */
+  /** Active line (line type): false hides it; size shortens it (px, or a function of the full length), align puts it at the start, center or end of the tab. Pills / segmented: false turns off the sliding background (the active tab then simply gets its own) */
   indicator?: false | TabsIndicator;
   /** This component's texts; can also be set for all of them through ConfigProvider */
   locale?: ComponentLocaleProp<'Tabs'>;
@@ -124,11 +125,12 @@ const ICONS = { Plus, X };
  * @param {(item, { active, disabled }) => React.ReactNode} tabRender   content of a tab button in place of
  *                                           icon + label (the button itself, its keys and a11y stay)
  * @param {false|{ size?, align? }} indicator   line type: false hides the ink bar; size (px, or
- *                                           (fullSize) => px) and align ('start'|'center'|'end') shorten it
+ *                                           (fullSize) => px) and align ('start'|'center'|'end') shorten it;
+ *                                           pills / segmented: false turns off the sliding background
  * @param {string} className / style         on the outer element; id, aria-*, data-* too
  * @param {object} classNames / styles       class / style per part: root, nav (the whole tab bar), list
  *                                           (role="tablist"), item (the box around one tab and its ×),
- *                                           tab (the tab button), indicator (ink bar), extra, add, remove,
+ *                                           tab (the tab button), indicator (ink bar, or the sliding background of pills / segmented), extra, add, remove,
  *                                           panels (holder of the panels), panel. Parts carry
  *                                           data-slot="tabs-<part>"; the active tab and its box also carry
  *                                           data-active, so `aria-selected:` / `data-active:` classes style it.
@@ -174,7 +176,9 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
   const tabId = (key: string) => `${uid}-tab-${key}`;
   const panelId = (key: string) => `${uid}-panel-${key}`;
 
-  const { vertical, noInk } = tabsMode(type, tabPosition);
+  const { vertical, noInk, thumb } = tabsMode(type, tabPosition);
+  // line: the ink bar slides; pills / segmented: a background (thumb) slides; card: nothing to measure
+  const slides = (!noInk || thumb) && indicator !== false;
   const destroy = destroyOnHidden ?? destroyInactiveTabPane;
 
   if (!visited.has(activeKey)) setVisited(new Set([...visited, activeKey]));
@@ -185,10 +189,14 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
     onChange?.(key);
   };
 
-  // Line type: slide the ink bar under / next to the active tab.
+  // Slide the ink bar (line) or the thumb (pills / segmented) to the active tab.
   useLayoutEffect(() => {
     const el = tabRefs.current[String(activeKey)];
-    if (!el || noInk) return;
+    if (!el) return;
+    if (!slides) {
+      setInk(null);
+      return;
+    }
     measureInk();
     // Bring the active tab into view inside the tab strip only. scrollIntoView would also scroll
     // the page, making it jump to a Tabs further down when it mounts.
@@ -202,33 +210,37 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
       } else if (a.left < b.left) list.scrollLeft -= b.left - a.left;
       else if (a.right > b.right) list.scrollLeft += a.right - b.right;
     }
-  }, [activeKey, vertical, noInk, items.length, size]); // eslint-disable-line react-hooks/exhaustive-deps -- measureInk reads the same values
+  }, [activeKey, vertical, slides, thumb, items.length, size]); // eslint-disable-line react-hooks/exhaustive-deps -- measureInk reads the same values
 
   function measureInk() {
     const el = tabRefs.current[String(activeKey)];
     const list = listRef.current;
-    if (!el || !list || noInk) return;
+    if (!el || !list || !slides) return;
     // Measured against the tab list (the ink bar's positioning parent), not offsetLeft/offsetTop:
     // each tab button sits in its own `relative` wrapper, so its offsets would always be ~0.
     const a = el.getBoundingClientRect();
     const b = list.getBoundingClientRect();
-    setInk(
-      vertical
-        ? { top: a.top - b.top + list.scrollTop, height: el.offsetHeight }
-        : { left: a.left - b.left + list.scrollLeft, width: el.offsetWidth }
-    );
+    const left = a.left - b.left + list.scrollLeft;
+    const top = a.top - b.top + list.scrollTop;
+    // the thumb covers the whole tab; the ink bar only needs the length along the bar
+    const box = thumb
+      ? { left, top, width: el.offsetWidth, height: el.offsetHeight }
+      : vertical
+        ? { top, height: el.offsetHeight }
+        : { left, width: el.offsetWidth };
+    setInk((prev) => (prev && Object.entries(box).every(([k, v]) => prev[k as keyof typeof prev] === v) && Object.keys(prev).length === Object.keys(box).length ? prev : box));
   }
 
   // The ink bar follows size changes too: a renamed label (language switch), a centered strip whose
   // width changes, or a Tabs that was mounted hidden (0 size) and became visible.
   useEffect(() => {
     const el = tabRefs.current[String(activeKey)];
-    if (!el || noInk || !listRef.current) return undefined;
+    if (!el || !slides || !listRef.current) return undefined;
     const ro = new ResizeObserver(() => measureInk());
     ro.observe(listRef.current);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [activeKey, vertical, noInk]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeKey, vertical, slides, thumb]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Closing the active tab moves to its neighbour (next, else previous) and reports it. */
   const remove = (key: string) => {
@@ -252,7 +264,8 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
     : { right: tabBarExtraContent };
 
   // indicator { size, align }: a shorter ink bar, placed at the start / center / end of the tab
-  const inkStyle = tabsInkStyle(ink, indicator, vertical);
+  const inkStyle = thumb ? ink : tabsInkStyle(ink, indicator, vertical);
+  const thumbReady = thumb && slides && !!ink;
 
   const tabBar = (
     <div {...slot('nav', tabsNavClass({ type, tabPosition }))}>
@@ -288,7 +301,7 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
                 disabled={item.disabled}
                 onClick={() => select(item.key)}
                 data-slot="tabs-tab"
-                className={tw(slot.cls('tab', tabsTabClass({ type, size, active, closable })), item.classNames?.tab, item.className)}
+                className={tw(slot.cls('tab', tabsTabClass({ type, size, active, closable, thumbReady })), item.classNames?.tab, item.className)}
                 style={tabStyle(slot.sty('tab'), item.styles?.tab, item.style)}
               >
                 {tabRender ? (
@@ -313,10 +326,10 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
             </div>
           );
         })}
-        {!noInk && indicator !== false && inkStyle && (
+        {slides && inkStyle && (
           <span
             aria-hidden="true"
-            {...slot('indicator', tabsIndicatorClass(tabPosition), inkStyle)}
+            {...slot('indicator', thumb ? tabsThumbClass(type) : tabsIndicatorClass(tabPosition), inkStyle)}
           />
         )}
       </div>

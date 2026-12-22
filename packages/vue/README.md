@@ -68,7 +68,21 @@ Load the CSS once. `style.css` is prebuilt; in a Tailwind v4 app use the Tailwin
 @import "@klaveriuzent/essential-ui-wc/tailwind.css";
 ```
 
-Dark mode turns on with the `dark` class on `<html>`.
+Dark mode turns on with the `dark` class on `<html>`. `setDarkMode(dark, { from: button })` switches it with
+an animation: the new look spreads in a circle from the button (browsers without view transitions, and
+"reduce motion", switch at once).
+
+```vue
+<script setup>
+import { ref } from 'vue';
+import { setDarkMode } from '@klaveriuzent/essential-ui-vue';
+
+const dark = ref(document.documentElement.classList.contains('dark'));
+const toggle = (e) => setDarkMode((dark.value = !dark.value), { from: e.currentTarget });
+</script>
+
+<template><button @click="toggle">Dark mode</button></template>
+```
 
 ## Examples
 

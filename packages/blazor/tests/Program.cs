@@ -1008,6 +1008,23 @@ Check("conversations: items, active key, search",
         registered.Single(s => s.ServiceType == typeof(IEuiMessages)) is { Lifetime: Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped, ImplementationType: var mt } && mt == typeof(EuiMessages), registered.Count.ToString());
 }
 
+// ---------- IEuiDarkMode: calls the module's setDarkMode / isDarkMode, which lib.module.js exports
+{
+    var js = new FakeJs();
+    var darkMode = new EuiDarkMode(js);
+    await darkMode.SetAsync(true);
+    var dark = await darkMode.IsDarkAsync();
+    var set = js.Module.Calls.FirstOrDefault(c => c.Name == "setDarkMode");
+    await darkMode.DisposeAsync();
+    var module = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "lib.module.js"));
+    var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection().AddEssentialUI();
+    Check("dark mode: SetAsync / IsDarkAsync call the module, AddEssentialUI registers IEuiDarkMode",
+        js.Imported == EuiDialogs.ModulePath && set.Args is [true, null] && !dark && js.Module.Calls.Any(c => c.Name == "isDarkMode") && js.Module.Disposed
+        && module.Contains("export function setDarkMode(dark, from)") && module.Contains("export function isDarkMode()")
+        && services.Single(s => s.ServiceType == typeof(IEuiDarkMode)) is { Lifetime: Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped, ImplementationType: var t } && t == typeof(EuiDarkMode),
+        string.Join(",", js.Module.Calls.Select(c => c.Name)));
+}
+
 // ---------- registered events: EuiEvents.cs and the JavaScript initializer list the same names
 {
     var csNames = typeof(EssentialUI.Blazor.EventHandlers).GetCustomAttributes<EventHandlerAttribute>().Select(a => a.AttributeName).OrderBy(n => n).ToArray();

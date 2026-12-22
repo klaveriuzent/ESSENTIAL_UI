@@ -18,6 +18,8 @@ import {
   stepIconBoxClass,
   stepItemClass,
   stepMarkClass,
+  stepMoveTiming,
+  stepMoveVars,
   stepStatusOf,
   stepTitleClass,
   stepVerticalTextClass,
@@ -174,10 +176,14 @@ export default function Steps(props: StepsProps) {
   const small = size === 'small';
 
   const statusOf = (item: StepItem, i: number): StepStatus => stepStatusOf(item.status, i, current, status);
-  // the step's own className / style go on its item element
-  const itemSlot = (item: StepItem, base: string): SlotProps => {
+  // the last move of the current step: its parts change one step after another in that direction
+  const move = useRef({ from: current, to: current });
+  if (move.current.to !== current) move.current = { from: move.current.to, to: current };
+  const { from } = move.current;
+  // the step's own className / style go on its item element, with the timing of the move as CSS variables
+  const itemSlot = (item: StepItem, i: number, base: string): SlotProps => {
     const p = slot('item', cx(base, item.className));
-    if (item.style) p.style = { ...p.style, ...item.style };
+    p.style = { ...(stepMoveVars(stepMoveTiming(from, current, i)) as CSSProperties), ...p.style, ...item.style };
     return p;
   };
 
@@ -190,11 +196,11 @@ export default function Steps(props: StepsProps) {
         {items.map((item, i) => {
           const st = statusOf(item, i);
           const clickable = onChange && !item.disabled && i !== current;
-          const Tag = clickable ? 'button' : 'div';
+          const Tag = onChange && !item.disabled ? 'button' : 'div';
           return (
-            <div key={item.key ?? i} role="listitem" aria-current={i === current ? 'step' : undefined} {...itemSlot(item, STEPS_PARTS.barItem)}>
+            <div key={item.key ?? i} role="listitem" aria-current={i === current ? 'step' : undefined} {...itemSlot(item, i, STEPS_PARTS.barItem)}>
               <Tag
-                {...(clickable ? { type: 'button', onClick: () => onChange(i) } : {})}
+                {...(Tag === 'button' ? { type: 'button', onClick: clickable ? () => onChange(i) : undefined, tabIndex: clickable ? undefined : -1 } : {})}
                 aria-disabled={item.disabled || undefined}
                 className={stepActionClass({ clickable: !!clickable, disabled: item.disabled, bar: true })}
               >
@@ -224,7 +230,9 @@ export default function Steps(props: StepsProps) {
         const last = i === items.length - 1;
         const doneLine = statusOf(item, i) === 'finish';
         const clickable = onChange && !item.disabled && i !== current;
-        const Tag = clickable ? 'button' : 'div';
+        // clickable steps stay buttons, the current one too (not clickable, out of the Tab order): the same
+        // element keeps its CSS transitions when the current step moves, and keeps focus after a click
+        const Tag = onChange && !item.disabled ? 'button' : 'div';
         let mark: ReactNode = <StepIcon status={st} index={i + initial} icon={item.icon} small={small} dot={!!progressDot} />;
         if (typeof progressDot === 'function') mark = progressDot(mark, { index: i, status: st, title: item.title, description: item.description });
         const icon = <span {...slot('icon', stepIconBoxClass(small))}>{mark}</span>;
@@ -284,10 +292,10 @@ export default function Steps(props: StepsProps) {
             key={item.key ?? i}
             role="listitem"
             aria-current={i === current ? 'step' : undefined}
-            {...itemSlot(item, stepItemClass({ vertical, below, last }))}
+            {...itemSlot(item, i, stepItemClass({ vertical, below, last }))}
           >
             <Tag
-              {...(clickable ? { type: 'button', onClick: () => onChange(i) } : {})}
+              {...(Tag === 'button' ? { type: 'button', onClick: clickable ? () => onChange(i) : undefined, tabIndex: clickable ? undefined : -1 } : {})}
               aria-disabled={item.disabled || undefined}
               className={stepActionClass({ clickable: !!clickable, disabled: item.disabled })}
             >

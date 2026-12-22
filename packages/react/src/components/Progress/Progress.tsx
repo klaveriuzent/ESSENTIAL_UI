@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { Check, CircleCheck, CircleX, X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
@@ -62,6 +62,20 @@ const STATUS_COLOR: Record<ProgressStatus, string> = {
 const TRAIL = 'color-mix(in srgb, currentColor 10%, transparent)';
 
 const clamp = (n: unknown): number => Math.max(0, Math.min(100, Number(n) || 0));
+
+// steps: blocks fill (or empty) one after another, in the direction of the change; the whole run
+// takes at most BLOCKS_MAX_MS, each block at most BLOCK_MS
+const BLOCK_MS = 150;
+const BLOCKS_MAX_MS = 600;
+
+/** Transition of block i when the number of filled blocks went from `from` to `to`. */
+function blockTiming(from: number, to: number, i: number): { transitionDuration: string; transitionDelay: string } {
+  const span = Math.abs(to - from);
+  const ms = span ? Math.round(Math.min(BLOCK_MS, BLOCKS_MAX_MS / span)) : BLOCK_MS;
+  // growing: the first new block goes first; shrinking: the last filled block empties first
+  const order = to > from ? i - from : from - 1 - i;
+  return { transitionDuration: `${ms}ms`, transitionDelay: `${order > 0 && order < span ? order * ms : 0}ms` };
+}
 
 /** strokeColor may be a color, or a gradient { from, to } / { '0%': c, '100%': c }. */
 function gradientStops(strokeColor: ProgressProps['strokeColor']): Array<[number, string]> | null {
@@ -134,6 +148,10 @@ export default function Progress(props: ProgressProps) {
   // status icons: 16px next to a line, about a third of the diameter inside a circle
   const iconPx = type === 'line' ? 16 : (typeof size === 'number' ? size : Array.isArray(size) ? size[0] : size === 'small' ? 80 : 120) * 0.3;
   const iconStyle = { width: iconPx, height: iconPx };
+  // steps: the filled-block count before the last change, so blocks fill in turn
+  const filled = steps ? Array.from({ length: steps }, (_, i) => (i + 1) / steps <= value / 100 + 1e-9).filter(Boolean).length : 0;
+  const move = useRef({ from: filled, to: filled });
+  if (move.current.to !== filled) move.current = { from: move.current.to, to: filled };
 
   const tone = status === 'success' ? 'text-success dark:text-success-light' : status === 'exception' ? 'text-danger dark:text-danger-light' : 'text-ink dark:text-ink-dark';
   const info =
@@ -183,7 +201,8 @@ export default function Progress(props: ProgressProps) {
                 <span
                   key={i}
                   data-active={on || undefined}
-                  {...slot('step', 'flex-1', {
+                  {...slot('step', 'flex-1 transition-colors ease-linear motion-reduce:transition-none', {
+                    ...blockTiming(move.current.from, move.current.to, i),
                     height,
                     background: on ? (Array.isArray(strokeColor) ? strokeColor[i] : solid) : trailColor ?? TRAIL,
                   })}
@@ -223,7 +242,7 @@ export default function Progress(props: ProgressProps) {
               )}
             </div>
             {inner && !roomInside && (
-              <span {...slot('text', 'absolute inset-y-0 flex items-center pl-1.5 text-[11px] leading-none font-medium text-ink/70 tabular-nums dark:text-ink-dark/70', { left: `${value}%` })}>
+              <span {...slot('text', 'absolute inset-y-0 flex items-center pl-1.5 text-[11px] leading-none font-medium text-ink/70 tabular-nums transition-[left] duration-300 dark:text-ink-dark/70', { left: `${value}%` })}>
                 {info}
               </span>
             )}

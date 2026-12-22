@@ -227,7 +227,10 @@ export default function FloatButton(props: FloatButtonProps) {
     </button>
   );
 
-  if (badge) node = <Badge {...badge} className={cx(badge.className, slot.cls('badge'))} style={slot.sty('badge', badge.style)}>{node}</Badge>;
+  // z-[1]: the count overhangs the corner, so the badge sits above the next button of a group (the badge
+  // is its own stacking layer, and a later button would otherwise paint over the overhang); it cannot
+  // rise above anything outside, since every FloatButton / Group is a layer of its own (z-[99])
+  if (badge) node = <Badge {...badge} className={cx('z-[1]', badge.className, slot.cls('badge'))} style={slot.sty('badge', badge.style)}>{node}</Badge>;
   if (tooltip) {
     node = (
       <Tooltip title={tooltip} placement={group?.tooltipPlacement ?? 'left'}>

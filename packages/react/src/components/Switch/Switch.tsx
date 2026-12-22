@@ -1,12 +1,13 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Check, Loader2 } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
-import { SWITCH_PARTS, SWITCH_SEGMENTED_ROOT, switchLabelClass, switchOptionClass, switchRootClass, switchSpinnerClass, switchThumbClass } from '@klaveriuzent/essential-ui-core/recipes/switch.js';
+import { SWITCH_PARTS, SWITCH_SEGMENTED_ROOT, SWITCH_SEGMENTED_THUMB, switchLabelClass, switchOptionClass, switchRootClass, switchSpinnerClass, switchThumbClass } from '@klaveriuzent/essential-ui-core/recipes/switch.js';
 import { useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
-import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode, RefObject } from 'react';
 
 /** Parts of a Switch (classNames / styles keys; data-slot="switch-<part>"). */
 export type SwitchPart = 'root' | 'label' | 'thumb' | 'option';
@@ -57,7 +58,8 @@ const DEFAULT_LOCALE = { on: 'On', off: 'Off' };
  *                                             side in a small box, the current one filled (e.g. ID / EN, Off / On)
  * @param {object} classNames / styles          class / style per part: root (the button, which is also the
  *                                             track), label (checkedChildren / unCheckedChildren), thumb (the
- *                                             knob); segmented: option (each side)
+ *                                             knob); segmented: option (each side), thumb (the primary fill
+ *                                             that slides to the current side)
  * Other props (aria-*, data-*, title, ...) reach the root button. Defaults for every Switch can come from
  * <ConfigProvider components={{ Switch: {...} }}>.
  */
@@ -89,6 +91,23 @@ export default function Switch(props: SwitchProps) {
   const [checked, setChecked] = useControlled(checkedProp, defaultChecked);
   const on = !!checked;
   const small = size === 'small';
+  // segmented: the primary fill slides between the measured sides
+  const offRef = useRef<HTMLSpanElement>(null);
+  const onRef = useRef<HTMLSpanElement>(null);
+  const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
+  const measure = () => {
+    const el = (on ? onRef : offRef).current;
+    const box = variant === 'segmented' && el && el.offsetWidth ? { left: el.offsetLeft, width: el.offsetWidth } : null;
+    setThumb((prev) => (prev?.left === box?.left && prev?.width === box?.width ? prev : box));
+  };
+  useLayoutEffect(measure);
+  // the sides change size without a render too (web font loaded, a hidden parent shown)
+  useLayoutEffect(() => {
+    if (variant !== 'segmented' || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measure());
+    for (const el of [offRef.current, onRef.current]) if (el) ro.observe(el);
+    return () => ro.disconnect();
+  }, [variant, on]); // eslint-disable-line react-hooks/exhaustive-deps -- measure reads the same values
   const blocked = field.disabled || loading;
   const toggle = (e: MouseEvent<HTMLButtonElement>) => {
     setChecked(!on);
@@ -97,8 +116,8 @@ export default function Switch(props: SwitchProps) {
 
   if (variant === 'segmented') {
     // one switch button showing both states; the current side is filled with the primary color
-    const side = (active: boolean, label: ReactNode) => (
-      <span {...slot('option', switchOptionClass({ active, small }))}>
+    const side = (active: boolean, label: ReactNode, ref: RefObject<HTMLSpanElement | null>) => (
+      <span ref={ref} {...slot('option', switchOptionClass({ active, small, thumbReady: !!thumb }))}>
         {active && loading ? <Loader2 className={SWITCH_PARTS.segmentedSpinner} /> : label}
       </span>
     );
@@ -115,8 +134,9 @@ export default function Switch(props: SwitchProps) {
         onClick={toggle}
         {...slot('root', SWITCH_SEGMENTED_ROOT)}
       >
-        {side(!on, unCheckedChildren ?? locale.off)}
-        {side(on, checkedChildren ?? locale.on)}
+        {thumb && <span aria-hidden="true" {...slot('thumb', SWITCH_SEGMENTED_THUMB, thumb)} />}
+        {side(!on, unCheckedChildren ?? locale.off, offRef)}
+        {side(on, checkedChildren ?? locale.on, onRef)}
       </button>
     );
   }

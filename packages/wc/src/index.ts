@@ -8,6 +8,8 @@
  */
 export { configure, getConfig } from './config.ts';
 export type { ComponentPreset, ComponentTexts, EuiConfig, ResolvedConfig, Theme } from './config.ts';
+export { setDarkMode, transitionTheme } from './theme-transition.ts';
+export type { ThemeTransitionOptions, ThemeTransitionPoint } from './theme-transition.ts';
 export { EuiElement } from './base.ts';
 export type { CloseDetail, ElementProps, EventDefs, HostProps, OpenChangeDetail, PartClassNames, PartStyles, PropDef, PropDefs, PropType } from './base.ts';
 export { h, setAttrs, setStyle, svgIcon } from './dom.ts';

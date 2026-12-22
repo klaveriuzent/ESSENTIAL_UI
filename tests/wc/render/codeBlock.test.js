@@ -105,3 +105,32 @@ describe('<eui-code-block>', () => {
     expect(parts(el, 'code-block-lineNumber')).toHaveLength(0);
   });
 });
+
+describe('<eui-code-block> tab line', () => {
+  it('slides to the picked tab once the tabs are laid out', async () => {
+    const w = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    const l = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetLeft');
+    const index = (el) => (el.getAttribute('role') === 'tab' ? [...el.parentNode.querySelectorAll('[role="tab"]')].indexOf(el) : -1);
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { return index(this) >= 0 ? 60 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, 'offsetLeft', { configurable: true, get() { return index(this) >= 0 ? index(this) * 60 : 0; } });
+    try {
+      const items = JSON.stringify([
+        { key: 'react', label: 'React', code: 'a' },
+        { key: 'html', label: 'HTML', code: 'b' },
+        { key: 'vue', label: 'Vue', code: 'c' },
+      ]);
+      const el = await mount(`<eui-code-block items='${items}'></eui-code-block>`);
+      const ink = part(el, 'code-block-indicator');
+      expect([ink.style.left, ink.style.width]).toEqual(['8px', '44px']);
+      const tabs = el.querySelectorAll('[role="tab"]');
+      expect(tabs[0].className).not.toContain('after:bg-');
+      tabs[2].click();
+      await settle(el);
+      expect(part(el, 'code-block-indicator')).toBe(ink);
+      expect(ink.style.left).toBe('128px');
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', w);
+      Object.defineProperty(HTMLElement.prototype, 'offsetLeft', l);
+    }
+  });
+});

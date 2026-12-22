@@ -50,15 +50,26 @@ export const switchSpinnerClass = (small = false): string => cx('animate-spin te
 
 /** Root of the segmented switch. */
 export const SWITCH_SEGMENTED_ROOT = cx(
-  'inline-flex shrink-0 cursor-pointer rounded-md border border-line bg-surface p-0.5 text-xs font-medium select-none dark:border-line-dark dark:bg-surface-dark',
+  'relative isolate inline-flex shrink-0 cursor-pointer rounded-md border border-line bg-surface p-0.5 text-xs font-medium select-none dark:border-line-dark dark:bg-surface-dark',
   'focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
   'enabled:hover:border-primary/50'
 );
 
-/** One side of the segmented switch; `active` is the current one. */
-export const switchOptionClass = ({ active = false, small = false }: { active?: boolean; small?: boolean } = {}): string =>
+/**
+ * One side of the segmented switch; `active` is the current one. thumbReady: the primary fill is drawn by
+ * the sliding thumb (SWITCH_SEGMENTED_THUMB), so the active side leaves out its own; before the thumb is
+ * measured the side keeps it.
+ */
+export const switchOptionClass = ({ active = false, small = false, thumbReady = false }: { active?: boolean; small?: boolean; thumbReady?: boolean } = {}): string =>
   cx(
-    'flex items-center justify-center gap-1 rounded transition-colors',
+    'flex items-center justify-center gap-1 rounded transition-colors duration-200',
     small ? 'min-w-6 px-1.5 py-px' : 'min-w-8 px-2 py-1',
-    active ? 'bg-primary text-white' : 'text-ink/65 dark:text-ink-dark/65'
+    active ? cx('text-white', !thumbReady && 'bg-primary') : 'text-ink/65 dark:text-ink-dark/65'
   );
+
+/**
+ * The primary fill of the segmented switch (thumb part): it sits behind the sides and slides to the
+ * current one; left / width are the current side's measured offsetLeft / offsetWidth.
+ */
+export const SWITCH_SEGMENTED_THUMB =
+  'pointer-events-none absolute inset-y-0.5 -z-10 rounded bg-primary transition-[left,width] duration-200 ease-out motion-reduce:transition-none';

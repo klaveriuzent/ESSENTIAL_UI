@@ -5,9 +5,11 @@ import { ConfigContext, ThemeVarsContext, mergeLocale } from './context.ts';
 import type { ComponentSize, ComponentsConfig, ConfigValue, FieldVariant, IconsConfig, Locale, ThemeConfig, ThemeVars } from './context.ts';
 import { setDetachedIcons } from './icons.ts';
 import { themeVars } from '@klaveriuzent/essential-ui-core/theme.js';
+import { setDarkMode, transitionTheme } from '@klaveriuzent/essential-ui-core/themeTransition.js';
 import { mergeProps } from './componentProps.ts';
 
-export { themeVars };
+export { setDarkMode, themeVars, transitionTheme };
+export type { ThemeTransitionOptions, ThemeTransitionPoint } from '@klaveriuzent/essential-ui-core/themeTransition.js';
 export type {
   ComponentLocale,
   ComponentLocaleProp,

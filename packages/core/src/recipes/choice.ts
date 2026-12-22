@@ -43,7 +43,7 @@ export const CHOICE_GROUP_CLASS = 'flex flex-wrap gap-x-4 gap-y-2';
 
 /** Root of a Radio.Group: options wrapped in rows, or (optionType 'button') segments of one grey track. */
 export const radioGroupClass = (optionType: 'default' | 'button' = 'default'): string =>
-  cx('isolate', optionType === 'button' ? 'inline-flex gap-0.5 rounded-lg bg-page p-0.5 dark:bg-white/5' : CHOICE_GROUP_CLASS);
+  cx('isolate', optionType === 'button' ? 'relative inline-flex gap-0.5 rounded-lg bg-page p-0.5 dark:bg-white/5' : CHOICE_GROUP_CLASS);
 
 // button radios sit inside a track with 2px padding, so each one is 4px lower than a field of that size
 const SEGMENT_H: Record<FieldSize, string> = { small: 'h-5', middle: 'h-7', large: 'h-9' };
@@ -55,19 +55,31 @@ export interface RadioButtonLookOptions {
   /** the chosen segment is filled with the primary color (buttonStyle 'solid') instead of raised white */
   solid?: boolean;
   disabled?: boolean;
+  /** the group's sliding thumb (radioThumbClass) draws the chosen segment's background, so it leaves its own out */
+  thumbReady?: boolean;
 }
 
+const RAISED = 'bg-surface shadow-sm ring-1 ring-black/5 dark:bg-surface-dark dark:ring-white/10';
+const FILLED = 'bg-primary shadow-sm';
+
 /** Root (<label>) of a radio shown as a segment of a Radio.Group with optionType 'button'; its input is hidden (sr-only). */
-export const radioButtonClass = ({ size = 'middle', checked = false, solid = false, disabled = false }: RadioButtonLookOptions = {}): string =>
+export const radioButtonClass = ({ size = 'middle', checked = false, solid = false, disabled = false, thumbReady = false }: RadioButtonLookOptions = {}): string =>
   cx(
-    'relative inline-flex items-center rounded-md px-3 transition-colors select-none',
+    'relative inline-flex items-center rounded-md px-3 transition-colors duration-200 select-none',
     SEGMENT_H[size] ?? SEGMENT_H.middle,
     (FIELD_SIZES[size] ?? FIELD_SIZES.middle).text,
     disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
     checked
       ? solid
-        ? 'bg-primary font-medium text-white shadow-sm'
-        : 'bg-surface font-medium text-ink shadow-sm ring-1 ring-black/5 dark:bg-surface-dark dark:text-ink-dark dark:ring-white/10'
+        ? cx('font-medium text-white', !thumbReady && FILLED)
+        : cx('font-medium text-ink dark:text-ink-dark', !thumbReady && RAISED)
       : 'text-ink/65 hover:text-ink dark:text-ink-dark/65 dark:hover:text-ink-dark',
     'has-focus-visible:ring-2 has-focus-visible:ring-primary/30'
   );
+
+/**
+ * The background of the chosen segment in a Radio.Group with optionType 'button' (thumb part): it sits
+ * behind the segments and slides to the chosen one (left / top / width / height = its measured box).
+ */
+export const radioThumbClass = (solid = false): string =>
+  cx('pointer-events-none absolute -z-10 rounded-md transition-[left,top,width,height] duration-200 ease-out motion-reduce:transition-none', solid ? FILLED : RAISED);

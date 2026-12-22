@@ -1,6 +1,6 @@
 /*
  * Tabs look and behaviour, shared by every framework layer: the classes of each part (tab bar, tab
- * list, tab box, tab button, ink bar, add / remove buttons, panels), the ink bar's position with an
+ * list, tab box, tab button, ink bar / sliding background, add / remove buttons, panels), the ink bar's position with an
  * `indicator`, the tab that the arrow / Home / End keys move to, and the tab that becomes active when
  * the active one is closed. The React and Web Components tabs both draw from this, so they look and
  * behave the same.
@@ -39,6 +39,9 @@ const BOX_SIZES: Record<TabsSize, string> = {
   large: 'px-4 py-2 text-base',
 };
 
+// the active segmented tab: a raised white box (drawn by the tab itself, or by the thumb)
+const SEGMENTED_ACTIVE = 'bg-surface shadow-sm ring-1 ring-black/5 dark:bg-surface-dark dark:ring-white/10';
+
 /** Classes of the fixed inner parts. */
 export const TABS_PARTS = {
   remove: 'mr-2 flex size-5 cursor-pointer items-center justify-center rounded text-ink/65 dark:text-ink-dark/65 hover:bg-black/5 hover:text-ink dark:hover:text-ink-dark dark:hover:bg-white/10',
@@ -53,12 +56,13 @@ export const TABS_PARTS = {
 export function tabsMode(
   type: TabsType,
   tabPosition: TabPosition
-): { vertical: boolean; card: boolean; pills: boolean; segmented: boolean; noInk: boolean } {
+): { vertical: boolean; card: boolean; pills: boolean; segmented: boolean; noInk: boolean; thumb: boolean } {
   const card = type === 'card' || type === 'editable-card';
   const pills = type === 'pills';
   const segmented = type === 'segmented';
-  // only the line type has an ink bar; card / pills / segmented mark the active tab themselves
-  return { vertical: tabPosition === 'left' || tabPosition === 'right', card, pills, segmented, noInk: card || pills || segmented };
+  // only the line type has an ink bar; pills / segmented have a background (thumb) that slides to the
+  // active tab instead; card tabs mark the active tab themselves
+  return { vertical: tabPosition === 'left' || tabPosition === 'right', card, pills, segmented, noInk: card || pills || segmented, thumb: pills || segmented };
 }
 
 export const tabsRootClass = (vertical: boolean): string => cx('flex', vertical ? 'flex-row' : 'flex-col');
@@ -124,9 +128,23 @@ export function tabsItemClass({ type, tabPosition, active }: { type: TabsType; t
 }
 
 /**
- * The tab button (tab part).
+ * The tab button (tab part). thumbReady: pills / segmented draw the active background with the sliding
+ * thumb (tabsThumbClass), so the active tab leaves out its own; before the thumb is measured (first
+ * paint, or indicator false) the tab keeps it.
  */
-export function tabsTabClass({ type, size = 'middle', active, closable = false }: { type: TabsType; size?: TabsSize; active: boolean; closable?: boolean }): string {
+export function tabsTabClass({
+  type,
+  size = 'middle',
+  active,
+  closable = false,
+  thumbReady = false,
+}: {
+  type: TabsType;
+  size?: TabsSize;
+  active: boolean;
+  closable?: boolean;
+  thumbReady?: boolean;
+}): string {
   const pills = type === 'pills';
   const segmented = type === 'segmented';
   return cx(
@@ -135,11 +153,11 @@ export function tabsTabClass({ type, size = 'middle', active, closable = false }
     closable && 'pr-1',
     pills
       ? active
-        ? 'bg-primary/10 font-medium text-primary-strong dark:text-primary-light dark:bg-primary/20'
+        ? cx('font-medium text-primary-strong dark:text-primary-light', !thumbReady && 'bg-primary/10 dark:bg-primary/20')
         : 'text-ink/70 hover:bg-black/5 hover:text-ink dark:text-ink-dark/70 dark:hover:bg-white/10 dark:hover:text-ink-dark'
       : segmented
         ? active
-          ? 'bg-surface font-medium text-ink shadow-sm ring-1 ring-black/5 dark:bg-surface-dark dark:text-ink-dark dark:ring-white/10'
+          ? cx('font-medium text-ink dark:text-ink-dark', !thumbReady && SEGMENTED_ACTIVE)
           : 'text-ink/65 hover:text-ink dark:text-ink-dark/65 dark:hover:text-ink-dark'
         : active
           ? 'text-primary dark:text-primary-light'
@@ -155,6 +173,17 @@ export function tabsIndicatorClass(tabPosition: TabPosition): string {
   return cx(
     'pointer-events-none absolute bg-primary transition-all duration-300',
     vertical ? cx('w-0.5', tabPosition === 'left' ? 'right-0' : 'left-0') : cx('h-0.5', tabPosition === 'bottom' ? 'top-0' : 'bottom-0')
+  );
+}
+
+/**
+ * The sliding background of the pills / segmented types (indicator part): it sits behind the tabs and
+ * moves to the active tab's measured box.
+ */
+export function tabsThumbClass(type: TabsType): string {
+  return cx(
+    'pointer-events-none absolute -z-10 rounded-md transition-[left,top,width,height] duration-300 ease-out motion-reduce:transition-none',
+    type === 'segmented' ? SEGMENTED_ACTIVE : 'bg-primary/10 dark:bg-primary/20'
   );
 }
 

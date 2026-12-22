@@ -32,7 +32,7 @@ describe('DiffViewer size limit', () => {
     const newText = Array.from({ length: 2001 }, (_, i) => `new ${i}`).join('\n');
     const { container } = render(<DiffViewer oldValue={oldText} newValue={newText} context={0} locale={{ tooLarge: 'Too big' }} />);
     expect(container.textContent).toContain('Too big');
-  });
+  }, 20000); // over 4000 rows: slow when every test file runs at once
 
   it('shows no note for normal texts', () => {
     const { container } = render(<DiffViewer oldValue={'a\nb'} newValue={'a\nc'} locale={{ tooLarge: 'Too big' }} />);

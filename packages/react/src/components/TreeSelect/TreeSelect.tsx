@@ -393,9 +393,9 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
 
         {searchable ? (
           <span className={cx('relative flex min-w-[4ch] flex-1 items-center', multiple && 'pl-1')}>
-            {!multiple && !search && hasValue && <span {...slot('value', 'pointer-events-none absolute inset-0 truncate')}>{labelOf(chosen[0])}</span>}
+            {!multiple && !search && hasValue && <span {...slot('value', 'pointer-events-none absolute inset-0 truncate leading-6')}>{labelOf(chosen[0])}</span>}
             {!search && !hasValue && placeholder && (
-              <span {...slot('placeholder', 'pointer-events-none absolute inset-0 truncate text-ink/65 dark:text-ink-dark/65')}>{placeholder}</span>
+              <span {...slot('placeholder', 'pointer-events-none absolute inset-0 truncate leading-6 text-ink/65 dark:text-ink-dark/65')}>{placeholder}</span>
             )}
             <input
               ref={inputRef}

@@ -83,6 +83,9 @@ In a Tailwind v4 app, instead of `style.css`:
   `<eui-config-provider theme='...' components='...'>` for one part of the page. The element's own
   attributes win, then the nearest provider, then `configure()`.
 - **Theme and dark mode**: the core theme's CSS variables; dark mode with the `dark` class on `<html>`.
+  `setDarkMode(dark, { from: button })` switches it with an animation, the new look spreading in a circle
+  from the button (`transitionTheme(update, { from })` for your own change of theme); browsers without view
+  transitions, and "reduce motion", switch at once.
 - **Modals and drawers** render into `<body>` while open: put the `<form>` inside them, or give fields a
   `form` attribute. `modal.confirm / info / success / warning / error` open dialogs without markup.
 - **Messages**: `message.success('Saved')` (also `info`, `warning`, `error`, `loading`; `message.open({...})`,

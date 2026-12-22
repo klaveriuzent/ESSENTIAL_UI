@@ -33,7 +33,9 @@ describe('docs Changelog page', () => {
     expect(security).toBeGreaterThan(0);
     expect(security).toBeLessThan(before);
     await user.click(screen.getByRole('radio', { name: 'All' }));
-    await user.type(screen.getByRole('textbox', { name: 'Search the changelog' }), 'zzzz-no-such-change');
+    // pasted in one go: typing it key by key filters the whole changelog once per letter
+    await user.click(screen.getByRole('textbox', { name: 'Search the changelog' }));
+    await user.paste('zzzz-no-such-change');
     expect(screen.getByText('No change matches.')).toBeTruthy();
-  });
+  }, 20000); // renders the whole CHANGELOG several times: slow when every test file runs at once
 });

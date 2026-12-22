@@ -54,7 +54,9 @@ describe('theme builder', () => {
   it('ConfigProvider turns a theme into CSS variables with dark-mode shades', () => {
     const vars = themeVars({ primary: '#7c3aed', fontFamily: 'Georgia, serif', unknown: 'x' });
     assert.equal(vars['--color-primary'], '#7c3aed');
-    assert.equal(vars['--fg-primary'], '#7c3aed');
+    // text color: the base color in light mode, the -light shade in dark mode (picked by --eui-dark)
+    assert.equal(vars['--fg-primary'], 'color-mix(in oklab, var(--color-primary) calc(100% - var(--eui-dark, 0) * 100%), var(--color-primary-light))');
+    assert.equal(vars['--fg-info'], undefined);
     assert.match(vars['--color-primary-light'], /color-mix/);
     assert.equal(vars['--color-primary-strong'], 'color-mix(in oklab, #7c3aed 78%, black)');
     assert.equal(themeVars({ primary: '#7c3aed', primaryStrong: '#4c1d95' })['--color-primary-strong'], '#4c1d95');

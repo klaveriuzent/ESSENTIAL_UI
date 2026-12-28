@@ -19,6 +19,30 @@ export function sectionOf(changelog, version) {
   return body.join('\n').trim();
 }
 
+/** GitHub refuses a release text over 125,000 characters; this leaves room for the link below it. */
+export const MAX_NOTES = 120_000;
+
+/**
+ * The notes as they fit on the Release page: unchanged when short enough. Too long: the "Upgrading" section (or,
+ * without one, the first sections that fit) and how many items the others hold.
+ */
+export function fitNotes(notes, max = MAX_NOTES) {
+  if (notes.length <= max) return notes;
+  const sections = notes.split(/^(?=### )/m).map((s) => s.trim()).filter(Boolean);
+  const upgrading = sections.filter((s) => /^### Upgrading\b/.test(s));
+  const kept = [];
+  let size = 1000; // for the closing sentence
+  for (const s of upgrading.length ? upgrading : sections) {
+    if (size + s.length + 2 > max) break;
+    kept.push(s);
+    size += s.length + 2;
+  }
+  const rest = sections
+    .filter((s) => !kept.includes(s))
+    .map((s) => `${/^### (.+)$/m.exec(s)?.[1] ?? 'Other'} (${s.match(/^- /gm)?.length ?? 0})`);
+  return [...kept, `The full list is too long for this page. In CHANGELOG.md: ${rest.join(', ')}.`].join('\n\n');
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const version = (process.argv[2] ?? '').replace(/^v/, '');
   if (!version) {
@@ -33,5 +57,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   const repo = process.env.GITHUB_REPOSITORY;
   const link = repo ? `\n\n---\nFull history: [CHANGELOG.md](https://github.com/${repo}/blob/v${version}/CHANGELOG.md)` : '';
-  process.stdout.write(`${notes}${link}\n`);
+  process.stdout.write(`${fitNotes(notes)}${link}\n`);
 }

@@ -12,14 +12,16 @@ import { A, C, H2, P } from './ui.jsx';
 const RELEASES_URL = 'https://github.com/klaveriuzent/ESSENTIAL_UI/releases';
 const releases = parseChangelog(changelogText);
 
-const TYPE_COLOR = { Added: 'success', Security: 'error', Changed: 'processing', Fixed: 'warning', Deprecated: 'default', Removed: 'default' };
+const TYPE_COLOR = { Upgrading: 'error', Added: 'success', Security: 'error', Changed: 'processing', Fixed: 'warning', Deprecated: 'default', Removed: 'default' };
 const TYPE_LABEL = {
+  Upgrading: { id: 'Panduan upgrade', en: 'Upgrading' },
   Added: { id: 'Ditambahkan', en: 'Added' },
   Security: { id: 'Keamanan', en: 'Security' },
   Changed: { id: 'Diubah', en: 'Changed' },
   Fixed: { id: 'Diperbaiki', en: 'Fixed' },
   Deprecated: { id: 'Usang', en: 'Deprecated' },
   Removed: { id: 'Dihapus', en: 'Removed' },
+  'Known issues': { id: 'Masalah yang diketahui', en: 'Known issues' },
 };
 
 const TEXT = {
@@ -165,12 +167,12 @@ export default function Changelog() {
         {lang === 'id' ? (
           <>
             Versi mengikuti <A href="https://semver.org/">Semantic Versioning</A>. Selama masih <C>0.x</C>, versi minor (mis. 0.2 ke 0.3) boleh membawa perubahan yang
-            perlu disesuaikan; bagian <b>Diubah</b> dan <b>Keamanan</b> menjelaskannya. Semua paket (React, core, Web Components, Blazor) selalu memakai nomor versi yang sama.
+            perlu disesuaikan; bagian <b>Panduan upgrade</b>, <b>Diubah</b>, dan <b>Keamanan</b> menjelaskannya. Semua paket (React, core, Web Components, Blazor) selalu memakai nomor versi yang sama.
           </>
         ) : (
           <>
             Versions follow <A href="https://semver.org/">Semantic Versioning</A>. While still <C>0.x</C>, a minor version (e.g. 0.2 to 0.3) may bring changes you need to
-            adapt to; the <b>Changed</b> and <b>Security</b> sections explain them. All packages (React, core, Web Components, Blazor) always share one version number.
+            adapt to; the <b>Upgrading</b>, <b>Changed</b> and <b>Security</b> sections explain them. All packages (React, core, Web Components, Blazor) always share one version number.
           </>
         )}
       </P>

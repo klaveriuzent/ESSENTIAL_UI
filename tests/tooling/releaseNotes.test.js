@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { sectionOf } from '../../scripts/release-notes.mjs';
+import { fitNotes, MAX_NOTES, sectionOf } from '../../scripts/release-notes.mjs';
 
 const SAMPLE = `# Changelog
 
@@ -28,6 +28,21 @@ describe('release notes', () => {
 
   it('null for a version without a section', () => {
     assert.equal(sectionOf(SAMPLE, '9.9.9'), null);
+  });
+
+  it('notes too long for a GitHub Release keep the Upgrading section and count the rest', () => {
+    const short = '### Added\n- One.';
+    assert.equal(fitNotes(short), short);
+    const long = `### Upgrading\n- Read this.\n\n### Added\n${'- New thing.\n'.repeat(50)}\n### Fixed\n- A bug.`;
+    assert.equal(fitNotes(long, 10_000), long);
+    assert.equal(fitNotes(long, 500), 'The full list is too long for this page. In CHANGELOG.md: Upgrading (1), Added (50), Fixed (1).');
+    const big = `### Upgrading\n- Read this.\n\n### Added\n${'- New thing.\n'.repeat(200)}`;
+    assert.equal(fitNotes(big, 1500), '### Upgrading\n- Read this.\n\nThe full list is too long for this page. In CHANGELOG.md: Added (200).');
+  });
+
+  it('the unreleased notes fit on the GitHub Release page', () => {
+    const notes = sectionOf(readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8'), 'Unreleased');
+    if (notes) assert.ok(fitNotes(notes).length <= MAX_NOTES);
   });
 
   it('the current package version has its section in CHANGELOG.md, and all packages share the version', () => {

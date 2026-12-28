@@ -6,6 +6,52 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Upgrading
+- **No export and no React prop was removed.** Most changes are behaviour and looks, so check the points below in
+  an app that comes from 0.7.0. The full lists are under Added, Changed and Fixed.
+- **TypeScript, Image:** `alt` is now required (`alt=""` for a decorative picture); an image without `alt` gets no
+  preview.
+- **Form:** fields are checked when the user leaves them and on submit, not on every key press.
+  `validateTrigger="onChange"` (Web Components `validate-trigger="change"`) keeps the old timing. A failed submit
+  now shows a list of the errors above the fields (`errorSummary={false}` hides it), and a form with required fields
+  shows the line "Fields marked * are required" (`requiredHint={false}` hides it).
+- **CurrencyInput:** a value outside `min` / `max` is no longer cut to the limit on blur. It stays, with an error
+  message, and Enter does not submit the form. Check the value again on the server, or with a Form rule.
+- **LineItems:** the price can no longer be negative, and a quantity of 0 or less is marked as an error
+  (`validate={false}` turns the marks off).
+- **Upload:** `maxCount` above 1 refuses extra files instead of dropping the oldest ones.
+- **DatePicker, Calendar:** with a locale, dates show in its format (id_ID `25/12/2026`) and the week starts on its
+  first day. Values are still `YYYY-MM-DD`; Calendar's `firstDayOfWeek` still wins.
+- **InputNumber:** with a locale, the decimal separator follows it (id_ID `2,5`). The value stays a number.
+- **Message, Notification:** they stay longer. Messages stay at least 10 seconds (was 3) and errors until closed;
+  info and success notifications stay 10 seconds (was 4.5), errors, warnings and cards with buttons until closed. At
+  most 3 messages and 5 notifications show at once. Set `duration` and `maxCount` for the old behaviour.
+- **Alert:** the type icon shows by default (`showIcon={false}` hides it), and only `error` has `role="alert"`; the
+  other types have `role="status"`.
+- **Table, List:** the pager shows "1–10 of 125" by default (`showTotal: false` hides it).
+- **Space:** a horizontal row wraps by default (`wrap={false}` keeps one line).
+- **LoadingBar:** shows after 200 ms (`delay={0}` shows it at once).
+- **CodeBlock:** without `wrap`, long lines wrap on screens under 640 px (`wrap={false}` never wraps).
+- **Modal:** full screen on narrow phones by default (`fullScreenOnMobile={false}` keeps the box).
+- **Callbacks that run at another time:** Popconfirm calls `onCancel` for Esc, a click outside and a click on the
+  trigger (without an argument); Tabs calls `onEdit` before the active tab moves; KanbanBoard calls `onChange` once
+  when a card moved with the keyboard is dropped; Statistic.Countdown calls `onFinish` at mount when the deadline has
+  already passed.
+- **SwipeAction:** a long swipe no longer runs a `danger` action by itself; set `fullSwipe` to allow it.
+- **ThreeWayMatch:** accepting a variance beyond the tolerance asks for a reason, given to `onAccept` as a fourth
+  argument.
+- **ExtractReview:** fields with low confidence need a decision before `onSubmit` runs (`requireReview="none"` turns
+  this off).
+- **ApprovalMatrix:** the move up / down buttons of the bands are gone; bands follow their amounts.
+- **Own CSS and tests:** some markup and names changed. Disabled tabs use `aria-disabled` instead of `disabled`;
+  AppSidebar parents and items without `href`, and Collapse titles, are `<button>`; Timeline is an `<ol>` and plain
+  Descriptions a `<dl>`; the Steps and Timeline lines are filled with `::after`. Buttons and fields have clearer
+  names ("Apply" instead of "OK" in the Table filter, "Remove <text>" instead of "Close" on a Tag), so tests that
+  look for the old text need an update. Screenshots will differ: field borders, focus rings, chart colors and touch
+  sizes changed.
+- **Bundle size (gzip):** Table is about 78 kB (was about 54), the form fields 39 kB (was about 27), everything
+  577 kB (was about 420) and the Web Components bundle 169 kB (was about 132). An app only pays for the React components it imports.
+
 ### Added
 - Animated light / dark switch: the new look spreads in a circle from the button that was pressed (View
   Transitions API), in 700 ms by default. Browsers without view transitions, and the system "reduce motion"
@@ -3355,7 +3401,7 @@ Still open (2026-12-23):
 - Ribbon: long text is cut with an ellipsis and there is no way to read it in full (no title or aria-label
   with the full text).
 - Badge: "99+" is read as "99+ new" rather than "more than 99".
-- Tag: the warning preset sets two dark-mode text colors that conflict.
+- Tag: the secondary preset sets two dark-mode text colors that conflict.
 - Badge: the custom badge demo pulses without respecting reduced motion.
 - SlaBadge: Indonesian texts mix lower case ("sisa") and capitalised ("Terlambat") starts.
 - Badge: the docs do not explain how to name a badge count for screen readers beyond the `label` prop row.
@@ -3525,9 +3571,6 @@ Still open (2026-12-23):
 - Alert: the border of the `soft` boxes is only about 1.3-1.5:1 against the page.
 - Alert: the close button has no own visible focus style that also stands out on `solid` boxes.
 - Alert: some docs demos still use English texts and errors without a reason and next step.
-- Message: the type and close-button texts follow ConfigProvider's `locale.Message` in Web Components only;
-  in React they need `message.config({ locale })` until ConfigProvider passes them on like it does for
-  Notification.
 - Message: Blazor has no `action` option yet (it needs a callback from the browser).
 - Message: no `aria-busy` is set on the area a loading message is about.
 - notification: the close button is 20 px; it should be at least 24 px.
@@ -3554,8 +3597,6 @@ Still open (2026-12-23):
 - LoadingBar: `aria-busy` is still set on the progressbar itself; it belongs on the content area that is
   loading.
 - LoadingBar: with `percent`, `aria-valuenow` changes every frame, which can make screen readers chatty.
-- AdminLayout: shows LoadingBar with its own "Page loaded" status line, so long loads are announced twice
-  until AdminLayout passes `announce={false}` to the bar.
 - Spin: the default status text is English ("Loading"); the docs app does not set the Indonesian locale for
   it by default.
 - Spin: with reduced motion on, the ring still turns at full speed (0.8 s per turn) instead of slowing down.
@@ -3585,9 +3626,6 @@ Still open (2026-12-23):
 - Popconfirm: the danger icon differs from the normal one only by its red color; the shape stays the same.
 - Modal: the default OK text is still "OK"; the docs now ask for a verb + noun label ("Save item"), but the
   default was kept so existing apps do not change text.
-- Modal.confirm (React): Indonesian or other locale texts reach the confirm dialogs only once ConfigProvider
-  calls `setDetachedModalLocale(value.locale?.Modal)`; until then they use the English defaults (or `okText`
-  / `cancelText`).
 - Modal: in the full-screen phone layout the × button scrolls away with the content (the header and footer
   stay in view, Cancel and Esc still work).
 - Modal: the × button is 28-32 px, below a 44 px touch target on touch screens.
@@ -3655,8 +3693,6 @@ Still open (2026-12-23):
 - Templates, Penerimaan barang: "Ingatkan vendor" sends at once, without a preview or undo.
 - Templates, Penerimaan barang: there is no way to pick the order or scan a delivery note when the page is
   opened directly.
-- Templates, Penerimaan barang: the leave guard catches links and menu items by listening for clicks on the
-  page, because the shared frame has no way to block navigation.
 - Templates, Perbandingan RFQ: a toast and the result alert say the same thing after submitting.
 - Templates, Perbandingan RFQ: some English terms remain ("Menunggu approval", "approver", "invoice",
   "Purchase Order").
@@ -3677,8 +3713,6 @@ Still open (2026-12-23):
   current approver would be more useful.
 - Templates, Dashboard pengadaan: approval time is shown twice (KPI mini chart and the monthly line chart);
   a per-department breakdown would say more.
-- Templates, Dashboard pengadaan: the shared sample data still names a department "Maintenance" and puts 125
-  requests in four days.
 - Templates, Pengaturan: Save stays on when a value is changed back to the saved one.
 - Templates, Pengaturan: no "Kembalikan ke bawaan" (with Undo) for notifications and approval rules.
 - Templates, Pengaturan: tab panels have no heading or short intro sentence.
@@ -3778,8 +3812,6 @@ Still open (2026-12-23):
   ("Purchase Request", "Invoice", "Reimbursement") and the SLA is not explained on the page.
 - Templates, Dashboard anggaran: "Unduh laporan" offers no format choice, and the file name does not carry
   the period and location.
-- Templates, Dashboard anggaran: the shared sample transfer BT-2026-0019 moves budget out of Pemasaran, the
-  department that is already over budget.
 - Templates, Daftar cuti: the approve button of a request with too little balance still looks active and
   only explains the problem in a message after the click.
 - Templates, Daftar cuti: the "Hari" column title does not say these are working days.
@@ -3808,8 +3840,6 @@ Still open (2026-12-23):
   unfinished week should be marked.
 - Templates, Dashboard SDM: the headcount trend shows only a percentage, not the absolute change ("+3
   orang").
-- Templates, Dashboard SDM: the shared HR sample data still has a daily attendance series whose last point
-  differs from today's check-ins, and gives unpaid leave the grey color; the page works around both locally.
 - Templates, Pipeline penjualan: moving a deal out of Won/Lost asks nothing and the old lost reason stays on
   the deal (only hidden).
 - Templates, Pipeline penjualan: short amounts like "Rp 1,2 M" can be read as millions; no full amount or
@@ -3884,9 +3914,6 @@ Still open (2026-12-23):
 - Templates, Booking ruang: the "Harus setelah jam mulai" end-time message is not re-checked when the start
   time changes (Form.Item has no `dependencies`).
 - Templates, Booking ruang: the "room too small" warning does not offer larger free rooms.
-- Templates, Dashboard: "PR masuk" still compares with 112 requests for 1–4 November, so it now shows a
-  large drop; the earlier period needs a matching smaller number.
-- Templates: the group data of the general pages still uses the department name "Maintenance".
 - Templates, Buat PO: has no leave guard for the side menu and breadcrumb, only the browser's warning on
   closing the tab.
 - Form (React): Form.Item has no `dependencies` / `shouldUpdate`, so a rule that reads another field (an end

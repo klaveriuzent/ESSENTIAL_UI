@@ -200,7 +200,7 @@ render, Blazor, builds, size. A failing unit step skips the render step in `npm 
   compatible and run the render tests of every page that imports them.
 
 **The changelog**
-- Every change goes into `CHANGELOG.md` under `## [Unreleased]` (Added, Changed, Fixed, Known
+- Every change goes into `CHANGELOG.md` under `## [Unreleased]` (Upgrading, Added, Changed, Fixed, Known
   issues), in plain words a user understands. A problem found but not fixed goes under Known
   issues; remove an entry there when it is fixed.
 

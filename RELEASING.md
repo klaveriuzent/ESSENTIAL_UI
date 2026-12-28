@@ -84,7 +84,7 @@ the docs and the changelog under **Deprecated**, then remove it in the next majo
    When `visual` reports changes, open `tests/visual/report/index.html`. Accept intended changes with
    `npm run visual:update`.
 3. **Changelog:** move the items under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) into a new
-   `## [x.y.z] - YYYY-MM-DD` section (Added / Changed / Deprecated / Removed / Fixed), and update the
+   `## [x.y.z] - YYYY-MM-DD` section (Upgrading first, when apps have to check something, then Added / Changed / Deprecated / Removed / Fixed), and update the
    compare links at the bottom.
 4. **Version:** `npm version <major|minor|patch> --workspaces --include-workspace-root --no-git-tag-version`
    raises the project root and the npm packages (`packages/core`, `packages/react`, `packages/wc`,
@@ -113,7 +113,8 @@ the docs and the changelog under **Deprecated**, then remove it in the next majo
    the workflow stops before publishing. (Pre-releases: see below; add `--tag next` to the
    `npm publish` step, or publish them by hand.)
 8. **Release page:** made by the workflow from the version's section of `CHANGELOG.md`
-   (`node scripts/release-notes.mjs X.Y.Z` prints it), so write the changelog before tagging. Check it
+   (`node scripts/release-notes.mjs X.Y.Z` prints it), so write the changelog before tagging. GitHub
+   takes at most 125,000 characters: longer notes are cut to the Upgrading section and a count of the rest. Check it
    under the repo's Releases.
 
 ## Pre-releases

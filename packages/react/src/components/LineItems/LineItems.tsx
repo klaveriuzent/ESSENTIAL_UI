@@ -599,13 +599,13 @@ export default function LineItems<L extends LineItem = LineItem>(props: LineItem
   const errorSummary =
     allErrors.length > 1 ? (
       <div {...slot('errors', 'mb-2 rounded-lg border border-danger/40 bg-danger/5 px-3 py-2 text-sm dark:border-danger-light/40')}>
-        <p className="font-medium text-danger dark:text-danger-light">{locale.errorCount(allErrors.length)}</p>
+        <p className="font-medium text-danger-strong dark:text-danger-light">{locale.errorCount(allErrors.length)}</p>
         <ul className="mt-1 list-disc pl-5">
           {allErrors.map((e) => (
             <li key={e.key}>
               <a
                 href={`#${e.id}`}
-                className="text-danger underline underline-offset-2 dark:text-danger-light"
+                className="text-danger-strong underline underline-offset-2 dark:text-danger-light"
                 onClick={(ev) => {
                   const el = document.getElementById(e.id);
                   if (!el) return;

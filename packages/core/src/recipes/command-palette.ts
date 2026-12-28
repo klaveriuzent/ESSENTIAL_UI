@@ -56,7 +56,7 @@ export const COMMAND_PALETTE_LINK_BUTTON =
   'inline-flex min-h-6 items-center rounded px-1.5 font-medium text-primary-strong underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-primary/40 dark:text-primary-light';
 /** CommandPalette.Trigger: a search-like button that opens the palette, with the shortcut on the right. */
 export const COMMAND_PALETTE_TRIGGER =
-  'inline-flex h-8 max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-sm text-ink/60 transition-colors outline-none hover:border-primary hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/40 dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark/60 dark:hover:text-ink-dark [:where(&)>svg]:size-4 [:where(&)>svg]:shrink-0';
+  'inline-flex h-8 max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-sm text-ink/65 transition-colors outline-none hover:border-primary hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/40 dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark/60 dark:hover:text-ink-dark [:where(&)>svg]:size-4 [:where(&)>svg]:shrink-0';
 export const COMMAND_PALETTE_TRIGGER_TEXT = 'min-w-0 flex-1 truncate text-start';
 export const COMMAND_PALETTE_FOOTER =
   'flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line bg-page/60 px-4 py-2 text-xs text-ink/60 dark:border-line-dark dark:bg-page-dark/60 dark:text-ink-dark/60';

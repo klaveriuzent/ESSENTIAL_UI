@@ -305,7 +305,7 @@ export default function PullToRefresh(props: PullToRefreshProps) {
           <div
             {...slot(
               'status',
-              cx('min-w-0 flex-1 text-xs', failed ? 'font-medium text-danger dark:text-danger-light' : 'text-ink/65 dark:text-ink-dark/65')
+              cx('min-w-0 flex-1 text-xs', failed ? 'font-medium text-danger-strong dark:text-danger-light' : 'text-ink/65 dark:text-ink-dark/65')
             )}
           >
             {failed ? errorText : updatedAt ? locale.lastUpdated(updatedAt) : null}
@@ -314,7 +314,7 @@ export default function PullToRefresh(props: PullToRefreshProps) {
             {...buttonProps}
             {...slot(
               'refresh',
-              'inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-disabled:cursor-default aria-disabled:opacity-60 aria-disabled:hover:bg-transparent dark:text-primary-light'
+              'inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium text-primary-strong hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-disabled:cursor-default aria-disabled:opacity-60 aria-disabled:hover:bg-transparent dark:text-primary-light'
             )}
           >
             {buttonText}

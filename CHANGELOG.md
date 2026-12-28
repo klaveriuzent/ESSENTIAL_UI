@@ -2273,6 +2273,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   everything 580 kB (was 420), for the states, undo, focus handling and texts added in this release.
 
 ### Fixed
+- CommandPalette trigger, LineItems error summary, PullToRefresh refresh button and failed message: darker
+  text in the light theme, so it keeps at least 4.5:1 contrast.
 - FloatButton: a badge count was partly covered by the next button of a group (e.g. the shape="square"
   strip); it now sits above its neighbours. Checked across every docs example with a badge (62): no count is
   covered any more.

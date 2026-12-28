@@ -85,7 +85,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** An internal note: shaded and labelled in words, so it never reads as a message to the requester. */
 function InternalNote({ children }) {
   return (
-    <div className="mt-1 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 dark:bg-warning/15">
+    <div className="mt-1 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 dark:bg-warning/15">
       <Tag color="warning" className="mb-1">
         Internal · hanya tim IT
       </Tag>

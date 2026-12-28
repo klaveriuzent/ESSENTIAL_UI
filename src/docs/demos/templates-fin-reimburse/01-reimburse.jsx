@@ -1,20 +1,88 @@
 /**
  * title: Form reimbursement
  * title.en: Reimbursement claim form
- * description: Halaman klaim biaya karyawan siap salin: data karyawan di kepala halaman, isian klaim per Card, baris biaya (tanggal, kategori, keterangan, jumlah, foto struk lewat Upload) dengan peringatan batas kebijakan per kategori, tombol Baca struk yang membuka ExtractReview di Drawer lalu menambah baris dari field yang diterima, ringkasan TaxSummary (total klaim dikurangi uang muka, dengan terbilang), dan rantai persetujuan ApprovalFlow yang menyesuaikan nilai klaim. Ajukan memvalidasi isian dan setiap baris (struk wajib); Simpan draf tidak.
- * description.en: A ready-to-copy employee expense claim page: employee details in the page header, claim fields in Cards, expense lines (date, category, description, amount, receipt photo through Upload) with a per-category policy limit warning, a Read receipt button that opens ExtractReview in a Drawer and adds a line from the accepted fields, a TaxSummary summary (claim total minus the cash advance, with the amount in words), and an ApprovalFlow chain that follows the claim value. Submit validates the fields and every line (a receipt is required); Save draft does not.
+ * description: Halaman klaim biaya karyawan siap salin, dari mengisi sampai dibayar. "Klaim saya" di menu membuka daftar klaim (Table) dengan status berupa kata; nomor klaim membuka rinciannya: klaim Perlu revisi menampilkan alasan dan tombol "Perbaiki dan ajukan ulang", klaim Ditolak alasannya, klaim Dibayar tanggal transfer. Form klaim: isian per Card, baris biaya (tanggal, kategori dengan batasnya, keterangan, jumlah, jumlah malam untuk hotel, foto struk lewat Upload dengan batas ukuran) dengan peringatan lewat batas kebijakan, lewat 30 hari, dan struk yang mirip baris lain; tombol Baca struk membuka ExtractReview di Drawer (memuat, gagal + Coba lagi, menutup dengan hasil periksa bertanya dulu). Hapus baris memberi pesan dengan Urungkan. Ajukan memeriksa isian dan semua baris sekaligus (ringkasan galat bertautan), tombolnya menunggu selama mengirim, gagal memberi "Coba lagi"; setelah diajukan isian terkunci dengan "Tarik kembali". Pindah menu atau remah dengan perubahan bertanya "Simpan draf / Buang perubahan / Lanjut mengisi". Uang muka yang lebih besar dari total menampilkan jumlah yang dikembalikan. Menu hanya berisi halaman untuk karyawan. Centang "Simulasi: server gagal" untuk mencoba jalur gagal.
+ * description.en: A ready-to-copy employee expense claim page, from filling in to paid. "My claims" in the menu opens a claim list (Table) with the status in words; a claim number opens its details: a claim needing revision shows the reason and "Fix and resubmit", a rejected claim its reason, a paid claim the transfer date. The claim form: fields in Cards, expense lines (date, category with its limit, description, amount, nights for a hotel, receipt photo through Upload with a size limit) with warnings for an amount over the policy limit, a cost older than 30 days and a receipt that looks like another line's; Read receipt opens ExtractReview in a Drawer (loading, failure with Try again, closing with reviewed fields asks first). Removing a line shows a message with Undo. Submit checks the fields and all lines at once (linked error summary), the button waits while sending, a failure offers "Try again"; once submitted the fields lock with "Withdraw". Leaving through the menu or breadcrumb with changes asks "Save draft / Discard changes / Keep editing". A cash advance larger than the total shows the amount to return. The menu holds only the employee's pages. Tick "Simulation: server fails" to try the failure path.
  * iframe: 1000
  */
-import { useState } from 'react';
-import { Alert, ApprovalFlow, Avatar, Button, CameraIcon, Card, Col, CurrencyInput, DatePicker, Descriptions, Drawer, ExtractReview, Form, Input, PlusIcon, Radio, Row, SaveIcon, ScanLineIcon, Select, SendIcon, Tag, TaxSummary, Trash2Icon, Upload, initialsOf, message } from '@/components';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  ApprovalFlow,
+  ArrowLeftIcon,
+  Avatar,
+  Button,
+  CameraIcon,
+  Card,
+  Checkbox,
+  Col,
+  CurrencyInput,
+  DatePicker,
+  Descriptions,
+  Drawer,
+  ExtractReview,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  PlusIcon,
+  Radio,
+  Row,
+  SaveIcon,
+  ScanLineIcon,
+  Select,
+  SendIcon,
+  Table,
+  Tag,
+  TaxSummary,
+  Trash2Icon,
+  Undo2Icon,
+  Upload,
+  initialsOf,
+  message,
+} from '@/components';
 import { Shell } from '../templates-shared/_shell.jsx';
-import { formatDate, rupiah } from '../templates-shared/_data.js';
-import { EMPLOYEE, FIN_APP, FIN_MENU, FIN_NOTIFICATIONS } from '../templates-fin-shared/_menu.jsx';
-import { CASH_ADVANCE, CLAIM_CATEGORIES, CLAIM_LINES, COST_CENTERS, LOCATIONS, EXTRACT_ID, RECEIPT_FIELDS, RECEIPT_SRC, TODAY } from '../templates-fin-shared/_data.js';
+import { NOW, formatDate, rupiah } from '../templates-shared/_data.js';
+import { EMPLOYEE, EMPLOYEE_MENU, EMPLOYEE_NOTIFICATIONS, FIN_APP } from '../templates-fin-shared/_menu.jsx';
+import {
+  CASH_ADVANCE,
+  CLAIM_CATEGORIES,
+  CLAIM_MAX_AGE_DAYS,
+  CLAIM_STATUSES,
+  COST_CENTERS,
+  EXTRACT_ID,
+  LOCATIONS,
+  MY_CLAIMS,
+  RECEIPT_FIELDS,
+  RECEIPT_MAX_MB,
+  RECEIPT_SRC,
+  TODAY,
+  isoDate,
+} from '../templates-fin-shared/_data.js';
 
 /** Claims above this need the finance director as well. */
 const DIRECTOR_LIMIT = 5_000_000;
-const limitOf = (category) => CLAIM_CATEGORIES.find((c) => c.value === category)?.limit ?? 0;
+/** Costs dated before this are past the claim deadline. */
+const OLDEST_DATE = isoDate(NOW - CLAIM_MAX_AGE_DAYS * 864e5);
+const ACCOUNT = 'Bank A ···5531';
+
+const categoryOf = (value) => CLAIM_CATEGORIES.find((c) => c.value === value);
+const limitText = (c) => (c.limit > 0 ? `${rupiah(c.limit)} per ${c.per ?? 'struk'}` : 'tanpa batas');
+/** The limit of one line: per night for a hotel (0 = no limit). */
+const lineLimit = (line) => {
+  const c = categoryOf(line.category);
+  if (!c?.limit) return 0;
+  return c.per ? c.limit * Math.max(1, line.nights || 1) : c.limit;
+};
+const isOver = (line) => lineLimit(line) > 0 && line.amount > lineLimit(line);
+const isLate = (line) => !!line.date && line.date < OLDEST_DATE;
+const needsNote = (line) => isOver(line) || isLate(line);
+const claimTotal = (lines) => (lines ?? []).reduce((s, l) => s + (l.amount || 0), 0);
+const clock = (t) => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+const joinWords = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} dan ${words[words.length - 1]}` : words[0]);
+const POLICY = `Struk wajib untuk setiap baris. Batas: ${CLAIM_CATEGORIES.filter((c) => c.limit > 0)
+  .map((c) => `${c.label.toLowerCase()} ${limitText(c)}`)
+  .join(', ')}; ${joinWords(CLAIM_CATEGORIES.filter((c) => !c.limit).map((c) => c.label.toLowerCase()))} tanpa batas. Klaim diajukan paling lambat ${CLAIM_MAX_AGE_DAYS} hari setelah tanggal biaya.`;
 
 /** What is still missing on a line, as short texts (empty = complete). */
 function problemsOf(line) {
@@ -23,85 +91,426 @@ function problemsOf(line) {
   if (!line.category) out.push('kategori');
   if (!line.description || line.description.trim().length < 3) out.push('keterangan');
   if (!(line.amount > 0)) out.push('jumlah');
-  if (!line.receipt?.length) out.push('struk');
+  if (categoryOf(line.category)?.per && !(line.nights > 0)) out.push('jumlah malam');
+  if (!line.receipt?.length) out.push('foto struk');
   return out;
 }
 
-/** One expense line: fields in a responsive grid, the receipt upload and the policy check below. */
-function ClaimLine({ line, index, showErrors, onChange, onRemove, canRemove }) {
+/** Index of an earlier line that looks like the same receipt (same file, or same date, category and amount); -1 if none. */
+function similarLine(lines, i) {
+  const line = lines[i];
+  const file = line.receipt?.[0]?.name;
+  return lines.findIndex((o, j) => j < i && ((file && o.receipt?.[0]?.name === file) || (!!o.date && o.date === line.date && o.amount > 0 && o.amount === line.amount && o.category === line.category)));
+}
+
+/** Every line is complete; one message names each incomplete line, so all problems show after one submit. */
+const linesRule = {
+  validator: (_, lines) => {
+    const list = lines ?? [];
+    if (!list.length) return Promise.reject(new Error('Tambahkan minimal satu baris biaya'));
+    const bad = list.map((l, i) => [i, problemsOf(l)]).filter(([, p]) => p.length);
+    if (bad.length) return Promise.reject(new Error(bad.map(([i, p]) => `Baris ${i + 1} belum lengkap: ${joinWords(p)}`).join('. ')));
+    return Promise.resolve();
+  },
+};
+
+/** One expense line: number and remove button on top, fields in a responsive grid, the receipt and the policy checks below. */
+function ClaimLine({ line, index, similar, showErrors, locked, onChange, onRemove, canRemove }) {
   const n = index + 1;
   const set = (patch) => onChange({ ...line, ...patch });
   const problems = showErrors ? problemsOf(line) : [];
   const bad = (f) => (problems.includes(f) ? 'error' : undefined);
-  const limit = limitOf(line.category);
-  const over = limit > 0 && line.amount > limit;
+  const category = categoryOf(line.category);
   const label = 'mb-1 block text-xs font-medium text-ink/65 dark:text-ink-dark/65';
+  const id = (f) => `claim-line-${line.key}-${f}`;
 
+  // a Form.Item of its own: the fields of this line do not take the id or the error look of the whole list
   return (
-    <li className="rounded-lg border border-line p-3 dark:border-line-dark" aria-label={`Baris biaya ${n}`}>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div>
-          <span className={label}>Tanggal</span>
-          <DatePicker value={line.date} onChange={(v) => set({ date: v })} max={TODAY} status={bad('date')} placeholder="Pilih tanggal" className="w-full" aria-label={`Tanggal baris ${n}`} />
+    <Form.Item noStyle>
+      <li className="rounded-lg border border-line p-3 dark:border-line-dark" aria-label={`Baris biaya ${n}`}>
+        <div className="mb-2 flex items-center gap-2">
+          <span className="text-sm font-medium">Baris {n}</span>
+          {!locked && (
+            <Button size="small" type="text" danger icon={<Trash2Icon />} className="ml-auto" disabled={!canRemove} disabledReason="Klaim perlu minimal satu baris" onClick={onRemove} aria-label={`Hapus baris ${n}`} />
+          )}
         </div>
-        <div>
-          <span className={label}>Kategori</span>
-          <Select value={line.category} onChange={(v) => set({ category: v })} options={CLAIM_CATEGORIES} status={bad('category')} placeholder="Pilih kategori" className="w-full" aria-label={`Kategori baris ${n}`} />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <span className={label}>Tanggal</span>
+            <DatePicker id={id('date')} value={line.date} onChange={(v) => set({ date: v })} max={TODAY} status={bad('tanggal')} placeholder="Pilih tanggal" className="w-full" aria-label={`Tanggal baris ${n}`} />
+          </div>
+          <div>
+            <span className={label}>Kategori</span>
+            <Select
+              id={id('category')}
+              value={line.category}
+              onChange={(v) => set({ category: v, nights: categoryOf(v)?.per ? (line.nights ?? 1) : undefined })}
+              options={CLAIM_CATEGORIES}
+              status={bad('kategori')}
+              placeholder="Pilih kategori"
+              className="w-full"
+              aria-label={`Kategori baris ${n}`}
+            />
+            {category && <span className="mt-1 block text-xs text-ink/65 dark:text-ink-dark/65">Batas {limitText(category)}</span>}
+          </div>
+          <div>
+            <span className={label}>Jumlah</span>
+            <CurrencyInput id={id('amount')} value={line.amount ?? null} onChange={(v) => set({ amount: v })} min={0} status={bad('jumlah')} className="w-full" aria-label={`Jumlah baris ${n}`} />
+          </div>
+          {category?.per && (
+            <div>
+              <span className={label}>Jumlah malam</span>
+              <InputNumber id={id('nights')} value={line.nights ?? null} onChange={(v) => set({ nights: v })} min={1} max={30} status={bad('jumlah malam')} className="w-full" aria-label={`Jumlah malam baris ${n}`} />
+            </div>
+          )}
+          <div className={category?.per ? 'sm:col-span-2' : 'sm:col-span-3'}>
+            <span className={label}>Keterangan</span>
+            <Input
+              id={id('description')}
+              value={line.description}
+              onChange={(e) => set({ description: e.target.value })}
+              status={bad('keterangan')}
+              placeholder="mis. Taksi ke kantor pelanggan"
+              maxLength={80}
+              aria-label={`Keterangan baris ${n}`}
+            />
+          </div>
         </div>
-        <div>
-          <span className={label}>Jumlah</span>
-          <CurrencyInput value={line.amount ?? null} onChange={(v) => set({ amount: v })} min={0} status={bad('amount')} className="w-full" aria-label={`Jumlah baris ${n}`} />
-        </div>
-        <div className="sm:col-span-3">
-          <span className={label}>Keterangan</span>
-          <Input value={line.description} onChange={(e) => set({ description: e.target.value })} status={bad('description')} placeholder="mis. Taksi ke kantor pelanggan" maxLength={80} aria-label={`Keterangan baris ${n}`} />
-        </div>
-      </div>
-      <div className="mt-3 flex flex-wrap items-start gap-2">
         <Upload
-          className="min-w-0 flex-1"
+          className="mt-3"
           fileList={line.receipt}
           onChange={({ fileList }) => set({ receipt: fileList })}
           beforeUpload={() => false}
           maxCount={1}
+          maxSize={RECEIPT_MAX_MB * 1024 * 1024}
           accept="image/*,.pdf"
+          disabled={locked}
         >
-          <Button size="small" icon={<CameraIcon />} danger={!!bad('receipt')} aria-label={`Foto struk baris ${n}`}>
+          <Button size="small" icon={<CameraIcon />} danger={!!bad('foto struk')} disabled={locked} aria-label={`${line.receipt?.length ? 'Ganti struk' : 'Foto struk'} baris ${n}`}>
             {line.receipt?.length ? 'Ganti struk' : 'Foto struk'}
           </Button>
         </Upload>
-        <Button size="small" type="text" danger icon={<Trash2Icon />} disabled={!canRemove} onClick={onRemove} aria-label={`Hapus baris ${n}`} />
-      </div>
-      {over && (
-        <Tag color="warning" className="mt-2 whitespace-normal">
-          Lewat batas {rupiah(limit)}, perlu alasan di catatan
-        </Tag>
-      )}
-      {problems.length > 0 && (
-        <p className="mt-2 text-xs text-danger-strong dark:text-danger-light" role="alert">
-          Lengkapi {problems.join(', ')}
-        </p>
-      )}
-    </li>
+        <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
+          {isOver(line) && (
+            <Tag color="warning" className="whitespace-normal">
+              Lewat batas {rupiah(lineLimit(line))}
+              {category?.per ? ` (${line.nights || 1} malam)` : ''}, perlu alasan di catatan
+            </Tag>
+          )}
+          {isLate(line) && (
+            <Tag color="warning" className="whitespace-normal">
+              Lewat {CLAIM_MAX_AGE_DAYS} hari dari tanggal biaya, perlu alasan di catatan
+            </Tag>
+          )}
+          {similar >= 0 && (
+            <Tag color="warning" className="whitespace-normal">
+              Struk ini mirip baris {similar + 1}. Pastikan bukan struk yang sama.
+            </Tag>
+          )}
+        </div>
+        {problems.length > 0 && <p className="mt-2 text-xs text-danger-strong dark:text-danger-light">Lengkapi {joinWords(problems)}</p>}
+      </li>
+    </Form.Item>
   );
 }
 
-export default function Demo() {
+/** The expense lines as one form field (value = lines), so the form checks them together with the other fields. */
+function ClaimLinesField({ value, onChange, id, showErrors, locked, onRemove }) {
+  const lines = value ?? [];
+  return (
+    <div id={id} tabIndex={-1} className="outline-none">
+      <ol className="grid gap-3">
+        {lines.map((line, i) => (
+          <ClaimLine
+            key={line.key}
+            line={line}
+            index={i}
+            similar={similarLine(lines, i)}
+            showErrors={showErrors}
+            locked={locked}
+            canRemove={lines.length > 1}
+            onChange={(next) => onChange(lines.map((l) => (l.key === line.key ? next : l)))}
+            onRemove={() => onRemove(line.key)}
+          />
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** The bar stuck to the bottom: amount to transfer, draft time, Save draft and Submit (or Withdraw once submitted). */
+function ActionBar({ net, refund, locked, savedAt, onSaveDraft, onWithdraw }) {
+  const { submitting } = Form.useStatus();
+  return (
+    <div className="sticky bottom-0 z-10 -mx-4 mt-4 flex flex-wrap items-center gap-3 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur dark:border-line-dark dark:bg-surface-dark/95">
+      <span className="text-sm text-ink/65 dark:text-ink-dark/65">
+        {refund > 0 ? 'Kembalikan' : 'Ditransfer'} <strong className="ml-1 text-base text-ink tabular-nums dark:text-ink-dark">{rupiah(refund > 0 ? refund : net)}</strong>
+      </span>
+      {savedAt && !locked && (
+        <span className="text-xs text-ink/65 dark:text-ink-dark/65" role="status">
+          Draf tersimpan {clock(savedAt)}
+        </span>
+      )}
+      <span className="ml-auto flex flex-wrap gap-2">
+        {locked ? (
+          <Button icon={<Undo2Icon />} onClick={onWithdraw}>
+            Tarik kembali
+          </Button>
+        ) : (
+          <>
+            <Button icon={<SaveIcon />} onClick={onSaveDraft} disabled={submitting}>
+              Simpan draf
+            </Button>
+            <Button type="primary" htmlType="submit" icon={<SendIcon />} loading={submitting}>
+              {submitting ? 'Mengajukan...' : 'Ajukan'}
+            </Button>
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** Approval steps of a claim, following its status and value. */
+function approvalOf(claim, total) {
+  const s = claim.status;
+  const sent = s !== 'draft';
+  const director =
+    total > DIRECTOR_LIMIT
+      ? { title: 'Direktur keuangan', approver: { name: 'Agus Salim' }, status: s === 'approved' || s === 'paid' ? 'approved' : 'waiting' }
+      : { title: 'Direktur keuangan', approver: { name: 'Agus Salim' }, status: 'skipped', comment: `Hanya untuk klaim di atas ${rupiah(DIRECTOR_LIMIT)}` };
+  const manager = { title: 'Atasan langsung', approver: { name: 'Sari Dewi', description: 'Manajer Penjualan' }, status: sent ? 'pending' : 'waiting' };
+  const finance = { title: 'Verifikasi keuangan', approver: { name: 'Lestari Wulandari', description: 'Staf Keuangan' }, status: 'waiting' };
+  if (s === 'rejected') Object.assign(manager, { status: 'rejected', comment: claim.reason, time: claim.reasonAt });
+  if (s === 'revision' || s === 'approved' || s === 'paid') Object.assign(manager, { status: 'approved' });
+  if (s === 'revision') Object.assign(finance, { status: 'revision', comment: claim.reason, time: claim.reasonAt });
+  if (s === 'approved') Object.assign(finance, { status: 'pending' });
+  if (s === 'paid') Object.assign(finance, { status: 'approved', time: claim.paidAt });
+  return [{ title: 'Pemohon', approver: { name: EMPLOYEE.name, description: EMPLOYEE.description }, status: sent ? 'approved' : 'waiting', time: claim.submitted ?? undefined }, manager, finance, director];
+}
+
+const FLOW_ID = { approved: 'Disetujui', rejected: 'Ditolak', revision: 'Revisi', pending: 'Menunggu', waiting: 'Belum', skipped: 'Dilewati' };
+
+/** The status as a word, with the reason or the transfer date under it. */
+function StatusCell({ claim }) {
+  const s = CLAIM_STATUSES[claim.status];
+  return (
+    <span>
+      <Tag color={s.color}>{s.label}</Tag>
+      {claim.status === 'paid' && <span className="mt-1 block text-xs text-ink/65 dark:text-ink-dark/65">Ditransfer {formatDate(claim.paidAt)}</span>}
+      {(claim.status === 'revision' || claim.status === 'rejected') && <span className="mt-1 block text-xs text-ink/65 dark:text-ink-dark/65">{claim.reason}</span>}
+    </span>
+  );
+}
+
+/** "Klaim saya": every claim of the employee with its status in words. */
+function ClaimList({ claims, onOpen, onNew }) {
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setLoading(false), 500);
+    return () => clearTimeout(t);
+  }, []);
+  const columns = [
+    {
+      title: 'Nomor',
+      dataIndex: 'number',
+      width: 150,
+      render: (v, r) => (
+        <Button type="link" className="h-auto w-full justify-start p-0" onClick={() => onOpen(r.number)}>
+          {v}
+        </Button>
+      ),
+    },
+    { title: 'Judul', dataIndex: 'title', render: (v) => v || <span className="text-ink/65 dark:text-ink-dark/65">Belum diberi judul</span> },
+    { title: 'Diajukan', dataIndex: 'submitted', width: 130, filterType: 'date', responsive: ['md'], sorter: (a, b) => (a.submitted ?? '9').localeCompare(b.submitted ?? '9'), render: (v) => (v ? formatDate(v) : '-') },
+    { title: 'Total', key: 'total', align: 'right', width: 140, render: (_, r) => <span className="tabular-nums">{rupiah(claimTotal(r.lines))}</span> },
+    { title: 'Status', dataIndex: 'status', width: 260, render: (_, r) => <StatusCell claim={r} /> },
+  ];
+  return (
+    <Card
+      title="Klaim saya"
+      extra={
+        <Button size="small" type="primary" icon={<PlusIcon />} onClick={onNew}>
+          Ajukan klaim
+        </Button>
+      }
+    >
+      <Table rowKey="number" dataSource={claims} columns={columns} loading={loading} pagination={false} getRowLabel={(r) => r.number} locale={{ emptyText: 'Belum ada klaim' }} />
+    </Card>
+  );
+}
+
+/** One claim read-only: status with what to do next, the lines and the approval chain. */
+function ClaimDetail({ claim, onBack, onFix }) {
+  const total = claimTotal(claim.lines);
+  const s = CLAIM_STATUSES[claim.status];
+  const columns = [
+    { title: 'Tanggal', dataIndex: 'date', width: 120, render: (v) => formatDate(v) },
+    { title: 'Kategori', dataIndex: 'category', width: 140 },
+    { title: 'Keterangan', dataIndex: 'description' },
+    { title: 'Jumlah', dataIndex: 'amount', align: 'right', width: 130, render: (v) => <span className="tabular-nums">{rupiah(v)}</span> },
+    { title: 'Struk', key: 'receipt', width: 150, responsive: ['md'], render: (_, r) => r.receipt?.[0]?.name ?? <span className="text-danger-strong dark:text-danger-light">Belum ada</span> },
+  ];
+  return (
+    <>
+      <Button icon={<ArrowLeftIcon />} className="mb-4" onClick={onBack}>
+        Kembali ke Klaim saya
+      </Button>
+      {claim.status === 'revision' && (
+        <Alert
+          type="warning"
+          showIcon
+          className="mb-4"
+          message="Klaim perlu diperbaiki"
+          description={`${claim.reason} (${claim.reasonBy}, ${formatDate(claim.reasonAt)})`}
+          action={
+            <Button size="small" type="primary" onClick={onFix}>
+              Perbaiki dan ajukan ulang
+            </Button>
+          }
+        />
+      )}
+      {claim.status === 'rejected' && <Alert type="error" showIcon className="mb-4" message="Klaim ditolak" description={`${claim.reason} (${claim.reasonBy}, ${formatDate(claim.reasonAt)})`} />}
+      {claim.status === 'paid' && (
+        <Alert type="success" showIcon className="mb-4" message={`Ditransfer ${formatDate(claim.paidAt)}`} description={`${rupiah(Math.max(0, total - (claim.advance || 0)))} ke rekening ${ACCOUNT}.`} />
+      )}
+      {claim.status === 'approved' && <Alert type="info" showIcon className="mb-4" message="Disetujui, menunggu transfer" description={`Disetujui ${claim.approvedBy}. Keuangan memverifikasi lalu mentransfer ke ${ACCOUNT}.`} />}
+      {claim.status === 'submitted' && <Alert type="info" showIcon className="mb-4" message="Menunggu persetujuan atasan" />}
+      <Row gutter={[16, 16]}>
+        <Col xs={24} xl={16}>
+          <Card
+            title={
+              <span className="flex flex-wrap items-center gap-2">
+                {claim.title || 'Belum diberi judul'} <Tag color={s.color}>{s.label}</Tag>
+              </span>
+            }
+            className="mb-4"
+          >
+            <Descriptions
+              size="small"
+              column={{ xs: 1, md: 2 }}
+              className="mb-4"
+              items={[
+                { label: 'Nomor', children: claim.number },
+                { label: 'Diajukan', children: claim.submitted ? formatDate(claim.submitted) : '-' },
+                { label: 'Jenis klaim', children: claim.purpose },
+                { label: 'Total', children: rupiah(total) },
+              ]}
+            />
+            <Table rowKey="key" dataSource={claim.lines} columns={columns} pagination={false} size="small" />
+          </Card>
+        </Col>
+        <Col xs={24} xl={8}>
+          <Card title="Persetujuan">
+            <ApprovalFlow items={approvalOf(claim, total)} locale={FLOW_ID} />
+          </Card>
+        </Col>
+      </Row>
+    </>
+  );
+}
+
+/** The claim form; mounted fresh for each claim opened. */
+function ClaimForm({ claim, formRef, savedAt, setDirty, onSaveDraft, onSubmitted, onWithdraw, onOpenList }) {
   const [form] = Form.useForm();
-  const [lines, setLines] = useState(CLAIM_LINES);
-  const [advance, setAdvance] = useState(CASH_ADVANCE);
+  formRef.current = form;
+  const [lines, setLines] = useState(claim.lines);
+  const [advance, setAdvance] = useState(claim.advance ?? 0);
   const [tried, setTried] = useState(false);
+  const [notice, setNotice] = useState(null); // { type: 'success', net, refund, title } | { type: 'error', text }
+  const [fail, setFail] = useState(false);
   const [reading, setReading] = useState(false);
-  const [sent, setSent] = useState(null);
+  const [readState, setReadState] = useState('loading'); // loading | error | ready
+  const [reviewTouched, setReviewTouched] = useState(false);
+  const noticeRef = useRef(null);
+  const alive = useRef(true);
+  const timers = useRef([]);
+  const undoKeys = useRef([]);
 
-  const total = lines.reduce((s, l) => s + (l.amount || 0), 0);
-  const net = Math.max(0, total - (advance || 0));
-  const incomplete = lines.filter((l) => problemsOf(l).length).length;
-  const overLimit = lines.filter((l) => limitOf(l.category) > 0 && l.amount > limitOf(l.category)).length;
+  useEffect(() => {
+    alive.current = true;
+    const pending = timers.current;
+    const keys = undoKeys.current;
+    return () => {
+      alive.current = false;
+      pending.forEach(clearTimeout);
+      // "Urungkan" of this form makes no sense once it is gone
+      keys.forEach((k) => message.destroy(k));
+    };
+  }, []);
+  const later = (fn, ms) => timers.current.push(setTimeout(() => alive.current && fn(), ms));
 
-  const updateLine = (key, next) => setLines((list) => list.map((l) => (l.key === key ? next : l)));
-  const addLine = (patch = {}) => setLines((list) => [...list, { key: Math.max(0, ...list.map((l) => l.key)) + 1, date: TODAY, receipt: [], ...patch }]);
+  // the result takes focus, so it is read out and its button is one Tab away
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus();
+  }, [notice]);
 
+  const locked = claim.status === 'submitted';
+  const total = claimTotal(lines);
+  const used = advance || 0;
+  const net = Math.max(0, total - used);
+  const refund = Math.max(0, used - total);
+  const noteCount = lines.filter(needsNote).length;
+
+  /** Lines changed by the page (add, remove, undo, receipt): the form value, the copy here, and the check if it showed an error. */
+  const applyLines = (next) => {
+    form.setFieldValue('lines', next);
+    setLines(next);
+    setDirty(true);
+    if (form.getFieldError('lines').length) void form.validateField('lines');
+  };
+  const addLine = (patch = {}) => {
+    const list = form.getFieldValue('lines') ?? [];
+    applyLines([...list, { key: Math.max(0, ...list.map((l) => l.key)) + 1, date: TODAY, receipt: [], ...patch }]);
+  };
+  const removeLine = (key) => {
+    const list = form.getFieldValue('lines') ?? [];
+    const at = list.findIndex((l) => l.key === key);
+    if (at < 0) return;
+    const removed = list[at];
+    applyLines(list.filter((l) => l.key !== key));
+    const msgKey = `claim-line-removed-${key}`;
+    undoKeys.current.push(msgKey);
+    message.open({
+      key: msgKey,
+      type: 'info',
+      content: `Baris ${at + 1} dihapus${removed.receipt?.length ? ' beserta foto struknya' : ''}`,
+      action: {
+        label: 'Urungkan',
+        onClick: () => {
+          if (!alive.current) return;
+          const now = form.getFieldValue('lines') ?? [];
+          if (now.some((l) => l.key === key)) return;
+          const next = [...now];
+          next.splice(Math.min(at, next.length), 0, removed);
+          applyLines(next);
+        },
+      },
+    });
+  };
+
+  // Read receipt: a moment of reading, then the fields (or a failure with "Coba lagi")
+  const loadReceipt = () => {
+    setReadState('loading');
+    later(() => setReadState(fail ? 'error' : 'ready'), 900);
+  };
+  const openReader = () => {
+    setReviewTouched(false);
+    setReading(true);
+    loadReceipt();
+  };
+  const closeReader = () => {
+    if (!reviewTouched) return setReading(false);
+    Modal.confirm({
+      title: 'Tutup tanpa memakai hasil baca?',
+      content: 'Field yang sudah Anda periksa akan hilang.',
+      cancelText: 'Lanjut memeriksa',
+      okText: 'Tutup',
+      okButtonDanger: true,
+      onOk: () => setReading(false),
+    });
+    return undefined;
+  };
   const fromReceipt = (values) => {
     addLine({
       date: values.date ?? TODAY,
@@ -114,47 +523,60 @@ export default function Demo() {
     message.success('Baris biaya ditambahkan dari struk');
   };
 
-  const submit = (values) => {
-    if (incomplete) {
-      message.error(`${incomplete} baris biaya belum lengkap`);
-      document.getElementById('claim-lines')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return;
-    }
-    setSent({ ...values, net });
-    message.success('Klaim diajukan ke atasan');
-    window.scrollTo({ top: 0 });
-  };
-
-  const submitted = !!sent;
-  const approval = [
-    { title: 'Pemohon', approver: { name: EMPLOYEE.name, description: EMPLOYEE.description }, status: submitted ? 'approved' : 'waiting', time: submitted ? formatDate(TODAY) : undefined },
-    { title: 'Atasan langsung', approver: { name: 'Sari Dewi', description: 'Manajer Penjualan' }, status: submitted ? 'pending' : 'waiting' },
-    { title: 'Verifikasi keuangan', approver: { name: 'Lestari Wulandari', description: 'Staf Keuangan' }, status: 'waiting' },
-    total > DIRECTOR_LIMIT
-      ? { title: 'Direktur keuangan', approver: { name: 'Agus Salim' }, status: 'waiting' }
-      : { title: 'Direktur keuangan', approver: { name: 'Agus Salim' }, status: 'skipped', comment: `Hanya untuk klaim di atas ${rupiah(DIRECTOR_LIMIT)}` },
-  ];
+  // pretend request: 1.2 s, then sent or a failure
+  const submit = (values) =>
+    new Promise((resolve, reject) => setTimeout(() => (fail ? reject(new Error('Server tidak menjawab')) : resolve()), 1200)).then(
+      () => {
+        if (!alive.current) return;
+        onSubmitted(values);
+        setNotice({ type: 'success', title: values.title, net, refund });
+        window.scrollTo({ top: 0 });
+      },
+      (e) => {
+        if (alive.current) setNotice({ type: 'error', text: e.message });
+        throw e; // tells the Form the send failed: the values stay for "Coba lagi"
+      },
+    );
 
   return (
-    <Shell
-      app={FIN_APP}
-      menu={FIN_MENU}
-      user={EMPLOYEE}
-      notifications={FIN_NOTIFICATIONS}
-      active="reimburse-new"
-      title="Ajukan reimbursement"
-      breadcrumb={[{ title: 'Reimbursement', href: '#' }, { title: 'Ajukan klaim' }]}
-    >
-      {sent && (
-        <Alert
-          type="success"
-          showIcon
-          className="mb-4"
-          message={`Klaim "${sent.title}" diajukan`}
-          description={`${rupiah(sent.net)} akan ditransfer setelah disetujui Sari Dewi dan diverifikasi keuangan.`}
-          closable
-          onClose={() => setSent(null)}
-        />
+    <>
+      {claim.status === 'revision' && (
+        <Alert type="warning" showIcon className="mb-4" message="Perbaiki klaim ini lalu ajukan ulang" description={`${claim.reason} (${claim.reasonBy})`} />
+      )}
+      {notice && (
+        <div ref={noticeRef} tabIndex={-1} className="mb-4 outline-none">
+          {notice.type === 'success' ? (
+            <Alert
+              type="success"
+              showIcon
+              message={`Klaim ${claim.number} "${notice.title}" diajukan`}
+              description={
+                notice.refund > 0
+                  ? `Uang muka lebih besar dari total klaim: kembalikan ${rupiah(notice.refund)} ke keuangan setelah disetujui Sari Dewi.`
+                  : `${rupiah(notice.net)} akan ditransfer ke ${ACCOUNT} setelah disetujui Sari Dewi dan diverifikasi keuangan.`
+              }
+              action={
+                <Button size="small" onClick={onOpenList}>
+                  Lihat Klaim saya
+                </Button>
+              }
+              closable
+              onClose={() => setNotice(null)}
+            />
+          ) : (
+            <Alert
+              type="error"
+              showIcon
+              message={`Klaim belum terkirim: ${notice.text}.`}
+              description="Isian Anda masih ada. Coba lagi sebentar lagi."
+              action={
+                <Button size="small" onClick={() => form.submit()}>
+                  Coba lagi
+                </Button>
+              }
+            />
+          )}
+        </div>
       )}
 
       <Card className="mb-4">
@@ -165,30 +587,55 @@ export default function Demo() {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-semibold">{EMPLOYEE.name}</h2>
-              <Tag color={submitted ? 'processing' : 'default'}>{submitted ? 'Diajukan' : 'Draf'}</Tag>
+              <Tag color={CLAIM_STATUSES[claim.status].color}>{CLAIM_STATUSES[claim.status].label}</Tag>
             </div>
-            <p className="text-sm text-ink/65 dark:text-ink-dark/65">RB-2026-0324 · NIK 2019-0412 · {EMPLOYEE.description}</p>
+            <p className="text-sm text-ink/65 dark:text-ink-dark/65">
+              {claim.number} · NIK 2019-0412 · {EMPLOYEE.description}
+            </p>
           </div>
           <Descriptions
             className="w-full sm:w-auto"
             size="small"
             column={1}
             items={[
-              { label: 'Rekening', children: 'Bank A ···5531' },
+              { label: 'Rekening', children: ACCOUNT },
               { label: 'Sisa uang muka', children: rupiah(CASH_ADVANCE) },
             ]}
           />
         </div>
       </Card>
 
+      {locked && (
+        <Alert
+          type="info"
+          showIcon
+          className="mb-4"
+          message="Klaim sudah diajukan, isian terkunci"
+          description='Selama atasan belum memutuskan, pilih "Tarik kembali" untuk mengubahnya.'
+        />
+      )}
+
+      <Checkbox className="mb-4" checked={fail} onChange={(e) => setFail(e.target.checked)}>
+        Simulasi: server gagal
+      </Checkbox>
+
       <Form
         form={form}
         layout="vertical"
         requiredMark
-        initialValues={{ purpose: 'Perjalanan dinas', costCenter: 'CC-120', location: 'Cabang Jakarta', advance: CASH_ADVANCE }}
-        onValuesChange={(changed) => 'advance' in changed && setAdvance(changed.advance ?? 0)}
+        disabled={locked}
+        initialValues={{ purpose: claim.purpose, title: claim.title, costCenter: claim.costCenter, location: claim.location, advance: claim.advance ?? 0, note: claim.note, lines: claim.lines }}
+        onValuesChange={(changed, all) => {
+          setDirty(true);
+          if ('advance' in changed) setAdvance(changed.advance ?? 0);
+          if ('lines' in changed) {
+            setLines(all.lines ?? []);
+            if (form.getFieldError('lines').length) void form.validateField('lines');
+          }
+          if (notice?.type === 'error') setNotice(null);
+        }}
         onFinish={submit}
-        onFinishFailed={() => message.error('Periksa isian yang ditandai merah')}
+        onFinishFailed={() => setTried(true)}
       >
         <Row gutter={[16, 16]}>
           <Col xs={24} xl={16}>
@@ -200,7 +647,7 @@ export default function Demo() {
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={12}>
-                  <Form.Item name="title" label="Judul klaim" rules={[{ required: true, message: 'Judul wajib diisi' }, { min: 5, message: 'Minimal 5 karakter' }]}>
+                  <Form.Item name="title" label="Judul klaim" rules={[{ required: true, message: 'Judul wajib diisi' }, { min: 5, message: 'Judul minimal 5 karakter' }]}>
                     <Input placeholder="mis. Kunjungan pelanggan Bandung" maxLength={80} />
                   </Form.Item>
                 </Col>
@@ -215,48 +662,38 @@ export default function Demo() {
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={12}>
-                  <Form.Item name="advance" label="Uang muka yang dipakai" extra="Dikurangkan dari total klaim">
+                  <Form.Item name="advance" label="Uang muka yang dipakai" extra="Dikurangkan dari total klaim; bila lebih besar, sisanya dikembalikan">
                     <CurrencyInput min={0} max={CASH_ADVANCE} className="w-full" />
                   </Form.Item>
                 </Col>
               </Row>
             </Card>
 
-            <div id="claim-lines" className="scroll-mt-4">
-              <Card
-                title="Rincian biaya"
-                className="mb-4"
-                extra={
-                  <Button size="small" icon={<ScanLineIcon />} onClick={() => setReading(true)}>
-                    Baca struk
-                  </Button>
-                }
-              >
-                <ol className="grid gap-3">
-                  {lines.map((line, i) => (
-                    <ClaimLine
-                      key={line.key}
-                      line={line}
-                      index={i}
-                      showErrors={tried}
-                      canRemove={lines.length > 1}
-                      onChange={(next) => updateLine(line.key, next)}
-                      onRemove={() => setLines((list) => list.filter((l) => l.key !== line.key))}
-                    />
-                  ))}
-                </ol>
+            <Card
+              title="Rincian biaya"
+              className="mb-4"
+              extra={
+                <Button size="small" icon={<ScanLineIcon />} onClick={openReader} disabled={locked}>
+                  Baca struk
+                </Button>
+              }
+            >
+              <Form.Item name="lines" rules={[linesRule]} validateTrigger="submit" className="mb-0">
+                <ClaimLinesField showErrors={tried} locked={locked} onRemove={removeLine} />
+              </Form.Item>
+              {!locked && (
                 <Button type="dashed" block icon={<PlusIcon />} className="mt-3" onClick={() => addLine()}>
                   Tambah baris
                 </Button>
-              </Card>
-            </div>
+              )}
+            </Card>
 
             <Card title="Catatan" className="mb-4">
               <Form.Item
                 name="note"
                 label="Catatan untuk atasan"
-                rules={[{ required: overLimit > 0, message: 'Jelaskan biaya yang lewat batas kebijakan' }]}
-                extra={overLimit > 0 ? `${overLimit} baris lewat batas kebijakan, jelaskan alasannya.` : undefined}
+                rules={[{ required: noteCount > 0, message: 'Jelaskan biaya yang lewat batas kebijakan atau lewat 30 hari' }]}
+                extra={noteCount > 0 ? `${noteCount} baris lewat batas kebijakan atau lewat ${CLAIM_MAX_AGE_DAYS} hari, jelaskan alasannya.` : undefined}
               >
                 <Input.TextArea rows={3} maxLength={500} showCount placeholder="Tujuan perjalanan, pelanggan yang dikunjungi, dan lainnya" />
               </Form.Item>
@@ -276,44 +713,191 @@ export default function Demo() {
               <TaxSummary
                 lines={lines.map((l) => ({ amount: l.amount || 0 }))}
                 ppnRate={0}
-                discount={Math.min(advance || 0, total)}
+                discount={Math.min(used, total)}
                 inWords="total"
                 wordsProps={{ lang: 'id' }}
                 locale={{ subtotal: 'Total klaim', discount: 'Uang muka', net: 'Ditransfer', total: 'Ditransfer', inWords: 'Terbilang' }}
               />
+              {refund > 0 && (
+                <p className="mt-3 rounded-md border border-warning/40 px-3 py-2 text-sm" role="status">
+                  Uang muka lebih besar dari total klaim. Kembalikan <strong className="tabular-nums">{rupiah(refund)}</strong> ke keuangan.
+                </p>
+              )}
             </Card>
             <Card title="Persetujuan" className="mb-4">
-              <ApprovalFlow items={approval} locale={{ approved: 'Disetujui', rejected: 'Ditolak', revision: 'Revisi', pending: 'Menunggu', waiting: 'Belum', skipped: 'Dilewati' }} />
+              <ApprovalFlow items={approvalOf(claim, total)} locale={FLOW_ID} />
             </Card>
-            <Alert
-              type="info"
-              showIcon
-              message="Kebijakan klaim"
-              description="Struk wajib untuk setiap baris. Batas: makan Rp 150.000, hotel Rp 900.000 per malam. Klaim diajukan paling lambat 30 hari setelah tanggal biaya."
-            />
+            <Alert type="info" showIcon message="Kebijakan klaim" description={POLICY} />
           </Col>
         </Row>
 
-        {/* action bar stuck to the bottom of the window while the form scrolls */}
-        <div className="sticky bottom-0 z-10 -mx-4 mt-4 flex flex-wrap items-center gap-3 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur dark:border-line-dark dark:bg-surface-dark/95">
-          <span className="text-sm text-ink/65 dark:text-ink-dark/65">
-            Ditransfer <strong className="ml-1 text-base text-ink tabular-nums dark:text-ink-dark">{rupiah(net)}</strong>
-          </span>
-          <span className="ml-auto flex flex-wrap gap-2">
-            <Button icon={<SaveIcon />} onClick={() => message.success('Draf klaim disimpan')}>
-              Simpan draf
-            </Button>
-            <Button type="primary" htmlType="submit" icon={<SendIcon />} disabled={submitted} onClick={() => setTried(true)}>
-              Ajukan
-            </Button>
-          </span>
-        </div>
+        <ActionBar net={net} refund={refund} locked={locked} savedAt={savedAt} onSaveDraft={() => onSaveDraft(form.getFieldsValue())}
+          onWithdraw={() => {
+            setNotice(null);
+            onWithdraw();
+          }}
+        />
       </Form>
 
-      <Drawer open={reading} onClose={() => setReading(false)} title="Baca struk" width={980} destroyOnHidden>
+      <Drawer open={reading} onClose={closeReader} title="Baca struk" width={980} destroyOnHidden>
         <p className="mb-3 text-sm text-ink/65 dark:text-ink-dark/65">Periksa hasil baca foto struk, lalu pakai field yang benar untuk menambah satu baris biaya.</p>
-        <ExtractReview document={{ src: RECEIPT_SRC, alt: 'Foto struk Rumah Makan Sierra' }} fields={RECEIPT_FIELDS} threshold={0.85} previewHeight={460} locale={EXTRACT_ID} onSubmit={fromReceipt} />
+        <ExtractReview
+          document={{ src: RECEIPT_SRC, alt: 'Foto struk Rumah Makan Sierra' }}
+          fields={RECEIPT_FIELDS}
+          threshold={0.85}
+          previewHeight={460}
+          locale={EXTRACT_ID}
+          loading={readState === 'loading'}
+          error={readState === 'error' ? 'Foto struk tidak bisa dibaca. Periksa koneksi, lalu coba lagi.' : undefined}
+          onRetry={loadReceipt}
+          onChange={(d) => setReviewTouched(Object.keys(d ?? {}).length > 0)}
+          onSubmit={fromReceipt}
+        />
       </Drawer>
+    </>
+  );
+}
+
+const PAGES = { list: 'Klaim saya', form: 'Ajukan klaim' };
+
+export default function Demo() {
+  const [claims, setClaims] = useState(MY_CLAIMS);
+  const [view, setView] = useState('form'); // list | detail | form
+  const [openNo, setOpenNo] = useState(MY_CLAIMS[0].number);
+  const [formKey, setFormKey] = useState(0);
+  const [dirty, setDirty] = useState(false);
+  const [savedAt, setSavedAt] = useState(null);
+  const [leaving, setLeaving] = useState(null); // { view } | { label }
+  const formRef = useRef(null);
+  const claim = claims.find((c) => c.number === openNo) ?? claims[0];
+
+  const updateClaim = (number, patch) => setClaims((list) => list.map((c) => (c.number === number ? { ...c, ...patch } : c)));
+
+  /** Opens the newest draft, or a new empty claim when every claim was sent. */
+  const openNew = () => {
+    const draft = claims.find((c) => c.status === 'draft');
+    if (draft) return openForm(draft.number);
+    const number = `RB-2026-${String(Math.max(...claims.map((c) => Number(c.number.slice(-4)))) + 1).padStart(4, '0')}`;
+    setClaims((list) => [{ number, title: '', purpose: 'Perjalanan dinas', costCenter: 'CC-120', location: 'Cabang Jakarta', advance: 0, status: 'draft', submitted: null, lines: [{ key: 1, date: TODAY, receipt: [] }] }, ...list]);
+    return openForm(number);
+  };
+  function openForm(number) {
+    setOpenNo(number);
+    setFormKey((k) => k + 1);
+    setSavedAt(null);
+    setDirty(false);
+    setView('form');
+  }
+  const go = (target) => {
+    setDirty(false);
+    if (target.view === 'list') setView('list');
+    else if (target.view === 'form') openNew();
+    else message.info(`Di aplikasi Anda, halaman pindah ke ${target.label}`);
+  };
+
+  const saveDraft = (values) => {
+    const at = Date.now();
+    updateClaim(claim.number, { ...values, lines: values.lines ?? claim.lines });
+    setSavedAt(at);
+    setDirty(false);
+    message.success(`Draf tersimpan ${clock(at)}`);
+  };
+
+  // leaving the page with unsaved changes asks the browser first
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  // the side menu and the breadcrumb of the frame switch pages here, and ask first when the form has changes
+  // (in your app: the router and its leave guard)
+  const onNavigate = (link, e) => {
+    const { key, label } = link;
+    const target = key === 'reimburse-list' || label === 'Klaim saya' || label === 'Reimbursement' ? { view: 'list' } : key === 'reimburse-new' ? { view: 'form' } : { label: label || 'halaman lain' };
+    // the demo has no router: the page switches itself instead of following the link
+    e.preventDefault();
+    if (target.view && target.view === view) return;
+    if (!dirty) {
+      go(target);
+      return;
+    }
+    setLeaving(target);
+  };
+
+  const finishLeave = (save) => {
+    const target = leaving;
+    setLeaving(null);
+    if (save && formRef.current) saveDraft(formRef.current.getFieldsValue());
+    go(target);
+  };
+
+  const title = view === 'list' ? 'Klaim saya' : view === 'detail' ? claim.number : claim.status === 'revision' ? 'Perbaiki klaim' : 'Ajukan reimbursement';
+  const breadcrumb =
+    view === 'detail'
+      ? [{ title: 'Reimbursement', href: '#' }, { title: 'Klaim saya', href: '#' }, { title: claim.number }]
+      : [{ title: 'Reimbursement', href: '#' }, { title: view === 'list' ? PAGES.list : PAGES.form }];
+
+  return (
+    <Shell app={FIN_APP} menu={EMPLOYEE_MENU} user={EMPLOYEE} notifications={EMPLOYEE_NOTIFICATIONS} active={view === 'form' ? 'reimburse-new' : 'reimburse-list'} title={title} breadcrumb={breadcrumb} onNavigate={onNavigate}>
+      {view === 'list' && (
+        <ClaimList
+          claims={claims}
+          onNew={openNew}
+          onOpen={(number) => {
+            const c = claims.find((x) => x.number === number);
+            if (c.status === 'draft') return openForm(number);
+            setOpenNo(number);
+            return setView('detail');
+          }}
+        />
+      )}
+      {view === 'detail' && <ClaimDetail claim={claim} onBack={() => setView('list')} onFix={() => openForm(claim.number)} />}
+      {view === 'form' && (
+        <ClaimForm
+          key={formKey}
+          claim={claim}
+          formRef={formRef}
+          savedAt={savedAt}
+          setDirty={setDirty}
+          onSaveDraft={saveDraft}
+          onSubmitted={(values) => {
+            updateClaim(claim.number, { ...values, status: 'submitted', submitted: TODAY, reason: undefined });
+            setDirty(false);
+          }}
+          onWithdraw={() => {
+            updateClaim(claim.number, { status: 'draft', submitted: null });
+            message.info('Klaim ditarik kembali dan bisa diubah lagi');
+          }}
+          onOpenList={() => setView('list')}
+        />
+      )}
+
+      <Modal
+        open={!!leaving}
+        title="Simpan perubahan klaim?"
+        onCancel={() => setLeaving(null)}
+        initialFocus={() => document.querySelector('[data-leave-keep]')}
+        footer={
+          <>
+            <Button data-leave-keep onClick={() => setLeaving(null)}>
+              Lanjut mengisi
+            </Button>
+            <Button danger onClick={() => finishLeave(false)}>
+              Buang perubahan
+            </Button>
+            <Button type="primary" icon={<SaveIcon />} onClick={() => finishLeave(true)}>
+              Simpan draf
+            </Button>
+          </>
+        }
+      >
+        Perubahan pada klaim ini belum disimpan. Simpan sebagai draf supaya bisa dilanjutkan nanti, atau buang perubahannya.
+      </Modal>
     </Shell>
   );
 }

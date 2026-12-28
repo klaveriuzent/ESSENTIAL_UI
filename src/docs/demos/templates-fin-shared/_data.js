@@ -21,24 +21,135 @@ export const COST_CENTERS = [
 
 /* ------------------------------------------------------------------ reimbursement */
 
-/** Claim categories with the policy limit per receipt (0 = no limit). */
+/** Claim categories with the policy limit per receipt (0 = no limit); `per: 'malam'` = the limit is per night. */
 export const CLAIM_CATEGORIES = [
   { value: 'Transport', label: 'Transport', limit: 0 },
   { value: 'Makan', label: 'Makan', limit: 150_000 },
-  { value: 'Hotel', label: 'Hotel', limit: 900_000 },
+  { value: 'Hotel', label: 'Hotel', limit: 900_000, per: 'malam' },
   { value: 'Parkir & tol', label: 'Parkir & tol', limit: 0 },
   { value: 'Perlengkapan kantor', label: 'Perlengkapan kantor', limit: 500_000 },
   { value: 'Lainnya', label: 'Lainnya', limit: 300_000 },
 ];
 
+/** A cost is claimed at the latest this many days after its date. */
+export const CLAIM_MAX_AGE_DAYS = 30;
+/** Largest receipt photo or PDF, in MB. */
+export const RECEIPT_MAX_MB = 5;
+
 export const CLAIM_LINES = [
   { key: 1, date: isoDate(NOW - 9 * DAY), category: 'Transport', description: 'Tiket kereta Jakarta–Bandung pp', amount: 460_000, receipt: [{ uid: 'r1', name: 'tiket-kereta.pdf', status: 'done' }] },
-  { key: 2, date: isoDate(NOW - 9 * DAY), category: 'Hotel', description: 'Hotel 1 malam, kunjungan pelanggan', amount: 850_000, receipt: [{ uid: 'r2', name: 'invoice-hotel.jpg', status: 'done' }] },
+  { key: 2, date: isoDate(NOW - 9 * DAY), category: 'Hotel', nights: 1, description: 'Hotel 1 malam, kunjungan pelanggan', amount: 850_000, receipt: [{ uid: 'r2', name: 'invoice-hotel.jpg', status: 'done' }] },
   { key: 3, date: isoDate(NOW - 8 * DAY), category: 'Makan', description: 'Makan malam dengan pelanggan', amount: 185_000, receipt: [] },
 ];
 
 /** Cash advance already taken for this trip, deducted from the claim. */
 export const CASH_ADVANCE = 500_000;
+
+/** Claim statuses as words (the color only supports the word). */
+export const CLAIM_STATUSES = {
+  draft: { label: 'Draf', color: 'default' },
+  submitted: { label: 'Menunggu persetujuan', color: 'processing' },
+  revision: { label: 'Perlu revisi', color: 'warning' },
+  rejected: { label: 'Ditolak', color: 'error' },
+  approved: { label: 'Disetujui, menunggu transfer', color: 'processing' },
+  paid: { label: 'Dibayar', color: 'success' },
+};
+
+const claimLine = (key, daysAgo, category, description, amount, file, extra = {}) => ({
+  key,
+  date: isoDate(NOW - daysAgo * DAY),
+  category,
+  description,
+  amount,
+  receipt: file ? [{ uid: `${file}-${key}`, name: file, status: 'done' }] : [],
+  ...extra,
+});
+
+/**
+ * The employee's own claims, newest first. `submitted` / `paidAt` are ISO dates (sort and filter them as dates);
+ * `reason` / `reasonBy` explain a revision request or a rejection.
+ */
+export const MY_CLAIMS = [
+  {
+    number: 'RB-2026-0324',
+    title: '',
+    purpose: 'Perjalanan dinas',
+    costCenter: 'CC-120',
+    location: 'Cabang Jakarta',
+    advance: CASH_ADVANCE,
+    status: 'draft',
+    submitted: null,
+    lines: CLAIM_LINES,
+  },
+  {
+    number: 'RB-2026-0318',
+    title: 'Kunjungan pelanggan Semarang',
+    purpose: 'Perjalanan dinas',
+    costCenter: 'CC-120',
+    location: 'Cabang Jakarta',
+    advance: 0,
+    status: 'approved',
+    submitted: isoDate(NOW - 6 * DAY),
+    approvedBy: 'Sari Dewi',
+    lines: [claimLine(1, 12, 'Transport', 'Tiket kereta Jakarta–Semarang pp', 620_000, 'tiket-semarang.pdf'), claimLine(2, 12, 'Makan', 'Makan siang dengan pelanggan', 140_000, 'struk-makan.jpg')],
+  },
+  {
+    number: 'RB-2026-0311',
+    title: 'Jamuan pelanggan Cabang Surabaya',
+    purpose: 'Jamuan pelanggan',
+    costCenter: 'CC-120',
+    location: 'Cabang Jakarta',
+    advance: 0,
+    status: 'revision',
+    submitted: isoDate(NOW - 15 * DAY),
+    reason: 'Foto struk makan malam buram, nominalnya tidak terbaca. Unggah ulang foto struk yang jelas.',
+    reasonBy: 'Lestari Wulandari, Staf Keuangan',
+    reasonAt: isoDate(NOW - 2 * DAY),
+    lines: [claimLine(1, 18, 'Makan', 'Makan malam dengan pelanggan', 145_000, null), claimLine(2, 18, 'Transport', 'Taksi ke kantor pelanggan', 95_000, 'struk-taksi.jpg')],
+  },
+  {
+    number: 'RB-2026-0297',
+    title: 'Perlengkapan pameran',
+    purpose: 'Operasional',
+    costCenter: 'CC-120',
+    location: 'Cabang Jakarta',
+    advance: 0,
+    status: 'rejected',
+    submitted: isoDate(NOW - 24 * DAY),
+    reason: 'Perlengkapan pameran dibeli lewat Purchase Request, bukan reimbursement. Ajukan PR ke bagian pembelian.',
+    reasonBy: 'Sari Dewi, Manajer Penjualan',
+    reasonAt: isoDate(NOW - 22 * DAY),
+    lines: [claimLine(1, 26, 'Perlengkapan kantor', 'Banner dan rak brosur', 1_250_000, 'nota-perlengkapan.jpg')],
+  },
+  {
+    number: 'RB-2026-0284',
+    title: 'Perjalanan dinas Surabaya',
+    purpose: 'Perjalanan dinas',
+    costCenter: 'CC-120',
+    location: 'Cabang Jakarta',
+    advance: 1_000_000,
+    status: 'paid',
+    submitted: isoDate(NOW - 33 * DAY),
+    paidAt: isoDate(NOW - 25 * DAY),
+    lines: [
+      claimLine(1, 38, 'Transport', 'Tiket pesawat Jakarta–Surabaya pp', 1_840_000, 'tiket-pesawat.pdf'),
+      claimLine(2, 37, 'Hotel', 'Hotel 2 malam', 1_620_000, 'invoice-hotel.pdf', { nights: 2 }),
+      claimLine(3, 36, 'Makan', 'Makan malam tim', 150_000, 'struk-makan.jpg'),
+    ],
+  },
+  {
+    number: 'RB-2026-0262',
+    title: 'Operasional cabang Oktober',
+    purpose: 'Operasional',
+    costCenter: 'CC-120',
+    location: 'Cabang Jakarta',
+    advance: 0,
+    status: 'paid',
+    submitted: isoDate(NOW - 52 * DAY),
+    paidAt: isoDate(NOW - 44 * DAY),
+    lines: [claimLine(1, 55, 'Parkir & tol', 'Tol dan parkir kunjungan pelanggan', 210_000, 'struk-tol.jpg'), claimLine(2, 54, 'Lainnya', 'Fotokopi dokumen tender', 85_000, 'nota-fotokopi.jpg')],
+  },
+];
 
 // A shop receipt drawn as an SVG page (360 x 560), and what a receipt reader might return for it.
 const RW = 360;
@@ -264,7 +375,7 @@ export const SPEND_CATEGORIES = [
 export const PENDING_APPROVALS = [
   { key: 'p1', type: 'Purchase Request', number: 'PR-2026-0161', title: 'Perangkat C untuk staf baru', department: 'IT', amount: 86_500_000, submitted: NOW - 30 * 36e5, deadline: NOW + 18 * 36e5 },
   { key: 'p2', type: 'Invoice', number: 'INV-2026-0607', title: 'PT Juliet Media · Sewa ruang rapat', department: 'Penjualan', amount: 61_050_000, submitted: NOW - 40 * 36e5, deadline: NOW - 4 * 36e5 },
-  { key: 'p3', type: 'Pindah anggaran', number: 'BT-2026-0019', title: 'Pemasaran → IT, kampanye akhir tahun', department: 'Pemasaran', amount: 50_000_000, submitted: NOW - 20 * 36e5, deadline: NOW + 28 * 36e5 },
+  { key: 'p3', type: 'Pindah anggaran', number: 'BT-2026-0019', title: 'IT → Pemasaran, kampanye akhir tahun', department: 'Pemasaran', amount: 50_000_000, submitted: NOW - 20 * 36e5, deadline: NOW + 28 * 36e5 },
   { key: 'p4', type: 'Purchase Request', number: 'PR-2026-0159', title: 'Jasa kebersihan Cabang Surabaya', department: 'Operasional', amount: 36_000_000, submitted: NOW - 10 * 36e5, deadline: NOW + 38 * 36e5 },
   { key: 'p5', type: 'Reimbursement', number: 'RB-2026-0321', title: 'Perjalanan dinas Surabaya', department: 'Penjualan', amount: 7_840_000, submitted: NOW - 44 * 36e5, deadline: NOW + 4 * 36e5 },
   { key: 'p6', type: 'Reimbursement', number: 'RB-2026-0322', title: 'Perlengkapan pelatihan', department: 'SDM', amount: 2_150_000, submitted: NOW - 6 * 36e5, deadline: NOW + 42 * 36e5 },

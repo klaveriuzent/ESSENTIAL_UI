@@ -71,6 +71,13 @@ export const DEALS = Array.from({ length: 24 }, (_, i) => {
   };
 });
 
+/** Today as YYYY-MM-DD (the sample clock). */
+export const SALES_TODAY = new Date(NOW).toISOString().slice(0, 10);
+/** An open deal whose expected close date has passed. */
+export const isLateDeal = (d) => OPEN_STAGES.includes(d.column) && d.close < SALES_TODAY;
+/** How many open deals are past their expected close date (menu badge and notification). */
+export const lateCount = (deals = DEALS) => deals.filter(isLateDeal).length;
+
 /** Discount approval: amount = discount in percent. Up to 10% needs nobody. */
 export const DISCOUNT_MATRIX = {
   rules: [
@@ -102,15 +109,11 @@ const ORDERS = [96, 91, 104, 112, 108, 121, 117, 126, 122, 135, 141, 19];
 /** Revenue (Rp) and orders per month, for DualAxes. */
 export const REVENUE_BY_MONTH = MONTHS_12.map((bulan, i) => ({ bulan, omzet: REVENUE[i] * 1e9, pesanan: ORDERS[i] }));
 export const YEAR_TARGET = TARGET.reduce((s, v) => s + v, 0) * 1e9;
+/** Revenue target per month (Rp); they add up to YEAR_TARGET. */
+export const MONTH_TARGET = TARGET.map((v) => v * 1e9);
+/** Deals won per month (December until the 4th); they add up to the deals won on LEADERBOARD (146). */
+export const WON_BY_MONTH = [10, 10, 12, 12, 12, 13, 13, 14, 14, 16, 18, 2];
 export const YEAR_REVENUE = REVENUE.reduce((s, v) => s + v, 0) * 1e9;
-
-export const FUNNEL = [
-  { tahap: 'Prospek', jumlah: 412, lalu: 380 },
-  { tahap: 'Kualifikasi', jumlah: 268, lalu: 251 },
-  { tahap: 'Penawaran', jumlah: 174, lalu: 150 },
-  { tahap: 'Negosiasi', jumlah: 102, lalu: 96 },
-  { tahap: 'Menang', jumlah: 71, lalu: 58 },
-];
 
 export const TOP_CUSTOMERS = [
   { key: 1, customer: 'PT Alfa Komputer', segment: 'Korporat', orders: 42, revenue: 2_410_000_000, growth: 18 },
@@ -131,4 +134,16 @@ export const LEADERBOARD = [
 ];
 
 export const WEEKLY_REVENUE = [0.58, 0.62, 0.55, 0.71, 0.66, 0.69, 0.74, 0.7, 0.78, 0.81, 0.76, 0.84];
-export const WEEKLY_DEALS = [14, 16, 13, 18, 17, 15, 19, 21, 18, 22, 20, 23];
+
+/** Sent quotations with their validity end (ms); status Terkirim = waiting for the customer's answer. */
+export const QUOTATIONS = [
+  { key: 'QUO-2026-0071', customer: CUSTOMERS[1].name, value: 212_000_000, status: 'Diterima', validUntil: NOW - 3 * DAY },
+  { key: 'QUO-2026-0076', customer: CUSTOMERS[6].name, value: 64_000_000, status: 'Kedaluwarsa', validUntil: NOW - 1 * DAY },
+  { key: 'QUO-2026-0079', customer: CUSTOMERS[3].name, value: 148_000_000, status: 'Terkirim', validUntil: NOW + 2 * DAY },
+  { key: 'QUO-2026-0083', customer: CUSTOMERS[8].name, value: 96_500_000, status: 'Terkirim', validUntil: NOW + 5 * DAY },
+  { key: 'QUO-2026-0085', customer: CUSTOMERS[10].name, value: 38_750_000, status: 'Terkirim', validUntil: NOW + 12 * DAY },
+  { key: 'QUO-2026-0086', customer: CUSTOMERS[0].name, value: 175_000_000, status: 'Terkirim', validUntil: NOW + 21 * DAY },
+];
+/** Sent quotations whose validity ends within `days` days from now, soonest first. */
+export const expiringQuotations = (days = 7, list = QUOTATIONS) =>
+  list.filter((q) => q.status === 'Terkirim' && q.validUntil >= NOW && q.validUntil - NOW <= days * DAY).sort((a, b) => a.validUntil - b.validUntil);

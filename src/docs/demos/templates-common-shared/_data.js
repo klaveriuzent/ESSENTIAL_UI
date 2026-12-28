@@ -9,7 +9,7 @@ export const COMPANY = {
   contact: 'Telp. (021) 555 0100 · admin@contoh.example',
 };
 
-export const DEPARTMENTS = ['Produksi', 'Gudang', 'IT', 'Keuangan', 'HRD', 'Maintenance'];
+export const DEPARTMENTS = ['Produksi', 'Gudang', 'IT', 'Keuangan', 'HRD', 'Pemeliharaan'];
 export const PEOPLE = ['Hana Puspita', 'Fajar Nugroho', 'Indah Permata', 'Galih Saputro', 'Nadia Rahmawati', 'Teguh Wibowo', 'Lestari Ayu', 'Rizky Maulana', 'Putri Anggraini', 'Arief Kurniawan'];
 /** Fictional suppliers (clearly made-up names). */
 export const VENDORS = ['CV Mitra Contoh Jaya', 'PT Sumber Contoh Makmur', 'PT Anugerah Contoh Teknik', 'CV Sentosa Contoh Abadi', 'PT Cahaya Contoh Elektrik', 'CV Berkah Contoh Mandiri'];
@@ -113,7 +113,7 @@ export const APPROVALS = [
     note: 'Acara keluarga di luar kota.',
   }),
   doc(3, {
-    type: 'PO', number: 'PO-2026-000781', title: 'Suku cadang mesin potong', requester: 'Galih Saputro', department: 'Maintenance', amount: 18_430_000, age: 52, left: -4, vendor: 'PT Anugerah Contoh Teknik',
+    type: 'PO', number: 'PO-2026-000781', title: 'Suku cadang mesin potong', requester: 'Galih Saputro', department: 'Pemeliharaan', amount: 18_430_000, age: 52, left: -4, vendor: 'PT Anugerah Contoh Teknik',
     lines: [
       { name: 'Bearing 6205', qty: 40, unit: 'Pcs', price: 64000 },
       { name: 'V-belt A-42', qty: 30, unit: 'Pcs', price: 57000 },
@@ -252,7 +252,7 @@ const USER_BASE = [
   ['Arief Kurniawan', 'manager', 'Produksi'],
   ['Fajar Nugroho', 'finance', 'Keuangan'],
   ['Indah Permata', 'manager', 'HRD'],
-  ['Galih Saputro', 'purchasing', 'Maintenance'],
+  ['Galih Saputro', 'purchasing', 'Pemeliharaan'],
   ['Nadia Rahmawati', 'purchasing', 'Produksi'],
   ['Teguh Wibowo', 'warehouse', 'Gudang'],
   ['Lestari Ayu', 'finance', 'Keuangan'],

@@ -1,15 +1,18 @@
 /**
  * title: Buat Purchase Order
  * title.en: Create a purchase order
- * description: Halaman PO siap salin: DocumentHeader dengan nomor, status, dan aksi (pratinjau cetak, simpan draf, terbitkan); PR yang sudah disetujui dipilih lewat Table dengan pilihan baris, lalu barangnya masuk ke LineItems (kolom PR asal lewat columns; harga dan qty masih bisa diubah sesuai penawaran vendor). Vendor dipilih dengan Select berpencarian, lalu kontak, termin standar, dan nilai vendornya tampil; ada peringatan bila kategori PR tidak biasa dipasok vendor itu. Syarat pembayaran dan pengiriman, TaxSummary dengan PPN 11% dan terbilang, dan PO di atas Rp 50 juta diajukan approval dulu. Pratinjau cetak membuka PrintLayout di Modal.
- * description.en: A ready-to-copy purchase order page: DocumentHeader with the number, status and actions (print preview, save draft, issue); approved requests are picked in a Table with row selection, and their items flow into LineItems (a source request column through columns; price and quantity can still follow the vendor's quotation). The vendor is picked in a searchable Select, then its contact, standard terms and grade show; a warning appears when the vendor does not usually supply a request's category. Payment and delivery terms, TaxSummary with PPN 11% and the amount in words, and orders above Rp 50 million go for approval first. Print preview opens PrintLayout in a Modal.
+ * description: Halaman PO siap salin: DocumentHeader dengan nomor, status, pratinjau cetak, dan "Ubah PO" untuk membuka lagi PO yang sudah terbit atau menunggu persetujuan (selama itu semua isian dan centang PR terkunci). PR yang sudah disetujui dipilih lewat Table dengan pilihan baris, lalu barangnya masuk ke LineItems (kolom PR asal lewat columns; harga dan qty masih bisa diubah sesuai penawaran vendor); melepas centang PR memberi pesan berapa barang yang dihapus dengan tombol Urungkan. Vendor dipilih dengan Select berpencarian, lalu kontak, termin standar, dan nilai vendornya tampil; termin yang sudah dipilih sendiri tidak ditimpa saat vendor diganti. Bilah aksi yang menempel di bawah berisi total, batas persetujuan, Simpan draf (dengan keadaan menyimpan dan jam tersimpan), dan Terbitkan PO. Terbitkan memeriksa isian (ringkasan galat bertautan), lalu membuka ringkasan vendor, total, dan tanggal kirim; tombolnya berputar selama mengirim dan bila gagal ada pesan dengan Coba lagi. Pratinjau cetak membuka PrintLayout bertanda DRAF di Modal dengan tombol Cetak di bawah.
+ * description.en: A ready-to-copy purchase order page: DocumentHeader with the number, status, print preview and "Edit PO" to reopen an order that was issued or waits for approval (meanwhile every field and request checkbox is locked). Approved requests are picked in a Table with row selection, and their items flow into LineItems (a source request column through columns; price and quantity can still follow the vendor's quotation); unticking a request says how many items were removed and offers Undo. The vendor is picked in a searchable Select, then its contact, standard terms and grade show; a payment term the user picked is kept when the vendor changes. A bar stuck to the bottom holds the total, the approval limit, Save draft (with a saving state and the time it was saved) and Issue PO. Issue checks the fields (a linked error summary), then opens a summary of vendor, total and delivery date; the button spins while sending, and a failure shows a message with Try again. Print preview opens PrintLayout marked DRAF in a Modal with a Print button at the bottom.
  * iframe: 1200
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   AmountInWords,
+  Breadcrumb,
+  Button,
   Card,
+  Checkbox,
   Col,
   ConfigProvider,
   DatePicker,
@@ -19,6 +22,7 @@ import {
   Input,
   LineItems,
   Modal,
+  PencilIcon,
   PrintLayout,
   PrinterIcon,
   Row,
@@ -45,7 +49,8 @@ const STATUS = {
   pending: { label: 'Menunggu approval', color: 'warning' },
   issued: { label: 'Terbit', color: 'success' },
 };
-const PAYMENT_TERMS = [0, 14, 30, 45, 60].map((d) => ({ label: d ? `${d} hari setelah invoice` : 'Tunai saat barang diterima', value: d }));
+const termLabel = (d) => (d ? `${d} hari setelah invoice` : 'Tunai saat barang diterima');
+const PAYMENT_TERMS = [0, 14, 30, 45, 60].map((d) => ({ label: termLabel(d), value: d }));
 const DELIVERY_TERMS = ['Franco gudang pembeli', 'Ambil di gudang vendor', 'Kirim bertahap sesuai jadwal'].map((v) => ({ label: v, value: v }));
 const WAREHOUSES = [
   { value: 'Gudang Pusat', label: 'Gudang Pusat', address: 'Jl. Contoh Industri No. 1, Bekasi 17520' },
@@ -69,10 +74,14 @@ const linesRule = {
   validator: (_, lines) => {
     const list = lines ?? [];
     if (!list.length) return Promise.reject(new Error('Pilih minimal satu PR atau tambah barang'));
-    if (list.some((l) => !l.item || !(l.qty > 0) || !(l.price > 0))) return Promise.reject(new Error('Setiap baris perlu barang, qty, dan harga'));
+    if (list.some((l) => !l.item || !(l.qty > 0) || !(l.price > 0))) return Promise.reject(new Error('Setiap baris barang perlu nama, qty, dan harga'));
     return Promise.resolve();
   },
 };
+
+/** Stand-in for the request that sends the order; replace it with your API call. */
+const sendOrder = (fail) => new Promise((resolve, reject) => setTimeout(() => (fail ? reject(new Error('Server tidak menjawab')) : resolve()), 1200));
+const timeOf = (ms) => new Date(ms).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 
 export default function Demo() {
   const [form] = Form.useForm();
@@ -80,53 +89,153 @@ export default function Demo() {
   const [prKeys, setPrKeys] = useState(FIRST_PRS);
   const [status, setStatus] = useState('draft');
   const [preview, setPreview] = useState(false);
+  // payment term: true once the user picked one, so a vendor change keeps it
+  const [paymentPicked, setPaymentPicked] = useState(false);
+  const [termNote, setTermNote] = useState(null);
+  // the last unticked request: its lines (with edited prices) for Undo
+  const [removed, setRemoved] = useState(null);
+  const [dirty, setDirty] = useState(false);
+  const [draft, setDraft] = useState({ saving: false, savedAt: null });
+  // confirm dialog before issuing: open, sending, error
+  const [confirm, setConfirm] = useState({ open: false, sending: false, error: null });
+  const [failDemo, setFailDemo] = useState(false);
+  const sendingRef = useRef(false);
+  const mounted = useRef(true);
+  const previewRef = useRef(null);
 
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // unsaved changes: the browser asks before the page is left
+  useEffect(() => {
+    if (!dirty || status !== 'draft') return undefined;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, status]);
+
+  const locked = status !== 'draft';
   const vendor = VENDOR[values.vendor];
   const lines = useMemo(() => values.lines ?? [], [values.lines]);
   const tax = useMemo(() => computeTax(lines, { ppnRate: 0.11 }), [lines]);
   const needsApproval = tax.total > APPROVAL_LIMIT;
+  const submitLabel = needsApproval ? 'Ajukan approval' : 'Terbitkan PO';
   // categories of the picked requests the vendor does not usually supply
   const otherCategories = vendor ? [...new Set(prKeys.map((k) => PR[k].category))].filter((c) => !vendor.categories.includes(c)) : [];
 
   const onValuesChange = (changed, all) => {
-    // a new vendor brings its standard payment term
-    if (changed.vendor && VENDOR[changed.vendor]) {
-      form.setFieldValue('payment', VENDOR[changed.vendor].terms);
-      all = { ...all, payment: VENDOR[changed.vendor].terms };
+    if ('payment' in changed) {
+      setPaymentPicked(true);
+      setTermNote(null);
+    }
+    const next = VENDOR[changed.vendor];
+    if (next) {
+      if (!paymentPicked) {
+        // the user has not picked a term: the new vendor's standard term applies, and the page says so
+        form.setFieldValue('payment', next.terms);
+        all = { ...all, payment: next.terms };
+        setTermNote(`Termin diganti ke "${termLabel(next.terms)}" (standar ${next.name})`);
+      } else if (all.payment !== next.terms) {
+        setTermNote(`Standar ${next.name}: "${termLabel(next.terms)}". Termin pilihan Anda tetap dipakai.`);
+      } else {
+        setTermNote(null);
+      }
     }
     setValues(all);
-    if (status !== 'draft') setStatus('draft');
+    setDirty(true);
+  };
+
+  const setLines = (next, keys) => {
+    form.setFieldValue('lines', next);
+    setValues((v) => ({ ...v, lines: next }));
+    setPrKeys(keys);
+    setDirty(true);
   };
 
   /** Keeps the lines of requests that stay picked (with their edits), adds the new ones, keeps lines added by hand. */
   const pickRequests = (keys) => {
     const current = form.getFieldValue('lines') ?? [];
     const kept = current.filter((l) => !l.pr || keys.includes(l.pr));
+    const gone = current.filter((l) => l.pr && !keys.includes(l.pr));
     const have = new Set(kept.map((l) => l.pr));
     const added = keys.filter((k) => !have.has(k)).flatMap((k) => PR[k].lines);
     const next = [...kept, ...added];
-    form.setFieldValue('lines', next);
-    setValues((v) => ({ ...v, lines: next }));
-    setPrKeys(keys);
-    if (status !== 'draft') setStatus('draft');
+    setLines(next, keys);
+    const goneKeys = prKeys.filter((k) => !keys.includes(k));
+    setRemoved(gone.length ? { before: current, after: next, keys: prKeys, lines: gone, prs: goneKeys } : null);
   };
 
-  const submit = async () => {
-    try {
-      await form.validateFields();
-    } catch {
-      message.error('Periksa isian yang ditandai merah');
-      return;
-    }
-    setStatus(needsApproval ? 'pending' : 'issued');
-    message.success(needsApproval ? `${NUMBER} diajukan ke manajer purchasing` : `${NUMBER} terbit dan dikirim ke ${vendor.name}`);
-    window.scrollTo({ top: 0 });
+  const undoRemove = () => {
+    if (!removed) return;
+    const current = form.getFieldValue('lines') ?? [];
+    // nothing else changed since: back to the lines as they were; else the removed lines come back at the end
+    const next = current === removed.after ? removed.before : [...current, ...removed.lines];
+    setLines(next, [...new Set([...prKeys, ...removed.prs])]);
+    setRemoved(null);
   };
+
+  const saveDraft = () => {
+    if (draft.saving) return;
+    setDraft((d) => ({ ...d, saving: true }));
+    setTimeout(() => {
+      if (!mounted.current) return;
+      setDraft({ saving: false, savedAt: Date.now() });
+      setDirty(false);
+    }, 600);
+  };
+
+  /** Runs after the form is valid: the summary dialog comes first. */
+  const openConfirm = () => setConfirm({ open: true, sending: false, error: null });
+
+  const send = async () => {
+    // a second click while sending does nothing
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    setConfirm((c) => ({ ...c, sending: true, error: null }));
+    try {
+      await sendOrder(failDemo);
+      if (!mounted.current) return;
+      setConfirm({ open: false, sending: false, error: null });
+      setStatus(needsApproval ? 'pending' : 'issued');
+      setDirty(false);
+      setRemoved(null);
+      message.success(needsApproval ? `${NUMBER} diajukan ke manajer purchasing` : `${NUMBER} terbit dan dikirim ke ${vendor.name}`);
+      window.scrollTo({ top: 0 });
+    } catch (err) {
+      if (!mounted.current) return;
+      setConfirm((c) => ({ ...c, sending: false, error: `${needsApproval ? 'PO belum terkirim ke manajer purchasing' : 'PO belum terkirim ke vendor'}: ${err.message}. Isian tidak berubah.` }));
+    } finally {
+      sendingRef.current = false;
+    }
+  };
+
+  const reopen = () =>
+    Modal.confirm({
+      title: `Ubah ${NUMBER}?`,
+      content:
+        status === 'issued'
+          ? `PO kembali menjadi Draf. ${vendor?.name ?? 'Vendor'} memakai PO lama sampai PO hasil ubahan diterbitkan lagi.`
+          : 'Pengajuan ke manajer purchasing ditarik dan PO kembali menjadi Draf. Ajukan lagi setelah selesai diubah.',
+      okText: 'Ubah PO',
+      cancelText: 'Kembali',
+      onOk: () => {
+        setStatus('draft');
+        message.info(`${NUMBER} kembali menjadi Draf dan bisa diubah`);
+      },
+    });
+
+  const printSheet = () => PrintLayout.print(previewRef.current?.querySelector('[data-slot="print-layout-page"]'));
 
   const actions = [
     { key: 'preview', label: 'Pratinjau cetak', icon: <PrinterIcon />, onClick: () => setPreview(true) },
-    { key: 'draft', label: 'Simpan draf', icon: <SaveIcon />, onClick: () => message.success('Draf PO disimpan') },
-    { key: 'submit', label: needsApproval ? 'Ajukan approval' : 'Terbitkan PO', type: 'primary', icon: <SendIcon />, disabled: status !== 'draft', onClick: submit },
+    { key: 'edit', label: 'Ubah PO', icon: <PencilIcon />, type: 'primary', statuses: ['issued', 'pending'], onClick: reopen },
   ];
 
   const prColumns = [
@@ -149,10 +258,17 @@ export default function Demo() {
     { title: 'Nilai', dataIndex: 'amount', width: 140, align: 'right', render: (v) => <span className="tabular-nums">{rupiah(v)}</span> },
   ];
 
+  const lockReason = status === 'issued' ? 'PO sudah terbit. Pilih "Ubah PO" untuk mengubahnya.' : 'PO menunggu persetujuan. Pilih "Ubah PO" untuk mengubahnya.';
+  const approvalText = needsApproval
+    ? `Di atas ${rupiah(APPROVAL_LIMIT)}: perlu persetujuan manajer purchasing sebelum dikirim ke vendor.`
+    : `Sampai ${rupiah(APPROVAL_LIMIT)}: langsung terbit dan dikirim ke vendor.`;
+
   return (
     <ConfigProvider locale={idID}>
-      <Shell active="po-new" title="Buat Purchase Order" breadcrumb={[{ title: 'Purchase Order', href: '#' }, { title: NUMBER }]}>
+      {/* the page has one h1 (the PO number in DocumentHeader), so the frame gets no title, only the tab name */}
+      <Shell active="po-new" documentTitle="Buat Purchase Order">
         <DocumentHeader
+          breadcrumb={<Breadcrumb items={[{ title: 'Beranda', href: '#' }, { title: 'Purchase Order', href: '#' }, { title: NUMBER }]} />}
           type="Purchase Order"
           number={NUMBER}
           title={vendor ? `untuk ${vendor.name}` : 'Vendor belum dipilih'}
@@ -173,8 +289,8 @@ export default function Demo() {
             type="warning"
             showIcon
             className="mb-4"
-            message="Menunggu approval manajer purchasing"
-            description={`Total ${rupiah(tax.total)} di atas ${rupiah(APPROVAL_LIMIT)}. PO dikirim ke vendor setelah disetujui.`}
+            message="Menunggu persetujuan manajer purchasing"
+            description={`Total ${rupiah(tax.total)} di atas ${rupiah(APPROVAL_LIMIT)}. PO dikirim ke vendor setelah disetujui. Isian terkunci; pilih "Ubah PO" untuk mengubahnya.`}
           />
         )}
         {status === 'issued' && (
@@ -183,16 +299,39 @@ export default function Demo() {
             showIcon
             className="mb-4"
             message={`${NUMBER} terbit`}
-            description={`Dikirim ke ${vendor.contact} (${vendor.email}). Barang ditunggu di ${values.warehouse} paling lambat ${formatDate(values.deliveryDate)}.`}
+            description={`Dikirim ke ${vendor.contact} (${vendor.email}). Barang ditunggu di ${values.warehouse} paling lambat ${formatDate(values.deliveryDate)}. Isian terkunci; pilih "Ubah PO" untuk mengubahnya.`}
           />
         )}
 
-        <Form form={form} layout="vertical" requiredMark initialValues={INITIAL} onValuesChange={onValuesChange}>
+        <Form form={form} layout="vertical" requiredMark initialValues={INITIAL} disabled={locked} onValuesChange={onValuesChange} onFinish={openConfirm}>
           <Row gutter={[16, 16]}>
             <Col xs={24} xl={15}>
               <Card title="PR yang sudah disetujui" extra={<span className="text-sm text-ink/65 dark:text-ink-dark/65">{prKeys.length} dipilih</span>} className="h-full">
                 <p className="mb-3 text-sm text-ink/65 dark:text-ink-dark/65">Centang PR yang dibeli dari vendor yang sama. Barangnya langsung masuk ke daftar barang di bawah.</p>
-                <Table rowKey="number" dataSource={APPROVED_PRS} columns={prColumns} rowSelection={{ selectedRowKeys: prKeys, onChange: pickRequests }} pagination={false} scroll={{ x: 'max-content' }} size="small" />
+                {removed && !locked && (
+                  <div role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-line bg-black/[0.03] px-3 py-2 text-sm dark:border-line-dark dark:bg-white/5">
+                    <span>
+                      {removed.lines.length} barang dari {removed.prs.join(', ')} dihapus dari daftar barang
+                    </span>
+                    <span className="ml-auto flex gap-1">
+                      <Button size="small" type="link" onClick={undoRemove}>
+                        Urungkan
+                      </Button>
+                      <Button size="small" type="text" onClick={() => setRemoved(null)}>
+                        Tutup
+                      </Button>
+                    </span>
+                  </div>
+                )}
+                <Table
+                  rowKey="number"
+                  dataSource={APPROVED_PRS}
+                  columns={prColumns}
+                  rowSelection={{ selectedRowKeys: prKeys, onChange: pickRequests, getCheckboxProps: () => (locked ? { disabled: true, disabledReason: lockReason } : {}) }}
+                  pagination={false}
+                  scroll={{ x: 'max-content' }}
+                  size="small"
+                />
               </Card>
             </Col>
             <Col xs={24} xl={9}>
@@ -234,10 +373,11 @@ export default function Demo() {
 
             <Col span={24}>
               <Card title="Barang">
-                <Form.Item name="lines" rules={[linesRule]}>
+                <Form.Item name="lines" label="Daftar barang" rules={[linesRule]}>
                   <LineItems
                     units={UNITS}
                     summary={false}
+                    readOnly={locked}
                     columns={[
                       {
                         dataIndex: 'pr',
@@ -258,7 +398,7 @@ export default function Demo() {
               <Card title="Pembayaran & pengiriman">
                 <Row gutter={16}>
                   <Col xs={24} md={12} xl={6}>
-                    <Form.Item name="payment" label="Termin pembayaran" extra="Terisi dari termin standar vendor">
+                    <Form.Item name="payment" label="Termin pembayaran" extra={termNote ?? (paymentPicked ? 'Dipilih sendiri' : 'Terisi dari termin standar vendor')}>
                       <Select options={PAYMENT_TERMS} />
                     </Form.Item>
                   </Col>
@@ -268,7 +408,7 @@ export default function Demo() {
                     </Form.Item>
                   </Col>
                   <Col xs={24} md={12} xl={6}>
-                    <Form.Item name="deliveryDate" label="Tanggal kirim paling lambat" rules={[{ required: true, message: 'Isi tanggal kirim' }]}>
+                    <Form.Item name="deliveryDate" label="Tanggal kirim paling lambat" rules={[{ required: true, message: 'Isi tanggal kirim paling lambat' }]}>
                       <DatePicker min={TODAY} placeholder="Pilih tanggal" className="w-full" />
                     </Form.Item>
                   </Col>
@@ -286,20 +426,105 @@ export default function Demo() {
               </Card>
             </Col>
           </Row>
+
+          {/* action bar stuck to the bottom of the window while the page scrolls */}
+          <div className="sticky bottom-0 z-10 -mx-4 mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur dark:border-line-dark dark:bg-surface-dark/95">
+            <div className="min-w-0 text-sm">
+              <div className="text-ink/65 dark:text-ink-dark/65">
+                Total PO <strong className="ml-1 text-base text-ink tabular-nums dark:text-ink-dark">{rupiah(tax.total)}</strong>
+              </div>
+              <div className="text-xs text-ink/65 dark:text-ink-dark/65">{locked ? lockReason : approvalText}</div>
+            </div>
+            <span className="ml-auto flex flex-wrap items-center gap-2">
+              {locked ? (
+                <Button type="primary" icon={<PencilIcon />} onClick={reopen}>
+                  Ubah PO
+                </Button>
+              ) : (
+                <>
+                  <span role="status" className="text-xs text-ink/65 dark:text-ink-dark/65">
+                    {draft.saving ? 'Menyimpan draf...' : draft.savedAt ? `Draf tersimpan pukul ${timeOf(draft.savedAt)}` : dirty ? 'Ada perubahan yang belum disimpan' : ''}
+                  </span>
+                  <Button icon={<SaveIcon />} loading={draft.saving} onClick={saveDraft}>
+                    Simpan draf
+                  </Button>
+                  <Button type="primary" htmlType="submit" icon={<SendIcon />}>
+                    {submitLabel}
+                  </Button>
+                </>
+              )}
+            </span>
+          </div>
         </Form>
 
-        <Modal open={preview} title="Pratinjau cetak" width={900} footer={null} onCancel={() => setPreview(false)}>
-          <div className="overflow-x-auto">
+        <Modal
+          open={confirm.open}
+          title={needsApproval ? `Ajukan ${NUMBER} ke manajer purchasing?` : `Terbitkan ${NUMBER} ke ${vendor?.name ?? 'vendor'}?`}
+          width={520}
+          maskClosable={!confirm.sending}
+          closable={!confirm.sending}
+          keyboard={!confirm.sending}
+          onCancel={() => !confirm.sending && setConfirm({ open: false, sending: false, error: null })}
+          footer={
+            <>
+              <Button disabled={confirm.sending} onClick={() => setConfirm({ open: false, sending: false, error: null })}>
+                Kembali
+              </Button>
+              <Button type="primary" icon={<SendIcon />} loading={confirm.sending} onClick={send}>
+                {confirm.sending ? 'Mengirim...' : confirm.error ? 'Coba lagi' : needsApproval ? 'Ajukan' : 'Terbitkan'}
+              </Button>
+            </>
+          }
+        >
+          <p className="mb-3 text-sm">
+            {needsApproval ? 'PO dikirim ke vendor setelah disetujui manajer purchasing.' : `PO langsung dikirim ke ${vendor?.contact ?? 'kontak vendor'} (${vendor?.email ?? '-'}).`}
+          </p>
+          <Descriptions
+            size="small"
+            column={1}
+            items={[
+              { label: 'Vendor', children: vendor?.name ?? '-' },
+              { label: 'Total PO', children: <strong className="tabular-nums">{rupiah(tax.total)}</strong> },
+              { label: 'Barang', children: `${lines.length} baris dari ${prKeys.length} PR` },
+              { label: 'Kirim paling lambat', children: values.deliveryDate ? formatDate(values.deliveryDate) : '-' },
+              { label: 'Kirim ke', children: values.warehouse },
+              { label: 'Termin', children: termLabel(values.payment) },
+            ]}
+          />
+          {confirm.error && <Alert type="error" showIcon className="mt-3" message={confirm.error} />}
+          {/* demo only: lets you see the failure state */}
+          <Checkbox className="mt-3 text-xs" checked={failDemo} disabled={confirm.sending} onChange={(e) => setFailDemo(e.target.checked)}>
+            Contoh: anggap server tidak menjawab
+          </Checkbox>
+        </Modal>
+
+        <Modal
+          open={preview}
+          title="Pratinjau cetak"
+          width={900}
+          onCancel={() => setPreview(false)}
+          footer={
+            <>
+              <Button onClick={() => setPreview(false)}>Tutup</Button>
+              <Button type="primary" icon={<PrinterIcon />} onClick={printSheet}>
+                Cetak
+              </Button>
+            </>
+          }
+        >
+          <div ref={previewRef} className="overflow-x-auto">
             <PrintLayout
+              toolbar={false}
               company={{ name: 'PT Contoh Sejahtera', address: 'Jl. Contoh Raya No. 1, Jakarta 10110', contact: 'Telp. (021) 555 0100 · purchasing@contoh.example' }}
               title="PURCHASE ORDER"
               number={NUMBER}
+              status={status === 'draft' ? 'DRAF' : status === 'pending' ? 'Menunggu persetujuan' : undefined}
               meta={[
                 { label: 'Tanggal', value: formatDate(NOW) },
                 { label: 'Termin', value: values.payment ? `${values.payment} hari` : 'Tunai' },
                 { label: 'Kirim s.d.', value: values.deliveryDate ? formatDate(values.deliveryDate) : '-' },
               ]}
-              footerNote={NUMBER}
+              footerNote={status === 'issued' ? NUMBER : `${NUMBER} · DRAF`}
               signatures={[
                 { role: 'Dibuat oleh', name: 'Rina Kartika', title: 'Staf Purchasing' },
                 { role: 'Disetujui', title: 'Manajer Purchasing' },

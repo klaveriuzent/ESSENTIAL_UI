@@ -3,14 +3,21 @@
 import { Badge, ChartColumnIcon, ConfigProvider, FilePlus2Icon, FileTextIcon, GaugeIcon, SettingsIcon, SquareKanbanIcon, UsersIcon, idID } from '@/components';
 import { Shell } from '../templates-shared/_shell.jsx';
 import { NOW } from '../templates-shared/_data.js';
+import { lateCount } from './_data.js';
 
-export const SALES_MENU = [
+/** The sales menu; `late` is the number of open deals past their expected close date (the Pipeline badge). */
+export const salesMenu = (late = lateCount()) => [
   {
     type: 'group',
     label: 'Menu utama',
     children: [
       { key: 'dashboard', label: 'Dashboard', icon: <GaugeIcon /> },
-      { key: 'pipeline', label: 'Pipeline', icon: <SquareKanbanIcon />, extra: <Badge count={6} /> },
+      {
+        key: 'pipeline',
+        label: 'Pipeline',
+        icon: <SquareKanbanIcon />,
+        extra: late > 0 ? <Badge count={late} color="warning" title={`${late} deal terlambat`} label={`${late} deal terlambat`} /> : null,
+      },
       {
         key: 'quotation',
         label: 'Penawaran',
@@ -35,17 +42,28 @@ export const SALES_MENU = [
 
 export const SALES_USER = { name: 'Dimas Saputra', description: 'Account Manager · Kantor Pusat' };
 
-export const SALES_NOTIFICATIONS = [
-  { key: 1, type: 'warning', title: '3 deal melewati perkiraan tanggal closing', time: NOW - 35 * 6e4 },
+/** The sales notifications; the first one counts the late deals. */
+export const salesNotifications = (late = lateCount()) => [
+  late > 0
+    ? { key: 1, type: 'warning', title: `${late} deal melewati perkiraan tanggal closing`, time: NOW - 35 * 6e4 }
+    : { key: 1, type: 'success', title: 'Tidak ada deal yang melewati perkiraan tanggal closing', time: NOW - 35 * 6e4, read: true },
   { key: 2, avatar: { name: 'Hendra Wijaya' }, title: 'Hendra Wijaya menyetujui diskon QUO-2026-0086', time: NOW - 4 * 36e5 },
   { key: 3, type: 'info', title: 'Laporan penjualan November siap', time: NOW - 30 * 36e5, read: true },
 ];
 
-/** Shell with the sales defaults; pass active, title and breadcrumb like the other templates. */
-export function SalesShell(props) {
+/** Menu and notifications with the sample data as it loads; pages that change the deals pass `late` to SalesShell. */
+export const SALES_MENU = salesMenu();
+export const SALES_NOTIFICATIONS = salesNotifications();
+
+/**
+ * Shell with the sales defaults; pass active, title and breadcrumb like the other templates.
+ * `late`: the live number of late deals, so the menu badge and the notification follow the page's data.
+ */
+export function SalesShell({ late, ...props }) {
+  const live = typeof late === 'number';
   return (
     <ConfigProvider locale={idID}>
-      <Shell app="Sales CRM" menu={SALES_MENU} user={SALES_USER} notifications={SALES_NOTIFICATIONS} {...props} />
+      <Shell app="Sales CRM" menu={live ? salesMenu(late) : SALES_MENU} user={SALES_USER} notifications={live ? salesNotifications(late) : SALES_NOTIFICATIONS} {...props} />
     </ConfigProvider>
   );
 }

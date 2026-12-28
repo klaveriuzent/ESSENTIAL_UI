@@ -1,11 +1,10 @@
 // HR app frame: the shared Shell from templates-shared with the HR menu, user and notifications.
 import { Badge, CalendarDaysIcon, CalendarPlusIcon, ClockIcon, GaugeIcon, SettingsIcon, UsersIcon } from '@/components';
 import { Shell } from '../templates-shared/_shell.jsx';
-import { LEAVES, NOW } from './_data.js';
+import { HR_SELF, NOW, pendingCount } from './_data.js';
 
-const pending = LEAVES.filter((l) => l.status === 'Menunggu').length;
-
-export const HR_MENU = [
+/** The HR menu; `pending` is the number of leave requests waiting for a decision (the badge). */
+export const hrMenu = (pending = pendingCount()) => [
   {
     type: 'group',
     label: 'Menu utama',
@@ -16,7 +15,7 @@ export const HR_MENU = [
         label: 'Cuti',
         icon: <CalendarDaysIcon />,
         children: [
-          { key: 'leave-list', label: 'Pengajuan cuti', extra: <Badge count={pending} /> },
+          { key: 'leave-list', label: 'Persetujuan cuti', extra: pending > 0 ? <Badge count={pending} /> : null },
           { key: 'leave-new', label: 'Ajukan cuti', icon: <CalendarPlusIcon /> },
         ],
       },
@@ -31,18 +30,29 @@ export const HR_MENU = [
   },
 ];
 
-export const HR_NOTIFICATIONS = [
-  { key: 1, type: 'warning', title: `${pending} pengajuan cuti menunggu keputusan Anda`, time: NOW - 15 * 6e4 },
+/** The HR notifications; the first one counts the waiting requests. */
+export const hrNotifications = (pending = pendingCount()) => [
+  pending > 0
+    ? { key: 1, type: 'warning', title: `${pending} pengajuan cuti menunggu keputusan Anda`, time: NOW - 15 * 6e4 }
+    : { key: 1, type: 'success', title: 'Semua pengajuan cuti sudah diputuskan', time: NOW - 15 * 6e4, read: true },
   { key: 2, avatar: { name: 'Fajar Nugroho' }, title: 'Fajar Nugroho mengajukan cuti tahunan 7 hari', time: NOW - 2 * 36e5 },
   { key: 3, type: 'info', title: 'Rekap kehadiran November siap diunduh', time: NOW - 27 * 36e5, read: true },
 ];
 
-/** A manager who decides leave requests (list and dashboard pages). */
-export const HR_MANAGER = { name: 'Wulan Sari', description: 'Kepala Departemen' };
+/** Menu and notifications with the sample data as it loads; pages that change the data pass `pending` to HrShell. */
+export const HR_MENU = hrMenu();
+export const HR_NOTIFICATIONS = hrNotifications();
+
+/** The HR manager who decides leave requests for every department (list and dashboard pages). */
+export const HR_MANAGER = { name: HR_SELF.name, description: HR_SELF.position };
 /** The employee filling in the leave form. */
 export const HR_EMPLOYEE = { name: 'Rina Kartika', description: 'Staf Akuntansi' };
 
-/** Shell with the HR app name, menu and notifications; other props (active, title, breadcrumb, user) pass through. */
-export function HrShell(props) {
-  return <Shell app="HR Portal" menu={HR_MENU} user={HR_MANAGER} notifications={HR_NOTIFICATIONS} {...props} />;
+/**
+ * Shell with the HR app name, menu and notifications; other props (active, title, breadcrumb, user) pass through.
+ * `pending`: the live number of waiting leave requests, so the menu badge and the notification follow the page's data.
+ */
+export function HrShell({ pending, ...props }) {
+  const live = typeof pending === 'number';
+  return <Shell app="HR Portal" menu={live ? hrMenu(pending) : HR_MENU} user={HR_MANAGER} notifications={live ? hrNotifications(pending) : HR_NOTIFICATIONS} {...props} />;
 }

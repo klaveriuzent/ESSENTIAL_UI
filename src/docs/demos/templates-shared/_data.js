@@ -2,7 +2,7 @@
 export const NOW = Date.UTC(2026, 11, 4, 2, 0, 0);
 const HOUR = 36e5;
 
-export const DEPARTMENTS = ['Produksi', 'Gudang', 'IT', 'Keuangan', 'HRD', 'Maintenance'];
+export const DEPARTMENTS = ['Produksi', 'Gudang', 'IT', 'Keuangan', 'HRD', 'Pemeliharaan'];
 export const STATUSES = { Draft: 'default', Diajukan: 'processing', Disetujui: 'success', Ditolak: 'error', Revisi: 'warning' };
 const PEOPLE = ['Budi Santoso', 'Sari Dewi', 'Andi Pratama', 'Dewi Lestari', 'Rudi Hartono', 'Maya Sari', 'Agus Salim'];
 const TITLES = ['ATK kantor kuartal 1', 'Perawatan AC kantor', 'Laptop staf baru', 'Seragam kerja', 'Perlengkapan renovasi', 'Helm & sepatu safety', 'Toner printer', 'Kabel dan tray', 'Kursi ruang rapat'];
@@ -50,15 +50,16 @@ export const SPEND_BY_MONTH = MONTHS.flatMap((month, i) => [
   { month, type: 'PR diajukan', value: [612, 580, 701, 688, 745, 512][i] * 1e6 },
   { month, type: 'PO terbit', value: [540, 522, 650, 610, 702, 430][i] * 1e6 },
 ]);
+// requests of 1-4 December: about 7 a day, the same pace as WEEKLY_PR and the quarter on the dashboard
 export const PR_BY_STATUS = [
-  { status: 'Disetujui', count: 86 },
-  { status: 'Diajukan', count: 24 },
-  { status: 'Revisi', count: 9 },
-  { status: 'Ditolak', count: 6 },
+  { status: 'Disetujui', count: 18 },
+  { status: 'Diajukan', count: 7 },
+  { status: 'Revisi', count: 3 },
+  { status: 'Ditolak', count: 1 },
 ];
 export const BUDGETS = [
   { department: 'Produksi', used: 1.42e9, total: 1.8e9 },
-  { department: 'Maintenance', used: 0.91e9, total: 1.0e9 },
+  { department: 'Pemeliharaan', used: 0.91e9, total: 1.0e9 },
   { department: 'IT', used: 0.38e9, total: 0.6e9 },
   { department: 'Gudang', used: 0.22e9, total: 0.4e9 },
 ];
@@ -339,7 +340,7 @@ export const RFQ = {
   number: 'RFQ-2026-0057',
   pr: 'PR-2026-0143',
   title: 'Kursi ruang rapat',
-  department: 'Maintenance',
+  department: 'Pemeliharaan',
   requester: 'Sari Dewi',
   sent: NOW - 3 * DAY,
   closes: NOW + 4 * HOUR,

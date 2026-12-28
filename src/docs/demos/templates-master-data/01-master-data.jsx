@@ -1,15 +1,17 @@
 /**
  * title: Master barang
  * title.en: Item master
- * description: Halaman master data siap salin (contoh: barang): pencarian, filter kategori, dan pilihan status Aktif / Nonaktif / Semua dengan jumlahnya, lalu Table dengan status aktif, tanggal dan pengubah terakhir, ekspor Excel, dan menu aksi per baris. Tambah dan ubah memakai Form di Drawer dengan validasi (kode wajib berformat BRG-1234 dan belum dipakai, nama tidak boleh dobel, harga lewat CurrencyInput); kode terkunci saat mengubah. Nonaktifkan dan aktifkan lagi meminta konfirmasi Modal.confirm; barang nonaktif tetap tersimpan untuk dokumen lama. Impor dari Excel membuka ImportWizard di Modal: petakan kolom, perbaiki baris bermasalah (kode dobel atau sudah ada di master, kategori salah), lalu impor baris yang benar. Bingkai aplikasi memakai templates-shared/_shell.jsx dengan menu dari templates-common-shared/_menu.jsx.
- * description.en: A ready-to-copy master data page (example: items): search, a category filter, and an Active / Inactive / All choice with counts, then a Table with the active status, the last change date and who made it, Excel export, and an action menu per row. Add and edit use a Form in a Drawer with validation (the code is required, shaped BRG-1234 and not taken yet, names cannot repeat, the price goes through CurrencyInput); the code is locked when editing. Deactivating and activating again ask for a Modal.confirm; inactive items stay stored for old documents. Import from Excel opens ImportWizard in a Modal: map the columns, fix rows with problems (a repeated code or one already in the master, a wrong category), then import the correct rows. The app frame uses templates-shared/_shell.jsx with the menu from templates-common-shared/_menu.jsx.
+ * description: Halaman master data siap salin (contoh: barang): pencarian, filter kategori, dan pilihan status Aktif / Nonaktif / Semua dengan jumlahnya, lalu Table dengan status aktif, tanggal dan pengubah terakhir, ekspor Excel, menu aksi per baris, dan pilihan baris untuk menonaktifkan, mengaktifkan, atau mengekspor banyak barang sekaligus. Di layar sempit kolom Satuan, Stok min., dan Diubah disembunyikan dan kolom aksi tetap terlihat. Tambah dan ubah memakai Form di Drawer dengan validasi (kode wajib berformat BRG-1234 dan belum dipakai, nama tidak boleh dobel, harga lewat CurrencyInput); kode terkunci saat mengubah. Drawer tidak tertutup oleh klik di luar; bila isian sudah diubah, Batal, ×, dan Esc bertanya dulu ("Lanjut mengisi" / "Buang perubahan"). Selama menyimpan tombol menunggu; bila gagal Drawer tetap terbuka dengan pesan dan isian utuh (centang "Simulasi: server gagal" untuk mencobanya). Barang yang baru disimpan ditandai; bila tersembunyi oleh filter, pesannya memberi tombol "Lihat". Nonaktifkan dan aktifkan lagi meminta konfirmasi Modal.confirm, lalu fokus pindah ke baris tetangga bila baris itu hilang dari daftar. Tabel kosong membedakan "tidak ada yang cocok" (dengan Hapus filter) dari master yang masih kosong (dengan Tambah barang dan Impor Excel); keadaan kosong bisa dicoba dari bilah pratinjau. Impor dari Excel membuka ImportWizard di Modal: petakan kolom, perbaiki baris bermasalah (kode atau nama dobel atau sudah ada di master, kategori salah), lalu impor baris yang benar; menutup modal setelah file dipilih bertanya dulu. Bingkai aplikasi memakai templates-shared/_shell.jsx dengan menu dari templates-common-shared/_menu.jsx.
+ * description.en: A ready-to-copy master data page (example: items): search, a category filter, and an Active / Inactive / All choice with counts, then a Table with the active status, the last change date and who made it, Excel export, an action menu per row, and row selection to deactivate, activate or export many items at once. On narrow screens the Unit, Min. stock and Changed columns are hidden and the action column stays in view. Add and edit use a Form in a Drawer with validation (the code is required, shaped BRG-1234 and not taken yet, names cannot repeat, the price goes through CurrencyInput); the code is locked when editing. A click outside does not close the Drawer; once a field was changed, Cancel, × and Esc ask first ("Keep editing" / "Discard changes"). While saving the button waits; when saving fails the Drawer stays open with a message and the input kept (tick "Simulate: server fails" to try it). A freshly saved item is highlighted; when the filters hide it, the message offers a "Show" button. Deactivating and activating again ask for a Modal.confirm, and focus moves to the next row when that row leaves the list. An empty table tells "nothing matches" (with Clear filters) apart from a master that is still empty (with Add item and Import Excel); the empty state can be tried from the preview bar. Import from Excel opens ImportWizard in a Modal: map the columns, fix rows with problems (a repeated code or name, or one already in the master, a wrong category), then import the correct rows; closing the modal after a file was chosen asks first. The app frame uses templates-shared/_shell.jsx with the menu from templates-common-shared/_menu.jsx.
  * iframe: 860
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Avatar,
   Button,
   Card,
+  Checkbox,
   ConfigProvider,
   CopyIcon,
   CurrencyInput,
@@ -17,6 +19,7 @@ import {
   Drawer,
   Dropdown,
   EllipsisIcon,
+  Empty,
   FileSpreadsheetIcon,
   Form,
   ImportWizard,
@@ -28,6 +31,7 @@ import {
   PowerIcon,
   Radio,
   SearchIcon,
+  Segmented,
   Select,
   Switch,
   Table,
@@ -44,6 +48,13 @@ import { CATEGORIES, ITEMS, NOW, UNITS, formatDate, qty, rupiah } from '../templ
 const option = (v) => ({ label: v, value: v });
 const CODE_PATTERN = /^BRG-\d{4}$/;
 const nextCode = (rows) => `BRG-${Math.max(1000, ...rows.map((r) => Number(r.code.slice(4)) || 0)) + 1}`;
+const sameName = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+const STATUS_WORD = { active: 'aktif', inactive: 'nonaktif', all: '' };
+const PAGE_SIZE = 10;
+
+/** Whether an item passes the search, the category and the status choice. */
+const matches = (r, { q, category, status }) =>
+  (!category || r.category === category) && (!q || r.code.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)) && (status === 'all' || r.active === (status === 'active'));
 
 /** A sample file to try the import with: a title row, other header names, and a few rows with problems. */
 function sampleRows() {
@@ -58,27 +69,94 @@ function sampleRows() {
     ['BRG-1001', 'Kertas HVS A4 70 g', 'ATK', 'Rim', 48000, 50],
     ['BRG-1104', 'Obeng set', 'Perkakas', 'Set', 120000, 5],
     ['BRG-1105', 'Kabel data USB-C', 'Elektronik', 'Pcs', 'tiga puluh ribu', 10],
+    ['BRG-1106', 'Helm keselamatan', 'Alat keselamatan', 'Pcs', 95000, 10],
   ];
 }
 
-/** Add / edit form in a Drawer. The code stays locked when editing. */
+/** Rows of an .xlsx file with the given items (export of the selected rows). */
+const sheetOf = (list) => [
+  ['Kode', 'Nama barang', 'Kategori', 'Satuan', 'Harga standar', 'Stok min.', 'Status'],
+  ...list.map((r) => [r.code, r.name, r.category, r.unit, r.price, r.minStock, r.active ? 'Aktif' : 'Nonaktif']),
+];
+
+/**
+ * Add / edit form in a Drawer. The code stays locked when editing. A click outside does not close it; after a
+ * change, Cancel, × and Esc ask first. onSave returns a Promise: the button waits, and a rejection keeps the Drawer
+ * open with the message and the input.
+ */
 function ItemDrawer({ editing, rows, onClose, onSave }) {
   const [form] = Form.useForm();
-  const isNew = editing?.mode === 'add';
-  const item = editing?.item;
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const asking = useRef(false);
+  const alive = useRef(true);
+  // keeps the title while the Drawer slides out
+  const last = useRef(editing);
+  if (editing) last.current = editing;
+  const isNew = last.current?.mode === 'add';
+  const item = last.current?.item;
   const others = rows.filter((r) => r.code !== item?.code);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  // every opening starts clean
+  useEffect(() => {
+    setDirty(false);
+    setSaveError('');
+  }, [editing]);
+
+  const requestClose = () => {
+    if (saving || asking.current) return;
+    if (!dirty) {
+      onClose();
+      return;
+    }
+    asking.current = true;
+    Modal.confirm({
+      title: 'Buang perubahan?',
+      content: isNew ? 'Barang ini belum disimpan. Isian Anda akan hilang.' : `Perubahan pada ${item?.code ?? 'barang ini'} belum disimpan dan akan hilang.`,
+      // Cancel comes first and has the focus: the safe choice, also on Esc
+      cancelText: 'Lanjut mengisi',
+      okText: 'Buang perubahan',
+      okButtonDanger: true,
+      onOk: onClose,
+      afterClose: () => {
+        asking.current = false;
+      },
+    });
+  };
+
+  const finish = async (values) => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      await onSave({ ...item, ...values, name: values.name.trim() }, isNew);
+    } catch (err) {
+      if (alive.current) setSaveError(err?.message || 'Barang belum tersimpan.');
+    } finally {
+      if (alive.current) setSaving(false);
+    }
+  };
 
   return (
     <Drawer
       open={!!editing}
-      onClose={onClose}
+      onClose={requestClose}
+      maskClosable={false}
       title={isNew ? 'Tambah barang' : `Ubah ${item?.code ?? ''}`}
       width={460}
       destroyOnHidden
       footer={
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Batal</Button>
-          <Button type="primary" onClick={() => form.submit()}>
+          <Button onClick={requestClose} disabled={saving}>
+            Batal
+          </Button>
+          <Button type="primary" loading={saving} onClick={() => form.submit()}>
             {isNew ? 'Simpan barang' : 'Simpan perubahan'}
           </Button>
         </div>
@@ -89,8 +167,10 @@ function ItemDrawer({ editing, rows, onClose, onSave }) {
           form={form}
           layout="vertical"
           initialValues={item ?? { code: nextCode(rows), unit: 'Pcs', minStock: 0, active: true }}
-          onFinish={(values) => onSave({ ...item, ...values, name: values.name.trim() }, isNew)}
+          onValuesChange={() => setDirty(true)}
+          onFinish={finish}
         >
+          {saveError && <Alert type="error" showIcon className="mb-4" message="Barang belum tersimpan" description={`${saveError} Isian Anda masih di sini; coba simpan lagi.`} />}
           <Form.Item
             name="code"
             label="Kode barang"
@@ -109,7 +189,7 @@ function ItemDrawer({ editing, rows, onClose, onSave }) {
             rules={[
               { required: true, whitespace: true, message: 'Nama wajib diisi' },
               { min: 3, message: 'Minimal 3 huruf' },
-              { validator: (_, v) => (v && others.some((r) => r.name.toLowerCase() === v.trim().toLowerCase()) ? Promise.reject(new Error('Nama ini sudah ada di master')) : Promise.resolve()) },
+              { validator: (_, v) => (v && others.some((r) => sameName(r.name, v)) ? Promise.reject(new Error('Nama ini sudah ada di master')) : Promise.resolve()) },
             ]}
           >
             <Input maxLength={80} placeholder="mis. Kertas HVS A4 80 g" />
@@ -145,25 +225,123 @@ export default function Demo() {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState();
   const [status, setStatus] = useState('active');
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState([]);
   const [editing, setEditing] = useState(null); // { mode: 'add' | 'edit', item? }
   const [importing, setImporting] = useState(false);
+  // a file was chosen in the import and not imported yet: closing the modal asks first
+  const [importDirty, setImportDirty] = useState(false);
+  const [failSave, setFailSave] = useState(false);
+  const [flash, setFlash] = useState(null); // code of the row just saved, highlighted for a moment
+  const stash = useRef(null);
+  const tableRef = useRef(null);
+  const alive = useRef(true);
+  const timers = useRef(new Set());
+  const searchId = useId();
+  const previewId = useId();
 
-  const matching = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return rows.filter((r) => (!category || r.category === category) && (!q || r.code.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)));
-  }, [rows, search, category]);
+  useEffect(() => {
+    alive.current = true;
+    const pending = timers.current;
+    return () => {
+      alive.current = false;
+      pending.forEach(clearTimeout);
+      pending.clear();
+    };
+  }, []);
+  useEffect(() => {
+    if (!flash) return undefined;
+    const t = setTimeout(() => setFlash(null), 4000);
+    return () => clearTimeout(t);
+  }, [flash]);
+
+  /** Runs fn after the current overlay has closed and handed focus back. */
+  const later = (fn, ms = 0) => {
+    const t = setTimeout(() => {
+      timers.current.delete(t);
+      if (alive.current) fn();
+    }, ms);
+    timers.current.add(t);
+  };
+  const searchEl = () => document.getElementById(searchId);
+  const codeButton = (code) => tableRef.current?.querySelector(`[data-code="${code}"]`);
+  const actionButton = (code) => tableRef.current?.querySelector(`[aria-label="Aksi untuk ${code}"]`);
+
+  const q = search.trim().toLowerCase();
+  const filters = { q, category, status };
+  const matching = useMemo(() => rows.filter((r) => matches(r, { q, category, status: 'all' })), [rows, q, category]);
   const shown = status === 'all' ? matching : matching.filter((r) => r.active === (status === 'active'));
   const count = (s) => (s === 'all' ? matching.length : matching.filter((r) => r.active === (s === 'active')).length);
+  const filtering = !!q || !!category || status !== 'all';
 
-  const save = (item, isNew) => {
+  // selected rows the filters now hide leave the selection, so bulk actions only touch what is on screen
+  useEffect(() => {
+    setSelected((keys) => {
+      const keep = keys.filter((k) => shown.some((r) => r.code === k));
+      return keep.length === keys.length ? keys : keep;
+    });
+  }, [shown]);
+  const picked = shown.filter((r) => selected.includes(r.code));
+
+  const changeSearch = (v) => {
+    setSearch(v);
+    setPage(1);
+  };
+  const changeCategory = (v) => {
+    setCategory(v);
+    setPage(1);
+  };
+  const changeStatus = (v) => {
+    setStatus(v);
+    setPage(1);
+  };
+  const clearFilters = () => {
+    setSearch('');
+    setCategory(undefined);
+    // the status choice alone may still leave nothing: then show every item
+    if (!rows.some((r) => matches(r, { q: '', category: undefined, status }))) setStatus('all');
+    setPage(1);
+    later(() => searchEl()?.focus());
+  };
+
+  /** Shows one item whatever the filters were: its code in the search, its status picked, then focus on it. */
+  const showItem = (item) => {
+    setSearch(item.code);
+    setCategory(undefined);
+    setStatus(item.active ? 'active' : 'inactive');
+    setPage(1);
+    setFlash(item.code);
+    later(() => codeButton(item.code)?.focus(), 50);
+  };
+
+  const save = async (item, isNew) => {
+    // e.g. POST to the server; a short wait stands in for it
+    await new Promise((r) => setTimeout(r, 600));
+    if (!alive.current) return;
+    if (failSave) throw new Error('Server tidak menjawab.');
     const stamped = { ...item, key: item.code, updatedAt: NOW, updatedBy: COMMON_USER.name };
     setRows((list) => (isNew ? [stamped, ...list] : list.map((r) => (r.code === item.code ? stamped : r))));
     setEditing(null);
-    message.success(isNew ? `${item.code} ditambahkan` : `${item.code} disimpan`);
+    setFlash(item.code);
+    const done = isNew ? `${item.code} ditambahkan` : `${item.code} disimpan`;
+    if (matches(stamped, filters)) {
+      if (isNew) setPage(1);
+      message.success(done);
+      later(() => codeButton(item.code)?.focus(), 50);
+    } else {
+      message.success({ content: `${done}, tetapi tersembunyi oleh filter`, action: { label: 'Lihat', onClick: () => showItem(stamped) } });
+      later(() => searchEl()?.focus(), 50);
+    }
   };
+
+  /** Sets the active state of some items. */
+  const setActive = (codes, active) =>
+    setRows((list) => list.map((x) => (codes.includes(x.code) ? { ...x, active, updatedAt: NOW, updatedBy: COMMON_USER.name } : x)));
 
   const toggleActive = (r) => {
     const deactivate = r.active;
+    // where focus goes afterwards: the same row when it stays in the list, else the next (or previous) row, else the search
+    let focusCode = null;
     Modal.confirm({
       title: deactivate ? `Nonaktifkan ${r.name}?` : `Aktifkan lagi ${r.name}?`,
       content: deactivate
@@ -173,9 +351,16 @@ export default function Demo() {
       cancelText: 'Batal',
       okButtonDanger: deactivate,
       onOk: () => {
-        setRows((list) => list.map((x) => (x.code === r.code ? { ...x, active: !deactivate, updatedAt: NOW, updatedBy: COMMON_USER.name } : x)));
+        if (status === 'all') focusCode = r.code;
+        else {
+          const tr = codeButton(r.code)?.closest('tr');
+          const near = tr?.nextElementSibling?.querySelector('[data-code]') ?? tr?.previousElementSibling?.querySelector('[data-code]');
+          focusCode = near?.getAttribute('data-code') ?? null;
+        }
+        setActive([r.code], !deactivate);
         message.success(deactivate ? `${r.code} dinonaktifkan` : `${r.code} aktif lagi`);
       },
+      afterClose: () => later(() => (focusCode ? actionButton(focusCode) : searchEl())?.focus()),
     });
   };
 
@@ -189,7 +374,16 @@ export default function Demo() {
       synonyms: ['kode', 'kode barang', 'item code', 'sku'],
       validate: (v) => (!CODE_PATTERN.test(v) ? 'Format BRG-1234' : rows.some((r) => r.code === v) ? 'Kode sudah ada di master' : null),
     },
-    { key: 'name', title: 'Nama barang', required: true, width: 200, synonyms: ['nama', 'item name', 'deskripsi'] },
+    {
+      key: 'name',
+      title: 'Nama barang',
+      required: true,
+      unique: true,
+      width: 200,
+      synonyms: ['nama', 'item name', 'deskripsi'],
+      // the same rule as the form: a name already in the master is refused
+      validate: (v) => (rows.some((r) => sameName(r.name, v)) ? 'Nama sudah ada di master' : null),
+    },
     { key: 'category', title: 'Kategori', type: 'select', required: true, width: 150, options: CATEGORIES, synonyms: ['category', 'jenis'] },
     { key: 'unit', title: 'Satuan', type: 'select', required: true, width: 90, options: UNITS, synonyms: ['unit', 'uom'] },
     { key: 'price', title: 'Harga standar', type: 'currency', required: true, min: 1, width: 140, synonyms: ['harga', 'harga (rp)', 'price'] },
@@ -203,7 +397,13 @@ export default function Demo() {
       width: 110,
       sorter: (a, b) => a.code.localeCompare(b.code),
       render: (v, r) => (
-        <button type="button" onClick={() => setEditing({ mode: 'edit', item: r })} className="cursor-pointer font-medium text-primary hover:underline focus-visible:underline dark:text-primary-light" aria-label={`Ubah ${v} ${r.name}`}>
+        <button
+          type="button"
+          data-code={v}
+          onClick={() => setEditing({ mode: 'edit', item: r })}
+          className="cursor-pointer font-medium text-primary hover:underline focus-visible:underline dark:text-primary-light"
+          aria-label={`Ubah ${v} ${r.name}`}
+        >
           {v}
         </button>
       ),
@@ -221,9 +421,9 @@ export default function Demo() {
       ),
     },
     { title: 'Kategori', dataIndex: 'category', hidden: true },
-    { title: 'Satuan', dataIndex: 'unit', width: 80 },
+    { title: 'Satuan', dataIndex: 'unit', width: 80, responsive: ['sm'] },
     { title: 'Harga standar', dataIndex: 'price', align: 'right', width: 140, sorter: (a, b) => a.price - b.price, render: (v) => <span className="tabular-nums">{rupiah(v)}</span>, exportNumFmt: '#,##0' },
-    { title: 'Stok min.', dataIndex: 'minStock', align: 'right', width: 90, render: qty, exportNumFmt: '#,##0' },
+    { title: 'Stok min.', dataIndex: 'minStock', align: 'right', width: 90, render: qty, exportNumFmt: '#,##0', responsive: ['sm'] },
     {
       title: 'Status',
       dataIndex: 'active',
@@ -239,6 +439,7 @@ export default function Demo() {
       title: 'Diubah',
       dataIndex: 'updatedAt',
       width: 170,
+      responsive: ['md'],
       sorter: (a, b) => a.updatedAt - b.updatedAt,
       exportValue: (v) => new Date(v),
       render: (v, r) => (
@@ -258,6 +459,7 @@ export default function Demo() {
       key: 'actions',
       width: 56,
       align: 'center',
+      fixed: 'right',
       exportable: false,
       render: (_, r) => (
         <Dropdown
@@ -283,17 +485,124 @@ export default function Demo() {
     },
   ];
 
+  const pickedActive = picked.filter((r) => r.active);
+  const pickedInactive = picked.filter((r) => !r.active);
+  const bulk = (list, active) => {
+    setActive(
+      list.map((r) => r.code),
+      active
+    );
+    setSelected([]);
+    message.success(active ? `${list.length} barang aktif lagi` : `${list.length} barang dinonaktifkan`);
+  };
+  const bulkActions = [
+    {
+      key: 'export',
+      label: `Ekspor (${picked.length})`,
+      icon: <DownloadIcon />,
+      onClick: async () => {
+        downloadBytes(await writeXlsx([{ name: 'Barang', rows: sheetOf(picked) }]), 'master-barang-terpilih.xlsx');
+        if (alive.current) message.success(`${picked.length} barang diekspor`);
+      },
+    },
+    { key: 'activate', label: `Aktifkan lagi (${pickedInactive.length})`, icon: <PowerIcon />, disabled: !pickedInactive.length, onClick: () => bulk(pickedInactive, true) },
+    {
+      key: 'deactivate',
+      label: `Nonaktifkan (${pickedActive.length})`,
+      icon: <PowerIcon />,
+      danger: true,
+      disabled: !pickedActive.length,
+      confirm: {
+        title: `Nonaktifkan ${pickedActive.length} barang?`,
+        description: 'Barang ini tidak bisa dipilih lagi di PR dan PO baru. Dokumen lama tidak berubah.',
+        okText: 'Nonaktifkan',
+      },
+      onClick: () => bulk(pickedActive, false),
+    },
+  ];
+
+  const openAdd = () => setEditing({ mode: 'add' });
+  const openImport = () => setImporting(true);
+  const closeImport = () => {
+    setImporting(false);
+    setImportDirty(false);
+  };
+
+  // the master is empty, or the filters leave nothing: two different ways out
+  const emptyState =
+    shown.length > 0 ? null : rows.length === 0 ? (
+      <Empty description="Belum ada barang. Tambahkan barang pertama, atau impor daftar barang dari Excel.">
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button type="primary" icon={<PlusIcon />} onClick={openAdd}>
+            Tambah barang
+          </Button>
+          <Button icon={<FileSpreadsheetIcon />} onClick={openImport}>
+            Impor Excel
+          </Button>
+        </div>
+      </Empty>
+    ) : (
+      <Empty
+        description={
+          q
+            ? `Tidak ada barang${STATUS_WORD[status] ? ` ${STATUS_WORD[status]}` : ''}${category ? ` di kategori ${category}` : ''} untuk «${search.trim()}»`
+            : `Tidak ada barang${STATUS_WORD[status] ? ` ${STATUS_WORD[status]}` : ''}${category ? ` di kategori ${category}` : ''}`
+        }
+      >
+        {filtering && <Button onClick={clearFilters}>Hapus filter</Button>}
+      </Empty>
+    );
+
+  const previewMaster = (v) => {
+    if (v === 'empty') {
+      stash.current = rows;
+      setRows([]);
+    } else setRows((cur) => (cur.length ? cur : (stash.current ?? ITEMS)));
+    setSelected([]);
+    setPage(1);
+  };
+
   return (
     <ConfigProvider locale={idID}>
       <CommonShell active="master-items" title="Master barang" breadcrumb={[{ title: 'Master data', href: '#' }, { title: 'Barang' }]}>
+        {/* Preview only: remove this bar in your app */}
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-dashed border-black/15 px-3 py-2 text-sm dark:border-white/20">
+          <span className="text-ink/65 dark:text-ink-dark/65">Pratinjau</span>
+          <span className="flex items-center gap-2">
+            <span id={`${previewId}-state`}>Keadaan</span>
+            <Segmented
+              size="small"
+              aria-labelledby={`${previewId}-state`}
+              options={[
+                { label: 'Berisi data', value: 'data' },
+                { label: 'Master kosong', value: 'empty' },
+              ]}
+              value={rows.length ? 'data' : 'empty'}
+              onChange={previewMaster}
+            />
+          </span>
+          <Checkbox checked={failSave} onChange={(e) => setFailSave(e.target.checked)}>
+            Simulasi: server gagal saat simpan
+          </Checkbox>
+        </div>
+
         <Card>
           <div className="flex flex-wrap items-center gap-3">
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} prefix={<SearchIcon />} allowClear placeholder="Cari kode atau nama barang" aria-label="Cari kode atau nama barang" className="w-full sm:w-64" />
-            <Select value={category} onChange={setCategory} allowClear placeholder="Semua kategori" aria-label="Kategori" options={CATEGORIES.map(option)} className="w-full sm:w-52" />
+            <Input
+              id={searchId}
+              value={search}
+              onChange={(e) => changeSearch(e.target.value)}
+              prefix={<SearchIcon />}
+              allowClear
+              placeholder="Cari kode atau nama barang"
+              aria-label="Cari kode atau nama barang"
+              className="w-full sm:w-64"
+            />
+            <Select value={category} onChange={changeCategory} allowClear placeholder="Semua kategori" aria-label="Kategori" options={CATEGORIES.map(option)} className="w-full sm:w-52" />
             <Radio.Group
               optionType="button"
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
+              onChange={(e) => changeStatus(e.target.value)}
               aria-label="Status barang"
               options={[
                 { label: `Aktif (${count('active')})`, value: 'active' },
@@ -302,45 +611,81 @@ export default function Demo() {
               ]}
             />
             <span className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
-              <Button icon={<FileSpreadsheetIcon />} onClick={() => setImporting(true)}>
+              <Button icon={<FileSpreadsheetIcon />} onClick={openImport}>
                 Impor Excel
               </Button>
-              <Button type="primary" icon={<PlusIcon />} onClick={() => setEditing({ mode: 'add' })}>
+              <Button type="primary" icon={<PlusIcon />} onClick={openAdd}>
                 Tambah barang
               </Button>
             </span>
           </div>
 
-          <Table
-            className="mt-4"
-            rowKey="code"
-            dataSource={shown}
-            columns={columns}
-            pagination={{ pageSize: 10, showTotal: (t) => `${t} barang` }}
-            scroll={{ x: 'max-content' }}
-            size="middle"
-            exportable={{ filename: 'master-barang', formats: ['xlsx', 'csv'], sheetName: 'Barang', separator: ';' }}
-            locale={{ emptyText: 'Tidak ada barang yang cocok' }}
-            aria-label="Daftar barang"
-          />
+          {emptyState ? (
+            <div className="mt-4 py-8" role="status">
+              {emptyState}
+            </div>
+          ) : (
+            <div ref={tableRef}>
+              <Table
+                className="mt-4"
+                rowKey="code"
+                dataSource={shown}
+                columns={columns}
+                pagination={{ pageSize: PAGE_SIZE, current: page, onChange: setPage, showTotal: (t) => `${t} barang` }}
+                rowSelection={{ selectedRowKeys: selected, onChange: setSelected, getRowLabel: (r) => `${r.code} ${r.name}`, actions: bulkActions }}
+                rowClassName={(r) => (r.code === flash ? 'bg-primary/10 dark:bg-primary/20' : '')}
+                scroll={{ x: 'max-content' }}
+                size="middle"
+                exportable={{ filename: 'master-barang', formats: ['xlsx', 'csv'], sheetName: 'Barang', separator: ';' }}
+                aria-label="Daftar barang"
+              />
+            </div>
+          )}
         </Card>
 
         <ItemDrawer editing={editing} rows={rows} onClose={() => setEditing(null)} onSave={save} />
 
-        <Modal open={importing} title="Impor barang dari Excel" width={960} footer={null} onCancel={() => setImporting(false)} destroyOnHidden>
-          <ImportWizard
-            fields={importFields}
-            templateRows={[{ code: 'BRG-2001', name: 'Contoh nama barang', category: 'ATK', unit: 'Pcs', price: 25000, minStock: 10 }]}
-            templateName="template-master-barang"
-            gridHeight={300}
-            onImport={async (list) => {
-              // e.g. POST to the server; a short wait stands in for it
-              await new Promise((r) => setTimeout(r, 600));
-              const added = list.map((r) => ({ ...r, key: r.code, minStock: r.minStock ?? 0, description: '', active: true, updatedAt: NOW, updatedBy: COMMON_USER.name }));
-              setRows((current) => [...added, ...current]);
-              message.success(`${added.length} barang diimpor`);
+        <Modal
+          open={importing}
+          title="Impor barang dari Excel"
+          width={960}
+          footer={null}
+          dirty={importDirty}
+          locale={{ discardTitle: 'Buang impor ini?', discardContent: 'Pencocokan kolom dan sel yang sudah Anda perbaiki akan hilang.', discardOk: 'Buang', discardCancel: 'Lanjut mengimpor' }}
+          onCancel={closeImport}
+          destroyOnHidden
+        >
+          {/* a chosen or dropped file starts work that closing the modal would throw away */}
+          <div
+            onChangeCapture={(e) => {
+              if (e.target instanceof HTMLInputElement && e.target.type === 'file' && e.target.files?.length) setImportDirty(true);
             }}
-          />
+            onDropCapture={(e) => {
+              if (e.dataTransfer?.files?.length) setImportDirty(true);
+            }}
+          >
+            <ImportWizard
+              fields={importFields}
+              templateRows={[{ code: 'BRG-2001', name: 'Contoh nama barang', category: 'ATK', unit: 'Pcs', price: 25000, minStock: 10 }]}
+              templateName="template-master-barang"
+              gridHeight={300}
+              onImport={async (list) => {
+                // e.g. POST to the server; a short wait stands in for it
+                await new Promise((r) => setTimeout(r, 600));
+                if (!alive.current) return;
+                const added = list.map((r) => ({ ...r, key: r.code, minStock: r.minStock ?? 0, description: '', active: true, updatedAt: NOW, updatedBy: COMMON_USER.name }));
+                setRows((current) => [...added, ...current]);
+                setImportDirty(false);
+                setPage(1);
+                message.success(`${added.length} barang diimpor`);
+              }}
+              resultExtra={
+                <Button type="primary" onClick={closeImport}>
+                  Lihat daftar barang
+                </Button>
+              }
+            />
+          </div>
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-xs text-ink/65 dark:border-line-dark dark:text-ink-dark/65">
             Belum punya file? Coba dengan contoh berisi beberapa baris bermasalah:
             <Button size="small" icon={<DownloadIcon />} onClick={async () => downloadBytes(await writeXlsx([{ name: 'Barang', rows: sampleRows() }]), 'contoh-barang.xlsx')}>

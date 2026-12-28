@@ -14,13 +14,13 @@ export const LOCATIONS = ['Kantor Pusat', 'Cabang Jakarta', 'Cabang Surabaya'];
 /** National holidays and collective leave in the sample period: not counted as leave days. */
 export const HOLIDAYS = { '2026-12-24': 'Cuti bersama Natal', '2026-12-25': 'Hari Raya Natal', '2027-01-01': 'Tahun Baru' };
 
-/** Leave types: color (Tag and Calendar), whether the annual balance is used, and whether a doctor's note is needed. */
+/** Leave types: color (Tag and Calendar; unpaid leave is purple so it never looks like an undecided grey request), whether the annual balance is used, whether a doctor's note is needed, and noticeDays (filed at least that many days ahead). */
 export const LEAVE_TYPES = {
   Tahunan: { color: 'primary', balance: true, note: 'Memotong saldo cuti tahunan (12 hari per tahun).' },
   Sakit: { color: 'warning', balance: false, attachment: true, note: 'Wajib surat dokter bila lebih dari 1 hari kerja.' },
   'Alasan penting': { color: 'info', balance: false, max: 3, note: 'Pernikahan, kelahiran anak, atau keluarga berduka; maks. 3 hari.' },
-  Melahirkan: { color: 'success', balance: false, max: 65, note: 'Hingga 3 bulan sesuai ketentuan; ajukan paling lambat 30 hari sebelumnya.' },
-  'Tanpa upah': { color: 'default', balance: false, note: 'Gaji dipotong sesuai jumlah hari kerja.' },
+  Melahirkan: { color: 'success', balance: false, max: 65, noticeDays: 30, note: 'Hingga 3 bulan sesuai ketentuan; ajukan paling lambat 30 hari sebelumnya.' },
+  'Tanpa upah': { color: '#7c3aed', balance: false, note: 'Gaji dipotong sesuai jumlah hari kerja.' },
 };
 export const LEAVE_TYPE_OPTIONS = Object.keys(LEAVE_TYPES).map((t) => ({ label: `Cuti ${t.toLowerCase()}`, value: t }));
 export const ANNUAL_QUOTA = 12;
@@ -111,16 +111,18 @@ const PLAN = [
   [11, 'Tahunan', 13, 4, 'Dibatalkan'],
   [12, 'Tahunan', -8, 2, 'Disetujui'],
   [0, 'Sakit', -30, 1, 'Disetujui'],
+  [2, 'Tahunan', 31, 3, 'Menunggu'],
 ];
 
-export const LEAVES = PLAN.map(([e, type, offset, length, status], i) => {
-  const emp = EMPLOYEES[e];
+// approval is due 2 working days after submitting; the sample counts it as 48 hours
+const leaveOf = (emp, type, offset, length, status, i, delegate) => {
   const start = addDays(TODAY, offset);
   const end = addDays(start, length - 1);
   const submitted = NOW - (((i * 7) % 5) + 1) * 11 * HOUR;
+  const number = `CT-2026-${String(318 - i).padStart(4, '0')}`;
   return {
-    key: `CT-2026-${String(318 - i).padStart(4, '0')}`,
-    number: `CT-2026-${String(318 - i).padStart(4, '0')}`,
+    key: number,
+    number,
     employee: emp.name,
     department: emp.department,
     position: emp.position,
@@ -129,14 +131,56 @@ export const LEAVES = PLAN.map(([e, type, offset, length, status], i) => {
     end,
     days: workingDays(start, end),
     balance: ANNUAL_QUOTA - emp.used,
-    delegate: EMPLOYEES[(e + 5) % EMPLOYEES.length].name,
+    delegate,
     reason: REASONS[type][i % REASONS[type].length],
     submitted,
-    // approval is due 2 working days after submitting
     deadline: submitted + 48 * HOUR,
     status,
   };
-});
+};
+
+export const LEAVES = PLAN.map(([e, type, offset, length, status], i) => leaveOf(EMPLOYEES[e], type, offset, length, status, i, EMPLOYEES[(e + 5) % EMPLOYEES.length].name));
+
+/** The signed-in HR manager who decides the requests on the leave list (not one of EMPLOYEES, so never in LEAVES). */
+export const HR_SELF = { name: 'Ratna Susanti', department: 'SDM', position: 'Manajer SDM', used: 3 };
+/** The HR manager's own requests ("Pengajuan saya"); someone else decides them. */
+export const MY_LEAVES = [
+  leaveOf(HR_SELF, 'Tahunan', 10, 3, 'Menunggu', 30, 'Siti Rahmawati'),
+  leaveOf(HR_SELF, 'Tahunan', 38, 5, 'Disetujui', 31, 'Rizky Hidayat'),
+  leaveOf(HR_SELF, 'Sakit', -25, 1, 'Disetujui', 32, 'Siti Rahmawati'),
+];
+
+/** Number of requests still waiting for a decision. */
+export const pendingCount = (leaves = LEAVES) => leaves.filter((l) => l.status === 'Menunggu').length;
+
+/** True when the leave covers at least one day from `from` to `to` ('YYYY-MM-DD', both included). */
+export const overlapsPeriod = (leave, from, to) => leave.start <= to && leave.end >= from;
+
+/** Other people of the same department on approved or waiting leave on one of this leave's working days. */
+export const teamOverlap = (leaves, leave) => {
+  const days = datesBetween(leave.start, leave.end).filter(isWorkingDay);
+  return leaves.filter(
+    (o) =>
+      o.key !== leave.key &&
+      o.employee !== leave.employee &&
+      o.department === leave.department &&
+      (o.status === 'Disetujui' || o.status === 'Menunggu') &&
+      days.some((d) => o.start <= d && o.end >= d)
+  );
+};
+
+/**
+ * Annual-leave days the same person already holds in other requests: waiting, or approved but not taken yet
+ * (start today or later). The balance (`balance`) only counts leave already taken.
+ */
+export const reservedDays = (leaves, leave) =>
+  leaves
+    .filter((o) => o.key !== leave.key && o.employee === leave.employee && LEAVE_TYPES[o.type].balance && (o.status === 'Menunggu' || o.status === 'Disetujui') && o.start >= TODAY)
+    .reduce((sum, o) => sum + o.days, 0);
+
+/** Annual balance left after the person's other waiting and approved-but-not-taken requests. */
+export const availableBalance = (name, leaves = LEAVES) =>
+  balanceOf(name) - leaves.filter((o) => o.employee === name && LEAVE_TYPES[o.type].balance && (o.status === 'Menunggu' || o.status === 'Disetujui') && o.start >= TODAY).reduce((sum, o) => sum + o.days, 0);
 
 /** Approval chains for leave: by leave type (type) and number of working days (amount). */
 export const LEAVE_MATRIX = {
@@ -212,4 +256,5 @@ export const ATTENDANCE_BY_WEEK = WEEKS.flatMap((week, i) =>
 );
 /** Today's check-ins: present on time, late, on leave, absent without notice, remote. */
 export const ATTENDANCE_TODAY = { onTime: 133, late: 9, leave: 4, absent: 2, remote: 20 };
-export const DAILY_ATTENDANCE = [95.2, 96.1, 94.8, 95.7, 96.3, 95.9, 96.8, 96.2, 95.4, 96.5, 96.9, 97.1];
+// the last day is today: equals ATTENDANCE_TODAY's rate (present / HEADCOUNT)
+export const DAILY_ATTENDANCE = [95.2, 96.1, 94.8, 95.7, 96.3, 95.9, 96.8, 96.2, 95.4, 96.5, 96.9, 96.4];

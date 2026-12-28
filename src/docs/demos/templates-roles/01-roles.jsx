@@ -1,11 +1,12 @@
 /**
  * title: Pengguna & hak akses
  * title.en: Users & permissions
- * description: Halaman administrasi siap salin dengan dua Tabs. Pengguna: pencarian, filter peran dan status, Table berisi pengguna dengan peran (Tag), departemen, status (aktif, diundang, nonaktif), dan waktu terakhir masuk, serta menu per baris untuk ganti peran, kirim ulang undangan, dan nonaktifkan dengan konfirmasi. Tombol Undang pengguna membuka Modal berisi Form (email wajib, belum terdaftar, dan berformat benar; peran dan departemen wajib). Peran & hak akses: daftar peran di kiri, lalu matriks modul × aksi (lihat, buat, ubah, hapus, setujui) dengan Checkbox; setiap sel bisa diklik penuh, kolom dan baris punya centang semua (indeterminate bila sebagian), aksi selain lihat otomatis mencentang lihat, dan aksi yang tidak berlaku untuk modul itu ditandai strip. Perubahan disimpan per peran dengan Simpan / Batalkan; peran Administrator terkunci. Bingkai aplikasi memakai templates-shared/_shell.jsx dengan menu dari templates-common-shared/_menu.jsx.
- * description.en: A ready-to-copy admin page with two Tabs. Users: search, role and status filters, a Table of users with their role (Tag), department, status (active, invited, inactive) and last sign-in, and a row menu to change the role, resend the invitation, and deactivate with a confirmation. The Invite user button opens a Modal with a Form (email required, not registered yet and well formed; role and department required). Roles & permissions: the roles on the left, then a module × action matrix (view, create, edit, delete, approve) with Checkboxes; every cell is fully clickable, columns and rows have a select-all (indeterminate when partly checked), actions other than view tick view for you, and actions that do not apply to a module show a dash. Changes are saved per role with Save / Discard; the Administrator role is locked. The app frame uses templates-shared/_shell.jsx with the menu from templates-common-shared/_menu.jsx.
+ * description: Halaman administrasi siap salin dengan dua Tabs. Pengguna: pencarian, filter peran dan status, Table berisi pengguna dengan peran (Tag), departemen, status (aktif, diundang, nonaktif), dan waktu terakhir masuk, serta menu per baris untuk ganti peran, kirim ulang undangan, dan nonaktifkan dengan konfirmasi; item yang tidak bisa dipakai menyebut alasannya. Ganti peran menyebut hak yang didapat dan memperingatkan bila hak berisiko bertambah (misalnya menjadi Administrator); sesudahnya ada Urungkan. Tombol Undang pengguna membuka Modal berisi Form (email wajib, belum terdaftar, dan berformat benar; peran dan departemen wajib). Peran & hak akses: daftar peran di kiri (Select di layar sempit), jumlah anggota yang membuka tab Pengguna tersaring, catatan siapa yang terakhir mengubah, lalu matriks modul × aksi (lihat, buat, ubah, hapus, setujui) dengan Checkbox; setiap sel bisa diklik penuh, kolom dan baris punya centang semua, aksi selain lihat otomatis mencentang lihat, aksi yang tidak berlaku ditandai strip, dan hak berisiko (hapus, setujui, dan pengaturan pengguna) diberi tanda peringatan. Simpan meringkas hak yang ditambah dan dicabut serta jumlah pengguna terdampak, bisa gagal dengan Coba lagi tanpa kehilangan perubahan, dan bisa diurungkan; Buang perubahan mengembalikan isian. Pindah halaman lewat menu atau remah selagi ada perubahan menanyakan Simpan / Buang / Tetap di sini. Peran Administrator terkunci. Bingkai aplikasi memakai templates-shared/_shell.jsx dengan menu dari templates-common-shared/_menu.jsx.
+ * description.en: A ready-to-copy admin page with two Tabs. Users: search, role and status filters, a Table of users with their role (Tag), department, status (active, invited, inactive) and last sign-in, and a row menu to change the role, resend the invitation, and deactivate with a confirmation; items that cannot be used say why. Changing a role lists the rights gained and warns when risky rights are added (for example becoming Administrator); afterwards there is Undo. The Invite user button opens a Modal with a Form (email required, not registered yet and well formed; role and department required). Roles & permissions: the roles on the left (a Select on narrow screens), a member count that opens the Users tab filtered, a note of who changed the role last, then a module × action matrix (view, create, edit, delete, approve) with Checkboxes; every cell is fully clickable, columns and rows have a select-all, actions other than view tick view for you, actions that do not apply show a dash, and risky rights (delete, approve, and user management) carry a warning mark. Save sums up the rights added and removed and how many users are affected, can fail with Try again without losing the changes, and can be undone; Discard changes resets the edits. Leaving through the menu or the breadcrumb while there are changes asks Save / Discard / Stay here. The Administrator role is locked. The app frame uses templates-shared/_shell.jsx with the menu from templates-common-shared/_menu.jsx.
  * iframe: 900
+ * control: keadaan = normal* | memuat | gagal memuat | gagal simpan
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Avatar,
@@ -16,6 +17,7 @@ import {
   Dropdown,
   EllipsisIcon,
   Form,
+  HistoryIcon,
   Input,
   LockIcon,
   MailIcon,
@@ -27,6 +29,7 @@ import {
   Table,
   Tabs,
   Tag,
+  TriangleAlertIcon,
   UserCogIcon,
   UserPlusIcon,
   UsersIcon,
@@ -35,13 +38,82 @@ import {
   message,
 } from '@/components';
 import { CommonShell, COMMON_USER } from '../templates-common-shared/_menu.jsx';
-import { ACTIONS, DEPARTMENTS, MODULES, NOW, PERMISSIONS, ROLES, USERS, USER_STATUSES, formatDateTime } from '../templates-common-shared/_data.js';
+import { ACTIONS, DAY, DEPARTMENTS, HOUR, MODULES, NOW, PERMISSIONS, ROLES, USERS, USER_STATUSES, formatDateTime } from '../templates-common-shared/_data.js';
 
 const roleOf = (key) => ROLES.find((r) => r.key === key);
 const roleOptions = ROLES.map((r) => ({ label: r.label, value: r.key }));
 const option = (v) => ({ label: v, value: v });
 const clone = (perms) => JSON.parse(JSON.stringify(perms));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const actionLabel = (key) => ACTIONS.find((a) => a.key === key).label;
+const LINK = 'font-medium text-primary-strong hover:underline dark:text-primary-light';
+const MUTED = 'text-ink/65 dark:text-ink-dark/65';
+
+/** Rights that can do harm: deleting, approving, and anything on users and rights (it can give access to yourself). */
+const isRisky = (moduleKey, action) => action === 'delete' || action === 'approve' || moduleKey === 'users';
+const RISK_TEXT = 'Hak berisiko: menghapus data, menyetujui dokumen, dan semua aksi pada Pengguna & hak akses (bisa memberi akses ke diri sendiri).';
+
+/** Rights added and removed between two permission sets of one role. */
+function diff(before, after) {
+  const added = [];
+  const removed = [];
+  for (const m of MODULES) {
+    for (const a of m.actions) {
+      const was = before[m.key].includes(a);
+      const now = after[m.key].includes(a);
+      if (now && !was) added.push({ module: m, action: a });
+      if (was && !now) removed.push({ module: m, action: a });
+    }
+  }
+  return { added, removed };
+}
+
+/** Rights grouped per module: "Purchase Request: Hapus, Setujui", with a warning mark on the risky ones. */
+function RightsList({ items }) {
+  const groups = MODULES.map((m) => ({ module: m, actions: items.filter((i) => i.module.key === m.key).map((i) => i.action) })).filter((g) => g.actions.length);
+  return (
+    <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">
+      {groups.map(({ module: m, actions }) => (
+        <li key={m.key}>
+          <span className="font-medium">{m.label}:</span>{' '}
+          {actions.map((a, i) => (
+            <span key={a}>
+              {i > 0 && ', '}
+              {actionLabel(a)}
+              {isRisky(m.key, a) && <RiskMark />}
+            </span>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Warning mark of a risky right; screen readers hear "(berisiko)". */
+function RiskMark({ className = '' }) {
+  return (
+    <span className={`inline-flex align-middle text-amber-700 dark:text-amber-400 ${className}`}>
+      <TriangleAlertIcon className="ml-0.5 size-3.5" aria-hidden="true" />
+      <span className="sr-only"> (berisiko)</span>
+    </span>
+  );
+}
+
+/** A link to another page. In your app use your router link with the same address; here a click only says where it goes. */
+function Go({ to, what, children }) {
+  return (
+    <a
+      href={to}
+      className={`inline-flex items-center gap-1 ${LINK}`}
+      onClick={(e) => {
+        e.preventDefault();
+        message.info(`Di aplikasi Anda, tautan ini membuka ${what}`);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
 
 /** Rough "time since" text for the last sign-in. */
 function since(t) {
@@ -54,13 +126,14 @@ function since(t) {
 }
 
 /** ---------- Users tab ---------- */
-function UsersTab({ users, setUsers }) {
+function UsersTab({ users, setUsers, role, setRole, rights }) {
   const [search, setSearch] = useState('');
-  const [role, setRole] = useState();
   const [status, setStatus] = useState();
   const [inviting, setInviting] = useState(false);
+  const [inviteDirty, setInviteDirty] = useState(false);
   const [inviteRole, setInviteRole] = useState('purchasing');
   const [changing, setChanging] = useState(null); // user whose role is being changed
+  const [nextRole, setNextRole] = useState(null);
   const [inviteForm] = Form.useForm();
   const [roleForm] = Form.useForm();
 
@@ -85,6 +158,15 @@ function UsersTab({ users, setUsers }) {
     });
   };
 
+  const openRoleChange = (u) => {
+    setNextRole(u.role);
+    setChanging(u);
+  };
+  // what the person gains or loses with the role picked in the dialog
+  const roleChange = changing && nextRole && nextRole !== changing.role ? diff(rights[changing.role], rights[nextRole]) : null;
+  const riskyGain = roleChange ? roleChange.added.filter((i) => isRisky(i.module.key, i.action)) : [];
+  const toAdmin = nextRole === 'admin' && changing?.role !== 'admin';
+
   const columns = [
     {
       title: 'Pengguna',
@@ -99,9 +181,9 @@ function UsersTab({ users, setUsers }) {
           <span className="min-w-0">
             <span className="block truncate font-medium">
               {name}
-              {name === COMMON_USER.name && <span className="font-normal text-ink/65 dark:text-ink-dark/65"> (Anda)</span>}
+              {name === COMMON_USER.name && <span className={`font-normal ${MUTED}`}> (Anda)</span>}
             </span>
-            <span className="block truncate text-xs text-ink/65 dark:text-ink-dark/65">{u.email}</span>
+            <span className={`block truncate text-xs ${MUTED}`}>{u.email}</span>
           </span>
         </span>
       ),
@@ -109,33 +191,38 @@ function UsersTab({ users, setUsers }) {
     { title: 'Peran', dataIndex: 'role', width: 150, render: (r) => <Tag color={roleOf(r).color}>{roleOf(r).label}</Tag> },
     { title: 'Departemen', dataIndex: 'department', width: 120 },
     { title: 'Status', dataIndex: 'status', width: 110, render: (s) => <Tag variant="dot" color={USER_STATUSES[s].color}>{USER_STATUSES[s].label}</Tag> },
-    { title: 'Terakhir masuk', dataIndex: 'lastLogin', width: 140, sorter: (a, b) => (a.lastLogin ?? 0) - (b.lastLogin ?? 0), render: (t) => <span className={t ? '' : 'text-ink/65 dark:text-ink-dark/65'}>{since(t)}</span> },
+    { title: 'Terakhir masuk', dataIndex: 'lastLogin', width: 140, sorter: (a, b) => (a.lastLogin ?? 0) - (b.lastLogin ?? 0), render: (t) => <span className={t ? '' : MUTED}>{since(t)}</span> },
     {
       title: <span className="sr-only">Aksi</span>,
       key: 'actions',
       width: 56,
       align: 'center',
-      render: (_, u) => (
-        <Dropdown
-          trigger={['click']}
-          placement="bottomRight"
-          menu={{
-            items: [
-              { key: 'role', label: 'Ganti peran', icon: <UserCogIcon />, disabled: u.name === COMMON_USER.name },
-              { key: 'resend', label: 'Kirim ulang undangan', icon: <MailIcon />, disabled: u.status !== 'invited' },
-              { type: 'divider' },
-              u.status === 'inactive' ? { key: 'toggle', label: 'Aktifkan lagi', icon: <PowerIcon /> } : { key: 'toggle', label: 'Nonaktifkan', icon: <PowerIcon />, danger: true, disabled: u.name === COMMON_USER.name },
-            ],
-            onClick: ({ key }) => {
-              if (key === 'role') setChanging(u);
-              if (key === 'resend') message.success(`Undangan dikirim ulang ke ${u.email}`);
-              if (key === 'toggle') toggle(u);
-            },
-          }}
-        >
-          <Button type="text" size="small" icon={<EllipsisIcon />} aria-label={`Aksi untuk ${u.name}`} />
-        </Dropdown>
-      ),
+      render: (_, u) => {
+        const self = u.name === COMMON_USER.name;
+        return (
+          <Dropdown
+            trigger={['click']}
+            placement="bottomRight"
+            menu={{
+              items: [
+                { key: 'role', label: 'Ganti peran', icon: <UserCogIcon />, disabled: self, disabledReason: 'Anda tidak bisa mengubah peran sendiri' },
+                { key: 'resend', label: 'Kirim ulang undangan', icon: <MailIcon />, disabled: u.status !== 'invited', disabledReason: 'Hanya untuk pengguna yang belum menerima undangan' },
+                { type: 'divider' },
+                u.status === 'inactive'
+                  ? { key: 'toggle', label: 'Aktifkan lagi', icon: <PowerIcon /> }
+                  : { key: 'toggle', label: 'Nonaktifkan', icon: <PowerIcon />, danger: true, disabled: self, disabledReason: 'Anda tidak bisa menonaktifkan akun sendiri' },
+              ],
+              onClick: ({ key }) => {
+                if (key === 'role') openRoleChange(u);
+                if (key === 'resend') message.success(`Undangan dikirim ulang ke ${u.email}`);
+                if (key === 'toggle') toggle(u);
+              },
+            }}
+          >
+            <Button type="text" size="small" icon={<EllipsisIcon />} aria-label={`Aksi untuk ${u.name}`} />
+          </Dropdown>
+        );
+      },
     },
   ];
 
@@ -151,6 +238,7 @@ function UsersTab({ users, setUsers }) {
           className="sm:ml-auto"
           onClick={() => {
             setInviteRole('purchasing');
+            setInviteDirty(false);
             setInviting(true);
           }}
         >
@@ -169,12 +257,15 @@ function UsersTab({ users, setUsers }) {
         locale={{ emptyText: 'Tidak ada pengguna yang cocok' }}
       />
 
-      <Modal open={inviting} title="Undang pengguna baru" okText="Kirim undangan" cancelText="Batal" onOk={() => inviteForm.submit()} onCancel={() => setInviting(false)} destroyOnHidden>
+      <Modal open={inviting} dirty={inviteDirty} title="Undang pengguna baru" okText="Kirim undangan" cancelText="Batal" onOk={() => inviteForm.submit()} onCancel={() => setInviting(false)} destroyOnHidden>
         <Form
           form={inviteForm}
           layout="vertical"
           initialValues={{ role: 'purchasing' }}
-          onValuesChange={(changed) => 'role' in changed && setInviteRole(changed.role)}
+          onValuesChange={(changed) => {
+            setInviteDirty(true);
+            if ('role' in changed) setInviteRole(changed.role);
+          }}
           onFinish={(v) => {
             setUsers((list) => [{ key: `U-${String(list.length + 1).padStart(3, '0')}`, name: v.name.trim(), email: v.email.trim().toLowerCase(), role: v.role, department: v.department, status: 'invited', lastLogin: null }, ...list]);
             setInviting(false);
@@ -203,25 +294,76 @@ function UsersTab({ users, setUsers }) {
               <Select options={DEPARTMENTS.map(option)} placeholder="Pilih departemen" />
             </Form.Item>
           </div>
-          {roleOf(inviteRole) && <Alert type="info" showIcon message={`${roleOf(inviteRole).label}: ${roleOf(inviteRole).description}`} description="Tautan undangan berlaku 7 hari." />}
+          {roleOf(inviteRole) && (
+            <Alert
+              type={inviteRole === 'admin' ? 'warning' : 'info'}
+              showIcon
+              message={`${roleOf(inviteRole).label}: ${roleOf(inviteRole).description}`}
+              description={inviteRole === 'admin' ? 'Peran ini bisa mengatur semua pengguna dan hak akses. Tautan undangan berlaku 7 hari.' : 'Tautan undangan berlaku 7 hari.'}
+            />
+          )}
         </Form>
       </Modal>
 
-      <Modal open={!!changing} title={`Ganti peran ${changing?.name ?? ''}`} okText="Simpan" cancelText="Batal" onOk={() => roleForm.submit()} onCancel={() => setChanging(null)} destroyOnHidden>
+      <Modal
+        open={!!changing}
+        dirty={!!roleChange}
+        title={`Ganti peran ${changing?.name ?? ''}`}
+        okText={toAdmin ? 'Jadikan Administrator' : 'Simpan'}
+        okButtonProps={{ danger: riskyGain.length > 0 }}
+        cancelText="Batal"
+        onOk={() => roleForm.submit()}
+        onCancel={() => setChanging(null)}
+        destroyOnHidden
+      >
         {changing && (
           <Form
             form={roleForm}
             layout="vertical"
             initialValues={{ role: changing.role }}
+            onValuesChange={(changed) => 'role' in changed && setNextRole(changed.role)}
             onFinish={(v) => {
-              patch(changing.key, { role: v.role });
-              message.success(`${changing.name} sekarang ${roleOf(v.role).label}`);
+              const u = changing;
+              const before = u.role;
               setChanging(null);
+              if (v.role === before) return;
+              patch(u.key, { role: v.role });
+              message.success({
+                content: `${u.name} sekarang ${roleOf(v.role).label}`,
+                action: {
+                  label: 'Urungkan',
+                  onClick: () => {
+                    patch(u.key, { role: before });
+                    message.info(`${u.name} kembali menjadi ${roleOf(before).label}`);
+                  },
+                },
+              });
             }}
           >
             <Form.Item name="role" label="Peran baru" extra="Hak akses berubah saat pengguna membuka halaman berikutnya." rules={[{ required: true, message: 'Pilih peran' }]}>
               <Select options={roleOptions} />
             </Form.Item>
+            {roleChange && (riskyGain.length > 0 || toAdmin) && (
+              <Alert
+                type="warning"
+                showIcon
+                message={toAdmin ? `${changing.name} akan bisa mengatur semua pengguna dan hak akses, termasuk menaikkan hak dirinya sendiri.` : `${changing.name} mendapat hak berisiko.`}
+                description={
+                  <>
+                    <p>Hak yang didapat ({roleChange.added.length}):</p>
+                    <RightsList items={roleChange.added} />
+                  </>
+                }
+              />
+            )}
+            {roleChange && !riskyGain.length && !toAdmin && (
+              <Alert
+                type="info"
+                showIcon
+                message={`${roleChange.added.length} hak ditambah, ${roleChange.removed.length} hak dicabut.`}
+                description={roleChange.added.length > 0 && <RightsList items={roleChange.added} />}
+              />
+            )}
           </Form>
         )}
       </Modal>
@@ -243,16 +385,26 @@ function CheckCell({ checked, indeterminate, disabled, onChange, label }) {
   );
 }
 
+/** Who changed each role last (the audit log has the details). */
+const FIRST_CHANGES = {
+  admin: { by: 'Rizky Maulana', at: NOW - 41 * DAY },
+  manager: { by: 'Hana Puspita', at: NOW - 12 * DAY - 3 * HOUR },
+  purchasing: { by: 'Hana Puspita', at: NOW - 2 * DAY - 5 * HOUR },
+  warehouse: { by: 'Rizky Maulana', at: NOW - 20 * DAY },
+  finance: { by: 'Hana Puspita', at: NOW - 6 * DAY - 2 * HOUR },
+  auditor: { by: 'Rizky Maulana', at: NOW - 60 * DAY },
+};
+
 /** ---------- Roles & permissions tab ---------- */
-function RolesTab({ users }) {
-  const [saved, setSaved] = useState(() => clone(PERMISSIONS));
-  const [draft, setDraft] = useState(() => clone(PERMISSIONS));
+function RolesTab({ users, saved, draft, setDraft, changes: lastChanges, load, onRetryLoad, onSave, onShowMembers }) {
   const [roleKey, setRoleKey] = useState('purchasing');
   const role = roleOf(roleKey);
   const perms = draft[roleKey];
   const locked = !!role.locked;
   const dirty = !same(perms, saved[roleKey]);
   const changes = MODULES.reduce((n, m) => n + ACTIONS.filter((a) => perms[m.key].includes(a.key) !== saved[roleKey][m.key].includes(a.key)).length, 0);
+  const memberCount = (key) => users.filter((u) => u.role === key && u.status !== 'inactive').length;
+  const last = lastChanges[roleKey];
 
   /** Set one action of one module, keeping "view" consistent with the rest. */
   const setAction = (list, mod, action, on) => {
@@ -271,27 +423,43 @@ function RolesTab({ users }) {
     const n = mods.filter((m) => perms[m.key].includes(action)).length;
     return { checked: n === mods.length, indeterminate: n > 0 && n < mods.length };
   };
+  const ready = load === 'ready';
 
   const columns = [
-    { title: 'Modul', dataIndex: 'label', width: 180, fixed: 'left', render: (v) => <span className="font-medium">{v}</span> },
+    {
+      title: 'Modul',
+      dataIndex: 'label',
+      width: 190,
+      fixed: 'left',
+      render: (v, m) => (
+        <span className="font-medium">
+          {v}
+          {m.key === 'users' && <RiskMark />}
+        </span>
+      ),
+    },
     ...ACTIONS.map((a) => {
       const s = columnState(a.key);
+      const riskyColumn = a.key === 'delete' || a.key === 'approve';
       return {
         title: (
           <span className="flex flex-col items-center gap-1">
-            <span>{a.label}</span>
-            <Checkbox checked={s.checked} indeterminate={s.indeterminate} disabled={locked} onChange={(e) => setColumn(a.key, e.target.checked)} aria-label={`${a.label}: semua modul`} />
+            <span className="inline-flex items-center">
+              {a.label}
+              {riskyColumn && <RiskMark />}
+            </span>
+            <Checkbox checked={s.checked} indeterminate={s.indeterminate} disabled={locked || !ready} onChange={(e) => setColumn(a.key, e.target.checked)} aria-label={`${a.label}: semua modul${riskyColumn ? ' (berisiko)' : ''}`} />
           </span>
         ),
         key: a.key,
-        width: 78,
+        width: 82,
         align: 'center',
         onCell: () => ({ className: 'p-0' }),
         render: (_, m) =>
           m.actions.includes(a.key) ? (
-            <CheckCell checked={perms[m.key].includes(a.key)} disabled={locked} onChange={(on) => setCell(m, a.key, on)} label={`${m.label}: ${a.label}`} />
+            <CheckCell checked={perms[m.key].includes(a.key)} disabled={locked} onChange={(on) => setCell(m, a.key, on)} label={`${m.label}: ${a.label}${isRisky(m.key, a.key) ? ' (berisiko)' : ''}`} />
           ) : (
-            <span className="block text-ink/65 dark:text-ink-dark/65" title="Tidak berlaku untuk modul ini">
+            <span className={`block ${MUTED}`} title="Tidak berlaku untuk modul ini">
               <span aria-hidden="true">–</span>
               <span className="sr-only">Tidak berlaku</span>
             </span>
@@ -313,9 +481,16 @@ function RolesTab({ users }) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[200px_minmax(0,1fr)]">
-      <nav aria-label="Peran" className="grid content-start gap-1">
+      {/* narrow screens: the roles as a Select, so the matrix keeps the width */}
+      <Select
+        className="w-full lg:hidden"
+        aria-label="Peran"
+        value={roleKey}
+        onChange={setRoleKey}
+        options={ROLES.map((r) => ({ value: r.key, label: `${r.label} · ${memberCount(r.key)} pengguna${!same(draft[r.key], saved[r.key]) ? ' · belum disimpan' : ''}${r.locked ? ' · terkunci' : ''}` }))}
+      />
+      <nav aria-label="Peran" className="hidden content-start gap-1 lg:grid">
         {ROLES.map((r) => {
-          const count = users.filter((u) => u.role === r.key && u.status !== 'inactive').length;
           const unsaved = !same(draft[r.key], saved[r.key]);
           const active = r.key === roleKey;
           return (
@@ -329,10 +504,20 @@ function RolesTab({ users }) {
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 font-medium">
                   {r.label}
-                  {r.locked && <LockIcon className="size-3.5 text-ink/65 dark:text-ink-dark/65" aria-label="terkunci" />}
-                  {unsaved && <span className="size-2 rounded-full bg-warning" title="Belum disimpan" aria-label="belum disimpan" />}
+                  {r.locked && (
+                    <>
+                      <LockIcon className={`size-3.5 ${MUTED}`} aria-hidden="true" />
+                      <span className="sr-only">(terkunci)</span>
+                    </>
+                  )}
+                  {unsaved && (
+                    <>
+                      <span className="size-2 rounded-full bg-warning" title="Belum disimpan" aria-hidden="true" />
+                      <span className="sr-only">(belum disimpan)</span>
+                    </>
+                  )}
                 </span>
-                <span className="block text-xs text-ink/65 dark:text-ink-dark/65">{count} pengguna</span>
+                <span className={`block text-xs ${MUTED}`}>{memberCount(r.key)} pengguna</span>
               </span>
             </button>
           );
@@ -340,73 +525,343 @@ function RolesTab({ users }) {
       </nav>
 
       <div className="min-w-0">
-        <div className="mb-3 flex flex-wrap items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="flex items-center gap-2 text-base font-semibold">
-              <ShieldCheckIcon className="size-4" aria-hidden="true" />
-              {role.label}
-            </h2>
-            <p className="text-sm text-ink/65 dark:text-ink-dark/65">{role.description}</p>
-          </div>
-          {!locked && (
-            <span className="flex flex-wrap items-center gap-2">
-              {dirty && <span className="text-sm text-ink/75 dark:text-ink-dark/75">{changes} perubahan belum disimpan</span>}
-              <Button disabled={!dirty} onClick={() => setDraft((d) => ({ ...d, [roleKey]: clone(saved[roleKey]) }))}>
-                Batalkan
-              </Button>
-              <Button
-                type="primary"
-                disabled={!dirty}
-                onClick={() => {
-                  setSaved((s) => ({ ...s, [roleKey]: clone(perms) }));
-                  message.success(`Hak akses ${role.label} disimpan`);
-                }}
-              >
-                Simpan
-              </Button>
-            </span>
-          )}
+        <div className="mb-3">
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <ShieldCheckIcon className="size-4" aria-hidden="true" />
+            {role.label}
+          </h2>
+          <p className={`text-sm ${MUTED}`}>{role.description}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <button type="button" className={`cursor-pointer ${LINK}`} onClick={() => onShowMembers(roleKey)}>
+              Lihat {memberCount(roleKey)} pengguna
+            </button>
+            {last && (
+              <span className={MUTED}>
+                Terakhir diubah oleh {last.by} pada {formatDateTime(last.at)}
+              </span>
+            )}
+            <Go to={`/admin/riwayat-perubahan?modul=hak-akses&peran=${roleKey}`} what={`riwayat perubahan hak akses ${role.label}`}>
+              <HistoryIcon className="size-3.5" aria-hidden="true" />
+              Riwayat perubahan
+            </Go>
+          </p>
         </div>
         {locked && <Alert className="mb-3" type="warning" showIcon message="Peran Administrator selalu punya semua akses dan tidak bisa diubah, agar selalu ada orang yang bisa mengatur pengguna." />}
-        <Table rowKey="key" dataSource={MODULES} columns={columns} pagination={false} bordered size="small" scroll={{ x: 'max-content' }} aria-label={`Hak akses ${role.label}`} />
-        <p className="mt-2 text-xs text-ink/65 dark:text-ink-dark/65">Mencentang buat, ubah, hapus, atau setujui ikut mencentang lihat. Menghapus centang lihat menghapus semua aksi modul itu. Strip berarti aksi itu tidak ada di modul tersebut.</p>
+        <Table
+          rowKey="key"
+          dataSource={ready ? MODULES : []}
+          loading={load === 'loading'}
+          error={load === 'error' ? 'Hak akses tidak bisa dimuat. Perubahan yang belum disimpan tetap ada.' : false}
+          onRetry={onRetryLoad}
+          columns={columns}
+          pagination={false}
+          bordered
+          size="small"
+          scroll={{ x: 'max-content' }}
+          aria-label={`Hak akses ${role.label}`}
+        />
+        <p className={`mt-2 text-xs ${MUTED}`}>Mencentang buat, ubah, hapus, atau setujui ikut mencentang lihat. Menghapus centang lihat menghapus semua aksi modul itu. Strip berarti aksi itu tidak ada di modul tersebut.</p>
+        <p className="mt-1 flex items-start gap-1 text-xs text-amber-700 dark:text-amber-400">
+          <TriangleAlertIcon className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+          <span>{RISK_TEXT}</span>
+        </p>
+
+        {!locked && (
+          <div className="sticky bottom-0 z-10 -mx-1 mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-white px-1 py-3 dark:border-line-dark dark:bg-surface-dark">
+            <span role="status" className="mr-auto text-sm text-ink/75 dark:text-ink-dark/75">
+              {dirty ? `${changes} perubahan belum disimpan` : ''}
+            </span>
+            <Button disabled={!dirty} onClick={() => setDraft((d) => ({ ...d, [roleKey]: clone(saved[roleKey]) }))}>
+              Buang perubahan
+            </Button>
+            <Button type="primary" disabled={!dirty || !ready} onClick={() => onSave(roleKey)}>
+              Simpan
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-export default function Demo() {
+/** Simulated server: answers after a short wait; `fail` makes this call fail. */
+function useServer() {
+  const timers = useRef(new Set());
+  useEffect(() => {
+    const set = timers.current;
+    return () => {
+      for (const t of set) clearTimeout(t);
+      set.clear();
+    };
+  }, []);
+  return (fail, ms = 700) =>
+    new Promise((resolve, reject) => {
+      const t = setTimeout(() => {
+        timers.current.delete(t);
+        if (fail) reject(new Error('Server tidak menjawab'));
+        else resolve();
+      }, ms);
+      timers.current.add(t);
+    });
+}
+
+export default function Demo({ keadaan = 'normal' }) {
   const [users, setUsers] = useState(USERS);
+  const [saved, setSaved] = useState(() => clone(PERMISSIONS));
+  const [draft, setDraft] = useState(() => clone(PERMISSIONS));
+  const [lastChanges, setLastChanges] = useState(FIRST_CHANGES);
+  const [tab, setTab] = useState('users');
+  const [roleFilter, setRoleFilter] = useState();
+  const [load, setLoad] = useState(keadaan === 'memuat' ? 'loading' : keadaan === 'gagal memuat' ? 'error' : 'ready');
+  const [saving, setSaving] = useState(null); // { keys, error, busy } of the save dialog
+  const [leaving, setLeaving] = useState(null); // { error, busy } of the leave dialog
+  const server = useServer();
+  const failNext = useRef(keadaan === 'gagal simpan');
+  const alive = useRef(true);
+  const pageRef = useRef(null);
+  const leaveTarget = useRef(null);
+  const ids = useId();
+  const stayId = `${ids}-stay`;
+  const cancelId = `${ids}-cancel`;
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  // the state control of the docs page
+  useEffect(() => {
+    setLoad(keadaan === 'memuat' ? 'loading' : keadaan === 'gagal memuat' ? 'error' : 'ready');
+    failNext.current = keadaan === 'gagal simpan';
+  }, [keadaan]);
+
+  const dirtyKeys = ROLES.filter((r) => !same(draft[r.key], saved[r.key])).map((r) => r.key);
+  const dirty = dirtyKeys.length > 0;
+  const memberCount = (key) => users.filter((u) => u.role === key && u.status !== 'inactive').length;
+
+  const retryLoad = () => {
+    setLoad('loading');
+    server(false).then(() => alive.current && setLoad('ready'));
+  };
+
+  /** Sends the drafts of these roles; the first call fails when the docs control says so. */
+  const persist = async (keys) => {
+    const fail = failNext.current;
+    failNext.current = false;
+    await server(fail);
+    if (!alive.current) return;
+    const before = Object.fromEntries(keys.map((k) => [k, saved[k]]));
+    const beforeChanges = Object.fromEntries(keys.map((k) => [k, lastChanges[k]]));
+    const after = Object.fromEntries(keys.map((k) => [k, clone(draft[k])]));
+    setSaved((s) => ({ ...s, ...after }));
+    setLastChanges((c) => ({ ...c, ...Object.fromEntries(keys.map((k) => [k, { by: COMMON_USER.name, at: Date.now() }])) }));
+    const names = keys.map((k) => roleOf(k).label).join(', ');
+    const affected = keys.reduce((n, k) => n + memberCount(k), 0);
+    message.success({
+      content: `Hak akses ${names} disimpan · berlaku untuk ${affected} pengguna`,
+      action: {
+        label: 'Urungkan',
+        onClick: () => {
+          setSaved((s) => ({ ...s, ...before }));
+          setDraft((d) => ({ ...d, ...clone(before) }));
+          setLastChanges((c) => ({ ...c, ...beforeChanges }));
+          message.info(`Hak akses ${names} dikembalikan`);
+        },
+      },
+    });
+  };
+
+  const confirmSave = async () => {
+    if (!saving || saving.busy) return;
+    setSaving((s) => ({ ...s, busy: true, error: null }));
+    try {
+      await persist(saving.keys);
+      if (alive.current) setSaving(null);
+    } catch {
+      if (alive.current) setSaving((s) => s && { ...s, busy: false, error: 'Gagal menyimpan: server tidak menjawab. Perubahan Anda masih ada; coba lagi.' });
+    }
+  };
+
+  // leaving with unsaved changes asks first: the frame's menu, breadcrumb, brand and user menu, and closing the tab
+  const onNavigate = (target, e) => {
+    if (!dirty || target.current) return;
+    e.preventDefault();
+    leaveTarget.current = target;
+    setLeaving({ error: null, busy: false });
+  };
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const onUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [dirty]);
+
+  const goOn = () => {
+    const target = leaveTarget.current;
+    leaveTarget.current = null;
+    target?.go();
+  };
+  const leave = async (choice) => {
+    if (leaving?.busy) return;
+    if (choice === 'stay') {
+      leaveTarget.current = null;
+      setLeaving(null);
+      return;
+    }
+    if (choice === 'discard') {
+      setDraft(clone(saved));
+      setLeaving(null);
+      goOn();
+      return;
+    }
+    setLeaving({ busy: true, error: null });
+    try {
+      await persist(dirtyKeys);
+      if (!alive.current) return;
+      setLeaving(null);
+      goOn();
+    } catch {
+      if (alive.current) setLeaving({ busy: false, error: 'Gagal menyimpan: server tidak menjawab. Perubahan Anda masih ada; coba lagi atau tetap di sini.' });
+    }
+  };
+
+  const savingKey = saving?.keys[0];
+  const savingDiff = savingKey ? diff(saved[savingKey], draft[savingKey]) : null;
+
   return (
     <ConfigProvider locale={idID}>
-      <CommonShell active="users" title="Pengguna & hak akses" breadcrumb={[{ title: 'Administrasi', href: '#' }, { title: 'Pengguna & hak akses' }]}>
-        <Card>
-          <Tabs
-            defaultActiveKey="users"
-            items={[
-              {
-                key: 'users',
-                label: (
-                  <span className="flex items-center gap-2">
-                    <UsersIcon className="size-4" />
-                    Pengguna
-                  </span>
-                ),
-                children: <UsersTab users={users} setUsers={setUsers} />,
-              },
-              {
-                key: 'roles',
-                label: (
-                  <span className="flex items-center gap-2">
-                    <ShieldCheckIcon className="size-4" />
-                    Peran & hak akses
-                  </span>
-                ),
-                children: <RolesTab users={users} />,
-              },
-            ]}
-          />
-        </Card>
+      <CommonShell active="users" title="Pengguna & hak akses" onNavigate={onNavigate} breadcrumb={[{ title: 'Administrasi', href: '#' }, { title: 'Pengguna & hak akses' }]}>
+        <div ref={pageRef}>
+          <Card>
+            <Tabs
+              activeKey={tab}
+              onChange={setTab}
+              items={[
+                {
+                  key: 'users',
+                  label: (
+                    <span className="flex items-center gap-2">
+                      <UsersIcon className="size-4" aria-hidden="true" />
+                      Pengguna
+                    </span>
+                  ),
+                  children: <UsersTab users={users} setUsers={setUsers} role={roleFilter} setRole={setRoleFilter} rights={saved} />,
+                },
+                {
+                  key: 'roles',
+                  label: (
+                    <span className="flex items-center gap-2">
+                      <ShieldCheckIcon className="size-4" aria-hidden="true" />
+                      Peran & hak akses
+                      {dirty && <span className="sr-only">(belum disimpan)</span>}
+                    </span>
+                  ),
+                  children: (
+                    <RolesTab
+                      users={users}
+                      saved={saved}
+                      draft={draft}
+                      setDraft={setDraft}
+                      changes={lastChanges}
+                      load={load}
+                      onRetryLoad={retryLoad}
+                      onSave={(key) => setSaving({ keys: [key], busy: false, error: null })}
+                      onShowMembers={(key) => {
+                        setRoleFilter(key);
+                        setTab('users');
+                      }}
+                    />
+                  ),
+                },
+              ]}
+            />
+          </Card>
+        </div>
+
+        <Modal
+          open={!!saving}
+          title={savingKey ? `Simpan hak akses ${roleOf(savingKey).label}?` : ''}
+          initialFocus={() => document.getElementById(cancelId)}
+          maskClosable={false}
+          onCancel={() => !saving?.busy && setSaving(null)}
+          footer={
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button id={cancelId} disabled={saving?.busy} onClick={() => setSaving(null)}>
+                Batal
+              </Button>
+              <Button type="primary" danger={!!savingDiff?.added.some((i) => isRisky(i.module.key, i.action))} loading={saving?.busy} onClick={confirmSave}>
+                {saving?.error ? 'Coba lagi' : 'Simpan'}
+              </Button>
+            </div>
+          }
+        >
+          {savingKey && savingDiff && (
+            <div className="text-sm">
+              <p className="font-medium">
+                +{savingDiff.added.length} hak, −{savingDiff.removed.length} hak, berlaku untuk {memberCount(savingKey)} pengguna
+              </p>
+              {savingDiff.added.length > 0 && (
+                <div className="mt-3">
+                  <p>Ditambah:</p>
+                  <RightsList items={savingDiff.added} />
+                </div>
+              )}
+              {savingDiff.removed.length > 0 && (
+                <div className="mt-3">
+                  <p>Dicabut:</p>
+                  <RightsList items={savingDiff.removed} />
+                </div>
+              )}
+              {savingDiff.added.some((i) => isRisky(i.module.key, i.action)) && <Alert className="mt-3" type="warning" showIcon message="Ada hak berisiko yang ditambah. Pastikan semua anggota peran ini memang membutuhkannya." />}
+              <p className={`mt-3 ${MUTED}`}>Hak baru berlaku saat pengguna membuka halaman berikutnya. Sesudah disimpan, Anda masih bisa mengurungkannya.</p>
+              <div role="alert" className="mt-3 text-danger-strong empty:hidden dark:text-danger-light">
+                {saving.error}
+              </div>
+            </div>
+          )}
+        </Modal>
+
+        <Modal
+          open={!!leaving}
+          title="Simpan perubahan hak akses sebelum pindah?"
+          initialFocus={() => document.getElementById(stayId)}
+          maskClosable={false}
+          onCancel={() => leave('stay')}
+          footer={
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button id={stayId} disabled={leaving?.busy} onClick={() => leave('stay')}>
+                Tetap di sini
+              </Button>
+              <Button danger disabled={leaving?.busy} onClick={() => leave('discard')}>
+                Buang perubahan
+              </Button>
+              <Button type="primary" loading={leaving?.busy} onClick={() => leave('save')}>
+                {leaving?.error ? 'Coba lagi' : 'Simpan'}
+              </Button>
+            </div>
+          }
+        >
+          <div className="text-sm">
+            <p>Ada perubahan yang belum disimpan pada:</p>
+            <ul className="mt-1 list-disc pl-5">
+              {dirtyKeys.map((k) => {
+                const d = diff(saved[k], draft[k]);
+                return (
+                  <li key={k}>
+                    {roleOf(k).label}: +{d.added.length} hak, −{d.removed.length} hak, berlaku untuk {memberCount(k)} pengguna
+                  </li>
+                );
+              })}
+            </ul>
+            <div role="alert" className="mt-3 text-danger-strong empty:hidden dark:text-danger-light">
+              {leaving?.error}
+            </div>
+          </div>
+        </Modal>
       </CommonShell>
     </ConfigProvider>
   );

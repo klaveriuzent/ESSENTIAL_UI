@@ -10,14 +10,21 @@ export const DEPARTMENTS = ['Operasional', 'Keuangan', 'SDM', 'IT', 'Pemasaran',
 export const LOCATIONS = ['Kantor Pusat', 'Cabang Jakarta', 'Cabang Surabaya'];
 export const CATEGORIES = ['Perangkat keras', 'Jaringan', 'Akun & akses', 'Aplikasi', 'Printer', 'Fasilitas'];
 
-/** Priority → Tag color and SLA to resolve, in hours. */
+/** Priority → Tag color, time to resolve in hours (the SLA), and what it means for the person reporting. */
 export const PRIORITIES = {
-  Kritis: { color: 'error', hours: 4 },
-  Tinggi: { color: 'warning', hours: 8 },
-  Sedang: { color: 'processing', hours: 24 },
-  Rendah: { color: 'default', hours: 72 },
+  Kritis: { color: 'error', hours: 4, meaning: 'Pekerjaan banyak orang berhenti, mis. jaringan kantor mati' },
+  Tinggi: { color: 'warning', hours: 8, meaning: 'Pekerjaan Anda berhenti dan tidak ada cara lain' },
+  Sedang: { color: 'processing', hours: 24, meaning: 'Pekerjaan terganggu, tetapi masih bisa jalan' },
+  Rendah: { color: 'default', hours: 72, meaning: 'Permintaan atau gangguan kecil' },
 };
-export const TICKET_STATUSES = { Baru: 'processing', Dikerjakan: 'warning', 'Menunggu pengguna': 'default', Selesai: 'success' };
+/** One line that explains the SLA in plain words. */
+export const SLA_HINT = `Batas waktu selesai (SLA) dihitung sejak tiket dibuat: ${Object.entries(PRIORITIES)
+  .map(([name, p]) => `${name} ${p.hours} jam`)
+  .join(', ')}.`;
+// Ditutup: resolved and confirmed by the requester (the detail page closes a ticket after the rating)
+export const TICKET_STATUSES = { Baru: 'processing', Dikerjakan: 'warning', 'Menunggu pengguna': 'default', Selesai: 'success', Ditutup: 'default' };
+/** Statuses that need no more work. */
+export const DONE_STATUSES = ['Selesai', 'Ditutup'];
 
 export const TECHNICIANS = ['Dimas Prakoso', 'Yusuf Hidayat', 'Lina Marlina', 'Fajar Nugroho'];
 const REQUESTERS = [
@@ -47,10 +54,24 @@ const SUBJECTS = [
   ['Proyektor 2 tidak menampilkan gambar', 'Perangkat keras'],
   ['Lampu ruang arsip berkedip', 'Fasilitas'],
 ];
-const STATUS_LIST = Object.keys(TICKET_STATUSES);
+// the sample tickets use the first four statuses only
+const STATUS_LIST = ['Baru', 'Dikerjakan', 'Menunggu pengguna', 'Selesai'];
 const PRIORITY_LIST = Object.keys(PRIORITIES);
 
-export const TICKETS = Array.from({ length: 34 }, (_, i) => {
+// TK-2612-0507 is the ticket shown on the ticket detail page; keep both the same
+const DETAIL_TICKET = {
+  title: 'Laptop kantor #024 lambat dan sering mati sendiri',
+  category: 'Perangkat keras',
+  requester: 'Sari Dewi',
+  department: 'Keuangan',
+  location: 'Kantor Pusat',
+  priority: 'Tinggi',
+  status: 'Dikerjakan',
+  assignee: 'Dimas Prakoso',
+  created: NOW - 110 * MIN,
+};
+
+const GENERATED = Array.from({ length: 34 }, (_, i) => {
   const n = 512 - i;
   const [title, category] = SUBJECTS[i % SUBJECTS.length];
   const [requester, department] = REQUESTERS[(i * 4) % REQUESTERS.length];
@@ -78,6 +99,21 @@ export const TICKETS = Array.from({ length: 34 }, (_, i) => {
     doneAt: status === 'Selesai' ? created + sla * (0.35 + ((i * 13) % 9) / 10) : undefined,
   };
 });
+
+export const TICKETS = GENERATED.map((t) =>
+  t.key === 'TK-2612-0507'
+    ? { ...t, ...DETAIL_TICKET, date: new Date(DETAIL_TICKET.created).toISOString().slice(0, 10), deadline: DETAIL_TICKET.created + PRIORITIES[DETAIL_TICKET.priority].hours * HOUR, doneAt: undefined }
+    : t
+);
+
+/** How many tickets are new (the menu badge). */
+export const NEW_TICKETS = TICKETS.filter((t) => t.status === 'Baru').length;
+/** The open ticket that is most urgent and already past its SLA (for the notification). */
+export const OVERDUE_TICKET = TICKETS.filter((t) => !DONE_STATUSES.includes(t.status) && t.deadline < NOW).sort(
+  (a, b) => PRIORITY_LIST.indexOf(a.priority) - PRIORITY_LIST.indexOf(b.priority) || a.deadline - b.deadline
+)[0];
+/** URL hash of a ticket, e.g. #tiket/TK-2612-0507 (the ticket list page opens it). */
+export const TICKET_HASH = '#tiket/';
 
 /* ---------- meeting rooms and equipment (GA) ---------- */
 

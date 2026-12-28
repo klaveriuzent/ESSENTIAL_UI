@@ -5,4 +5,6 @@ export default {
   conversion: 'Conversion',
   ofFirst: 'Of first stage',
   stage: 'Stage',
+  next: (percent: string) => `${percent} continue`,
+  ariaLabel: 'Funnel chart',
 } satisfies NonNullable<LocalePack['Funnel']>;

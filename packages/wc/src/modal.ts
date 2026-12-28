@@ -21,7 +21,11 @@
  * button; slot="close-icon" for any content), mask, mask-closable, keyboard (Esc), z-index, variant
  * ('sectioned' default, 'classic'), destroy-on-hidden / destroy-on-close, ok-button-props /
  * cancel-button-props (JSON: props of the default <eui-button>s), locale (JSON), class-names / styles
- * per part.
+ * per part, dirty (unsaved changes: a mask click does nothing, Cancel / close button / Esc ask
+ * "Discard changes?" before the cancel event), dialog-role ('dialog' default, 'alertdialog'),
+ * described-by (id of the element that describes the dialog), labelled-by (id of the element that
+ * names it when it has no title), initial-focus ('auto': the first field,
+ * 'panel'), full-screen-on-mobile (default true: fills the screen below the sm breakpoint).
  *
  * Parts: root (the dialog panel, role="dialog"), mask, wrapper, header, title, close, body, footer
  * (data-slot="modal", "modal-mask", ...). The host's class / style go to the panel.
@@ -31,7 +35,8 @@
  *   ok          the OK button. Cancelable. detail: { originalEvent, waitUntil(promise) }: waitUntil
  *               shows the spinner on OK and closes when the promise resolves (stays open on reject).
  *   cancel      the Cancel button, the close button, a click on the mask, Esc. Cancelable.
- *               detail: { trigger: 'cancel' | 'close' | 'mask' | 'escape', originalEvent }
+ *               detail: { trigger: 'cancel' | 'close' | 'mask' | 'escape', originalEvent }. While a
+ *               waitUntil() promise is pending it does not fire: a "still working" hint shows instead.
  *   open-change the element opened or closed itself (show(), close(), ok, cancel). detail: { open }
  *   after-close the close animation has finished.
  * Methods: show(), close().
@@ -40,13 +45,17 @@
  *   import { confirm } from '@klaveriuzent/essential-ui-wc/modal.js';   // or modal.confirm, EuiModal.confirm
  *   const dialog = confirm({ title: 'Delete draft?', content: 'PR-0012 will be removed.', onOk: () => api.delete() });
  *   dialog.update({ content: '...' }); dialog.destroy();
- * Each one adds an <eui-modal> to <body> and removes it after closing. onOk may return a promise:
- * the OK button spins until it settles, and a rejected promise keeps the dialog open.
+ * Each one adds an <eui-modal> to <body> and removes it after closing. It is an alertdialog named by
+ * its title and described by its content; focus starts on Cancel (OK when there is none). onOk may
+ * return a promise: the OK button spins until it settles; a rejected promise keeps the dialog open
+ * and shows the error's message (or the locale's "try again" text) inside it (role="alert").
  * destroy-on-hidden: after closing, the overlay is removed and the content waits outside the page;
  * otherwise it stays in <body>, hidden, between openings (as in React).
  */
-import { CONFIRM_ICONS, CONFIRM_WIDTH, MODAL_CLOSE_ICON, MODAL_DURATION, MODAL_Z_INDEX, confirmLook, modalLook } from '@klaveriuzent/essential-ui-core/recipes/modal.js';
+import { CONFIRM_ICONS, CONFIRM_WIDTH, MODAL_CLOSE_ICON, MODAL_DURATION, MODAL_NOTICE, MODAL_Z_INDEX, confirmLook, modalLook } from '@klaveriuzent/essential-ui-core/recipes/modal.js';
 import { openOverlay } from '@klaveriuzent/essential-ui-core/overlay.js';
+import { dirtyCloseAction, failureText, focusElement, focusFirstField } from '@klaveriuzent/essential-ui-core/Modal/dialog.js';
+import type { ModalCancelTrigger } from '@klaveriuzent/essential-ui-core/Modal/dialog.js';
 import { themeVars } from '@klaveriuzent/essential-ui-core/theme.js';
 import { CircleAlert, CircleCheck, CircleX, Info, X } from '@klaveriuzent/essential-ui-core/icons.js';
 import { EuiElement } from './base.ts';
@@ -62,7 +71,7 @@ import modalTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Modal.js';
 
 /** detail of the cancel event: what asked to close (Cancel, the close button, the mask, Esc) and the DOM event */
 export interface ModalCancelDetail {
-  trigger: 'cancel' | 'close' | 'mask' | 'escape';
+  trigger: ModalCancelTrigger;
   originalEvent: Event;
 }
 /** detail of the ok event: waitUntil(promise) keeps the dialog open, OK loading, until the promise settles */
@@ -70,6 +79,9 @@ export interface ModalOkDetail {
   originalEvent: Event;
   waitUntil(promise: unknown): void;
 }
+
+/** The texts of a modal (locale prop / locale pack entry Modal). */
+export type ModalTexts = Partial<typeof modalTexts>;
 
 let uid = 0;
 
@@ -109,7 +121,13 @@ export class EuiModal extends EuiElement {
     cancelButtonProps: { type: 'json', attribute: 'cancel-button-props', tsType: "import('./button.js').EuiButtonProps" },
     zIndex: { type: 'number', attribute: 'z-index', default: MODAL_Z_INDEX },
     variant: { type: 'string', default: 'sectioned', tsType: "'sectioned' | 'classic'" },
-    locale: { type: 'json', tsType: '{ okText?: string, cancelText?: string, close?: string }' },
+    locale: { type: 'json', tsType: '{ okText?: string, cancelText?: string, close?: string, discardTitle?: string, discardContent?: string, discardOk?: string, discardCancel?: string, failed?: string, busy?: string }' },
+    dirty: { type: 'boolean', default: false },
+    dialogRole: { type: 'string', attribute: 'dialog-role', default: 'dialog', tsType: "'dialog' | 'alertdialog'" },
+    describedBy: { type: 'string', attribute: 'described-by' },
+    labelledBy: { type: 'string', attribute: 'labelled-by' },
+    initialFocus: { type: 'string', attribute: 'initial-focus', default: 'auto', tsType: "'auto' | 'panel'" },
+    fullScreenOnMobile: { type: 'boolean', attribute: 'full-screen-on-mobile', default: true },
   } satisfies PropDefs;
 
   // Props (see button.ts): declared only, define() makes the accessors. title is an HTMLElement member.
@@ -132,7 +150,13 @@ export class EuiModal extends EuiElement {
   declare cancelButtonProps: EuiButtonProps | undefined;
   declare zIndex: number;
   declare variant: 'sectioned' | 'classic';
-  declare locale: { okText?: string; cancelText?: string; close?: string } | undefined;
+  declare locale: ModalTexts | undefined;
+  declare dirty: boolean;
+  declare dialogRole: 'dialog' | 'alertdialog';
+  declare describedBy: string | undefined;
+  declare labelledBy: string | undefined;
+  declare initialFocus: 'auto' | 'panel';
+  declare fullScreenOnMobile: boolean;
 
   // Internal state
   /** shown (the open look) */
@@ -165,6 +189,10 @@ export class EuiModal extends EuiElement {
   /** the close icon drawn, and what it was drawn for */
   declare _closeIcon: SVGSVGElement | null | undefined;
   declare _closeKey: string | undefined;
+  /** the "still working" hint (role="status") under the body */
+  declare _notice: HTMLDivElement;
+  /** the open "Discard changes?" question */
+  declare _asking: ModalFuncHandle | null;
 
   constructor() {
     super();
@@ -179,6 +207,7 @@ export class EuiModal extends EuiElement {
     this._release = null;
     this._timer = undefined;
     this._titleId = `eui-modal-title-${++uid}`;
+    this._asking = null;
   }
 
   override render(p: ElementProps<typeof EuiModal>): void {
@@ -203,6 +232,9 @@ export class EuiModal extends EuiElement {
     } else if (!open && this._visible) {
       this._visible = false;
       this._entered = false;
+      this._asking?.destroy();
+      this._asking = null;
+      this._notice.textContent = '';
       cancelAnimationFrame(this._enterFrame);
       this._release?.();
       this._release = null;
@@ -210,10 +242,20 @@ export class EuiModal extends EuiElement {
       this._timer = setTimeout(() => this._afterLeave(), MODAL_DURATION);
     }
     if (this._root && this._root.isConnected) this._draw(p);
-    if (opening) this._release = openOverlay(() => this._panel, { onEscape: (e) => this._cancel('escape', e), keyboard: () => !!this.prop('keyboard') });
+    if (opening) {
+      this._release = openOverlay(() => this._panel, { onEscape: (e) => this._cancel('escape', e), keyboard: () => !!this.prop('keyboard') });
+      // the first field, once the elements inside have drawn (only while focus is still on the panel)
+      if (p.initialFocus !== 'panel') {
+        void Promise.resolve().then(() => {
+          if (this._visible && document.activeElement === this._panel) focusFirstField(this._body);
+        });
+      }
+    }
   }
 
   override disconnected(): void {
+    this._asking?.destroy();
+    this._asking = null;
     clearTimeout(this._timer);
     cancelAnimationFrame(this._enterFrame);
     this._release?.();
@@ -281,12 +323,13 @@ export class EuiModal extends EuiElement {
     this._title = h('div', { attrs: { id: this._titleId } });
     this._header.append(this._title);
     this._body = h('div');
+    this._notice = h('div', { attrs: { role: 'status', class: MODAL_NOTICE } });
     this._footer = h('div');
     this._titleText = document.createTextNode('');
     this._footerText = document.createTextNode('');
     this._cancelBtn = h('eui-button', { on: { click: (e) => this._cancel('cancel', e) } });
     this._okBtn = h('eui-button', { on: { click: (e) => this._ok(e) } });
-    for (const n of [root, this._mask, this._wrapper, this._panel, this._closeBtn, this._header, this._title, this._body, this._footer, this._titleText, this._footerText, this._cancelBtn, this._okBtn]) this.mark(n);
+    for (const n of [root, this._mask, this._wrapper, this._panel, this._closeBtn, this._header, this._title, this._body, this._notice, this._footer, this._titleText, this._footerText, this._cancelBtn, this._okBtn]) this.mark(n);
     root.append(this._mask, this._wrapper);
     this._wrapper.append(this._panel);
   }
@@ -317,18 +360,25 @@ export class EuiModal extends EuiElement {
     const textFooter = !slottedFooter && typeof p.footer === 'string' ? p.footer : null;
     const noFooter = !slottedFooter && (p.footer === null || p.footer === false);
     const showClose = !!p.closable && p.closeIcon !== false && p.closeIcon !== null;
-    const look = modalLook({ visible: this._visible && this._entered, centered: p.centered, variant: p.variant, hasTitle, showClose, noFooter, width: p.width });
+    const look = modalLook({ visible: this._visible && this._entered, centered: p.centered, variant: p.variant, hasTitle, showClose, noFooter, width: p.width, fullScreenOnMobile: p.fullScreenOnMobile !== false });
 
     // overlay root: fixed over the page, hidden between openings, with the provider's theme
-    setAttrs(root, { class: this._mounted ? null : 'hidden' });
+    // closing or closed: out of the accessibility tree and not focusable, even without CSS
+    setAttrs(root, { class: this._mounted ? null : 'hidden', hidden: !this._mounted, inert: !this._visible, 'aria-hidden': this._visible ? null : 'true' });
     setStyle(root, { position: 'fixed', inset: 0, zIndex: p.zIndex, ...themeVars(this.config.theme) });
     place(root, [p.mask !== false && this._mask, this._wrapper], [this._mask]);
     if (p.mask !== false) this.applyPart(this._mask, part('mask', look.mask));
     this.applyPart(this._wrapper, part('wrapper', look.wrapper));
 
     this.applyPart(panel, part('root', look.root, look.rootStyle));
-    setAttrs(panel, { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': hasTitle ? this._titleId : null, tabindex: '-1' });
-    place(panel, [showClose && closeBtn, hasTitle && this._header, this._body, !noFooter && footer], [closeBtn, this._header, footer]);
+    setAttrs(panel, {
+      role: p.dialogRole === 'alertdialog' ? 'alertdialog' : 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': hasTitle ? this._titleId : p.labelledBy || null,
+      'aria-describedby': p.describedBy || null,
+      tabindex: '-1',
+    });
+    place(panel, [showClose && closeBtn, hasTitle && this._header, this._body, this._notice, !noFooter && footer], [closeBtn, this._header, this._notice, footer]);
 
     // close button: slot="close-icon", a built-in icon name, or the × icon
     if (showClose) {
@@ -378,7 +428,41 @@ export class EuiModal extends EuiElement {
     }
   }
 
-  _cancel(trigger: 'cancel' | 'close' | 'mask' | 'escape', originalEvent: Event): void {
+  _cancel(trigger: ModalCancelTrigger, originalEvent: Event): void {
+    const texts = this.texts('Modal', this.prop('locale') as ModalTexts | undefined) as Required<ModalTexts>;
+    // while an ok waitUntil() promise is pending: say so instead of closing while the action runs
+    if (this._busy) {
+      this._notice.textContent = texts.busy;
+      return;
+    }
+    const action = dirtyCloseAction(!!this.prop('dirty'), trigger);
+    if (action === 'ignore') return;
+    if (action === 'ask') {
+      if (this._asking) return;
+      this._asking = confirm({
+        title: texts.discardTitle,
+        content: texts.discardContent,
+        okText: texts.discardOk,
+        cancelText: texts.discardCancel,
+        okButtonDanger: true,
+        zIndex: (this.prop('zIndex') as number) + 1,
+        onOk: () => {
+          this._asking = null;
+          // after the question has closed and let go of the focus, so focus goes back to the opener
+          setTimeout(() => {
+            if (this._visible) this._emitCancel(trigger, originalEvent);
+          });
+        },
+        onCancel: () => {
+          this._asking = null;
+        },
+      });
+      return;
+    }
+    this._emitCancel(trigger, originalEvent);
+  }
+
+  _emitCancel(trigger: ModalCancelTrigger, originalEvent: Event): void {
     if (this.emit('cancel', { trigger, originalEvent } satisfies ModalCancelDetail, { cancelable: true })) this._setOpen(false);
   }
 
@@ -391,6 +475,7 @@ export class EuiModal extends EuiElement {
         wait = Promise.resolve(promise);
       },
     };
+    if (this._busy) return; // OK pressed again while waiting
     const go = this.emit('ok', detail, { cancelable: true });
     if (!wait) {
       if (go) this._setOpen(false);
@@ -401,11 +486,13 @@ export class EuiModal extends EuiElement {
     wait.then(
       () => {
         this._busy = false;
+        this._notice.textContent = '';
         this.requestUpdate();
         if (go) this._setOpen(false);
       },
       () => {
         this._busy = false; // a rejected promise keeps the modal open
+        this._notice.textContent = '';
         this.requestUpdate();
       }
     );
@@ -442,6 +529,8 @@ export interface ModalFuncConfig {
   variant?: 'sectioned' | 'classic';
   /** Esc closes (default true) */
   keyboard?: boolean;
+  /** stacking order (default 1000) */
+  zIndex?: number;
   /** on the dialog panel */
   className?: string;
   style?: Record<string, string | number>;
@@ -460,11 +549,15 @@ function openStatic(type: ModalFuncType, config: ModalFuncConfig = {}): ModalFun
   let current: ModalFuncConfig = { ...config };
   let loading = false;
   let closed = false;
+  const id = `eui-modal-confirm-${++uid}`;
 
   const iconBox = h('span');
-  const titleEl = h('div');
-  const contentEl = h('div');
-  const text = h('div', {}, [titleEl, contentEl]);
+  const titleEl = h('div', { attrs: { id: `${id}-title` } });
+  const contentEl = h('div', { attrs: { id: `${id}-content` } });
+  // the failure of the last OK (role="alert") and the "still working" hint (role="status")
+  const errorEl = h('div', { attrs: { role: 'alert' } });
+  const noticeEl = h('div', { attrs: { role: 'status' } });
+  const text = h('div', {}, [titleEl, contentEl, errorEl, noticeEl]);
   const row = h('div', {}, [iconBox, text]);
   const cancelBtn = h('eui-button', { attrs: { slot: 'footer' }, on: { click: () => cancel() } });
   const okBtn = h('eui-button', { attrs: { slot: 'footer' }, on: { click: () => ok() } });
@@ -486,6 +579,8 @@ function openStatic(type: ModalFuncType, config: ModalFuncConfig = {}): ModalFun
     else if (titleEl.parentNode !== text) text.prepend(titleEl);
     contentEl.className = look.content;
     contentEl.replaceChildren(...nodes(c.content));
+    errorEl.className = look.error;
+    noticeEl.className = look.notice;
 
     setProps(okBtn, { type: c.okType ?? 'primary', danger: !!c.okButtonDanger, loading, ...c.okButtonProps });
     const cancelText = c.cancelText ?? texts.cancelText;
@@ -499,6 +594,13 @@ function openStatic(type: ModalFuncType, config: ModalFuncConfig = {}): ModalFun
       closable: false,
       maskClosable: false,
       destroyOnHidden: true,
+      fullScreenOnMobile: false,
+      // its title in the body names it, the content describes it; focus starts on the safe button
+      dialogRole: 'alertdialog',
+      describedBy: c.content ? `${id}-content` : undefined,
+      labelledBy: c.title ? `${id}-title` : undefined,
+      initialFocus: 'panel',
+      zIndex: c.zIndex ?? MODAL_Z_INDEX,
       width: c.width ?? CONFIRM_WIDTH,
       variant: c.variant,
       keyboard: c.keyboard ?? true,
@@ -514,22 +616,43 @@ function openStatic(type: ModalFuncType, config: ModalFuncConfig = {}): ModalFun
     closed = true;
     modal.close();
   };
+  const texts = () => modal.texts('Modal') as Required<ModalTexts>;
+  const showError = (err: unknown) => {
+    errorEl.textContent = failureText(err, texts().failed);
+    const panel = modal._panel as HTMLElement | undefined;
+    if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+  };
   const ok = async () => {
     if (loading) return;
-    const result = current.onOk?.();
+    errorEl.textContent = '';
+    let result: unknown;
+    try {
+      result = current.onOk?.();
+    } catch (err) {
+      showError(err);
+      return;
+    }
     if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
       loading = true;
       draw();
       try {
         await result;
+        noticeEl.textContent = '';
         close();
-      } catch {
-        loading = false; // a rejected promise keeps the dialog open
+      } catch (err) {
+        loading = false; // a rejected promise keeps the dialog open and says why, inside it
+        noticeEl.textContent = '';
         draw();
+        showError(err);
       }
     } else close();
   };
+  // Cancel and Esc never run onOk; while onOk is pending they say so instead of closing
   const cancel = () => {
+    if (loading) {
+      noticeEl.textContent = texts().busy;
+      return;
+    }
     current.onCancel?.();
     close();
   };
@@ -540,7 +663,7 @@ function openStatic(type: ModalFuncType, config: ModalFuncConfig = {}): ModalFun
   // and waits while onOk is pending
   modal.addEventListener('cancel', (e) => {
     e.preventDefault();
-    if (!loading) cancel();
+    cancel();
   });
   modal.addEventListener('after-close', () => {
     current.afterClose?.();
@@ -548,6 +671,12 @@ function openStatic(type: ModalFuncType, config: ModalFuncConfig = {}): ModalFun
   });
   modal.open = true;
   document.body.append(modal);
+  // after the first render: the labels, then focus on the safe choice (Cancel when there is one, else OK)
+  void modal.updateComplete.then(async () => {
+    const btn = (type === 'confirm' || current.okCancel ? cancelBtn : okBtn) as EuiElement;
+    await btn.updateComplete;
+    if (!closed) focusElement(btn.querySelector('button') ?? btn);
+  });
 
   return {
     destroy: close,

@@ -9,7 +9,8 @@
  * show-quick-jumper, simple ("< 3 / 12 >"), variant ('outlined' | 'pills' | 'minimal'), size
  * ('default' | 'small'), align ('start' | 'center' | 'end'), hide-on-single-page, disabled, locale
  * (JSON, the Pagination texts), show-total (the item count text as a template: {from}, {to} and
- * {total} are filled in, e.g. show-total="{from}-{to} of {total} items"). Functions, as JS properties
+ * {total} are filled in, e.g. show-total="{from}-{to} of {total} items"; show-total="true" uses the locale's
+ * "1–10 of 230"). Functions, as JS properties
  * only: showTotal(total, [from, to]) -> string | Node (instead of the template), itemRender(page, type, originalElement) -> Node (replace a
  * button; type is 'page' | 'prev' | 'next' | 'jump-prev' | 'jump-next'; return originalElement to keep it).
  *
@@ -23,9 +24,11 @@
  * Parts (data-slot="pagination-<part>", classNames / styles keys): root (the <nav>), total, prev,
  * next, item, item-active, jump, simple, page-of, size-changer, quick-jumper. Page buttons are
  * native buttons (Tab, Enter, Space); the current one has aria-current="page"; Enter in the
- * "Go to" / simple field jumps.
+ * "Go to" / simple field jumps (leaving the field does not), a page that does not exist shows a message
+ * instead. A new page is read out to screen readers ("Page 4 of 20"). When a page change disables or
+ * removes the focused button (next on the last page, a ••• button), the focus moves to the current page.
  */
-import { pageItems } from '@klaveriuzent/essential-ui-core/Pagination/pageItems.js';
+import { pageItems, pageJump, pageRange } from '@klaveriuzent/essential-ui-core/Pagination/pageItems.js';
 import { PAGINATION_PARTS, paginationLook, paginationRootClass } from '@klaveriuzent/essential-ui-core/recipes/pagination.js';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from '@klaveriuzent/essential-ui-core/icons.js';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
@@ -61,7 +64,13 @@ export interface PaginationLocale {
   ariaLabel?: string;
   /** accessible name of the simple form's page field */
   pageLabel?: string;
+  /** show-total="true": the item count */
+  totalText?: (from: number, to: number, total: number) => string;
+  /** under a page field when the typed page does not exist */
+  jumpInvalid?: (count: number) => string;
 }
+
+let uid = 0;
 
 /** The inner element events that must not look like the pager's own. */
 const INNER_EVENTS = ['input', 'change', 'press-enter', 'open-change', 'search'];
@@ -83,7 +92,7 @@ export class EuiPagination extends EuiElement {
     showSizeChanger: { type: 'boolean', attribute: 'show-size-changer' },
     pageSizeOptions: { type: 'json', attribute: 'page-size-options', default: [10, 20, 50, 100], tsType: 'number[]' },
     showQuickJumper: { type: 'boolean', attribute: 'show-quick-jumper', default: false },
-    showTotal: { type: 'json', attribute: 'show-total', tsType: 'string | ((total: number, range: [number, number]) => string | Node)' },
+    showTotal: { type: 'json', attribute: 'show-total', tsType: 'boolean | string | ((total: number, range: [number, number]) => string | Node)' },
     simple: { type: 'boolean', default: false },
     variant: { type: 'string', default: 'outlined', tsType: "'outlined' | 'pills' | 'minimal'" },
     size: { type: 'string', default: 'default', tsType: "'default' | 'small'" },
@@ -103,7 +112,7 @@ export class EuiPagination extends EuiElement {
   declare showSizeChanger: boolean | undefined;
   declare pageSizeOptions: number[];
   declare showQuickJumper: boolean;
-  declare showTotal: string | ((total: number, range: [number, number]) => string | Node) | undefined;
+  declare showTotal: boolean | string | ((total: number, range: [number, number]) => string | Node) | undefined;
   declare simple: boolean;
   declare variant: 'outlined' | 'pills' | 'minimal';
   declare size: 'default' | 'small';
@@ -121,6 +130,10 @@ export class EuiPagination extends EuiElement {
   declare _seenSize: number | undefined;
   /** what the user typed in the jumper / simple field; null = not typing */
   declare _jump: string | null;
+  /** the typed page does not exist (a message shows under the field) */
+  declare _jumpError: boolean;
+  /** a page change started inside the pager: the focus may need a new place after the render */
+  declare _refocus: boolean;
   /** the page count and current page of the last render (for the buttons' click handlers) */
   declare _view: { current: number; count: number; pageSize: number } | undefined;
   // made on the first render
@@ -129,6 +142,8 @@ export class EuiPagination extends EuiElement {
   declare _buttons: Map<string, HTMLButtonElement>;
   declare _total: HTMLSpanElement;
   declare _pageOf: HTMLSpanElement;
+  declare _live: HTMLSpanElement;
+  declare _jumpMsg: HTMLSpanElement;
   declare _simple: HTMLSpanElement;
   declare _simpleInput: HTMLElement & { value?: unknown };
   declare _simpleCount: HTMLSpanElement;
@@ -140,6 +155,8 @@ export class EuiPagination extends EuiElement {
   constructor() {
     super();
     this._jump = null;
+    this._jumpError = false;
+    this._refocus = false;
     this._buttons = new Map();
   }
 
@@ -179,12 +196,18 @@ export class EuiPagination extends EuiElement {
     const render = (page: number, type: PaginationItemType, el: HTMLElement): Node => (typeof p.itemRender === 'function' ? (p.itemRender(page, type, el) ?? el) : el);
     const kids: Node[] = [];
 
-    if (p.showTotal !== undefined && p.showTotal !== null && p.showTotal !== '') {
-      const from = total === 0 ? 0 : (current - 1) * pageSize + 1;
-      const to = Math.min(current * pageSize, total);
+    const showTotal = p.showTotal as unknown;
+    if (showTotal !== undefined && showTotal !== null && showTotal !== '' && showTotal !== false && showTotal !== 'false') {
+      const [from, to] = pageRange(current, pageSize, total);
       const fill: Record<string, number> = { from, to, total };
       const shown =
-        typeof p.showTotal === 'function' ? p.showTotal(total, [from, to]) : String(p.showTotal).replace(/\{(from|to|total)\}/g, (_, k: string) => String(fill[k]));
+        typeof p.showTotal === 'function'
+          ? p.showTotal(total, [from, to])
+          : showTotal === true || showTotal === 'true'
+            ? typeof t.totalText === 'function'
+              ? t.totalText(from, to, total)
+              : `${from}–${to} / ${total}`
+            : String(showTotal).replace(/\{(from|to|total)\}/g, (_, k: string) => String(fill[k]));
       this._total.replaceChildren(...(shown === null || shown === undefined ? [] : [shown]));
       this.applyPart(this._total, part('total', PAGINATION_PARTS.total));
       kids.push(this._total);
@@ -195,16 +218,27 @@ export class EuiPagination extends EuiElement {
     const next = this._button('next', part('next', look.next), t.nextPage, disabled || current >= count, look.minimal ? [t.nextText, arrow(ChevronRight)] : [arrow(ChevronRight)], look.minimal ? 'minimal' : 'plain');
     const used = new Set(['prev', 'next']);
     kids.push(render(current - 1, 'prev', prev));
+    const pageOf = typeof t.pageOf === 'function' ? t.pageOf(current, count) : `${current} / ${count}`;
+    if (!look.minimal) {
+      // "Page 4 of 20" read out when the page changes (the minimal variant shows it instead)
+      if (this._live.textContent !== pageOf) this._live.textContent = pageOf;
+      kids.push(this._live);
+    }
+    // the message is written only while it applies, so the alert is read out when it appears
+    const message = !this._jumpError ? '' : typeof t.jumpInvalid === 'function' ? t.jumpInvalid(count) : `1–${count}`;
+    if (this._jumpMsg.textContent !== message) this._jumpMsg.textContent = message;
+    this._jumpMsg.hidden = !this._jumpError;
+    const fieldState = { status: this._jumpError ? 'error' : undefined, describedby: this._jumpError ? this._jumpMsg.id : undefined };
 
     if (look.minimal) {
-      const text = typeof t.pageOf === 'function' ? t.pageOf(current, count) : `${current} / ${count}`;
-      if (this._pageOf.textContent !== text) this._pageOf.textContent = text;
+      if (this._pageOf.textContent !== pageOf) this._pageOf.textContent = pageOf;
       this.applyPart(this._pageOf, part('page-of', PAGINATION_PARTS.pageOf));
       setAttrs(this._pageOf, { 'aria-live': 'polite' });
       kids.push(this._pageOf);
     } else if (p.simple) {
       this.applyPart(this._simple, part('simple', PAGINATION_PARTS.simple));
-      setProps(this._simpleInput, { size: small ? 'small' : 'middle', disabled, label: t.pageLabel });
+      setProps(this._simpleInput, { size: small ? 'small' : 'middle', disabled, label: t.pageLabel, ...fieldState });
+      if (this._jumpMsg.parentNode !== this._simple) this._simple.append(this._jumpMsg);
       const value = this._jump ?? String(current);
       if (this._simpleInput.value !== value) this._simpleInput.value = value;
       this._simpleCount.textContent = String(count);
@@ -253,7 +287,8 @@ export class EuiPagination extends EuiElement {
     if (!p.simple && p.showQuickJumper) {
       this.applyPart(this._jumper, part('quick-jumper', PAGINATION_PARTS.quickJumper));
       if (this._jumperText.data !== t.jumpTo) this._jumperText.data = t.jumpTo;
-      setProps(this._jumperInput, { size: small ? 'small' : 'middle', disabled, label: t.jumpTo });
+      setProps(this._jumperInput, { size: small ? 'small' : 'middle', disabled, label: t.jumpTo, ...fieldState });
+      if (this._jumpMsg.parentNode !== this._jumper) this._jumper.append(this._jumpMsg);
       const value = this._jump ?? '';
       if (this._jumperInput.value !== value) this._jumperInput.value = value;
       kids.push(this._jumper);
@@ -264,12 +299,32 @@ export class EuiPagination extends EuiElement {
       if (nav.childNodes[i] !== k) nav.insertBefore(k, nav.childNodes[i] ?? null);
     });
     while (nav.childNodes.length > kids.length) nav.lastChild?.remove();
+    this._moveFocus(nav);
+  }
+
+  /**
+   * After a page change from the pager: a focused button that is now disabled or gone would drop the focus to
+   * the page, so it moves to the current page's button (simple / minimal: the arrow that still works).
+   */
+  _moveFocus(nav: HTMLElement): void {
+    if (!this._refocus) return;
+    this._refocus = false;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active !== document.body && !(nav.contains(active) && (active as HTMLButtonElement).disabled)) return;
+    const target =
+      nav.querySelector<HTMLElement>('[aria-current="page"]') ??
+      nav.querySelector<HTMLElement>('[data-slot="pagination-next"]:not(:disabled), [data-slot="pagination-prev"]:not(:disabled)') ??
+      nav.querySelector<HTMLElement>('button:not(:disabled)');
+    target?.focus();
   }
 
   _build(): void {
     this._nav = h('nav');
     this._total = h('span');
     this._pageOf = h('span');
+    this._live = h('span', { className: PAGINATION_PARTS.live, attrs: { 'aria-live': 'polite', 'aria-atomic': 'true' } });
+    this._jumpMsg = h('span', { className: PAGINATION_PARTS.jumpError, attrs: { id: `eui-pagination-error-${++uid}`, role: 'alert' } });
+    this._jumpMsg.hidden = true;
     const field = (className: string) => {
       const input = h('eui-input', {
         className,
@@ -279,9 +334,13 @@ export class EuiPagination extends EuiElement {
             const digits = value.replace(/\D/g, '');
             this._jump = digits;
             if (digits !== value) (input as HTMLElement & { value?: unknown }).value = digits;
+            if (this._jumpError) {
+              this._jumpError = false;
+              this.requestUpdate();
+            }
           },
+          // Enter jumps; leaving the field (change) does not move the page
           'press-enter': () => this._jumpTo(),
-          change: () => this._jumpTo(),
         },
       }) as HTMLElement & { value?: unknown };
       for (const name of INNER_EVENTS) input.addEventListener(name, (e) => e.stopPropagation());
@@ -331,9 +390,10 @@ export class EuiPagination extends EuiElement {
   }
 
   _jumpTo(): void {
-    const n = Number.parseInt(this._jump ?? '', 10);
-    this._jump = null;
-    if (!Number.isNaN(n)) this._go(n);
+    const n = pageJump(this._jump, this._view?.count ?? 1);
+    this._jumpError = n === 'invalid';
+    if (n !== 'invalid') this._jump = null;
+    if (typeof n === 'number') this._go(n);
     this.requestUpdate();
   }
 
@@ -353,6 +413,9 @@ export class EuiPagination extends EuiElement {
     const count = Math.max(1, Math.ceil(total / pageSize));
     const next = Math.min(Math.max(1, page), count);
     if (next === v.current && pageSize === v.pageSize) return;
+    if (this._nav?.contains(document.activeElement)) this._refocus = true;
+    this._jump = null;
+    this._jumpError = false;
     if (!this.emit('change', { current: next, pageSize } satisfies PaginationChangeDetail, { cancelable: true })) {
       this.requestUpdate();
       return;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { affixState } from '@klaveriuzent/essential-ui-core/Affix/affix.js';
+import { AFFIX_MAX_COVERAGE, affixState, reserveScrollRoom } from '@klaveriuzent/essential-ui-core/Affix/affix.js';
 import type { AffixState } from '@klaveriuzent/essential-ui-core/Affix/affix.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -19,25 +19,31 @@ export interface AffixProps extends Omit<HTMLAttributes<HTMLDivElement>, 'classN
   onChange?: (affixed: boolean) => void;
   /** Stacking order while stuck. @default 10 */
   zIndex?: number;
+  /**
+   * The largest share (0–1) of the scroll area the stuck content may cover. Larger content (e.g. zoomed in on a
+   * phone) scrolls with the page instead, so it never hides most of the screen. 1: always stick. @default 0.25
+   */
+  maxCoverage?: number;
   children?: ReactNode;
 }
 
-const windowRect = () => ({ top: 0, bottom: window.innerHeight });
+const windowRect = () => ({ top: 0, bottom: window.innerHeight, width: window.innerWidth });
 
 /**
  * Keeps its content in view while the page scrolls past it: a toolbar or the Save / Submit buttons of a
  * long form stay at the top (offsetTop) or bottom (offsetBottom) of the screen. The content keeps its
- * width, and its place in the page keeps its height, so nothing jumps.
+ * width, and its place in the page keeps its height, so nothing jumps. While stuck it reserves its height as the
+ * area's scroll-padding, so a field reached with Tab is scrolled clear of it.
  * Defaults for every Affix can come from <ConfigProvider components={{ Affix: {...} }}>.
  */
 export default function Affix(props: AffixProps) {
-  const { offsetTop, offsetBottom, target, onChange, zIndex = 10, className, style, classNames, styles, children, ...rest } = useComponentProps('Affix', props);
+  const { offsetTop, offsetBottom, target, onChange, zIndex = 10, maxCoverage = AFFIX_MAX_COVERAGE, className, style, classNames, styles, children, ...rest } = useComponentProps('Affix', props);
   const slot = slots('affix', { className, style, classNames, styles });
   const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<AffixState & { width?: number; height?: number }>({ affixed: false });
-  const latest = useRef({ offsetTop, offsetBottom, target, onChange });
-  latest.current = { offsetTop, offsetBottom, target, onChange };
+  const latest = useRef({ offsetTop, offsetBottom, target, onChange, maxCoverage });
+  latest.current = { offsetTop, offsetBottom, target, onChange, maxCoverage };
   const updateRef = useRef<() => void>(() => {});
   // what onChange last reported; kept apart from the state so onChange runs outside React's render
   const reported = useRef(false);
@@ -56,10 +62,10 @@ export default function Affix(props: AffixProps) {
     const box = boxRef.current;
     if (!root || !box || !area) return;
     const update = () => {
-      const { offsetTop: t, offsetBottom: b } = latest.current;
+      const { offsetTop: t, offsetBottom: b, maxCoverage: m } = latest.current;
       const ph = root.getBoundingClientRect();
       const areaRect = area === window ? windowRect() : (area as HTMLElement).getBoundingClientRect();
-      const next = affixState({ top: ph.top, bottom: ph.top + box.offsetHeight }, areaRect, window.innerHeight, t, b);
+      const next = affixState({ top: ph.top, bottom: ph.top + box.offsetHeight, width: ph.width }, areaRect, window.innerHeight, t, b, { maxCoverage: m });
       if (reported.current !== next.affixed) {
         reported.current = next.affixed;
         latest.current.onChange?.(next.affixed);
@@ -86,7 +92,20 @@ export default function Affix(props: AffixProps) {
   }, [area]);
 
   // new offsets: place it again
-  useEffect(() => updateRef.current(), [offsetTop, offsetBottom]);
+  useEffect(() => updateRef.current(), [offsetTop, offsetBottom, maxCoverage]);
+
+  // while stuck, the scroll area keeps room for it (scroll-padding), so focus is never hidden behind it
+  const owner = useRef({});
+  const room = state.affixed ? (state.top !== undefined ? { top: (offsetTop ?? 0) + (state.height ?? 0) } : { bottom: (offsetBottom ?? 0) + (state.height ?? 0) }) : null;
+  const roomTop = room?.top;
+  const roomBottom = room?.bottom;
+  useEffect(() => {
+    if (!area || (roomTop === undefined && roomBottom === undefined)) return;
+    const el = area === window ? document.documentElement : (area as HTMLElement);
+    const me = owner.current;
+    reserveScrollRoom(el, me, { top: roomTop, bottom: roomBottom });
+    return () => reserveScrollRoom(el, me, null);
+  }, [area, roomTop, roomBottom]);
 
   const fixed: CSSProperties | undefined = state.affixed
     ? { position: 'fixed', top: state.top, bottom: state.bottom, width: state.width, zIndex }

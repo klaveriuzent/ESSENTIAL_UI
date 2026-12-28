@@ -205,6 +205,9 @@ public sealed record DropdownItem(string Key, string? Label = null)
     /// <summary>Cannot be picked.</summary>
     public bool Disabled { get; init; }
 
+    /// <summary>Why a disabled item cannot be picked: small text under it, also read by screen readers.</summary>
+    public string? DisabledReason { get; init; }
+
     /// <summary>Red text, for actions that delete or cannot be undone.</summary>
     public bool Danger { get; init; }
 
@@ -237,6 +240,7 @@ public sealed record DropdownItem(string Key, string? Label = null)
             if (Extra is not null) o["extra"] = Extra;
             if (Danger) o["danger"] = true;
             if (Disabled) o["disabled"] = true;
+            if (Disabled && !string.IsNullOrEmpty(DisabledReason)) o["disabledReason"] = DisabledReason;
         }
         if (Children is { Count: > 0 })
         {

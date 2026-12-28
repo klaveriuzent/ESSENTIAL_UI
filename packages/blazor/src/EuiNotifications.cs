@@ -49,7 +49,7 @@ public sealed record NotificationOptions
     public string? Message { get; init; }
     /// <summary>The explanation below the title.</summary>
     public string? Description { get; init; }
-    /// <summary>Seconds before it closes; 0 keeps it open until closed. Default: 4.5.</summary>
+    /// <summary>Seconds before it closes; 0 keeps it open until closed. Default: 10 for info and success; errors, warnings and cards with actions stay until closed.</summary>
     public double? Duration { get; init; }
     /// <summary>Screen corner. Default: top right.</summary>
     public NotificationPlacement? Placement { get; init; }
@@ -131,9 +131,9 @@ public sealed record NotificationDefaults
     public int? Top { get; init; }
     /// <summary>Distance from the bottom for bottom corners (px). Default: 24.</summary>
     public int? Bottom { get; init; }
-    /// <summary>Default seconds before a card closes. Default: 4.5.</summary>
+    /// <summary>Default seconds before an info or success card closes (errors, warnings and cards with actions stay). Default: 10.</summary>
     public double? Duration { get; init; }
-    /// <summary>Most cards shown at once (the oldest close); 0 = no limit.</summary>
+    /// <summary>Most cards shown at once (the oldest that close by themselves go first); 0 = no limit. Default: 5.</summary>
     public int? MaxCount { get; init; }
     /// <summary>Default of <see cref="NotificationOptions.PauseOnHover"/>.</summary>
     public bool? PauseOnHover { get; init; }

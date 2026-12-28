@@ -4,7 +4,7 @@ import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
-import { pullDistance, pullProgress, pullState } from '@klaveriuzent/essential-ui-core/PullToRefresh/pullUtils.js';
+import { pullDistance, pullIntent, pullProgress, pullState, withTimeout } from '@klaveriuzent/essential-ui-core/PullToRefresh/pullUtils.js';
 import type { PullState } from '@klaveriuzent/essential-ui-core/PullToRefresh/pullUtils.js';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
@@ -21,7 +21,7 @@ export interface PullIndicatorInfo {
 }
 
 /** Parts of a PullToRefresh (classNames / styles keys; data-slot="pull-to-refresh-<part>"). */
-export type PullToRefreshPart = 'root' | 'refresh' | 'indicator' | 'content';
+export type PullToRefreshPart = 'root' | 'bar' | 'status' | 'refresh' | 'indicator' | 'content';
 
 export interface PullToRefreshProps extends Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'style' | 'children'>, PartProps<PullToRefreshPart> {
   /** Called when released past the threshold; the indicator spins until the Promise settles */
@@ -36,11 +36,21 @@ export interface PullToRefreshProps extends Omit<HTMLAttributes<HTMLDivElement>,
   mouse?: boolean;
   /** Turn off pulling and the refresh button. @default false */
   disabled?: boolean;
+  /** Show a Refresh button at the top at all times, so touch and mouse users can refresh without the pull gesture.
+   *  false: the button only shows when it gets keyboard focus. @default true */
+  showButton?: boolean;
+  /** A refresh that has not settled after this many ms counts as failed (0: no limit). @default 15000 */
+  timeout?: number;
+  /** When the data shown was last loaded; shows "Last updated at 09.41" next to the button and in the error.
+   *  Without it, the time of the last successful refresh is used in the error. */
+  lastUpdated?: Date | number;
+  /** Called when a refresh fails or runs past `timeout` (the error shows in the component either way) */
+  onError?: (error: unknown) => void;
   /** Draw your own indicator */
   indicator?: (state: PullState, info: PullIndicatorInfo) => ReactNode;
   /** Height of the scroll area (or set it with className) */
   height?: number | string;
-  /** Texts: pull, release, refreshing, done, refresh */
+  /** Texts: pull, release, refreshing, done, refresh, error, retry, lastUpdated, staleSince */
   locale?: ComponentLocaleProp<'PullToRefresh'>;
   /** The scrolling content */
   children?: ReactNode;
@@ -56,6 +66,8 @@ interface LiveState {
   maxPull: number;
   onRefresh: PullToRefreshProps['onRefresh'];
   completeDelay: number;
+  timeout: number;
+  onError: PullToRefreshProps['onError'];
 }
 
 const ArrowDown = createIcon('ArrowDown', [
@@ -67,17 +79,30 @@ const ArrowDown = createIcon('ArrowDown', [
 const ICONS = { ArrowDown, Check, Loader2 };
 
 const DEFAULT_LOCALE = {
+  lang: 'en',
   pull: 'Pull to refresh',
   release: 'Release to refresh',
   refreshing: 'Refreshing…',
   done: 'Updated',
   refresh: 'Refresh',
+  error: 'Could not refresh',
+  retry: 'Try again',
+  lastUpdated: (time: string) => `Last updated at ${time}`,
+  staleSince: (time: string) => `The data shown is from ${time}.`,
+};
+
+/** Hour and minute in the locale's format (09.41 in Indonesian); '' for a missing or invalid time. */
+const clock = (when: Date | number | null | undefined, lang: string): string => {
+  if (when == null) return '';
+  const d = new Date(when);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
 };
 
 /**
  * A scroll area that refreshes when pulled down from its top, e.g. a list of pending approvals.
- * Touch pulls always work; mouse drags only with `mouse`. Keyboard and screen reader users get a
- * Refresh button at the top (shown when focused), and the state is announced.
+ * Touch pulls always work; mouse drags only with `mouse`. A Refresh button at the top (always shown, or only on
+ * keyboard focus with showButton={false}) refreshes without the gesture, and the state is announced. A failed or
+ * timed-out refresh keeps the content, says so and offers Try again.
  *
  * @param {() => Promise} onRefresh   the indicator spins until it settles
  * @param {number} threshold          pull distance that triggers a refresh (64)
@@ -85,10 +110,15 @@ const DEFAULT_LOCALE = {
  * @param {number} completeDelay      ms the "done" state stays (600)
  * @param {boolean} mouse             also pull with a mouse drag (desktop)
  * @param {boolean} disabled
+ * @param {boolean} showButton        Refresh button always shown (true) or only on keyboard focus
+ * @param {number} timeout            ms before a refresh counts as failed (15000; 0 = no limit)
+ * @param {Date|number} lastUpdated   when the data shown was loaded ("Last updated at …")
+ * @param {(error) => void} onError   a refresh failed or timed out
  * @param {(state, { distance, progress }) => ReactNode} indicator   draw your own indicator
  * @param {number|string} height      the scroll area's height (or size it with className)
  * @param {object} classNames / styles   class / style per part: root (the scroll area), refresh (the keyboard
- *                                       button), indicator, content (data-slot="pull-to-refresh-<part>")
+ *                                       button), bar (the row with the button), status (its text), indicator,
+ *                                       content (data-slot="pull-to-refresh-<part>")
  * Defaults for every PullToRefresh can come from <ConfigProvider components={{ PullToRefresh: {...} }}>.
  */
 export default function PullToRefresh(props: PullToRefreshProps) {
@@ -99,6 +129,10 @@ export default function PullToRefresh(props: PullToRefreshProps) {
   completeDelay = 600,
   mouse = false,
   disabled = false,
+  showButton = true,
+  timeout = 15000,
+  lastUpdated,
+  onError,
   indicator,
   height,
   locale: localeProp,
@@ -117,29 +151,44 @@ export default function PullToRefresh(props: PullToRefreshProps) {
   const [pulling, setPulling] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [done, setDone] = useState(false);
-  const pull = useRef<{ y: number; active: boolean } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [lastOk, setLastOk] = useState<number | null>(null);
+  const pull = useRef<{ x: number; y: number; active: boolean } | null>(null);
   const live = useRef({} as LiveState); // filled on every render, just below
-  live.current = { distance, refreshing, done, disabled, threshold, maxPull, onRefresh, completeDelay };
+  live.current = { distance, refreshing, done, disabled, threshold, maxPull, onRefresh, completeDelay, timeout, onError };
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const state = pullState({ distance, threshold, refreshing, done });
   const progress = pullProgress(distance, threshold);
 
   const refresh = async () => {
     const s = live.current;
-    if (s.refreshing) return;
+    if (s.refreshing || s.disabled) return;
+    live.current.refreshing = true; // a second click in the same tick must not start another refresh
     setRefreshing(true);
+    setFailed(false);
     setDistance(s.threshold);
     let ok = true;
     try {
-      await s.onRefresh?.();
-    } catch {
-      ok = false; // the app shows its own error; the indicator must not say "updated"
+      await withTimeout(s.onRefresh?.(), s.timeout);
+    } catch (error) {
+      ok = false; // the content stays; the error and Try again show instead of "updated"
+      live.current.onError?.(error);
     }
+    if (!mounted.current) return;
     setRefreshing(false);
     if (!ok) {
+      setFailed(true);
       setDistance(0);
       return;
     }
+    setLastOk(Date.now());
     setDone(true);
     clearTimeout(doneTimer.current);
     doneTimer.current = setTimeout(() => {
@@ -156,21 +205,21 @@ export default function PullToRefresh(props: PullToRefreshProps) {
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return undefined;
-    const start = (y: number) => {
+    const start = (x: number, y: number) => {
       const s = live.current;
       if (s.disabled || s.refreshing || s.done || el.scrollTop > 0) return false;
-      pull.current = { y, active: false };
+      pull.current = { x, y, active: false };
       return true;
     };
-    const move = (y: number, e: Event) => {
+    const move = (x: number, y: number, e: Event) => {
       const p = pull.current;
       if (!p) return;
       const dy = y - p.y;
       if (!p.active) {
-        if (dy < 4 || el.scrollTop > 0) {
-          if (dy < 0) pull.current = null; // scrolling down the list
-          return;
-        }
+        // up = scrolling the list, mostly sideways = e.g. a row swipe: not a pull
+        const intent = el.scrollTop > 0 ? 'cancel' : pullIntent(x - p.x, dy);
+        if (intent === 'cancel') pull.current = null;
+        if (intent !== 'pull') return;
         p.active = true;
         setPulling(true);
       }
@@ -186,13 +235,14 @@ export default function PullToRefresh(props: PullToRefreshProps) {
       else setDistance(0);
     };
 
-    const onTouchStart = (e: TouchEvent) => e.touches.length === 1 && start(e.touches[0].clientY);
-    const onTouchMove = (e: TouchEvent) => move(e.touches[0].clientY, e);
+    const onTouchStart = (e: TouchEvent) => e.touches.length === 1 && start(e.touches[0].clientX, e.touches[0].clientY);
+    const onTouchMove = (e: TouchEvent) => move(e.touches[0].clientX, e.touches[0].clientY, e);
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' || !mouse || e.button !== 0) return;
-      if (start(e.clientY)) el.setPointerCapture?.(e.pointerId);
+      if ((e.target as Element | null)?.closest?.('button, a, input, select, textarea')) return; // a click, not a pull
+      if (start(e.clientX, e.clientY)) el.setPointerCapture?.(e.pointerId);
     };
-    const onPointerMove = (e: PointerEvent) => e.pointerType === 'mouse' && move(e.clientY, e);
+    const onPointerMove = (e: PointerEvent) => e.pointerType === 'mouse' && move(e.clientX, e.clientY, e);
     const onPointerUp = (e: PointerEvent) => e.pointerType === 'mouse' && end();
 
     el.addEventListener('touchstart', onTouchStart, { passive: true });
@@ -215,6 +265,16 @@ export default function PullToRefresh(props: PullToRefreshProps) {
 
   const label: string = { idle: locale.pull, pull: locale.pull, release: locale.release, refreshing: locale.refreshing, done: locale.done }[state];
   const animate = !pulling;
+  const updatedAt = clock(lastUpdated, locale.lang);
+  const staleAt = clock(lastUpdated ?? lastOk, locale.lang);
+  const errorText = failed ? [locale.error, staleAt ? locale.staleSince(staleAt) : ''].filter(Boolean).join('. ') : '';
+  const announce = failed ? errorText : state === 'refreshing' || state === 'done' ? label : '';
+  const shift = distance ? { transform: `translate3d(0, ${distance}px, 0)` } : undefined;
+  const shiftClass = animate && 'transition-transform duration-300 motion-reduce:transition-none';
+  const barShown = !disabled && (showButton || failed);
+  const buttonText = failed ? locale.retry : locale.refresh;
+  // aria-disabled, not disabled: a disabled button drops keyboard focus while it loads
+  const buttonProps = { type: 'button' as const, 'aria-disabled': refreshing || undefined, onClick: () => void refresh() };
 
   const defaultIndicator = (
     <div className="flex items-center gap-2 text-xs font-medium text-ink/65 dark:text-ink-dark/65">
@@ -239,22 +299,42 @@ export default function PullToRefresh(props: PullToRefreshProps) {
 
   return (
     <div ref={scrollRef} {...rest} {...slot('root', cx('relative overflow-y-auto overscroll-y-contain', mouse && !disabled && 'cursor-grab active:cursor-grabbing'), height != null ? { height } : undefined)}>
-      {/* keyboard / screen reader way to refresh */}
-      {!disabled && (
+      {/* a visible way to refresh without the gesture (touch, mouse, keyboard) */}
+      {barShown && (
+        <div {...slot('bar', cx('flex min-h-11 items-center gap-2 px-3 py-1', shiftClass), shift)}>
+          <div
+            {...slot(
+              'status',
+              cx('min-w-0 flex-1 text-xs', failed ? 'font-medium text-danger dark:text-danger-light' : 'text-ink/65 dark:text-ink-dark/65')
+            )}
+          >
+            {failed ? errorText : updatedAt ? locale.lastUpdated(updatedAt) : null}
+          </div>
+          <button
+            {...buttonProps}
+            {...slot(
+              'refresh',
+              'inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-disabled:cursor-default aria-disabled:opacity-60 aria-disabled:hover:bg-transparent dark:text-primary-light'
+            )}
+          >
+            {buttonText}
+          </button>
+        </div>
+      )}
+      {/* keyboard / screen reader way to refresh when the button is not always shown */}
+      {!disabled && !barShown && (
         <button
-          type="button"
-          onClick={() => refresh()}
-          disabled={refreshing}
+          {...buttonProps}
           {...slot(
             'refresh',
-            'sr-only z-[2] cursor-pointer focus:not-sr-only focus:absolute focus:inset-x-3 focus:top-2 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-md'
+            'sr-only z-[2] cursor-pointer focus:not-sr-only focus:absolute focus:inset-x-3 focus:top-2 focus:min-h-11 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-md'
           )}
         >
-          {locale.refresh}
+          {buttonText}
         </button>
       )}
       <div aria-live="polite" className="sr-only">
-        {state === 'refreshing' || state === 'done' ? label : ''}
+        {announce}
       </div>
       <div
         aria-hidden="true"
@@ -263,7 +343,7 @@ export default function PullToRefresh(props: PullToRefreshProps) {
         {/* nothing drawn at rest, so no sliver of the indicator peeks out */}
         {state !== 'idle' && <div className="pb-2">{indicator ? indicator(state, { distance, progress }) : defaultIndicator}</div>}
       </div>
-      <div {...slot('content', cx(animate && 'transition-transform duration-300 motion-reduce:transition-none'), distance ? { transform: `translate3d(0, ${distance}px, 0)` } : undefined)}>
+      <div aria-busy={refreshing || undefined} {...slot('content', cx(shiftClass), shift)}>
         {children}
       </div>
     </div>

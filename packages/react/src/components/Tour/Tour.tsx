@@ -3,18 +3,18 @@ import { createPortal } from '../ConfigProvider/portal.tsx';
 import { X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
-import { arrowStyle, computePosition } from '@klaveriuzent/essential-ui-core/floating.js';
+import { arrowStyle } from '@klaveriuzent/essential-ui-core/floating.js';
 import { useOverlay, usePresence } from '../../lib/overlay.ts';
-import { centered, clampStep, resolveTarget, spotlightRect } from '@klaveriuzent/essential-ui-core/Tour/tourUtils.js';
+import { centered, clampStep, placePanel, resolveTarget, spotlightRect } from '@klaveriuzent/essential-ui-core/Tour/tourUtils.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { Placement, PopupPosition } from '@klaveriuzent/essential-ui-core/floating.js';
-import type { SpotlightRect, TourTarget } from '@klaveriuzent/essential-ui-core/Tour/tourUtils.js';
+import type { SpotlightRect, TourCloseReason, TourTarget } from '@klaveriuzent/essential-ui-core/Tour/tourUtils.js';
 import type { CSSProperties, HTMLAttributes, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
 
-export type { TourTarget };
+export type { TourCloseReason, TourTarget };
 
 /** Look of the Tour panel: primary = a panel in the theme color. */
 export type TourType = 'default' | 'primary';
@@ -31,7 +31,7 @@ export interface TourButtonProps {
 export interface TourStep {
   /** Element, ref or () => element to point at; without one the step shows centered */
   target?: TourTarget;
-  /** Step title */
+  /** Step title; it names the panel. Without one the panel is named by locale.label */
   title?: ReactNode;
   /** Step text */
   description?: ReactNode;
@@ -64,13 +64,13 @@ export interface TourGap {
 }
 
 /** Parts of a Tour (classNames / styles keys; data-slot="tour-<part>"). */
-export type TourPart = 'root' | 'mask' | 'arrow' | 'cover' | 'close' | 'header' | 'title' | 'description' | 'footer' | 'indicators' | 'indicator' | 'prev' | 'next';
+export type TourPart = 'root' | 'mask' | 'arrow' | 'cover' | 'close' | 'header' | 'title' | 'description' | 'footer' | 'indicators' | 'indicator' | 'skip' | 'prev' | 'next';
 
 export interface TourProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onChange' | 'className' | 'style' | 'children'>, PartProps<TourPart> {
   /** Show the tour. @default false */
   open?: boolean;
-  /** The × button, Esc, and after Finish */
-  onClose?: (current: number) => void;
+  /** The × button, Skip, Esc, and after Finish; reason tells them apart (e.g. remember "do not show again" only on finish or skip) */
+  onClose?: (current: number, reason: TourCloseReason) => void;
   /** The steps. target: element, ref or function; without one the step shows centered. cover: a picture on top. placement, mask, type, arrow can be set per step, plus className / style added to the panel while that step shows. @default [] */
   steps?: TourStep[];
   /** Active step (controlled) */
@@ -81,7 +81,7 @@ export interface TourProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onChang
   onChange?: (current: number) => void;
   /** The last step's button */
   onFinish?: () => void;
-  /** Dim the page around the highlight. @default true */
+  /** Dim the page around the highlight and keep keyboard focus in the panel. false: the page stays usable, Tab can leave the panel. @default true */
   mask?: boolean;
   /** Arrow pointing at the target. @default true */
   arrow?: boolean;
@@ -97,7 +97,9 @@ export interface TourProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onChang
   scrollIntoViewOptions?: boolean | ScrollIntoViewOptions;
   /** Layer. @default 1001 */
   zIndex?: number;
-  /** Texts: next, previous, finish, close, counter(i, n) */
+  /** Show a Skip button next to Previous / Next on every step but the last. @default true */
+  skip?: boolean;
+  /** Texts: next, previous, finish, close, skip, label (panel name when a step has no title), counter(i, n) */
   locale?: ComponentLocaleProp<'Tour'>;
 }
 
@@ -112,7 +114,9 @@ const DEFAULT_LOCALE = {
   previous: 'Previous',
   finish: 'Finish',
   close: 'Close',
-  counter: (i: number, n: number) => `${i} / ${n}`,
+  skip: 'Skip',
+  label: 'Tour',
+  counter: (i: number, n: number) => `Step ${i} of ${n}`,
 };
 
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -127,14 +131,15 @@ const inView = (el: Element) => {
  * Step-by-step guide that points at parts of the page, e.g. for new users of a form.
  *
  * @param {boolean} open
- * @param {(current: number) => void} onClose      × button, Esc, and after Finish
+ * @param {(current: number, reason: 'close'|'skip'|'finish'|'escape') => void} onClose   × button, Skip, Esc, and after Finish
  * @param {{ target?, title, description?, cover?, placement?, mask?, type?, arrow?, className?, style?,
  *           nextButtonProps?: { children?, onClick? }, prevButtonProps?: { children?, onClick? } }[]} steps
  *        target: element, ref or () => element; no target = a centered step
  * @param {number} current / defaultCurrent        controlled / starting step
  * @param {(current: number) => void} onChange
  * @param {() => void} onFinish                    the last step's button
- * @param {boolean} mask                           dim the page around the highlighted part (default true)
+ * @param {boolean} mask                           dim the page around the highlighted part and keep focus in the panel (default true)
+ * @param {boolean} skip                           Skip button on every step but the last (default true)
  * @param {boolean} arrow
  * @param {string} placement                       default side of the panel: top, bottom (default), left, right
  *                                                 (+ Left/Right/Top/Bottom alignment); flips when there is no room
@@ -164,6 +169,7 @@ export default function Tour(props: TourProps) {
   indicatorsRender,
   scrollIntoViewOptions = true,
   zIndex = 1001,
+  skip = true,
   locale: localeProp,
   className,
   style,
@@ -189,11 +195,13 @@ export default function Tour(props: TourProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descId = useId();
+  const counterId = useId();
   const [spot, setSpot] = useState<SpotlightRect | null>(null);
   const [pos, setPos] = useState<PanelPosition | null>(null);
 
-  const close = () => onClose?.(current);
-  useOverlay(open, { onEscape: close, panelRef, lockScroll: false });
+  const close = (reason: TourCloseReason) => onClose?.(current, reason);
+  // without a mask the page stays usable, so Tab may leave the panel; Esc still closes
+  useOverlay(open, { onEscape: () => close('escape'), panelRef, lockScroll: false, trapFocus: showMask });
 
   // an uncontrolled tour starts over each time it opens
   useEffect(() => {
@@ -215,7 +223,7 @@ export default function Tour(props: TourProps) {
     const panel = panelRef.current;
     if (!panel) return;
     const size = { width: panel.offsetWidth, height: panel.offsetHeight };
-    setPos(rect ? computePosition(rect, size.width, size.height, step.placement ?? placement, showArrow ? 12 : 8) : { ...centered(size, viewport), side: null });
+    setPos(rect ? placePanel(rect, size.width, size.height, step.placement ?? placement, showArrow ? 12 : 8) : { ...centered(size, viewport), side: null });
   };
 
   // on each step: bring the target into view, then follow scrolling, resizing and content changes
@@ -258,7 +266,7 @@ export default function Tour(props: TourProps) {
     step.nextButtonProps?.onClick?.(e);
     if (last) {
       onFinish?.();
-      close();
+      close('finish');
     } else go(current + 1);
   };
   const prev = (e: MouseEvent<HTMLButtonElement>) => {
@@ -278,7 +286,10 @@ export default function Tour(props: TourProps) {
   const center = { left: window.innerWidth / 2, top: window.innerHeight / 2, width: 0, height: 0 };
   const hole = spot ?? center;
 
-  const button = 'inline-flex h-7 cursor-pointer items-center rounded-md px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none';
+  // 44 px touch targets; the main button is 48 px tall on narrow screens
+  const button = 'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none';
+  const showCounter = count > 1 && !indicatorsRender;
+  const describedBy = [step.description ? descId : '', showCounter ? counterId : ''].filter(Boolean).join(' ') || undefined;
 
   return createPortal(
     <div style={{ zIndex, position: 'fixed', inset: 0, pointerEvents: 'none' }} className={cx('transition-opacity duration-200 motion-reduce:transition-none', visible ? 'opacity-100 starting:opacity-0' : 'opacity-0')}>
@@ -287,13 +298,14 @@ export default function Tour(props: TourProps) {
       {/* the highlight: a hole in a huge shadow, so it moves smoothly from step to step */}
       <div
         aria-hidden="true"
-        {...slot('mask', cx('pointer-events-none fixed', move, spot && 'ring-2 ring-white/70 dark:ring-white/40', !showMask && !spot && 'hidden'), {
+        {...slot('mask', cx('pointer-events-none fixed', move, spot && 'outline-2 outline-offset-2 outline-primary dark:outline-primary-light', !showMask && !spot && 'hidden'), {
           left: hole.left,
           top: hole.top,
           width: hole.width,
           height: hole.height,
           borderRadius: spot ? radius : 0,
-          boxShadow: showMask ? '0 0 0 9999px rgba(0, 0, 0, 0.5)' : undefined,
+          // a white line inside the theme-colored outline: the highlight stays visible on light and dark pages
+          boxShadow: spot ? (showMask ? '0 0 0 2px #fff, 0 0 0 9999px rgba(0, 0, 0, 0.5)' : '0 0 0 2px #fff') : showMask ? '0 0 0 9999px rgba(0, 0, 0, 0.5)' : undefined,
         })}
       />
 
@@ -303,7 +315,8 @@ export default function Tour(props: TourProps) {
         role="dialog"
         aria-modal={showMask || undefined}
         aria-labelledby={step.title ? titleId : undefined}
-        aria-describedby={step.description ? descId : undefined}
+        aria-label={step.title ? undefined : locale.label}
+        aria-describedby={describedBy}
         tabIndex={-1}
         onKeyDown={onKeyDown}
         {...slot(
@@ -324,11 +337,11 @@ export default function Tour(props: TourProps) {
             type="button"
             aria-label={locale.close}
             title={locale.close}
-            onClick={close}
+            onClick={() => close('close')}
             {...slot(
               'close',
               cx(
-              'absolute top-2.5 right-2.5 flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none [&_svg]:size-4',
+              'absolute top-1 right-1 flex size-11 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none [&_svg]:size-4',
               step.cover ? 'bg-black/30 text-white hover:bg-black/50 focus-visible:ring-white' : primary ? 'text-white/80 hover:bg-white/15 hover:text-white focus-visible:ring-white' : 'text-ink/65 hover:bg-black/5 hover:text-ink focus-visible:ring-primary/40 dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark'
               )
             )}
@@ -337,7 +350,7 @@ export default function Tour(props: TourProps) {
           </button>
           <div {...slot('header', 'px-4 pt-3.5 pb-1')}>
             {step.title && (
-              <h2 id={titleId} {...slot('title', 'pr-8 text-base leading-snug font-semibold')}>
+              <h2 id={titleId} {...slot('title', 'pr-10 text-base leading-snug font-semibold')}>
                 {step.title}
               </h2>
             )}
@@ -347,7 +360,7 @@ export default function Tour(props: TourProps) {
               </div>
             )}
           </div>
-          <div {...slot('footer', 'flex items-center gap-2 px-4 pt-2 pb-3.5')}>
+          <div {...slot('footer', 'flex flex-wrap items-center gap-2 px-4 pt-2 pb-3.5')}>
             {count > 1 &&
               (indicatorsRender ? (
                 indicatorsRender(current, count)
@@ -369,10 +382,22 @@ export default function Tour(props: TourProps) {
                       />
                     ))}
                   </span>
-                  <span className={cx('text-xs tabular-nums', primary ? 'text-white/75' : 'text-ink/65 dark:text-ink-dark/65')}>{locale.counter(current + 1, count)}</span>
+                  <span id={counterId} className={cx('text-xs tabular-nums', primary ? 'text-white/75' : 'text-ink/65 dark:text-ink-dark/65')}>{locale.counter(current + 1, count)}</span>
                 </span>
               ))}
-            <span className="ml-auto flex gap-2">
+            <span className="ml-auto flex flex-wrap justify-end gap-2">
+              {skip && count > 1 && !last && (
+                <button
+                  type="button"
+                  onClick={() => close('skip')}
+                  {...slot(
+                    'skip',
+                    cx(button, primary ? 'text-white/85 hover:bg-white/10 hover:text-white focus-visible:ring-white' : 'text-ink/70 hover:bg-black/5 hover:text-ink focus-visible:ring-primary/40 dark:text-ink-dark/70 dark:hover:bg-white/10 dark:hover:text-ink-dark')
+                  )}
+                >
+                  {locale.skip}
+                </button>
+              )}
               {current > 0 && (
                 <button
                   type="button"
@@ -393,7 +418,7 @@ export default function Tour(props: TourProps) {
               <button
                 type="button"
                 onClick={next}
-                {...slot('next', cx(button, primary ? 'bg-white text-primary hover:bg-white/90 focus-visible:ring-white' : 'bg-primary text-white hover:bg-primary/90 focus-visible:ring-primary/40 focus-visible:ring-offset-1'))}
+                {...slot('next', cx(button, 'max-sm:min-h-12', primary ? 'bg-white text-primary hover:bg-white/90 focus-visible:ring-white' : 'bg-primary text-white hover:bg-primary/90 focus-visible:ring-primary/40 focus-visible:ring-offset-1'))}
               >
                 {step.nextButtonProps?.children ?? (last ? locale.finish : locale.next)}
               </button>

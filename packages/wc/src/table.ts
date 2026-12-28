@@ -7,7 +7,7 @@
  * Sorting, filtering and paging happen on the client, like in React.
  *
  * Props (same names as React): dataSource, columns, rowKey, pagination (object or false), rowSelection,
- * loading, size, bordered, striped, variant, scroll (attribute; property scrollConfig, because
+ * loading, error, size, bordered, striped, variant, scroll (attribute; property scrollConfig, because
  * element.scroll() is a DOM method: { x, y }, y caps the height, the header stays
  * on top), locale, rowClassName, onRow, footer, title, aria-label / aria-labelledby (for the <table>).
  * Data props are JSON attributes and properties. Functions (column.render / sorter / onFilter /
@@ -39,13 +39,29 @@
  *   row-click         { record, index, event } (React onRow onClick)
  *   expand            { expanded, record, expandedRowKeys } (React expandable.onExpand / onExpandedRowsChange)
  *   column-resize     { column, width } after the user resized a column (React onColumnResize)
+ *   column-widths-change { columnWidths } every resized width by column key (React onColumnWidthsChange)
+ *   retry             {} from the Reload button of the error state (React onRetry)
  *
- * Parts (data-slot "table-<part>", classNames / styles keys): root, title, container, scroll, table,
+ * Parts (data-slot "table-<part>", classNames / styles keys): root, title, filter-tags, container, scroll, table,
  * thead, header-row, header-cell, sorter, filter, tbody, row, cell, selection, expand, expanded-row,
- * expanded-cell, summary, empty, footer, loading,
+ * expanded-cell, summary, empty, skeleton, error, footer, loading,
  * pagination (the pager <nav> keeps data-slot="pagination" as in React; pagination.classNames reaches
  * its own parts: prev, next, item, item-active,
  * jump, total, page-of).
+ *
+ * Body states (as in React): `loading` with no rows yet draws placeholder rows (a spinner covers rows that
+ * are already there); `error` (bare attribute / true, or the reason as text) shows "The data could not be
+ * loaded" with that reason and a Reload button firing `retry`, filters and sorting stay; rows hidden by
+ * the filters show "No rows match the filters" with a Clear filters button, unlike "No data".
+ *
+ * Filters and columns (as in React): active filters show as removable tags above the table with their count
+ * and "Clear all filters" (`filter-tags="false"` hides them); the result count after a filter change is
+ * announced; the pager shows "1–10 of 125" unless pagination.showTotal is false; `hiddenColumns` (keys)
+ * and `columnWidths` ({ key: px }, with the `column-widths-change` event) restore what a user set;
+ * column.responsive (breakpoints, e.g. ['md']) leaves a column out of narrower screens. Row checkboxes are
+ * named after the row (rowSelection.getRowLabel, else the first text value); getCheckboxProps may return
+ * disabledReason. `clickable-rows` (or onRow onClick / expandRowByClick) makes rows act as buttons: one is
+ * in the Tab order, arrows / Home / End move between them, Enter / Space fire row-click.
  *
  * Virtual scrolling: `virtual` (bare attribute, true, or { rowHeight, overscan }) draws only the rows in
  * view plus `overscan` (8) above and below, for tens of thousands of rows (usually with pagination
@@ -81,7 +97,26 @@ import {
 } from '@klaveriuzent/essential-ui-core/recipes/table.js';
 import { PAGINATION_PARTS, paginationLook, paginationRootClass } from '@klaveriuzent/essential-ui-core/recipes/pagination.js';
 import { CHOICE_PARTS, choiceInputClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
-import { columnKey, defaultCompare, getValue, toCsv, toXlsxSheet } from '@klaveriuzent/essential-ui-core/Table/tableUtils.js';
+import {
+  activeFilterList,
+  columnKey,
+  defaultCompare,
+  getValue,
+  hasActiveFilters,
+  pageRange,
+  rowLabel,
+  shownOnScreens,
+  skeletonRowCount,
+  skeletonWidth,
+  tableBodyState,
+  tableText,
+  titleText,
+  toCsv,
+  toXlsxSheet,
+} from '@klaveriuzent/essential-ui-core/Table/tableUtils.js';
+import { getScreens, subscribeScreens } from '@klaveriuzent/essential-ui-core/breakpoints.js';
+import type { Breakpoint } from '@klaveriuzent/essential-ui-core/breakpoints.js';
+import { buttonLook } from '@klaveriuzent/essential-ui-core/recipes/button.js';
 import { averageHeight, buildOffsets, indexAt, visibleRange } from '@klaveriuzent/essential-ui-core/Table/virtualUtils.js';
 import { downloadBytes, writeXlsx } from '@klaveriuzent/essential-ui-core/xlsx/xlsx.js';
 import { pageItems } from '@klaveriuzent/essential-ui-core/Pagination/pageItems.js';
@@ -94,7 +129,7 @@ import { computePosition } from '@klaveriuzent/essential-ui-core/floating.js';
 import { escapeLayer, inNestedPopup } from '@klaveriuzent/essential-ui-core/overlay.js';
 import { getFocusable, moveFocus, trapTab } from '@klaveriuzent/essential-ui-core/focus.js';
 import { themeVars } from '@klaveriuzent/essential-ui-core/theme.js';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, Filter, Inbox, Minus, Plus } from '@klaveriuzent/essential-ui-core/icons.js';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, CircleAlert, Filter, FilterX, Inbox, Minus, Plus, RotateCw, SearchX, X } from '@klaveriuzent/essential-ui-core/icons.js';
 import { EuiElement } from './base.ts';
 import type { ComponentTextsMap, ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, setStyle, svgIcon } from './dom.ts';
@@ -141,6 +176,8 @@ export interface TableColumn {
   exportNumFmt?: string;
   /** false: left out of the export */
   exportable?: boolean;
+  /** screens the column shows on, e.g. ['md'] = from 768 px up (it still filters, sorts and exports) */
+  responsive?: Breakpoint[];
 }
 
 /** Expandable rows (the `expandable` prop). */
@@ -177,6 +214,10 @@ export interface TableColumnResizeDetail {
   column: TableColumn;
   width: number;
 }
+export interface TableColumnWidthsDetail {
+  /** every resized width by column key */
+  columnWidths: Record<string, number>;
+}
 /** Options of exportFile(). */
 export interface TableExportFileOptions {
   /** CSV separator, e.g. ';' for Excel set to Indonesian. @default ',' */
@@ -200,7 +241,8 @@ export interface TablePagination {
   defaultCurrent?: number;
   pageSize?: number;
   defaultPageSize?: number;
-  showTotal?: (total: number, range: [number, number]) => string | Node;
+  /** text next to the pager; false hides it. @default "1–10 of 125" (locale rangeTotal) */
+  showTotal?: ((total: number, range: [number, number]) => string | Node) | false;
   variant?: 'outlined' | 'pills' | 'minimal';
   size?: 'default' | 'small';
   align?: 'start' | 'center' | 'end';
@@ -220,7 +262,10 @@ export interface TableRowSelection {
   /** set: the app keeps the selection (controlled) */
   selectedRowKeys?: (string | number)[];
   defaultSelectedRowKeys?: (string | number)[];
-  getCheckboxProps?: { getCheckboxProps(record: unknown): { disabled?: boolean } | undefined }['getCheckboxProps'];
+  /** e.g. disable some rows; disabledReason says why (a tooltip, read by screen readers too) */
+  getCheckboxProps?: { getCheckboxProps(record: unknown): { disabled?: boolean; disabledReason?: string } | undefined }['getCheckboxProps'];
+  /** name of a row in its checkbox label ("Select PO-1042"); default: the first column value that is text or a number */
+  getRowLabel?: { getRowLabel(record: unknown): string }['getRowLabel'];
   onChange?: { onChange(keys: (string | number)[], rows: unknown[]): void }['onChange'];
 }
 
@@ -280,7 +325,10 @@ interface FilterPopup {
 }
 /** What the last render worked out (read by the actions). */
 interface TableView {
+  /** the drawn columns */
   cols: ViewColumn[];
+  /** the columns that filter, sort and export (also those left out of a narrow screen) */
+  dataCols: ViewColumn[];
   rows: unknown[];
   pageData: unknown[];
   current: number;
@@ -314,6 +362,8 @@ type SlotHosts = Map<string, HTMLElement>;
 /** Options of _choice(). */
 interface ChoiceOptions {
   label: string;
+  /** a tooltip / description (e.g. why the box is disabled) */
+  title?: string;
   checked: boolean;
   indeterminate?: boolean;
   disabled?: boolean;
@@ -351,6 +401,8 @@ export class EuiTable extends EuiElement {
     'row-click': "import('./table.js').TableRowClickDetail",
     expand: "import('./table.js').TableExpandDetail",
     'column-resize': "import('./table.js').TableColumnResizeDetail",
+    'column-widths-change': "import('./table.js').TableColumnWidthsDetail",
+    retry: 'Record<string, never>',
   } satisfies EventDefs;
   static override props = {
     dataSource: { type: 'json', attribute: 'data-source', default: [], tsType: 'unknown[]' },
@@ -359,6 +411,7 @@ export class EuiTable extends EuiElement {
     pagination: { type: 'json', tsType: "false | import('./table.js').TablePagination" },
     rowSelection: { type: 'json', attribute: 'row-selection', tsType: "import('./table.js').TableRowSelection" },
     loading: { type: 'boolean', default: false },
+    error: { type: 'json', tsType: 'boolean | string' },
     size: { type: 'string', default: 'large', tsType: "'large' | 'middle' | 'small'" },
     bordered: { type: 'boolean', default: false },
     striped: { type: 'boolean', default: false },
@@ -372,6 +425,10 @@ export class EuiTable extends EuiElement {
     summary: { type: 'json', tsType: "import('./table.js').TableSummary" },
     resizable: { type: 'json', tsType: 'boolean | { fit?: boolean }' },
     virtual: { type: 'json', tsType: 'boolean | { rowHeight?: number; overscan?: number }' },
+    hiddenColumns: { type: 'json', attribute: 'hidden-columns', tsType: 'string[]' },
+    columnWidths: { type: 'json', attribute: 'column-widths', tsType: 'Record<string, number>' },
+    filterTags: { type: 'json', attribute: 'filter-tags', tsType: 'boolean' },
+    clickableRows: { type: 'boolean', attribute: 'clickable-rows', default: false },
     title: { type: 'string', consume: true },
     label: { type: 'string', attribute: 'aria-label' },
     labelledby: { type: 'string', attribute: 'aria-labelledby' },
@@ -384,6 +441,7 @@ export class EuiTable extends EuiElement {
   declare pagination: false | TablePagination | undefined;
   declare rowSelection: TableRowSelection | undefined;
   declare loading: boolean;
+  declare error: boolean | string | undefined;
   declare size: 'large' | 'middle' | 'small';
   declare bordered: boolean;
   declare striped: boolean;
@@ -397,6 +455,10 @@ export class EuiTable extends EuiElement {
   declare summary: TableSummary | undefined;
   declare resizable: boolean | { fit?: boolean } | undefined;
   declare virtual: boolean | { rowHeight?: number; overscan?: number } | undefined;
+  declare hiddenColumns: string[] | undefined;
+  declare columnWidths: Record<string, number> | undefined;
+  declare filterTags: boolean | undefined;
+  declare clickableRows: boolean;
   declare label: string | undefined;
   declare labelledby: string | undefined;
 
@@ -433,6 +495,8 @@ export class EuiTable extends EuiElement {
   declare _headRow: HTMLTableRowElement;
   declare _tbody: HTMLTableSectionElement;
   declare _loading: HTMLDivElement;
+  /** "Loading data" for screen readers while the placeholder rows show */
+  declare _busy: HTMLSpanElement | undefined;
   declare _footerEl: HTMLDivElement;
   /** footer nodes made from the footer prop */
   declare _footerOwn: Node[] | undefined;
@@ -460,6 +524,18 @@ export class EuiTable extends EuiElement {
   /** the next render only moves the virtual window: the filtered, sorted rows of the last one still hold */
   declare _reuse: boolean | undefined;
   declare _rowsMemo: unknown[] | undefined;
+  /** the active filter tags above the table */
+  declare _tagsEl: HTMLDivElement | undefined;
+  /** the result count to announce after a filter change (read by the next render) */
+  declare _announce: boolean | undefined;
+  /** where the focus goes after a filter tag was removed */
+  declare _refocus: { index: number; columnKey: string | null } | null | undefined;
+  /** the column being dragged (its width follows the pointer even with columnWidths set) */
+  declare _dragKey: string | null | undefined;
+  /** the clickable row in the Tab order (the last one focused) */
+  declare _focusRow: string | number | null | undefined;
+  /** stops watching the screen width (column.responsive) */
+  declare _unscreens: (() => void) | null | undefined;
 
   constructor() {
     super();
@@ -486,6 +562,8 @@ export class EuiTable extends EuiElement {
     this._ro = null;
     this._vro?.disconnect();
     this._vro = null;
+    this._unscreens?.();
+    this._unscreens = null;
     if (this._frame) cancelAnimationFrame(this._frame);
   }
 
@@ -514,8 +592,24 @@ export class EuiTable extends EuiElement {
 
   // ---------- state helpers
 
+  /** The columns that filter, sort and export: hiddenColumns (keys) wins over column.hidden. */
   _cols(p: ElementProps<typeof EuiTable>): ViewColumn[] {
-    return (Array.isArray(p.columns) ? p.columns : []).map((c, i) => ({ ...c, _key: columnKey(c, i) })).filter((c) => !c.hidden);
+    const hidden = Array.isArray(p.hiddenColumns) ? new Set(p.hiddenColumns) : null;
+    return (Array.isArray(p.columns) ? p.columns : []).map((c, i) => ({ ...c, _key: columnKey(c, i) })).filter((c) => (hidden ? !hidden.has(c._key) : !c.hidden));
+  }
+
+  /** The drawn columns: column.responsive leaves a column out of narrower screens (one column always stays). */
+  _screenCols(dataCols: ViewColumn[]): ViewColumn[] {
+    const watch = dataCols.some((c) => c.responsive?.length);
+    if (!watch || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      this._unscreens?.();
+      this._unscreens = null;
+      return dataCols;
+    }
+    this._unscreens ??= subscribeScreens(() => this.requestUpdate());
+    const screens = getScreens();
+    const shown = dataCols.filter((c) => shownOnScreens(c.responsive, screens));
+    return shown.length || !dataCols.length ? shown : dataCols.slice(0, 1);
   }
 
   /** Seeds the sorter / filters from defaultSortOrder / defaultFilteredValue when new columns arrive. */
@@ -557,8 +651,9 @@ export class EuiTable extends EuiElement {
   override render(p: ElementProps<typeof EuiTable>): void {
     const part = this.parts(p);
     const texts = this.texts('Table', p.locale);
-    const cols = this._cols(p);
-    this._seed(p, cols);
+    const dataCols = this._cols(p);
+    this._seed(p, dataCols);
+    const cols = this._screenCols(dataCols);
     const data = Array.isArray(p.dataSource) ? p.dataSource : [];
     const getKey = this._keyOf(p);
 
@@ -577,7 +672,7 @@ export class EuiTable extends EuiElement {
     if (this._reuse && this._rowsMemo) rows = this._rowsMemo;
     else {
       rows = data.filter((record) =>
-        cols.every((c) => {
+        dataCols.every((c) => {
           const chosen = this._filters[c._key];
           if (chosen?.length && c.filters) {
             const test = typeof c.onFilter === 'function' ? c.onFilter : (v: unknown, r: unknown) => getValue(r, c.dataIndex) === v;
@@ -586,7 +681,7 @@ export class EuiTable extends EuiElement {
           return true;
         })
       );
-      const sortCol = sorter && cols.find((c) => c._key === sorter.columnKey);
+      const sortCol = sorter && dataCols.find((c) => c._key === sorter.columnKey);
       if (sortCol) {
         const cmp = typeof sortCol.sorter === 'function' ? sortCol.sorter : (a: unknown, b: unknown) => defaultCompare(getValue(a, sortCol.dataIndex), getValue(b, sortCol.dataIndex));
         const dir = sorter.order === 'descend' ? -1 : 1;
@@ -601,6 +696,9 @@ export class EuiTable extends EuiElement {
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const current = Math.min(pagination?.current ?? this._page ?? pagination?.defaultCurrent ?? 1, pageCount);
     const pageData = pagination ? rows.slice((current - 1) * pageSize, current * pageSize) : rows;
+    // what the body shows: rows, placeholders (first load), the error, "nothing matches the filters" or "no data"
+    const errorValue = this._flag(p.error, 'error');
+    const bodyState = tableBodyState({ loading: p.loading, error: errorValue, dataCount: data.length, shownCount: total, filtered: hasActiveFilters(this._filters) });
 
     // --- selection
     const rs = p.rowSelection && typeof p.rowSelection === 'object' ? p.rowSelection : null;
@@ -624,12 +722,14 @@ export class EuiTable extends EuiElement {
     const rz = this._flag(p.resizable, 'resizable');
     const fit = !!(rz && typeof rz === 'object' && rz.fit);
     const canResize = (c: ViewColumn) => c.resizable ?? !!rz;
-    const widthOf = (c: ViewColumn) => this._resized[c._key] ?? (fit ? undefined : this._frozen?.[c._key]) ?? c.width;
+    // columnWidths (set by the app, e.g. saved per user) wins; the column being dragged follows the pointer
+    const widthBase = p.columnWidths && typeof p.columnWidths === 'object' ? p.columnWidths : this._resized;
+    const widthOf = (c: ViewColumn) => (this._dragKey === c._key ? this._resized[c._key] : undefined) ?? widthBase[c._key] ?? (fit ? undefined : this._frozen?.[c._key]) ?? c.width;
     const leadWidth = (rs ? ROW_ESTIMATE_CELL : 0) + (showExpand ? Number(exp?.columnWidth ?? ROW_ESTIMATE_CELL) || 0 : 0);
     const tableWidth = () => (this._frozen && !fit ? leadWidth + cols.reduce((sum, c) => sum + (Number(widthOf(c)) || 0), 0) : null);
     const detachedWidth = tableWidth();
     const detached = detachedWidth !== null;
-    this._view = { cols, rows, pageData, current, pageSize, getKey, data, pagination, tableWidth };
+    this._view = { cols, dataCols, rows, pageData, current, pageSize, getKey, data, pagination, tableWidth };
 
     // --- look, worked out once per render (resizable columns always get the column lines)
     const bordered = !!p.bordered || cols.some(canResize);
@@ -715,7 +815,7 @@ export class EuiTable extends EuiElement {
     this.applyPart(this._scroll, part('scroll', TABLE_PARTS.scroll, scrollY ? { maxHeight: scrollY } : undefined));
     const minWidth = p.scrollConfig?.x === true ? 'max-content' : p.scrollConfig?.x;
     this.applyPart(this._table, part('table', tableClass({ detached }), { minWidth, ...(detached ? { width: detachedWidth, tableLayout: 'fixed' } : {}) }));
-    setAttrs(this._table, { 'aria-label': p.label ?? null, 'aria-labelledby': p.labelledby ?? null });
+    setAttrs(this._table, { 'aria-label': p.label ?? null, 'aria-labelledby': p.labelledby ?? null, 'aria-busy': p.loading ? 'true' : null });
 
     // colgroup
     this._colgroup.replaceChildren(
@@ -762,7 +862,9 @@ export class EuiTable extends EuiElement {
       setAttrs(th, { 'aria-sort': order ? (order === 'ascend' ? 'ascending' : 'descending') : null });
       const box = h('div', { className: tableHeaderContentClass(c.align) });
       if (c.sorter) {
-        const btn = h('button', { attrs: { type: 'button' }, on: { click: () => this._toggleSort(c) } }, [
+        // the title says what the next click does (the third one removes the sort)
+        const hint = order === 'ascend' ? texts.sortDescend : order === 'descend' ? texts.sortCancel : texts.sortAscend;
+        const btn = h('button', { attrs: { type: 'button', title: hint }, on: { click: () => this._toggleSort(c) } }, [
           ...content(c.title),
           h('span', { className: TABLE_PARTS.sorterIcons, attrs: { 'aria-hidden': 'true' } }, [
             svgIcon(ChevronUp, { className: tableSortIconClass('up', order === 'ascend'), strokeWidth: 3 }),
@@ -774,8 +876,10 @@ export class EuiTable extends EuiElement {
         box.append(btn);
       } else box.append(...content(c.title));
       if (Array.isArray(c.filters) && c.filters.length > 0) {
-        const activeFilter = (this._filters[c._key] ?? []).length > 0;
-        const fb = h('button', { attrs: { type: 'button', 'aria-label': texts.filterTitle, 'aria-expanded': String(this._popup?.colKey === c._key) } }, [
+        const chosen = (this._filters[c._key] ?? []).length;
+        const activeFilter = chosen > 0;
+        const name = titleText(c);
+        const fb = h('button', { attrs: { type: 'button', 'aria-label': name ? tableText(texts.filterColumn, name, chosen) : texts.filterTitle, 'aria-expanded': String(this._popup?.colKey === c._key), 'data-filter-for': c._key } }, [
           svgIcon(Filter, { className: tableFilterIconClass(activeFilter) }),
         ]);
         this.applyPart(fb, part('filter', tableFilterButtonClass(activeFilter)));
@@ -805,7 +909,10 @@ export class EuiTable extends EuiElement {
             pointerdown: (e) => this._startResize(e as PointerEvent, c, handle),
             keydown: (e) => this._resizeKeys(e as KeyboardEvent, c, handle),
             dblclick: () => {
+              const had = this._widthBase()[c._key] !== undefined;
+              const { [c._key]: _drop, ...rest } = this._widthBase();
               delete this._resized[c._key];
+              if (had) this._emitWidths(rest);
               this.requestUpdate();
             },
             click: (e) => e.stopPropagation(),
@@ -832,7 +939,32 @@ export class EuiTable extends EuiElement {
     let rowCount: number | null = null;
     /** virtual: px the scroll position moves so the rows in view stay put (scroll anchoring) */
     let anchorShift = 0;
-    if (pageData.length === 0) {
+    if (bodyState === 'skeleton') {
+      for (let r = 0; r < skeletonRowCount(pagination ? pageSize : false); r++) {
+        const cells: HTMLElement[] = lead ? [h('td', { className: cellBase, attrs: { colspan: lead } })] : [];
+        cols.forEach((c, ci) => {
+          const bar = h('span', { className: TABLE_PARTS.skeletonBar });
+          setStyle(bar, { width: skeletonWidth(r, ci), marginLeft: c.align === 'right' || c.align === 'center' ? 'auto' : null, marginRight: c.align === 'center' ? 'auto' : null });
+          cells.push(h('td', { className: tableBodyCellClass({ cellBase, align: c.align, detached }) }, [bar]));
+        });
+        const tr = h('tr', { attrs: { 'aria-hidden': 'true' } }, cells);
+        this.applyPart(tr, part('skeleton'));
+        trs.push(tr);
+      }
+    } else if (bodyState === 'error') {
+      const td = h('td', { attrs: { colspan: colCount } }, [this._errorState(texts, p.error)]);
+      this.applyPart(td, part('error', TABLE_PARTS.empty));
+      trs.push(h('tr', {}, [td]));
+    } else if (bodyState === 'noResults') {
+      const clear = h('button', { className: buttonLook({ size: 'small' }).className, attrs: { type: 'button' }, on: { click: () => this._clearFilters() } }, [
+        svgIcon(FilterX),
+        h('span', { text: texts.clearFilters }),
+      ]);
+      (clear as Keyed)._euiKey = 'clear-filters';
+      const td = h('td', { attrs: { colspan: colCount } }, [this._empty(texts.noResults, SearchX, clear)]);
+      this.applyPart(td, part('empty', TABLE_PARTS.empty));
+      trs.push(h('tr', {}, [td]));
+    } else if (bodyState === 'empty') {
       const td = h('td', { attrs: { colspan: colCount } }, [this._empty(texts.emptyText)]);
       this.applyPart(td, part('empty', TABLE_PARTS.empty));
       trs.push(h('tr', {}, [td]));
@@ -853,6 +985,26 @@ export class EuiTable extends EuiElement {
       };
       const rowStyle = styles?.row;
       const expandedSet = new Set(expandedKeys);
+      // clickable rows act as buttons: one is in the Tab order (the last one focused, else the first)
+      const isClickable = (record: unknown, i: number, key: string | number) =>
+        !!p.clickableRows || !!(typeof p.onRow === 'function' && p.onRow(record, i)?.onClick) || (!!exp?.expandRowByClick && canExpand(record, key));
+      let tabKey: string | number | null = null;
+      if (p.clickableRows || typeof p.onRow === 'function' || exp?.expandRowByClick) {
+        let first: string | number | null = null;
+        for (let n = 0; n < pageData.length; n++) {
+          const key = getKey(pageData[n]);
+          const focused = key === this._focusRow;
+          if ((focused || first === null) && isClickable(pageData[n], n, key)) {
+            if (focused) {
+              tabKey = key;
+              break;
+            }
+            first = key;
+            if (this._focusRow === null || this._focusRow === undefined) break;
+          }
+        }
+        tabKey ??= first;
+      }
       const buildRow = (record: unknown, i: number, key: string | number): HTMLElement => {
         const selected = selectedSet.has(key);
         const rowProps: TableRowProps = (typeof p.onRow === 'function' && p.onRow(record, i)) || {};
@@ -860,12 +1012,23 @@ export class EuiTable extends EuiElement {
         const expandableRow = canExpand(record, key);
         const expanded = expandableRow && expandedSet.has(key);
         const byClick = expandableRow && !!exp?.expandRowByClick;
+        const clickable = !!p.clickableRows || !!rowProps.onClick || byClick;
         const toggle = () => exp && this._toggleExpand(exp, record, key);
         const tr = h('tr', {
-          className: cx(rowClassOf(selected, !!p.striped && i % 2 === 1, !!rowProps.onClick || byClick), rowClass, rowProps.className),
-          attrs: { 'data-slot': 'table-row', 'aria-selected': rs ? String(selected) : null },
+          className: cx(rowClassOf(selected, !!p.striped && i % 2 === 1, clickable), rowClass, rowProps.className),
+          attrs: {
+            'data-slot': 'table-row',
+            'aria-selected': rs ? String(selected) : null,
+            'data-row-nav': clickable ? '' : null,
+            tabindex: clickable ? (key === tabKey ? 0 : -1) : null,
+          },
           style: rowStyle && rowProps.style ? { ...rowStyle, ...rowProps.style } : (rowProps.style ?? rowStyle),
         });
+        if (clickable) {
+          (tr as Keyed)._euiKey = `row:${String(key)}`;
+          tr.addEventListener('keydown', (e) => this._rowKeys(e));
+          tr.addEventListener('focus', (e) => e.target === tr && this._rowFocused(tr, key));
+        }
         tr.addEventListener('click', (e) => {
           rowProps.onClick?.(e);
           if (byClick) toggle();
@@ -875,10 +1038,15 @@ export class EuiTable extends EuiElement {
         if (rs && selBody) {
           const td = h('td');
           this.applyPart(td, selBody);
-          const disabled = !!rs.getCheckboxProps?.(record)?.disabled;
+          const boxProps = rs.getCheckboxProps?.(record);
+          const disabled = !!boxProps?.disabled;
+          const reason = disabled ? boxProps?.disabledReason : undefined;
+          if (reason) td.title = reason;
+          const name = typeof rs.getRowLabel === 'function' ? rs.getRowLabel(record) : rowLabel(record, cols);
           td.append(
             this._choice(isRadio ? 'radio' : 'checkbox', {
-              label: texts.selectRow,
+              label: name ? tableText(texts.selectRowNamed, name) : texts.selectRow,
+              title: reason,
               checked: selected,
               disabled,
               key: `select:${String(key)}`,
@@ -1032,8 +1200,16 @@ export class EuiTable extends EuiElement {
       if (this._tfoot.parentNode !== this._table) this._table.append(this._tfoot);
     } else if (this._tfoot.parentNode) this._tfoot.remove();
 
-    // --- loading overlay
-    if (p.loading) {
+    // --- loading overlay (the placeholder rows stand in for it while there are no rows yet)
+    const overlay = p.loading && bodyState !== 'skeleton';
+    // one live region: "Loading data" while placeholder rows show, the result count after a filter change
+    this._busy ??= h('span', { className: TABLE_PARTS.srOnly, attrs: { role: 'status' } });
+    if (bodyState === 'skeleton') this._busy.textContent = texts.loading;
+    else if (this._announce) this._busy.textContent = tableText(texts.resultCount, total);
+    else if (this._busy.textContent === texts.loading) this._busy.textContent = '';
+    this._announce = false;
+    if (this._busy.parentNode !== this._container) this._container.append(this._busy);
+    if (overlay) {
       if (!this._loading.firstChild) this._loading.append(this._spinner());
       this.applyPart(this._loading, part('loading', TABLE_PARTS.loading));
       const spin = this._loading.querySelector<HTMLElement>('[role="status"]');
@@ -1044,23 +1220,56 @@ export class EuiTable extends EuiElement {
     const showPager = !!pagination && !(pagination.hideOnSinglePage && pageCount <= 1);
     if (showPager && pagination) this._renderPager(pagination, { current, pageSize, total, pageCount, texts, rootCls: tw(part.cls('pagination', TABLE_PARTS.pagination), pagination.className), rootStyle: part.sty('pagination', pagination.style) });
 
+    // --- active filters as removable tags, with their count and "Clear all filters"
+    const tagList = p.filterTags !== false ? activeFilterList(dataCols, this._filters, {}, texts, false) : [];
+    if (tagList.length) {
+      this._tagsEl ??= h('div');
+      this.applyPart(this._tagsEl, part('filter-tags', TABLE_PARTS.filterTags));
+      const tagKids: HTMLElement[] = [h('span', { className: TABLE_PARTS.filterTagsCount, text: tableText(texts.activeFilters, tagList.length) })];
+      tagList.forEach((f, n) => {
+        const label = `${f.title}: ${f.text}`;
+        const remove = h('button', {
+          className: TABLE_PARTS.filterTagRemove,
+          attrs: { type: 'button', 'aria-label': tableText(texts.removeFilter, label) },
+          on: { click: () => this._removeFilter(n, f.key) },
+        }, [svgIcon(X)]);
+        (remove as Keyed)._euiKey = `tag:${f.key}`;
+        tagKids.push(h('span', { className: TABLE_PARTS.filterTag }, [h('span', { className: TABLE_PARTS.filterTagText, attrs: { title: label }, text: label }), remove]));
+      });
+      const clearAll = h('button', { className: TABLE_PARTS.filterTagsClear, attrs: { type: 'button' }, text: texts.clearAllFilters, on: { click: () => this._clearAllFilters() } });
+      (clearAll as Keyed)._euiKey = 'clear-all-filters';
+      tagKids.push(clearAll);
+      this._tagsEl.replaceChildren(...tagKids);
+    }
+    const tagsEl = tagList.length ? (this._tagsEl ?? null) : null;
+
     // --- parts in order
-    const kids = [hasTitle ? this._titleEl : null, this._container, hasFooter ? this._footerEl : null, showPager ? this._nav : null].filter((k): k is HTMLElement => !!k);
-    for (const n of [this._titleEl, this._footerEl, this._nav]) if (!kids.includes(n) && n.parentNode === root) root.removeChild(n);
+    const kids = [hasTitle ? this._titleEl : null, tagsEl, this._container, hasFooter ? this._footerEl : null, showPager ? this._nav : null].filter((k): k is HTMLElement => !!k);
+    for (const n of [this._titleEl, this._tagsEl, this._footerEl, this._nav]) if (n && !kids.includes(n) && n.parentNode === root) root.removeChild(n);
     kids.forEach((k, i) => {
       if (root.childNodes[i] !== k) root.insertBefore(k, root.childNodes[i] ?? null);
     });
-    if (p.loading && this._loading.parentNode !== this._container) this._container.append(this._loading);
-    if (!p.loading && this._loading.parentNode) this._loading.remove();
+    if (overlay && this._loading.parentNode !== this._container) this._container.append(this._loading);
+    if (!overlay && this._loading.parentNode) this._loading.remove();
 
     // focus back on the rebuilt control
     // (preventScroll: a focused row kept drawn while scrolled out must not pull the view back)
     if (focusKey) {
-      const again = [...root.querySelectorAll<HTMLElement>('button, input, [role="separator"]')].find((el) => (el as Keyed)._euiKey === focusKey);
+      const again = [...root.querySelectorAll<HTMLElement>('button, input, [role="separator"], tr[data-row-nav]')].find((el) => (el as Keyed)._euiKey === focusKey);
       again?.focus({ preventScroll: true });
     } else if (inside && active && active !== document.activeElement && active.isConnected && this.contains(active)) {
       // slotted content moved into a rebuilt cell
       (active as unknown as HTMLElement).focus?.({ preventScroll: true });
+    }
+
+    // a removed filter tag: the focus goes to the next tag, else the column's filter button
+    const want = this._refocus;
+    if (want) {
+      this._refocus = null;
+      const buttons = tagsEl ? [...tagsEl.querySelectorAll<HTMLElement>('button')] : [];
+      const filterButtons = [...root.querySelectorAll<HTMLElement>('[data-filter-for]')];
+      const target = buttons[Math.min(want.index, buttons.length - 1)] ?? filterButtons.find((b) => b.dataset.filterFor === want.columnKey) ?? filterButtons[0];
+      target?.focus();
     }
 
     // virtual: measure the rows just drawn, follow the viewport
@@ -1083,8 +1292,8 @@ export class EuiTable extends EuiElement {
   /**
    * The library's checkbox / radio box (same look as Checkbox and Radio).
    */
-  _choice(type: 'checkbox' | 'radio', { label, checked, indeterminate = false, disabled = false, key, onChange }: ChoiceOptions): HTMLSpanElement {
-    const input = h('input', { className: choiceInputClass(type), attrs: { type, 'aria-label': label, disabled } });
+  _choice(type: 'checkbox' | 'radio', { label, title, checked, indeterminate = false, disabled = false, key, onChange }: ChoiceOptions): HTMLSpanElement {
+    const input = h('input', { className: choiceInputClass(type), attrs: { type, 'aria-label': label, title: title || null, disabled } });
     input.checked = checked;
     input.indeterminate = indeterminate;
     (input as Keyed)._euiKey = key;
@@ -1097,16 +1306,44 @@ export class EuiTable extends EuiElement {
     return h('span', { className: cx(CHOICE_PARTS.wrapper, 'align-middle', disabled && 'opacity-40') }, [input, ...marks]);
   }
 
-  /** The small empty picture + text (the Empty look with the simple image). */
-  _empty(text: string): HTMLDivElement {
+  /** The small empty picture + text (the Empty look with the simple image), optionally with an action below. */
+  _empty(text: string, icon: IconShapes = Inbox, action?: HTMLElement): HTMLDivElement {
     const look = emptyLook(true);
     const img = EMPTY_IMAGES.simple;
     return h('div', { className: look.root, attrs: { 'data-slot': 'empty' } }, [
       h('div', { className: look.image, attrs: { 'data-slot': 'empty-image' } }, [
-        h('span', { className: img.tile, attrs: { 'aria-hidden': 'true' } }, [svgIcon(Inbox, { className: img.icon, strokeWidth: img.strokeWidth })]),
+        h('span', { className: img.tile, attrs: { 'aria-hidden': 'true' } }, [svgIcon(icon, { className: img.icon, strokeWidth: img.strokeWidth })]),
       ]),
       h('div', { className: look.description, attrs: { 'data-slot': 'empty-description' }, text }),
+      action ? h('div', { className: look.footer, attrs: { 'data-slot': 'empty-footer' } }, [action]) : null,
     ]);
+  }
+
+  /** The "could not load" state: icon tile, title, the reason (when error is text) and the Reload button. */
+  _errorState(texts: ComponentTextsMap['Table'], error: unknown): HTMLDivElement {
+    const reload = h('button', { className: cx(buttonLook({ size: 'small' }).className, 'mt-1'), attrs: { type: 'button' }, on: { click: () => this.emit('retry', {}) } }, [
+      svgIcon(RotateCw),
+      h('span', { text: texts.retry }),
+    ]);
+    (reload as Keyed)._euiKey = 'retry';
+    return h('div', { className: TABLE_PARTS.error, attrs: { role: 'alert' } }, [
+      h('span', { className: TABLE_PARTS.errorImage, attrs: { 'aria-hidden': 'true' } }, [svgIcon(CircleAlert)]),
+      h('span', { className: TABLE_PARTS.errorTitle, text: texts.loadError }),
+      typeof error === 'string' && error ? h('span', { className: TABLE_PARTS.errorText, text: error }) : null,
+      reload,
+    ]);
+  }
+
+  /** "Clear filters" of the no-results state: every column filter, back to page 1. */
+  _clearFilters(): void {
+    this._filters = {};
+    this._touched = true;
+    this._announce = true;
+    const v = this._view;
+    if (v && v.current !== 1) v.pagination?.onChange?.(1, v.pageSize);
+    this._page = 1;
+    this._emitChange({ filters: {}, current: 1 });
+    this.requestUpdate();
   }
 
   /** The loading ring (the Spin look). */
@@ -1139,10 +1376,18 @@ export class EuiTable extends EuiElement {
       return b;
     };
     const kids: Node[] = [];
-    if (typeof pg.showTotal === 'function') {
-      const from = total === 0 ? 0 : (current - 1) * pageSize + 1;
-      const to = Math.min(current * pageSize, total);
-      const span = h('span', {}, content(pg.showTotal(total, [from, to])));
+    // "1–10 of 125" by default; showTotal: false hides it
+    const showTotal =
+      pg.showTotal === false
+        ? null
+        : typeof pg.showTotal === 'function'
+          ? pg.showTotal
+          : total > 0
+            ? (all: number, [a, b]: [number, number]) => tableText(texts.rangeTotal, a, b, all)
+            : null;
+    if (showTotal) {
+      const [from, to] = pageRange(current, pageSize, total);
+      const span = h('span', {}, content(showTotal(total, [from, to])));
       this.applyPart(span, slot('total', PAGINATION_PARTS.total));
       kids.push(span);
     }
@@ -1184,7 +1429,7 @@ export class EuiTable extends EuiElement {
     const v = this._view;
     if (!v) return;
     const s = next.sorter !== undefined ? next.sorter : this._sorter;
-    const col = s && v.cols.find((c) => c._key === s.columnKey);
+    const col = s && v.dataCols.find((c) => c._key === s.columnKey);
     const detail: TableChangeDetail = {
       pagination: { current: next.current ?? v.current, pageSize: next.pageSize ?? v.pageSize },
       filters: next.filters ?? this._filters,
@@ -1213,11 +1458,51 @@ export class EuiTable extends EuiElement {
   _confirmFilter(col: ViewColumn, values: unknown[]): void {
     this._filters = { ...this._filters, [col._key]: values };
     this._touched = true;
+    this._announce = true;
     const v = this._view;
     if (v && v.current !== 1) v.pagination?.onChange?.(1, v.pageSize);
     this._page = 1;
     this._emitChange({ filters: this._filters, current: 1 });
     this.requestUpdate();
+  }
+
+  /** The × of filter tag number `index` (column `key`). */
+  _removeFilter(index: number, key: string): void {
+    const col = this._view?.dataCols.find((c) => c._key === key);
+    if (!col) return;
+    this._refocus = { index, columnKey: key };
+    this._confirmFilter(col, []);
+  }
+
+  /** "Clear all filters" of the filter tags. */
+  _clearAllFilters(): void {
+    this._refocus = { index: Infinity, columnKey: null };
+    this._clearFilters();
+  }
+
+  // ---------- clickable rows
+
+  /** Enter / Space click the row; arrows / Home / End move to another clickable row. */
+  _rowKeys(e: KeyboardEvent): void {
+    const tr = e.currentTarget as HTMLElement;
+    if (e.defaultPrevented || e.target !== tr) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      tr.click();
+      return;
+    }
+    const rows = [...(tr.parentElement?.children ?? [])].filter((el): el is HTMLElement => el instanceof HTMLElement && el.hasAttribute('data-row-nav'));
+    const at = rows.indexOf(tr);
+    const to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : -1;
+    if (to < 0 || to >= rows.length || to === at) return;
+    e.preventDefault();
+    rows[to].focus();
+  }
+
+  /** The focused row becomes the one in the Tab order. */
+  _rowFocused(tr: HTMLElement, key: string | number): void {
+    this._focusRow = key;
+    for (const row of tr.parentElement?.children ?? []) if (row.hasAttribute('data-row-nav')) row.setAttribute('tabindex', row === tr ? '0' : '-1');
   }
 
   _setSelection(keys: (string | number)[]): void {
@@ -1262,6 +1547,17 @@ export class EuiTable extends EuiElement {
   _emitResize(c: ViewColumn, width: number): void {
     const { _key, ...column } = c;
     this.emit('column-resize', { column, width } satisfies TableColumnResizeDetail);
+    this._emitWidths({ ...this._widthBase(), [_key]: width });
+  }
+
+  /** The widths the table follows: columnWidths when the app sets it, else the ones resized here. */
+  _widthBase(): Record<string, number> {
+    const given = this.prop('columnWidths');
+    return given && typeof given === 'object' ? given : this._resized;
+  }
+
+  _emitWidths(columnWidths: Record<string, number>): void {
+    this.emit('column-widths-change', { columnWidths } satisfies TableColumnWidthsDetail);
   }
 
   _startResize(e: PointerEvent, c: ViewColumn, handle: HTMLElement): void {
@@ -1277,6 +1573,7 @@ export class EuiTable extends EuiElement {
     const root = document.documentElement;
     const prevCursor = root.style.cursor;
     root.style.cursor = 'col-resize';
+    this._dragKey = c._key;
     // moves change the <col> and the table width directly: a render would replace the handle
     const move = (ev: PointerEvent) => {
       last = this._setWidth(c, startW + ev.clientX - startX);
@@ -1293,6 +1590,7 @@ export class EuiTable extends EuiElement {
       handle.removeEventListener('pointercancel', up);
       handle.removeEventListener('lostpointercapture', up);
       root.style.cursor = prevCursor;
+      this._dragKey = null;
       if (last !== startW) this._emitResize(c, last);
       this.requestUpdate();
     };
@@ -1325,9 +1623,9 @@ export class EuiTable extends EuiElement {
     await this.updateComplete;
     const v = this._view;
     if (!v) return;
-    if (format === 'xlsx') downloadBytes(await writeXlsx([toXlsxSheet(v.cols, v.rows, options.sheetName ?? 'Sheet1')]), `${filename}.xlsx`);
+    if (format === 'xlsx') downloadBytes(await writeXlsx([toXlsxSheet(v.dataCols, v.rows, options.sheetName ?? 'Sheet1')]), `${filename}.xlsx`);
     // the byte order mark makes Excel read the file as UTF-8 (accents, "Rp", ...)
-    else downloadBytes(`﻿${toCsv(v.cols, v.rows, options.separator)}`, `${filename}.csv`, 'text/csv;charset=utf-8');
+    else downloadBytes(`﻿${toCsv(v.dataCols, v.rows, options.separator)}`, `${filename}.csv`, 'text/csv;charset=utf-8');
   }
 
   // ---------- filter popup

@@ -155,6 +155,13 @@ export function createToasts<C extends ToastConfig>(hooks: ToastHooks<C>): Toast
     const el = h('div', {
       on: {
         click: (e) => current()?.config.onClick?.(e),
+        // a clickable toast that has focus itself works from the keyboard too
+        keydown: (e) => {
+          if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && !e.isComposing && current()?.config.onClick) {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).click();
+          }
+        },
         mouseenter: () => current() && hold(current() as ToastItem<C>, 'hover', true),
         mouseleave: () => current() && hold(current() as ToastItem<C>, 'hover', false),
         focusin: () => current() && hold(current() as ToastItem<C>, 'focus', true),
@@ -172,9 +179,11 @@ export function createToasts<C extends ToastConfig>(hooks: ToastHooks<C>): Toast
     startTimer(item);
     const max = hooks.maxCount();
     if (max > 0) {
-      // too many on screen: close the oldest ones
-      const active = [...items.values()].filter((i) => !i.closing);
-      for (const old of active.slice(0, Math.max(0, active.length - max))) close(old.key);
+      // too many on screen: close the oldest ones, those that would close by themselves first (a toast
+      // that stays until closed, e.g. an error, is not pushed out by a short one), never the new one
+      const older = [...items.values()].filter((i) => !i.closing && i !== item);
+      const order = [...older.filter((i) => i.total > 0), ...older.filter((i) => !(i.total > 0))];
+      for (const old of order.slice(0, Math.max(0, older.length + 1 - max))) close(old.key);
     }
   }
 

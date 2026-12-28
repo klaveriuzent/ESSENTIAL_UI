@@ -77,6 +77,151 @@ export function defaultCompare(a: unknown, b: unknown): number {
   return collator().compare(String(a), String(b));
 }
 
+/**
+ * Whether any filter narrows the rows: a column filter menu with a value chosen, or a filter-row cell
+ * with a value or a valueless operator (is empty / is not empty).
+ */
+export function hasActiveFilters(
+  filters: Readonly<Record<string, readonly unknown[] | null | undefined>> = {},
+  rowFilters: Readonly<Record<string, RowFilter | null | undefined>> = {}
+): boolean {
+  if (Object.values(filters).some((v) => (v?.length ?? 0) > 0)) return true;
+  return Object.values(rowFilters).some((f) => !!f && (VALUELESS.includes(f.operator ?? '') || (f.value !== '' && f.value !== undefined && f.value !== null)));
+}
+
+/** What the table body shows instead of (or as) its rows. */
+export type TableBodyState = 'rows' | 'skeleton' | 'error' | 'noResults' | 'empty';
+
+/** Input of tableBodyState(). */
+export interface TableBodyStateInput {
+  /** the table is loading its data */
+  loading?: boolean;
+  /** the data could not be loaded */
+  error?: unknown;
+  /** rows the table was given (dataSource length) */
+  dataCount: number;
+  /** rows left after filtering (before paging) */
+  shownCount: number;
+  /** a filter is active (hasActiveFilters) */
+  filtered?: boolean;
+}
+
+/**
+ * The one state the body shows, so "loading", "could not load", "no data yet" and "nothing matches the
+ * filters" never look alike:
+ * - skeleton: loading with no rows yet (rows already there keep showing under the loading overlay);
+ * - error: the load failed (and no new load is running);
+ * - noResults: there are rows, but the filters hide them all;
+ * - empty: there are no rows at all.
+ */
+export function tableBodyState({ loading, error, dataCount, shownCount, filtered }: TableBodyStateInput): TableBodyState {
+  if (loading && dataCount === 0) return 'skeleton';
+  if (error && !loading) return 'error';
+  if (shownCount > 0) return 'rows';
+  return filtered && dataCount > 0 ? 'noResults' : 'empty';
+}
+
+/** A locale text: plain text, or a function of some values (a text given as JSON can only be plain). */
+export type TableText<A extends unknown[]> = string | ((...args: A) => string);
+
+/** The text of a locale entry that may be a function. */
+export const tableText = <A extends unknown[]>(text: TableText<A> | null | undefined, ...args: A): string =>
+  typeof text === 'function' ? text(...args) : String(text ?? '');
+
+/** [from, to] (1-based) of the rows on page `current`; [0, 0] without rows. */
+export function pageRange(current: number, pageSize: number, total: number): [number, number] {
+  if (total <= 0) return [0, 0];
+  const size = Math.max(1, pageSize);
+  const from = Math.min(total, (Math.max(1, current) - 1) * size + 1);
+  return [from, Math.min(from + size - 1, total)];
+}
+
+/** One active filter, shown as a tag that can be removed. */
+export interface ActiveFilter {
+  /** the column key */
+  key: string;
+  /** 'menu': the column's filter menu (filters); 'row': its filter-row cell */
+  kind: 'menu' | 'row';
+  /** the column title as text */
+  title: string;
+  /** what the filter keeps, e.g. 'Open, Draft' or 'Contains alfa' */
+  text: string;
+}
+
+/** The column fields activeFilterList() reads. */
+export interface ActiveFilterColumn extends TableUtilColumn<never> {
+  _key: string;
+  filters?: readonly { text?: unknown; value: unknown }[];
+  filterType?: FilterType | false;
+}
+
+/** Texts activeFilterList() uses for filter-row values. */
+export interface ActiveFilterTexts {
+  filterOperators?: Partial<Record<string, string>>;
+  yes?: string;
+  no?: string;
+}
+
+const plain = (v: unknown): string | null => (typeof v === 'string' || typeof v === 'number' ? String(v) : null);
+
+/**
+ * Every active filter in column order: chosen values of a column filter menu, and filter-row cells with a
+ * value or a valueless operator (only when `withRow`). Columns not in `columns` are left out.
+ */
+export function activeFilterList(
+  columns: readonly ActiveFilterColumn[],
+  filters: Readonly<Record<string, readonly unknown[] | null | undefined>> = {},
+  rowFilters: Readonly<Record<string, RowFilter | null | undefined>> = {},
+  texts: ActiveFilterTexts = {},
+  withRow = true
+): ActiveFilter[] {
+  const out: ActiveFilter[] = [];
+  for (const c of columns) {
+    const title = titleText(c) || c._key;
+    const chosen = filters[c._key];
+    if (chosen?.length && c.filters?.length) {
+      const text = chosen.map((v) => plain(c.filters?.find((f) => f.value === v)?.text) ?? String(v)).join(', ');
+      out.push({ key: c._key, kind: 'menu', title, text });
+    }
+    const rf = withRow && c.filterType !== false && c.dataIndex !== undefined ? rowFilters[c._key] : undefined;
+    if (!rf) continue;
+    const type = c.filterType || 'text';
+    const op = rf.operator ?? defaultOperator(type);
+    const opText = texts.filterOperators?.[op] ?? op;
+    if (VALUELESS.includes(op)) {
+      out.push({ key: c._key, kind: 'row', title, text: opText });
+      continue;
+    }
+    if (rf.value === '' || rf.value === undefined || rf.value === null) continue;
+    const value = type === 'boolean' ? (String(rf.value) === 'true' ? (texts.yes ?? 'Yes') : (texts.no ?? 'No')) : String(rf.value);
+    out.push({ key: c._key, kind: 'row', title, text: type === 'boolean' ? value : `${opText} ${value}` });
+  }
+  return out;
+}
+
+/** A plain-text name of a row for screen readers: the first column value that is text or a number (null when none). */
+export function rowLabel(record: unknown, columns: readonly TableUtilColumn<never>[]): string | null {
+  for (const c of columns) {
+    if (c.dataIndex === undefined) continue;
+    const v = plain(getValue(record, c.dataIndex));
+    if (v !== null && v.trim() !== '') return v;
+  }
+  return null;
+}
+
+/**
+ * Whether a column with `responsive` (breakpoint names, e.g. ['md']) shows on the current screens: it shows
+ * when the window is at least as wide as one of them. No list (or an empty one) = always shown.
+ */
+export const shownOnScreens = (responsive: readonly string[] | null | undefined, screens: Readonly<Record<string, boolean>>): boolean =>
+  !responsive?.length || responsive.some((bp) => !!screens[bp]);
+
+/** Number of placeholder rows while loading: as many as a page, at most 5 (a taller block only shifts the page when data arrives). */
+export const skeletonRowCount = (pageSize?: number | false): number => Math.max(1, Math.min(5, pageSize || 5));
+
+/** Width of a placeholder bar (CSS percentage), varied per row and column so the block reads as text, not a grid. */
+export const skeletonWidth = (row: number, col: number): string => `${[70, 45, 85, 60, 75][(row * 3 + col) % 5]}%`;
+
 /** Filter row matching, per column filterType. */
 export function matchesRowFilter(value: unknown, filter: RowFilter | null | undefined, type?: FilterType): boolean {
   if (!filter) return true;

@@ -108,3 +108,16 @@ export function bars(text: unknown, margin = 10): { bars: [number, number][]; wi
   });
   return { bars: out, width: x + margin };
 }
+
+/**
+ * The first character Code 128 cannot encode (outside printable ASCII 32-126), or null when all fit.
+ * Invisible characters (tab, line break, ...) come back as "U+0009" so a message can show them.
+ */
+export function invalidChar(text: unknown): string | null {
+  for (const ch of String(text ?? '')) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code >= 32 && code <= 126) continue;
+    return code < 32 || code === 127 || /\s/u.test(ch) ? `U+${code.toString(16).toUpperCase().padStart(4, '0')}` : ch;
+  }
+  return null;
+}

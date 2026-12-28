@@ -107,13 +107,29 @@ export function niceTicks(min: number, max: number, count = 5): number[] {
   return ticks;
 }
 
-const grouped = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-const compactFormat = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function numberFormat(locale: string, compact: boolean): Intl.NumberFormat {
+  const key = `${locale}|${compact}`;
+  let nf = numberFormats.get(key);
+  if (!nf) {
+    try {
+      nf = new Intl.NumberFormat(locale, compact ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 });
+    } catch {
+      // an unknown locale tag falls back to English instead of throwing during render
+      nf = new Intl.NumberFormat('en-US', compact ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 });
+    }
+    numberFormats.set(key, nf);
+  }
+  return nf;
+}
 
-/** 12,500 (default) or 12.5K (compact, for axes that reach 10,000). */
-export function formatNumber(value: number | null | undefined, compact = false): string {
+/**
+ * 12,500 (default) or 12.5K (compact, for axes that reach 10,000), in the given locale:
+ * formatNumber(12500, true, 'id-ID') -> "12,5 rb"; formatNumber(12500.5, false, 'id-ID') -> "12.500,5".
+ */
+export function formatNumber(value: number | null | undefined, compact = false, locale = 'en-US'): string {
   if (value == null || !Number.isFinite(value)) return '';
-  return compact && Math.abs(value) >= 10000 ? compactFormat.format(value) : grouped.format(value);
+  return numberFormat(locale || 'en-US', compact && Math.abs(value) >= 10000).format(value);
 }
 
 /**

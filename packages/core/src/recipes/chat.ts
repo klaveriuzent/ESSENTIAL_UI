@@ -29,9 +29,13 @@ export const CHAT_PARTS = {
   avatar: 'shrink-0',
   author: `mb-0.5 px-1 text-xs font-semibold ${MUTED}`,
   meta: 'float-right mt-1.5 ml-3 inline-flex translate-y-0.5 items-center gap-1 text-[11px] leading-none whitespace-nowrap [&_svg]:size-3.5',
-  actions: `flex size-7 shrink-0 cursor-pointer items-center justify-center self-center rounded-full opacity-0 transition-opacity group-hover/msg:opacity-100 group-focus-within/msg:opacity-100 hover:bg-black/5 hover:text-ink focus-visible:opacity-100 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-4 ${MUTED}`,
+  // always visible (a phone has no hover); a 44 px target on touch screens
+  actions: `flex size-7 shrink-0 cursor-pointer items-center justify-center self-center rounded-full transition-colors pointer-coarse:size-11 hover:bg-black/5 hover:text-ink dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-4 ${MUTED}`,
   failed: 'mt-1 inline-flex items-center gap-1 text-xs text-danger dark:text-danger-light [&_svg]:size-3.5',
   retry: 'cursor-pointer font-semibold underline-offset-2 hover:underline',
+  moreError: 'flex flex-wrap items-center justify-center gap-x-1 text-xs text-danger dark:text-danger-light [&_svg]:size-3.5',
+  skeleton: 'flex flex-col gap-3 py-1',
+  skeletonBubble: 'h-9 animate-pulse rounded-2xl bg-black/[0.06] motion-reduce:animate-none dark:bg-white/10',
   files: 'mt-1 flex flex-col gap-1.5',
   thumbBox: 'block',
   thumb: 'block max-h-56 w-full max-w-64 rounded-lg object-cover',
@@ -42,14 +46,20 @@ export const CHAT_PARTS = {
   typingDot: 'size-1.5 animate-bounce rounded-full bg-current motion-reduce:animate-none',
   empty: `flex h-full flex-col items-center justify-center gap-2 py-8 text-center text-sm [&_svg]:size-8 [&_svg]:opacity-60 ${MUTED}`,
   editor: 'shrink-0 border-t border-line p-2 dark:border-line-dark',
+  sendError: 'mb-2 flex items-start gap-1.5 px-1 text-xs text-danger dark:text-danger-light [&_svg]:mt-px [&_svg]:size-3.5 [&_svg]:shrink-0',
+  hint: `mt-1 hidden px-1 text-[11px] sm:block ${MUTED}`,
+  stopIcon: 'block size-3 rounded-[2px] bg-current',
   replyPreview: 'mb-2 flex items-start gap-2 rounded-md border-l-[3px] border-primary bg-black/[0.04] py-1 pr-1 pl-2 text-xs dark:bg-white/5',
   replyWho: 'block font-semibold text-primary dark:text-primary-light',
   replyText: `line-clamp-1 ${MUTED}`,
   replyCancel: `${ICON_BUTTON} size-6 [&_svg]:size-3.5`,
   picked: 'mb-2 flex flex-wrap gap-1.5',
-  pickedFile: 'flex max-w-56 items-center gap-1.5 rounded-md border border-line bg-page py-0.5 pr-0.5 pl-2 text-xs dark:border-line-dark dark:bg-page-dark',
+  pickedFile: 'flex max-w-full items-center gap-1.5 rounded-md border border-line bg-page py-0.5 pr-0.5 pl-2 text-xs dark:border-line-dark dark:bg-page-dark',
   pickedIcon: `size-3.5 shrink-0 ${MUTED}`,
-  pickedRemove: `${ICON_BUTTON} size-5 [&_svg]:size-3`,
+  pickedName: 'truncate',
+  pickedSize: `shrink-0 ${MUTED}`,
+  pickedError: 'shrink-0 font-medium text-danger dark:text-danger-light',
+  pickedRemove: `${ICON_BUTTON} size-6 [&_svg]:size-3.5`,
   row: 'flex items-end gap-1.5',
   attach: `flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-black/5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-[1.1rem] ${MUTED}`,
   textarea:
@@ -73,8 +83,13 @@ export const chatBubbleClass = ({ mine, last, flash = false, failed = false }: {
     mine ? 'bg-primary text-white' : 'bg-black/[0.05] text-ink dark:bg-white/10 dark:text-ink-dark',
     last && (mine ? 'rounded-br-md' : 'rounded-bl-md'),
     flash && 'ring-2 ring-warning ring-offset-2 ring-offset-surface dark:ring-offset-surface-dark',
-    failed && 'opacity-75'
+    // a failed message keeps its full colours (readable text) and gets a danger outline; the line under it says why
+    failed && !flash && 'ring-2 ring-danger ring-offset-1 ring-offset-surface dark:ring-danger-light dark:ring-offset-surface-dark'
   );
+
+/** A picked file in the composer: a danger border when it cannot be sent (too large, wrong type). */
+export const chatPickedFileClass = (invalid: boolean): string =>
+  cx(CHAT_PARTS.pickedFile, invalid && 'border-danger dark:border-danger-light');
 
 /** A link in a message text. */
 export const chatLinkClass = (mine: boolean): string =>
@@ -83,8 +98,8 @@ export const chatLinkClass = (mine: boolean): string =>
 /** The clock time inside a bubble. */
 export const chatTimeClass = (mine: boolean): string => (mine ? 'text-white' : MUTED);
 
-/** A delivery tick: read ticks stand out. */
-export const chatStatusClass = (read: boolean): string => cx('inline-flex', read ? 'text-sky-200' : 'text-white/75');
+/** A delivery tick, full white on the bubble; read differs by its icon (an eye), not by colour. */
+export const chatStatusClass = (_read?: boolean): string => 'inline-flex text-white';
 
 /** The quote of the message answered, above the text. */
 export const chatQuoteClass = (mine: boolean): string =>
@@ -124,6 +139,8 @@ export const CONVERSATIONS_PARTS = {
   searchInput:
     'block h-9 w-full rounded-md border border-line bg-page pr-3 pl-8 text-sm outline-none transition-[border-color,box-shadow] placeholder:text-ink/65 focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20 dark:border-line-dark dark:bg-page-dark dark:placeholder:text-ink-dark/65 dark:focus:bg-surface-dark',
   list: 'min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1',
+  // one list entry: the row button and, beside it (not inside), the "more" button
+  row: 'relative',
   face: 'relative shrink-0',
   avatar: 'shrink-0',
   online: 'absolute right-0 bottom-0 size-3 rounded-full bg-success ring-2 ring-surface dark:ring-surface-dark',
@@ -133,17 +150,40 @@ export const CONVERSATIONS_PARTS = {
   description: `min-w-0 flex-1 truncate text-xs ${MUTED}`,
   marks: `flex shrink-0 items-center gap-1 [&_svg]:size-3.5 ${MUTED}`,
   empty: `flex flex-col items-center gap-2 px-4 py-8 text-center text-sm [&_svg]:size-7 [&_svg]:opacity-60 ${MUTED}`,
+  // the "more" button of a row, always visible, at the right edge of the row
+  moreWrap: 'absolute top-1/2 right-1 -translate-y-1/2',
+  more: `size-8 outline-none focus-visible:ring-2 focus-visible:ring-primary dark:focus-visible:ring-primary-light [&_svg]:size-4 ${ICON_BUTTON}`,
+  // a text button inside the empty, error and undo boxes
+  link: 'cursor-pointer rounded px-1.5 py-0.5 text-sm font-medium text-primary-strong underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-primary dark:text-primary-light',
+  // the "deleted - Undo" bar under the list
+  undo: 'mx-1 mt-2 flex shrink-0 items-center gap-2 rounded-lg bg-ink px-3 py-2 text-sm text-white dark:bg-surface-dark dark:ring-1 dark:ring-line-dark',
+  undoText: 'min-w-0 flex-1 truncate',
+  undoButton:
+    'shrink-0 cursor-pointer rounded px-2 py-1 text-sm font-semibold text-primary-light outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white',
+  error: 'mx-1 mb-2 flex shrink-0 flex-col items-center gap-2 rounded-lg border border-danger/40 bg-danger/5 px-4 py-4 text-center text-sm text-danger-strong dark:text-danger-light',
+  // the rows drawn while the first page loads
+  skeleton: 'min-h-0 flex-1 space-y-0.5 px-1',
+  skeletonRow: 'flex items-center gap-3 px-2.5 py-2',
+  skeletonFace: 'size-10 shrink-0 animate-pulse rounded-full bg-black/10 dark:bg-white/10',
+  skeletonLine: 'h-3 animate-pulse rounded bg-black/10 dark:bg-white/10',
 } as const;
 
-/** A conversation row (a button). */
-export const conversationItemClass = (active: boolean): string =>
+/**
+ * A conversation row (a button). The open row has a bar at its left edge (not only a tint) and a solid
+ * focus ring; `withMore` leaves room for the "more" button at the right.
+ */
+export const conversationItemClass = (active: boolean, withMore = false): string =>
   cx(
-    'flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50',
-    active ? 'bg-primary/10 dark:bg-primary/20' : 'hover:bg-black/[0.04] dark:hover:bg-white/5'
+    'relative flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset dark:focus-visible:ring-primary-light disabled:cursor-not-allowed disabled:opacity-50',
+    withMore && 'pr-11',
+    active
+      ? 'bg-primary/10 before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-full before:bg-primary dark:bg-primary/20 dark:before:bg-primary-light'
+      : 'hover:bg-black/[0.04] dark:hover:bg-white/5'
   );
 
-/** The title of a row: bold while it has unread messages. */
-export const conversationTitleClass = (unread: boolean): string => cx('min-w-0 flex-1 truncate text-sm', unread ? 'font-semibold' : 'font-medium');
+/** The title of a row: bold while it has unread messages or is open; long names wrap onto a second line. */
+export const conversationTitleClass = (unread: boolean, active = false): string =>
+  cx('line-clamp-2 min-w-0 flex-1 text-sm break-words', unread || active ? 'font-semibold' : 'font-medium');
 
 /** The time of a row: colored while it has unread messages that are not muted. */
 export const conversationTimeClass = (highlight: boolean): string => cx('shrink-0 text-[11px]', highlight ? 'font-semibold text-primary-strong dark:text-primary-light' : MUTED);

@@ -1,9 +1,9 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
-import { countChanges, diffFields, diffRows, foldRows, wordDiff } from '@klaveriuzent/essential-ui-core/DiffViewer/diffUtils.js';
-import { useComponentLocale } from '../ConfigProvider/context.ts';
+import { changeStarts, countChanges, diffFields, diffRows, foldRows, formatDiffValue, wordDiff } from '@klaveriuzent/essential-ui-core/DiffViewer/diffUtils.js';
+import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { HTMLAttributes, KeyboardEvent, ReactNode } from 'react';
 import type { PartProps, Slot, SlotProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocale, ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { DiffField, DiffLine, DiffRow, WordPart } from '@klaveriuzent/essential-ui-core/DiffViewer/diffUtils.js';
@@ -44,11 +44,15 @@ export interface DiffViewerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'c
   wordDiff?: boolean;
   /** Line numbers. @default true */
   showLineNumbers?: boolean;
+  /** Text mode: a split view shows in one column when narrower than 640 px (or this many px); false = always side by side. @default true */
+  responsive?: boolean | number;
+  /** Text mode: "previous / next change" buttons in the header (keys p / n while focus is inside). @default true */
+  showNavigation?: boolean;
   /** Old column heading. @default 'Before' */
   oldTitle?: ReactNode;
   /** New column heading. @default 'After' */
   newTitle?: ReactNode;
-  /** Texts: before, after, field, noChanges, unchanged(n), unchangedFields(n), added, removed, changed, tooLarge (note shown when the texts are too large to compare line by line) */
+  /** Texts: before, after, field, noChanges, unchanged(n), unchangedFields(n), added, removed, changed, tooLarge (note shown when the texts are too large to compare line by line), prevChange, nextChange, changeOf(i, n) */
   locale?: ComponentLocaleProp<'DiffViewer'>;
   /** Table name for screen readers */
   'aria-label'?: string;
@@ -75,6 +79,9 @@ const DEFAULT_LOCALE = {
   removed: 'removed',
   changed: 'changed',
   tooLarge: 'Too large to compare line by line: every old line is shown as removed and every new line as added.',
+  prevChange: 'Previous change',
+  nextChange: 'Next change',
+  changeOf: (i, n) => `Change ${i} of ${n}`,
 } satisfies DiffViewerTexts;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -93,7 +100,7 @@ function Text({ line, side }: { line: TextLine | undefined; side: Side }) {
   const Tag = side === 'remove' ? 'del' : 'ins';
   return line.parts.map((p, i) =>
     p.changed ? (
-      <Tag key={i} className={cx('no-underline', TONE[side].mark)}>
+      <Tag key={i} className={cx('decoration-1', TONE[side].mark)}>
         {p.text}
       </Tag>
     ) : (
@@ -114,6 +121,8 @@ const textCell = 'px-2 align-top whitespace-pre-wrap [overflow-wrap:anywhere]';
  * @param {string|object} newValue
  * @param {{ key, label?, render?, isEqual? }[]} fields   record mode: rows to compare, in order
  * @param {boolean} splitView       text mode: old and new side by side (default) or in one column
+ * @param {boolean|number} responsive   text mode: one column when narrower than 640 px (or this width); false = never
+ * @param {boolean} showNavigation  text mode: previous / next change buttons (keys p / n)
  * @param {number} context          unchanged lines kept around each change (default 3; Infinity = all)
  * @param {boolean} hideUnchanged   record mode: list only the changed fields
  * @param {boolean} ignoreWhitespace
@@ -137,6 +146,8 @@ export default function DiffViewer(props: DiffViewerProps) {
     ignoreWhitespace = false,
     showLineNumbers = true,
     wordDiff: words = true,
+    responsive = true,
+    showNavigation = true,
     oldTitle,
     newTitle,
     locale: localeProp,
@@ -148,14 +159,15 @@ export default function DiffViewer(props: DiffViewerProps) {
     ...rest // id, data-* reach the root element
   } = useComponentProps('DiffViewer', props);
   const locale = useComponentLocale('DiffViewer', DEFAULT_LOCALE, localeProp);
+  const { numberLocale } = useFormatLocale();
   const recordMode = isRecord(oldValue) || isRecord(newValue) || !!fields;
   const slot = slots('diff-viewer', { className, style, classNames, styles });
   const root: RootProps = { ...rest, ...slot('root', 'overflow-hidden rounded-lg border border-line bg-surface text-ink dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark') };
 
   return recordMode ? (
-    <FieldDiff {...{ oldValue, newValue, fields, hideUnchanged, oldTitle, newTitle, locale, root, slot, ariaLabel, words }} />
+    <FieldDiff {...{ oldValue, newValue, fields, hideUnchanged, oldTitle, newTitle, locale, root, slot, ariaLabel, words, numberLocale }} />
   ) : (
-    <TextDiff {...{ oldValue, newValue, splitView, context, ignoreWhitespace, showLineNumbers, words, oldTitle, newTitle, locale, root, slot, ariaLabel }} />
+    <TextDiff {...{ oldValue, newValue, splitView, responsive, showNavigation, context, ignoreWhitespace, showLineNumbers, words, oldTitle, newTitle, locale, root, slot, ariaLabel }} />
   );
 }
 
@@ -203,6 +215,8 @@ interface TextDiffProps {
   oldValue: DiffViewerProps['oldValue'];
   newValue: DiffViewerProps['newValue'];
   splitView: boolean;
+  responsive: boolean | number;
+  showNavigation: boolean;
   context: number;
   ignoreWhitespace: boolean;
   showLineNumbers: boolean;
@@ -215,16 +229,79 @@ interface TextDiffProps {
   ariaLabel: string | undefined;
 }
 
-function TextDiff({ oldValue, newValue, splitView, context, ignoreWhitespace, showLineNumbers, words, oldTitle, newTitle, locale, root, slot, ariaLabel }: TextDiffProps) {
+/** True while the element is narrower than `limit` px (0 = never). Measured after mount, so server render keeps the wide view. */
+function useNarrow(ref: { current: HTMLElement | null }, limit: number) {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !limit) {
+      setNarrow(false);
+      return;
+    }
+    const update = () => {
+      const w = el.getBoundingClientRect().width;
+      setNarrow(w > 0 && w < limit); // 0 = not laid out (hidden tab, test DOM): keep the wide view
+    };
+    update();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [ref, limit]);
+  return narrow;
+}
+
+const navBtn =
+  'inline-flex size-7 cursor-pointer items-center justify-center rounded text-ink/75 transition-colors hover:bg-black/[0.06] focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent dark:text-ink-dark/75 dark:hover:bg-white/10';
+// zero-height column headings: read with every cell, not seen (the header bar above shows the titles)
+const hiddenTh = 'h-0 border-0 p-0';
+
+function TextDiff({ oldValue, newValue, splitView, responsive, showNavigation, context, ignoreWhitespace, showLineNumbers, words, oldTitle, newTitle, locale, root, slot, ariaLabel }: TextDiffProps) {
   const rows = useMemo(() => diffRows(oldValue, newValue, { ignoreWhitespace, words }), [oldValue, newValue, ignoreWhitespace, words]);
   const parts = useMemo(() => foldRows(rows, context), [rows, context]);
   const { added, removed } = countChanges(rows);
-  const [opened, setOpened] = useState(() => new Set<number>()); // fold starts the user expanded
+  const [opened, setOpened] = useState(() => new Set<number>()); // folds the user expanded
+  const rootRef = useRef<HTMLDivElement>(null);
+  const limit = responsive === true ? 640 : typeof responsive === 'number' && responsive > 0 ? responsive : 0;
+  const narrow = useNarrow(rootRef, splitView ? limit : 0);
+  const split = splitView && !narrow;
+
+  // "next / previous change": the first row of every change block
+  const starts = useMemo(() => changeStarts(rows), [rows]);
+  const startOf = useMemo(() => new Map(starts.map((ri, k) => [rows[ri], k] as const)), [rows, starts]);
+  const [current, setCurrent] = useState(-1);
+  const [announce, setAnnounce] = useState('');
+  useEffect(() => {
+    setCurrent(-1); // other texts: start again
+    setAnnounce('');
+  }, [rows]);
+  const goTo = (k: number) => {
+    if (!starts.length) return;
+    const i = Math.max(0, Math.min(starts.length - 1, k));
+    setCurrent(i);
+    setAnnounce(locale.changeOf(i + 1, starts.length));
+    const row = rootRef.current?.querySelector(`[data-change="${i}"]`);
+    if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
+  };
+  const nav = showNavigation && starts.length > 0;
+  const atFirst = current <= 0;
+  const atLast = current >= starts.length - 1;
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    root.onKeyDown?.(e);
+    if (!nav || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+    const t = e.target as HTMLElement;
+    if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+    const key = e.key.toLowerCase();
+    if (key === 'n' && !atLast) goTo(current + 1);
+    else if (key === 'p' && !atFirst) goTo(current - 1);
+    else return;
+    e.preventDefault();
+  };
+
   const foldProps = slot(
     'fold',
     'flex w-full cursor-pointer items-center justify-center gap-2 border-y border-line bg-primary/[0.06] py-1 font-sans text-xs text-primary-strong transition-colors hover:bg-primary/[0.12] focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none focus-visible:ring-inset dark:border-line-dark dark:text-primary-light'
   );
-  const cols = splitView ? (showLineNumbers ? 6 : 4) : showLineNumbers ? 4 : 2;
+  const cols = split ? (showLineNumbers ? 6 : 4) : showLineNumbers ? 4 : 2;
   // part props once per render (or once per look), not per line
   const KIND = { add: 'added', remove: 'removed', equal: 'content' } as const;
   const textProps = textCellProps(slot);
@@ -235,6 +312,18 @@ function TextDiff({ oldValue, newValue, splitView, context, ignoreWhitespace, sh
   const lineProps = slot('line');
   const numProps = (cls: string): SlotProps => ({ 'data-slot': 'diff-viewer-line-number', className: numUser ? tw(cls, numUser) : cls, style: numStyle });
   const signProps = (cls: string): SlotProps => ({ 'data-slot': 'diff-viewer-sign', className: signUser ? tw(cls, signUser) : cls, style: signStyle });
+  // the first row of change block k: a target for "next / previous change", outlined while it is the current one
+  const rowProps = (k: number | undefined) =>
+    k === undefined ? lineProps : { ...lineProps, 'data-change': k, className: k === current ? cx(lineProps.className, 'outline-2 -outline-offset-2 outline-primary') : lineProps.className };
+  // the sign: seen as + / −, read as "added" / "removed"
+  const sign = (type: Side) =>
+    type === 'equal' ? null : (
+      <>
+        <span aria-hidden="true">{TONE[type].sign}</span>
+        <span className="sr-only">{type === 'remove' ? locale.removed : locale.added}</span>
+      </>
+    );
+  const signTone = (type: Side) => (type === 'remove' ? 'text-danger-strong dark:text-danger-light' : 'text-success-strong dark:text-success-light');
 
   const sideCells = (line: DiffLine | undefined, type: Side, keyPrefix: 'o' | 'n') => {
     const tone = TONE[line ? type : 'equal'];
@@ -245,10 +334,10 @@ function TextDiff({ oldValue, newValue, splitView, context, ignoreWhitespace, sh
           {line?.num}
         </td>
       ),
-      <td key={`${keyPrefix}s`} {...signProps(cx(signCell, empty ? 'bg-page dark:bg-page-dark' : cx(tone.row, type === 'remove' ? 'text-danger' : 'text-success')))} aria-hidden="true">
-        {line && tone.sign}
+      <td key={`${keyPrefix}s`} {...signProps(cx(signCell, empty ? 'bg-page dark:bg-page-dark' : cx(tone.row, signTone(type))))}>
+        {line && sign(type)}
       </td>,
-      <td key={`${keyPrefix}t`} {...textProps(empty ? 'content' : KIND[type], cx(textCell, empty ? 'bg-page dark:bg-page-dark' : tone.row, splitView && keyPrefix === 'o' && 'border-r border-line dark:border-line-dark'))}>
+      <td key={`${keyPrefix}t`} {...textProps(empty ? 'content' : KIND[type], cx(textCell, empty ? 'bg-page dark:bg-page-dark' : tone.row, split && keyPrefix === 'o' && 'border-r border-line dark:border-line-dark'))}>
         <Text line={line} side={type} />
       </td>,
     ];
@@ -258,7 +347,7 @@ function TextDiff({ oldValue, newValue, splitView, context, ignoreWhitespace, sh
     const oldType = r.type === 'equal' ? 'equal' : 'remove';
     const newType = r.type === 'equal' ? 'equal' : 'add';
     return (
-      <tr key={i} {...lineProps}>
+      <tr key={i} {...rowProps(startOf.get(r))}>
         {sideCells(r.old, r.old ? oldType : 'equal', 'o')}
         {sideCells(r.new, r.new ? newType : 'equal', 'n')}
       </tr>
@@ -269,25 +358,27 @@ function TextDiff({ oldValue, newValue, splitView, context, ignoreWhitespace, sh
   const unifiedRows = (list: DiffRow[]) => {
     const out: ReactNode[] = [];
     let block: DiffRow[] = [];
+    let mark: number | undefined; // change block number, put on the block's first row
     const line = (type: Side, l: DiffRow, key: string) => {
       const tone = TONE[type];
       out.push(
-        <tr key={key} {...lineProps}>
+        <tr key={key} {...rowProps(mark)}>
           {showLineNumbers && <td {...numProps(cx(numCell, tone.gutter))}>{type !== 'add' ? l.old?.num : ''}</td>}
           {showLineNumbers && <td {...numProps(cx(numCell, tone.gutter))}>{type !== 'remove' ? l.new?.num : ''}</td>}
-          <td {...signProps(cx(signCell, tone.row, type === 'remove' ? 'text-danger' : 'text-success'))} aria-hidden="true">
-            {tone.sign}
-          </td>
+          <td {...signProps(cx(signCell, tone.row, type !== 'equal' && signTone(type)))}>{sign(type)}</td>
           <td {...textProps(KIND[type], cx(textCell, tone.row))}>
             <Text line={type === 'remove' ? l.old : type === 'add' ? l.new : l.old} side={type} />
           </td>
         </tr>
       );
+      mark = undefined;
     };
     const flush = () => {
+      mark = block.length ? startOf.get(block[0]) : undefined;
       block.filter((r) => r.old).forEach((r) => line('remove', r, `r${r.old?.num}`));
       block.filter((r) => r.new).forEach((r) => line('add', r, `a${r.new?.num}`));
       block = [];
+      mark = undefined;
     };
     for (const r of list) {
       if (r.type === 'equal') {
@@ -299,32 +390,55 @@ function TextDiff({ oldValue, newValue, splitView, context, ignoreWhitespace, sh
     return out;
   };
 
+  const before = oldTitle ?? locale.before;
+  const after = newTitle ?? locale.after;
+  const navigation = nav && (
+    <span className="flex shrink-0 items-center gap-0.5 font-sans">
+      {current >= 0 && (
+        <span className="mr-1 text-xs font-normal text-ink/65 tabular-nums dark:text-ink-dark/65" aria-hidden="true">
+          {current + 1}/{starts.length}
+        </span>
+      )}
+      <button type="button" className={navBtn} aria-label={locale.prevChange} title={`${locale.prevChange} (P)`} aria-keyshortcuts="p" aria-disabled={atFirst || undefined} onClick={() => !atFirst && goTo(current - 1)}>
+        <span aria-hidden="true">↑</span>
+      </button>
+      <button type="button" className={navBtn} aria-label={locale.nextChange} title={`${locale.nextChange} (N)`} aria-keyshortcuts="n" aria-disabled={atLast || undefined} onClick={() => !atLast && goTo(current + 1)}>
+        <span aria-hidden="true">↓</span>
+      </button>
+    </span>
+  );
+
   return (
-    <div {...root}>
+    <div {...root} ref={rootRef} onKeyDown={onKeyDown}>
       {(oldTitle || newTitle || rows.length > 0) && (
-        <div {...slot('header', cx(headerBase, splitView ? 'grid grid-cols-2' : 'flex items-center gap-3 px-3'))}>
-          {splitView ? (
+        <div {...slot('header', cx(headerBase, split ? 'grid grid-cols-2' : 'flex items-center gap-3 px-3'))}>
+          {split ? (
             <>
-              <span className="truncate border-r border-line px-3 dark:border-line-dark">{oldTitle ?? locale.before}</span>
+              <span className="truncate border-r border-line px-3 dark:border-line-dark">{before}</span>
               <span className="flex min-w-0 items-center gap-3 px-3">
-                <span className="truncate">{newTitle ?? locale.after}</span>
+                <span className="truncate">{after}</span>
                 <Summary added={added} removed={removed} locale={locale} />
+                {navigation}
               </span>
             </>
           ) : (
             <>
               <span className="truncate">
-                {oldTitle ?? locale.before} → {newTitle ?? locale.after}
+                {before} → {after}
               </span>
               <Summary added={added} removed={removed} locale={locale} />
+              {navigation}
             </>
           )}
         </div>
       )}
+      <span className="sr-only" role="status" aria-live="polite">
+        {announce}
+      </span>
       {rows.tooLarge && <p className="border-b border-line px-3 py-1.5 font-sans text-xs text-ink/65 dark:border-line-dark dark:text-ink-dark/65">{locale.tooLarge}</p>}
       <div className="overflow-x-auto">
         <table {...slot('table', 'w-full table-fixed border-collapse font-mono text-[13px] leading-5')} aria-label={ariaLabel}>
-          {splitView && (
+          {split && (
             <colgroup>
               {showLineNumbers && <col className="w-12" />}
               <col className="w-5" />
@@ -334,7 +448,7 @@ function TextDiff({ oldValue, newValue, splitView, context, ignoreWhitespace, sh
               <col />
             </colgroup>
           )}
-          {!splitView && (
+          {!split && (
             <colgroup>
               {showLineNumbers && <col className="w-12" />}
               {showLineNumbers && <col className="w-12" />}
@@ -342,6 +456,38 @@ function TextDiff({ oldValue, newValue, splitView, context, ignoreWhitespace, sh
               <col />
             </colgroup>
           )}
+          <thead>
+            <tr>
+              {split ? (
+                <>
+                  <th scope="col" colSpan={showLineNumbers ? 3 : 2} className={hiddenTh}>
+                    <span className="sr-only">{before}</span>
+                  </th>
+                  <th scope="col" colSpan={showLineNumbers ? 3 : 2} className={hiddenTh}>
+                    <span className="sr-only">{after}</span>
+                  </th>
+                </>
+              ) : (
+                <>
+                  {showLineNumbers && (
+                    <th scope="col" className={hiddenTh}>
+                      <span className="sr-only">{before}</span>
+                    </th>
+                  )}
+                  {showLineNumbers && (
+                    <th scope="col" className={hiddenTh}>
+                      <span className="sr-only">{after}</span>
+                    </th>
+                  )}
+                  <th scope="col" colSpan={2} className={hiddenTh}>
+                    <span className="sr-only">
+                      {before} / {after}
+                    </span>
+                  </th>
+                </>
+              )}
+            </tr>
+          </thead>
           <tbody>
             {added === 0 && removed === 0 ? (
               <tr>
@@ -351,23 +497,30 @@ function TextDiff({ oldValue, newValue, splitView, context, ignoreWhitespace, sh
               </tr>
             ) : (
               parts.map((p, pi) => {
-                if (p.fold && !opened.has(p.start)) {
-                  return (
-                    <tr key={`f${p.start}`}>
+                const body = (list: DiffRow[]) => (split ? list.map((r, i) => splitRow(r, `${pi}-${i}`)) : unifiedRows(list));
+                if (!p.fold) return <Fragment key={pi}>{body(p.rows)}</Fragment>;
+                // a fold toggles open and shut; the button stays, so focus stays on it
+                const open = opened.has(p.start);
+                const toggle = () =>
+                  setOpened((s) => {
+                    const next = new Set(s);
+                    if (next.has(p.start)) next.delete(p.start);
+                    else next.add(p.start);
+                    return next;
+                  });
+                return (
+                  <Fragment key={`f${p.start}`}>
+                    <tr>
                       <td colSpan={cols} className="p-0">
-                        <button
-                          type="button"
-                          onClick={() => setOpened((s) => new Set(s).add(p.start))}
-                          {...foldProps}
-                        >
-                          <span aria-hidden="true">↕</span>
+                        <button type="button" aria-expanded={open} onClick={toggle} {...foldProps}>
+                          <span aria-hidden="true">{open ? '▾' : '▸'}</span>
                           {locale.unchanged(p.rows.length)}
                         </button>
                       </td>
                     </tr>
-                  );
-                }
-                return <Fragment key={pi}>{splitView ? p.rows.map((r, i) => splitRow(r, `${pi}-${i}`)) : unifiedRows(p.rows)}</Fragment>;
+                    {open && body(p.rows)}
+                  </Fragment>
+                );
               })
             )}
           </tbody>
@@ -377,21 +530,21 @@ function TextDiff({ oldValue, newValue, splitView, context, ignoreWhitespace, sh
   );
 }
 
-const show = (v: unknown, render?: (value: unknown) => ReactNode): ReactNode => {
+/** A value as shown: the field's render, else numbers and dates in the app's number format (id-ID by default). */
+const show = (v: unknown, render?: (value: unknown) => ReactNode, numberLocale?: string): ReactNode => {
   if (v === undefined || v === null || v === '') return null;
   if (render) return render(v);
-  if (typeof v === 'object') return JSON.stringify(v);
-  return String(v);
+  return formatDiffValue(v, numberLocale);
 };
 
 /** "+2" / "−1.500": how much a number went up or down, in the field's own format. */
-function Delta({ from, to, render }: { from: unknown; to: unknown; render?: (value: unknown) => ReactNode }) {
+function Delta({ from, to, render, numberLocale }: { from: unknown; to: unknown; render?: (value: unknown) => ReactNode; numberLocale?: string }) {
   if (typeof from !== 'number' || typeof to !== 'number' || from === to) return null;
   const d = to - from;
   return (
     <span className="ml-2 rounded bg-black/[0.05] px-1.5 py-px text-xs whitespace-nowrap text-ink/65 tabular-nums dark:bg-white/10 dark:text-ink-dark/75">
       {d > 0 ? '+' : '−'}
-      {show(Math.abs(d), render)}
+      {show(Math.abs(d), render, numberLocale)}
     </span>
   );
 }
@@ -408,9 +561,10 @@ interface FieldDiffProps {
   slot: Slot<DiffViewerPart>;
   ariaLabel: string | undefined;
   words: boolean;
+  numberLocale: string | undefined;
 }
 
-function FieldDiff({ oldValue, newValue, fields, hideUnchanged, oldTitle, newTitle, locale, root, slot, ariaLabel, words }: FieldDiffProps) {
+function FieldDiff({ oldValue, newValue, fields, hideUnchanged, oldTitle, newTitle, locale, root, slot, ariaLabel, words, numberLocale }: FieldDiffProps) {
   // a text on one side (with a record or fields on the other) is read like a record, as diffFields always did
   const all = useMemo(
     () => diffFields(oldValue as Record<string, unknown> | undefined, newValue as Record<string, unknown> | undefined, fields),
@@ -431,12 +585,12 @@ function FieldDiff({ oldValue, newValue, fields, hideUnchanged, oldTitle, newTit
 
   const cell = (f: (typeof all)[number], side: 'old' | 'new') => {
     const v = side === 'old' ? f.old : f.new;
-    const shown = show(v, f.render);
+    const shown = show(v, f.render, numberLocale);
     if (!f.changed) return shown ?? empty;
     if (shown === null) return empty;
     // plain text on both sides: mark only the changed words
-    const a = show(f.old, f.render);
-    const b = show(f.new, f.render);
+    const a = show(f.old, f.render, numberLocale);
+    const b = show(f.new, f.render, numberLocale);
     // numbers change as a whole ("Rp 12.450.000" -> "Rp 12.200.000"), so only text gets word marks
     const numeric = typeof f.old === 'number' || typeof f.new === 'number';
     if (words && !numeric && typeof a === 'string' && typeof b === 'string') {
@@ -484,7 +638,7 @@ function FieldDiff({ oldValue, newValue, fields, hideUnchanged, oldTitle, newTit
                 <td {...(f.changed && f.old != null && f.old !== '' ? textProps('removed', cx(valueCell, 'bg-danger/[0.07]')) : textProps('content', valueCell))}>{cell(f, 'old')}</td>
                 <td {...(f.changed && f.new != null && f.new !== '' ? textProps('added', cx(valueCell, 'bg-success/[0.07]')) : textProps('content', valueCell))}>
                   {cell(f, 'new')}
-                  {f.changed && <Delta from={f.old} to={f.new} render={f.render} />}
+                  {f.changed && <Delta from={f.old} to={f.new} render={f.render} numberLocale={numberLocale} />}
                 </td>
               </tr>
             ))}

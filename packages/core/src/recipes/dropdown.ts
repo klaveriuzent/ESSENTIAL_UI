@@ -16,12 +16,21 @@ export const DROPDOWN_PARTS = {
   popup: 'z-[1050] transition-opacity duration-100 starting:opacity-0',
   /** the small pointer to the trigger */
   arrow: 'border border-line bg-surface dark:border-line-dark dark:bg-surface-dark',
-  /** a menu list (the top one and each submenu) */
-  menu: 'min-w-40 rounded-md border border-line bg-surface p-1 text-sm text-ink shadow-lg dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark',
-  label: 'flex-1',
-  extra: 'ml-4 text-xs text-ink/65 dark:text-ink-dark/65',
+  /** a menu list (the top one and each submenu); never wider than the screen, long labels wrap */
+  menu: 'min-w-40 max-w-[calc(100vw-16px)] rounded-md border border-line bg-surface p-1 text-sm text-ink shadow-lg dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark',
+  /**
+   * a menu level without submenus: never taller than the screen, scrolls inside (a level with
+   * submenus does not scroll, since scrolling would cut off the submenus next to it)
+   */
+  menuScroll: 'max-h-[calc(100vh-16px)] overflow-y-auto overscroll-contain',
+  label: 'min-w-0 flex-1 break-words',
+  extra: 'ml-4 text-xs whitespace-nowrap text-ink/65 dark:text-ink-dark/65',
   divider: 'my-1 border-t border-line dark:border-line-dark',
   groupTitle: 'px-3 pt-2 pb-1 text-xs text-ink/65 dark:text-ink-dark/65',
+  /** why a disabled item cannot be picked: small text under it (lined up with the label) */
+  disabledReason: '-mt-1 block px-3 pb-1.5 text-xs text-ink/65 dark:text-ink-dark/65',
+  /** the same, under an item with an icon (icon 16 px + gap 8 px) */
+  disabledReasonIndent: 'pl-9',
   /** the item that holds a submenu */
   entry: 'relative',
   /** the arrow of an item with a submenu */
@@ -30,10 +39,10 @@ export const DROPDOWN_PARTS = {
   buttonGroup: 'inline-flex [&>*:first-child]:rounded-r-none [&>*:last-child_button]:-ml-px [&>*:last-child_button]:rounded-l-none',
 };
 
-/** A menu item: red when danger, highlighted when selected, faded when disabled. */
+/** A menu item: red when danger, highlighted when selected, faded when disabled; 44 px tall on touch screens. */
 export function dropdownItemClass(danger?: boolean, active?: boolean, disabled?: boolean): string {
   return cx(
-    'flex w-full items-center gap-2 rounded px-3 py-1.5 text-left whitespace-nowrap transition-colors outline-none [&_svg]:size-4 [&_svg]:shrink-0',
+    'flex w-full items-center gap-2 rounded px-3 py-1.5 text-left transition-colors outline-none pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0',
     disabled
       ? 'cursor-not-allowed opacity-40'
       : danger
@@ -42,7 +51,10 @@ export function dropdownItemClass(danger?: boolean, active?: boolean, disabled?:
   );
 }
 
-/** A submenu list next to its item: on the right, or on the left when it would leave the screen. */
-export function dropdownSubmenuClass(left: boolean): string {
-  return cx(DROPDOWN_PARTS.menu, 'absolute top-0', left ? 'right-full mr-1' : 'left-full ml-1');
+/**
+ * A submenu list next to its item: on the right, or on the left when it would leave the screen. As wide
+ * as its longest item (up to the screen width). `scroll`: it has no submenus of its own, so it may scroll.
+ */
+export function dropdownSubmenuClass(left: boolean, scroll = false): string {
+  return cx(DROPDOWN_PARTS.menu, 'absolute top-0 w-max', scroll && DROPDOWN_PARTS.menuScroll, left ? 'right-full mr-1' : 'left-full ml-1');
 }

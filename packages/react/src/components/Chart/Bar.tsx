@@ -1,8 +1,8 @@
 import { useId, useMemo, useState } from 'react';
-import { ChartFrame, ChartPart, ChartTooltip, DataTable, Legend, fieldMeta, keyboardProps, legendPosition, useHidden } from './ChartFrame.tsx';
+import { ChartFrame, ChartPart, ChartPattern, ChartTooltip, DataTable, Legend, fieldMeta, keyboardProps, legendPosition, useChartLocale, useChartNumber, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { clampTo, scaleOf, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
-import { colorAt, formatNumber, groupSeries, hbarPath, stackSegments, textWidth, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { colorAt, groupSeries, hbarPath, labelStep, stackSegments, textWidth, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartBarAxisRange, ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ReactElement, ReactNode } from 'react';
 
@@ -26,6 +26,8 @@ export interface BarProps<T extends object = Record<string, unknown>> extends Ch
   label?: boolean;
   /** Maximum bar thickness (px). @default 24 */
   maxBarWidth?: number;
+  /** Fill each series with its own hatch pattern (also in the legend), so series differ without color. @default false */
+  pattern?: boolean;
   /** Value axis range. The axis always keeps 0: min / max can only widen it; values past a set max are clipped at the edge of the plot */
   xAxis?: ChartBarAxisRange;
   /** Chart height (px); by default it grows with the number of categories */
@@ -64,6 +66,7 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
   stack = false,
   label = false,
   maxBarWidth = 24,
+  pattern = false,
   height: heightProp,
   color,
   legend,
@@ -74,28 +77,47 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
   style,
   classNames,
   styles,
-  'aria-label': ariaLabel = 'Bar chart',
+  'aria-label': ariaLabelProp,
   ...rest // id, data-* reach the root element
   } = useComponentProps('Bar', props);
   const field = colorField ?? seriesField;
   // value on x, category on y: group by the category field
   const { categories, series } = useMemo(() => groupSeries(data, yField, xField, field), [data, xField, yField, field]);
-  const [hidden, toggle] = useHidden();
+  const [hidden, toggle, showAll] = useHidden();
+  const locale = useChartLocale();
+  const num = useChartNumber();
+  const ariaLabel = ariaLabelProp ?? locale.bar;
   const [active, setActive] = useState<number | null>(null);
   const [pointerX, setPointerX] = useState<number | null>(null);
 
   const value = fieldMeta(meta, xField);
   const cat = fieldMeta(meta, yField);
-  const fmt = (v: number): ReactNode => (value.format ? value.format(v) : formatNumber(v));
+  const fmt = (v: number): ReactNode => (value.format ? value.format(v) : num.format(v));
   const catLabel = (c: string): string => (cat.format ? String(cat.format(c)) : c);
 
-  const all = series.map((s, i) => ({ ...s, name: field ? s.name : value.name, color: colorAt(i, color) }));
+  const all = series.map((s, i) => ({ ...s, name: field ? s.name : value.name, color: colorAt(i, color), pattern: pattern ? i : undefined }));
   const visible = all.filter((s) => !hidden.has(s.name));
   const stacked = stack ? stackSegments(visible.map((s) => s.values)) : null;
   const plotted = stacked ? stacked.flat().flatMap((seg) => (seg ? [seg.lo, seg.hi] : [])) : visible.flatMap((s) => s.values);
   const axis = valueAxis(plotted, xAxis, { baseline: true });
   const clipId = `chart-clip${useId().replace(/[^\w-]/g, '')}`;
   const totals = categories.map((_, i) => visible.reduce((sum, s) => sum + (s.values[i] ?? 0), 0));
+
+  // one sentence for screen readers: highest and lowest category (total of the visible series)
+  const plain = (v: number): string => {
+    const t = fmt(v);
+    return typeof t === 'string' || typeof t === 'number' ? String(t) : num.format(v);
+  };
+  let autoSummary: string | undefined;
+  if (categories.length > 1 && visible.length) {
+    let hi = 0;
+    let lo = 0;
+    totals.forEach((t, i) => {
+      if (t > totals[hi]) hi = i;
+      if (t < totals[lo]) lo = i;
+    });
+    autoSummary = locale.summary(`${catLabel(categories[hi])} (${plain(totals[hi])})`, `${catLabel(categories[lo])} (${plain(totals[lo])})`);
+  }
   const k = stack ? 1 : Math.max(1, visible.length);
   const height = heightProp ?? Math.max(160, categories.length * Math.min(56, 16 + k * 14) + 40);
 
@@ -107,7 +129,7 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
   const draw = (width: number) => {
     const { ticks } = axis;
     const compact = Math.max(...ticks.map(Math.abs)) >= 10000;
-    const tickText = (v: number): string => (value.format ? String(value.format(v)) : formatNumber(v, compact));
+    const tickText = (v: number): string => (value.format ? String(value.format(v)) : num.format(v, compact));
     const labelMax = Math.min(Math.max(0, ...categories.map((c) => textWidth(catLabel(c)))), width * 0.35);
     const left = Math.ceil(labelMax) + 12;
     const valueRoom = label ? Math.max(0, ...visible.flatMap((s) => s.values).concat(totals).map((v) => (v == null ? 0 : textWidth(fmt(v))))) + 8 : 0;
@@ -117,6 +139,8 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
     const plotW = Math.max(0, width - left - right);
     const plotH = Math.max(0, height - top - bottom);
     const px = scaleOf(axis, left, left + plotW);
+    // narrow charts: label every n-th tick so the numbers never run into each other (grid lines stay)
+    const tickStep = labelStep(ticks.length, plotW, Math.max(0, ...ticks.map((tk) => textWidth(tickText(tk)))));
     const zero = px(0);
     const n = categories.length;
     const band = plotH / n;
@@ -155,7 +179,7 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
           <path
             key={`${j}-${i}`}
             d={hbarPath(x0, by, w, t, radius, negative)}
-            style={{ fill: s.color }}
+            style={{ fill: s.pattern != null ? `url(#${clipId}-p${s.pattern})` : s.color }}
             className={active != null && active !== i ? 'opacity-60 transition-opacity' : 'transition-opacity'}
           />
         );
@@ -178,7 +202,7 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
         <svg width={width} height={height} className="block" aria-hidden="true">
           {active != null && active < n && <rect x={left} y={top + band * active} width={plotW} height={band} className="fill-ink/5 dark:fill-ink-dark/10" />}
           <ChartPart as="g" part="axis" className="text-[12px]">
-            {ticks.map((tk) => (
+            {ticks.map((tk, ti) => (
               <g key={tk}>
                 <line
                   x1={px(tk)}
@@ -189,9 +213,11 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
                   strokeWidth={1}
                   shapeRendering="crispEdges"
                 />
-                <text x={px(tk)} y={top + plotH + 16} textAnchor="middle" className="fill-ink/60 tabular-nums dark:fill-ink-dark/60">
-                  {tickText(tk)}
-                </text>
+                {ti % tickStep === 0 && (
+                  <text x={px(tk)} y={top + plotH + 16} textAnchor="middle" className="fill-ink/60 tabular-nums dark:fill-ink-dark/60">
+                    {tickText(tk)}
+                  </text>
+                )}
               </g>
             ))}
             {categories.map((c, i) => (
@@ -204,6 +230,7 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
             <clipPath id={clipId}>
               <rect x={left - 6} y={0} width={plotW + 12} height={height} />
             </clipPath>
+            {pattern && all.map((s) => <ChartPattern key={s.name} id={`${clipId}-p${s.pattern}`} kind={s.pattern ?? 0} color={s.color} />)}
           </defs>
           <g clipPath={`url(#${clipId})`}>{bars}</g>
           <g className="text-[12px]">
@@ -248,6 +275,9 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
       height={height}
       loading={loading}
       empty={!categories.length}
+      allHidden={all.length > 0 && !visible.length}
+      onShowAll={showAll}
+      autoSummary={autoSummary}
       legend={position && { position, node: legendNode }}
       frameProps={{
         role: 'group',
@@ -258,10 +288,15 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
           setActive(null);
           setPointerX(null);
         },
-        ...keyboardProps(categories.length, active, (i) => {
-          setPointerX(null);
-          setActive(i);
-        }),
+        ...keyboardProps(
+          categories.length,
+          active,
+          (i) => {
+            setPointerX(null);
+            setActive(i);
+          },
+          'vertical'
+        ),
       }}
       table={
         <DataTable

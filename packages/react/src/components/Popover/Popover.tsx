@@ -3,10 +3,13 @@ import { createPortal } from '../ConfigProvider/portal.tsx';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import { arrowStyle, computePosition } from '@klaveriuzent/essential-ui-core/floating.js';
 import { POPOVER_PARTS, POPOVER_Z_INDEX, popoverTitleClass } from '@klaveriuzent/essential-ui-core/recipes/popover.js';
+import { TOOLTIP_DISABLED_WRAP, warnTooltipTrigger } from '@klaveriuzent/essential-ui-core/recipes/tooltip.js';
+import { firstPanelFocusable, tabIntoPanel, tabOutOfPanel, warnHoverInteractive } from '@klaveriuzent/essential-ui-core/Popover/keyboard.js';
+import { focusFallbacks, restoreFocus } from '@klaveriuzent/essential-ui-core/Popconfirm/focus.js';
 import { inNestedPopup, useEscapeLayer } from '../../lib/overlay.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartClassNames, PartProps, PartStyles, Slot } from '../ConfigProvider/componentProps.ts';
-import type { CSSProperties, FocusEvent, HTMLAttributes, ReactElement, ReactNode } from 'react';
+import type { CSSProperties, FocusEvent, HTMLAttributes, KeyboardEvent, ReactElement, ReactNode } from 'react';
 import type { Placement, PopupPosition } from '@klaveriuzent/essential-ui-core/floating.js';
 
 export type { Placement };
@@ -64,9 +67,26 @@ export interface FloatingTriggerProps {
   zIndex?: number;
   /** Move focus to the first button of the popup when it opens. @default false */
   autoFocusPanel?: boolean;
+  /** Role used instead of `role` while the open panel holds something focusable (Popover: 'dialog') */
+  interactiveRole?: string;
+  /**
+   * Popover keyboard handling: a click on the trigger moves focus to the first focusable element of the panel,
+   * Tab moves between the trigger and the panel, and focus inside the panel goes back to the trigger when it
+   * closes. Warns in development when a hover-only panel holds focusable content. @default false
+   */
+  keyboardPanel?: boolean;
+  /**
+   * Popconfirm: when the trigger is removed while it (or the panel) holds focus, e.g. its table row was deleted,
+   * focus moves to this element, else to the nearest element after (or before) the trigger. @default false
+   */
+  focusFallback?: boolean | (() => HTMLElement | null | undefined);
   /** The trigger */
   children?: ReactNode;
 }
+
+/** Elements that take keyboard focus (enabled, not taken out of the Tab order). */
+const FOCUSABLE_ENABLED =
+  'button:not(:disabled), a[href], input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [contenteditable=""], [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 
 /**
  * Shared engine for Tooltip, Popover, and Popconfirm: trigger handling, positioning, and the arrow.
@@ -95,6 +115,9 @@ export function FloatingTrigger({
   contentClassName = 'relative',
   zIndex = 1070,
   autoFocusPanel = false,
+  interactiveRole,
+  keyboardPanel = false,
+  focusFallback = false,
   children,
 }: FloatingTriggerProps) {
   const [innerOpen, setInnerOpen] = useState(false);
@@ -107,6 +130,13 @@ export function FloatingTrigger({
   const genId = useId();
   const id = panelAttrs?.id ?? genId;
   const triggers: FloatingTriggerType[] = ([] as FloatingTriggerType[]).concat(trigger);
+  // the open panel holds something focusable (kept after closing, so the trigger keeps announcing a dialog)
+  const [interactive, setInteractive] = useState(false);
+  const panelRole = interactive && interactiveRole ? interactiveRole : role;
+  const via = useRef(''); // what opened the panel: 'click' moves focus inside (keyboardPanel)
+  const focusInside = useRef(false); // focus was inside the panel (it may be gone when the panel unmounts)
+  const openRef = useRef(open);
+  openRef.current = open;
 
   // An element child is wrapped in a box-less span (display: contents), so a full-width Input or
   // <Button block> keeps its width. A disabled child needs a real box instead: disabled buttons
@@ -114,6 +144,14 @@ export function FloatingTrigger({
   const childDisabled = isValidElement<{ disabled?: unknown }>(children) && !!children.props.disabled;
   const boxless = isValidElement(children) && !childDisabled;
   const anchor = (): Element | null => (boxless ? triggerRef.current?.firstElementChild : null) ?? triggerRef.current;
+  // A tooltip on a disabled element that cannot take focus (a native disabled button): the wrapper takes
+  // the Tab stop and the description instead, so keyboard and screen reader users get the hint too.
+  // A child that stays focusable while disabled (aria-disabled, Button disabledReason) keeps its own.
+  const tooltip = role === 'tooltip' && !interactiveRole;
+  const [wrapStop, setWrapStop] = useState(tooltip && childDisabled);
+  useLayoutEffect(() => {
+    setWrapStop(tooltip && childDisabled && !triggerRef.current?.querySelector(FOCUSABLE_ENABLED));
+  }, [tooltip, childDisabled]);
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -128,6 +166,13 @@ export function FloatingTrigger({
     timer.current = setTimeout(() => setOpen(next), seconds * 1000);
   };
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  // Development: a hover / focus tooltip around nothing that takes focus is mouse-only.
+  useEffect(() => {
+    const wrapper = triggerRef.current;
+    if (!tooltip || openProp !== undefined || !wrapper || !(triggers.includes('hover') || triggers.includes('focus'))) return;
+    if (!wrapStop && !wrapper.querySelector(FOCUSABLE_ENABLED)) warnTooltipTrigger();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Position once the panel has a size, and follow the trigger on scroll / resize.
   useLayoutEffect(() => {
@@ -147,6 +192,15 @@ export function FloatingTrigger({
     const ro = new ResizeObserver(update);
     if (panel) ro.observe(panel);
     if (autoFocusPanel) requestAnimationFrame(() => panel?.querySelector('button')?.focus());
+    focusInside.current = false;
+    if (keyboardPanel) {
+      const first = firstPanelFocusable(panel);
+      setInteractive(!!first);
+      if (first && !triggers.includes('click')) warnHoverInteractive();
+      // opened by a click (or Enter / Space on the trigger): focus moves in once the panel is placed and visible
+      if (first && via.current === 'click') requestAnimationFrame(() => panel?.isConnected && firstPanelFocusable(panel)?.focus({ preventScroll: true }));
+    }
+    via.current = '';
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', update);
@@ -154,13 +208,31 @@ export function FloatingTrigger({
       overPanel.current = false; // no mouseleave when the panel disappears under the pointer
       // the panel moved focus inside (Popconfirm): give it back to the trigger when it closes
       const active = document.activeElement;
-      if (autoFocusPanel && (panel?.contains(active) || active === document.body || active === null)) {
+      const lost = active === document.body || active === null;
+      if ((autoFocusPanel || keyboardPanel) && (panel?.contains(active) || (lost && (autoFocusPanel || focusInside.current))) && (autoFocusPanel || !openRef.current)) {
         const FOCUSABLE = 'button, a[href], input, [tabindex]';
         const target = anchor();
         (target?.matches(FOCUSABLE) ? (target as HTMLElement) : target?.querySelector<HTMLElement>(FOCUSABLE))?.focus({ preventScroll: true });
       }
     };
-  }, [open, placement, arrow, autoFocusPanel]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, placement, arrow, autoFocusPanel, keyboardPanel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // focusFallback: the trigger is removed while it or the panel holds focus (its row was deleted). This cleanup
+  // runs before React takes the nodes out of the page, so the neighbours can still be found.
+  const fallbackRef = useRef(focusFallback);
+  fallbackRef.current = focusFallback;
+  useLayoutEffect(
+    () => () => {
+      const fallback = fallbackRef.current;
+      const wrapper = triggerRef.current;
+      if (!fallback || !wrapper || typeof document === 'undefined') return;
+      const active = document.activeElement;
+      if (!active || !(wrapper.contains(active) || panelRef.current?.contains(active))) return;
+      const candidates = focusFallbacks(wrapper, panelRef.current);
+      setTimeout(() => restoreFocus(candidates, typeof fallback === 'function' ? fallback() : null));
+    },
+    []
+  );
 
   // Any trigger: close on Escape (only this popup, not a Modal around it).
   useEscapeLayer(open, () => setOpen(false));
@@ -182,6 +254,7 @@ export function FloatingTrigger({
   // Hover still works, so a Tooltip can explain why the button is disabled.
   const toggle = () => {
     if (disabled || triggerRef.current?.firstElementChild?.matches(':disabled, [aria-disabled="true"]')) return;
+    via.current = open ? '' : 'click';
     setOpen(!open);
   };
 
@@ -196,20 +269,41 @@ export function FloatingTrigger({
     setOpen(false);
   };
   const arrowProps = arrowStyle(pos);
+  // The trigger's own focusable part (focus goes back to it from the panel).
+  const triggerFocusable = (): HTMLElement | null => {
+    const target = anchor();
+    if (wrapStop) return triggerRef.current;
+    return target?.matches('button, a[href], input, select, textarea, [tabindex]') ? (target as HTMLElement) : (target?.querySelector<HTMLElement>('button, a[href], input, select, textarea, [tabindex]') ?? null);
+  };
+  // keyboardPanel: Tab reaches the panel at the end of <body> as if it sat right after the trigger.
+  const onTriggerKey = keyboardPanel && open ? (e: KeyboardEvent<HTMLElement>) => tabIntoPanel(e, panelRef.current) : undefined;
+  const onPanelKey = keyboardPanel ? (e: KeyboardEvent<HTMLElement>) => tabOutOfPanel(e, panelRef.current, triggerRef.current, triggerFocusable()) : undefined;
 
-  // Link the popup to the trigger element for screen readers.
-  const child = isValidElement<Record<string, unknown>>(children) && role === 'tooltip' ? cloneElement(children as ReactElement<Record<string, unknown>>, { 'aria-describedby': open ? id : undefined }) : children;
+  // Link the popup to the trigger element for screen readers, keeping the element's own descriptions.
+  let child = children;
+  if (isValidElement<Record<string, unknown>>(children) && panelRole === 'tooltip') {
+    const own = typeof children.props['aria-describedby'] === 'string' ? (children.props['aria-describedby'] as string) : undefined;
+    const ids = [own, open && !wrapStop ? id : undefined].filter(Boolean).join(' ') || undefined;
+    if (ids !== own) child = cloneElement(children as ReactElement<Record<string, unknown>>, { 'aria-describedby': ids });
+  } else if (isValidElement<Record<string, unknown>>(children) && panelRole !== 'tooltip' && children.props['aria-expanded'] === undefined && children.props['aria-haspopup'] === undefined) {
+    // A dialog panel: the trigger says it opens one, whether it is open, and (while open) which element it is.
+    // A trigger with its own aria-expanded / aria-haspopup keeps them.
+    child = cloneElement(children as ReactElement<Record<string, unknown>>, { 'aria-haspopup': 'dialog', 'aria-expanded': open, 'aria-controls': open ? id : undefined });
+  }
 
   return (
     <>
       <span
         ref={triggerRef}
-        className={boxless ? 'contents' : 'inline-flex [&>*:disabled]:pointer-events-none'}
+        className={boxless ? 'contents' : wrapStop ? TOOLTIP_DISABLED_WRAP : 'inline-flex [&>*:disabled]:pointer-events-none'}
+        tabIndex={wrapStop ? 0 : undefined}
+        aria-describedby={wrapStop && open ? id : undefined}
         onMouseEnter={hover ? () => later(true, mouseEnterDelay) : undefined}
         onMouseLeave={hover ? () => later(false, mouseLeaveDelay) : undefined}
         onFocus={focus ? () => setOpen(true) : undefined}
         onBlur={closeOnBlur ? onBlurClose : undefined}
         onClick={triggers.includes('click') ? toggle : undefined}
+        onKeyDown={onTriggerKey}
       >
         {child}
       </span>
@@ -221,7 +315,9 @@ export function FloatingTrigger({
             {...panelAttrs}
             ref={panelRef}
             id={id}
-            role={role}
+            role={panelRole}
+            onKeyDown={onPanelKey}
+            onFocus={() => (focusInside.current = true)}
             onMouseEnter={() => {
               overPanel.current = true;
               if (hover) clearTimeout(timer.current);
@@ -323,6 +419,9 @@ export function bubbleProps<P extends string>(
 
 /**
  * Card-like bubble with a title and content.
+ * A click popover (or one holding something focusable) is a dialog named by its title: the trigger gets
+ * aria-haspopup / aria-expanded / aria-controls, a click moves focus inside, closing gives it back, and Tab
+ * reaches the panel. Text-only hover / focus popovers are tooltips that describe the trigger.
  *
  * @param {React.ReactNode} title
  * @param {React.ReactNode} content
@@ -355,11 +454,16 @@ export default function Popover(props: PopoverProps) {
     ...rest // id, aria-*, data-* reach the bubble
   } = useComponentProps('Popover', props);
   const slot = bubbleSlots('popover', { className, style, classNames, styles, popupClassName, popupStyle });
+  const titleId = `${useId()}-title`;
   const popup =
     title || content ? (
       <>
         {/* the title gets its own header row with a line under it */}
-        {title && <div {...slot('title', popoverTitleClass(!!content))}>{title}</div>}
+        {title && (
+          <div id={titleId} {...slot('title', popoverTitleClass(!!content))}>
+            {title}
+          </div>
+        )}
         {content && <div {...slot('content', POPOVER_PARTS.content)}>{content}</div>}
       </>
     ) : null;
@@ -373,11 +477,18 @@ export default function Popover(props: PopoverProps) {
       arrow={arrow}
       mouseEnterDelay={mouseEnterDelay}
       mouseLeaveDelay={mouseLeaveDelay}
-      role="dialog"
+      // a click popover is a dialog (named by its title); a hover / focus one is a tooltip that describes the
+      // trigger, and turns into a dialog once it holds something focusable (reachable with Tab)
+      role={([] as FloatingTriggerType[]).concat(trigger).includes('click') ? 'dialog' : 'tooltip'}
+      interactiveRole="dialog"
+      keyboardPanel
       zIndex={POPOVER_Z_INDEX}
       popup={popup}
       contentClassName={POPOVER_PARTS.box}
-      {...bubbleProps(slot, POPOVER_PARTS.root, POPOVER_PARTS.arrow, rest)}
+      {...bubbleProps(slot, POPOVER_PARTS.root, POPOVER_PARTS.arrow, {
+        ...(title && !rest['aria-label'] ? { 'aria-labelledby': titleId } : {}),
+        ...rest,
+      })}
     >
       {children}
     </FloatingTrigger>

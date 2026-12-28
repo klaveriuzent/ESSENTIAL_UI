@@ -6,9 +6,12 @@
  *     <span slot="description">Office chairs: 92% of the yearly budget.</span>
  *     <eui-button slot="action" size="small">Details</eui-button>
  *   </eui-alert>
- * Props: type, message, title (same as message; taken off the host), description, show-icon, icon
- * (built-in icon name), closable, close-icon (built-in icon name; "false" hides the × even when
- * closable), banner, variant, locale (JSON, { close }).
+ * Props: type, message, title (same as message; taken off the host), description, show-icon (default on;
+ * show-icon="false" hides it), icon (built-in icon name), closable, close-icon (built-in icon name; "false"
+ * hides the × even when closable), banner, variant, role (taken off the host and set on the inner box;
+ * default "alert" for errors, "status" otherwise; role="" for none), return-focus (CSS selector of the
+ * element that gets the focus after the × closes the alert, or "false"; default the next focusable element),
+ * locale (JSON, { close, success, info, warning, error }).
  * Slots: slot="message" (plain children also go to the message), slot="description", slot="action",
  * slot="icon", slot="close-icon".
  * Parts: root, box, icon, content, message, description, action, close (data-slot="alert", "alert-box", ...).
@@ -18,12 +21,16 @@
 import {
   ALERT_PARTS,
   alertBoxLook,
+  alertClipLook,
   alertCloseLook,
   alertDescriptionLook,
+  alertFocusAfterClose,
   alertIconLook,
   alertMessageLook,
+  alertRole,
   alertRootLook,
   alertSetup,
+  alertTypeKey,
 } from '@klaveriuzent/essential-ui-core/recipes/alert.js';
 import { CircleAlert, CircleCheck, CircleX, Info, X } from '@klaveriuzent/essential-ui-core/icons.js';
 import { EuiElement } from './base.ts';
@@ -35,6 +42,7 @@ import alertTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Alert.js';
 
 const TYPE_ICONS: Record<string, IconShapes> = { CircleAlert, CircleCheck, CircleX, Info };
 const CLOSE_MS = 200;
+let alertSeq = 0;
 
 /**
  * Puts `kids` into `parent` in this order and takes out the parts of `all` that are not in `kids`.
@@ -65,7 +73,9 @@ export class EuiAlert extends EuiElement {
     closeIcon: { type: 'string', attribute: 'close-icon', tsType: 'string | false' },
     banner: { type: 'boolean', default: false },
     variant: { type: 'string', tsType: "'accent' | 'soft' | 'solid'" },
-    locale: { type: 'json', tsType: '{ close?: string }' },
+    role: { type: 'string', consume: true, tsType: 'string | null' },
+    returnFocus: { type: 'string', attribute: 'return-focus', tsType: 'string | false | HTMLElement' },
+    locale: { type: 'json', tsType: '{ close?: string; success?: string; info?: string; warning?: string; error?: string }' },
   } satisfies PropDefs;
 
   // Props (accessors made by define(); see button.ts). title is an HTMLElement member: not declared.
@@ -78,7 +88,9 @@ export class EuiAlert extends EuiElement {
   declare closeIcon: string | false | undefined;
   declare banner: boolean;
   declare variant: 'accent' | 'soft' | 'solid' | undefined;
-  declare locale: { close?: string } | undefined;
+  declare role: string | null;
+  declare returnFocus: string | false | HTMLElement | undefined;
+  declare locale: { close?: string; success?: string; info?: string; warning?: string; error?: string } | undefined;
 
   // Internal state
   /** the close animation runs */
@@ -98,6 +110,8 @@ export class EuiAlert extends EuiElement {
   declare _action: HTMLDivElement;
   declare _close: HTMLButtonElement;
   declare _messageText: Text;
+  /** hidden type prefix ("Warning:") read before the message */
+  declare _prefix: HTMLSpanElement;
   declare _descriptionText: Text;
   /** the icon drawn, and its key */
   declare _builtIn: SVGSVGElement | null | undefined;
@@ -123,7 +137,8 @@ export class EuiAlert extends EuiElement {
       this._box = h('div');
       this._iconBox = h('span');
       this._content = h('div');
-      this._message = h('div');
+      this._message = h('div', { attrs: { id: `eui-alert-${++alertSeq}` } });
+      this._prefix = h('span', { className: 'sr-only' });
       this._description = h('div');
       this._action = h('div');
       this._close = h('button', { attrs: { type: 'button' }, on: { click: (e) => this._onClose(e) } });
@@ -148,8 +163,8 @@ export class EuiAlert extends EuiElement {
     const s = alertSetup({ type: p.type, variant: p.variant, banner: p.banner, showIcon: p.showIcon, description: hasDescription });
 
     this.applyPart(this._root, part('root', alertRootLook(!!this._closing)));
-    setAttrs(this._root, { role: 'alert' });
-    this._clip.className = ALERT_PARTS.clip;
+    setAttrs(this._root, { role: alertRole(s.type, p.role) ?? null });
+    this._clip.className = alertClipLook(!!this._closing);
     const box = alertBoxLook(s);
     this.applyPart(this._box, part('box', box.className, box.style));
 
@@ -182,8 +197,11 @@ export class EuiAlert extends EuiElement {
     const hasAction = this.hasSlotted('action');
     const kids = [s.showIcon && this._iconBox, this._content, hasAction && this._action, hasClose && this._close].filter(Boolean) as HTMLElement[];
     order(this._box, kids, [this._iconBox, this._content, this._action, this._close]);
-    const inner = [hasMessage && this._message, hasDescription && this._description].filter(Boolean) as HTMLElement[];
-    order(this._content, inner, [this._message, this._description]);
+    const texts = this.texts('Alert', p.locale);
+    const prefix = texts[alertTypeKey(s.type)];
+    this._prefix.textContent = prefix ? `${prefix} ` : '';
+    const inner = [!!prefix && this._prefix, hasMessage && this._message, hasDescription && this._description].filter(Boolean) as HTMLElement[];
+    order(this._content, inner, [this._prefix, this._message, this._description]);
 
     if (s.showIcon) this.applyPart(this._iconBox, part('icon', alertIconLook(s)));
     this.applyPart(this._content, part('content', ALERT_PARTS.content));
@@ -192,7 +210,7 @@ export class EuiAlert extends EuiElement {
     if (hasAction) this.applyPart(this._action, part('action', ALERT_PARTS.action));
     if (hasClose) {
       this.applyPart(this._close, part('close', alertCloseLook(s)));
-      setAttrs(this._close, { type: 'button', 'aria-label': this.texts('Alert', p.locale).close });
+      setAttrs(this._close, { type: 'button', 'aria-label': texts.close, 'aria-describedby': hasMessage ? this._message.id : null });
     }
   }
 
@@ -211,6 +229,7 @@ export class EuiAlert extends EuiElement {
   _onClose(e: MouseEvent): void {
     if (this._closing) return;
     if (!this.emit('close', { event: e } satisfies CloseDetail<MouseEvent>, { cancelable: true })) return;
+    this._focusAway();
     this._closing = true;
     this.requestUpdate();
     this._timer = setTimeout(() => {
@@ -218,6 +237,22 @@ export class EuiAlert extends EuiElement {
       this.drop(this._root);
       this.emit('after-close');
     }, CLOSE_MS);
+  }
+
+  /** Moves the focus out of the alert (if it is inside) before it closes: to return-focus, else the next focusable element. */
+  _focusAway(): void {
+    const rf = this.returnFocus;
+    if (rf === false || rf === 'false') return;
+    let target: HTMLElement | null = null;
+    if (rf instanceof HTMLElement) target = rf;
+    else if (rf) {
+      try {
+        target = document.querySelector<HTMLElement>(rf);
+      } catch {
+        target = null;
+      }
+    }
+    alertFocusAfterClose(this._root, target);
   }
 }
 

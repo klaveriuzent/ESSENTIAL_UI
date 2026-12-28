@@ -5,6 +5,9 @@ import { BUTTON_PARTS, buttonLook } from '@klaveriuzent/essential-ui-core/recipe
 import { createHold, holdFillStyle, holdSettings, holdState, holdText } from '@klaveriuzent/essential-ui-core/Button/hold.js';
 import type { Hold, HoldDirection, HoldOptions, HoldRelease, HoldState } from '@klaveriuzent/essential-ui-core/Button/hold.js';
 import { safeUrl } from '@klaveriuzent/essential-ui-core/url.js';
+import { HOLD_CONFIRM_MS, POINTER_CLICK_MS, announce, describe, undescribe } from '@klaveriuzent/essential-ui-core/Button/a11y.js';
+import { useComponentLocale } from '../ConfigProvider/context.ts';
+import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
@@ -53,6 +56,12 @@ export interface ButtonProps extends ButtonElementAttributes, PartProps<ButtonPa
   loading?: boolean;
   /** Makes the button unclickable. @default false */
   disabled?: boolean;
+  /**
+   * Why the button is disabled. With disabled, the button stays focusable (aria-disabled instead of the
+   * disabled attribute), screen readers read the reason (aria-describedby) and it shows on hover (title).
+   * Clicks still do nothing.
+   */
+  disabledReason?: string;
   /** Full width. @default false */
   block?: boolean;
   /** The type attribute of <button>. @default 'button' */
@@ -63,9 +72,13 @@ export interface ButtonProps extends ButtonElementAttributes, PartProps<ButtonPa
    * Press and hold before onClick runs, for an action that is hard to undo: a number (ms, e.g. 1000),
    * true (1000 ms), or ButtonHold settings (duration, direction, color, release, holdingText, vibrate,
    * onStart / onCancel / onProgress). A fill grows across the button while held; letting go early does
-   * not run onClick. Works with the pointer and by holding Enter / Space.
+   * not run onClick. Works with the pointer and by holding Enter / Space. Screen readers read a hint
+   * (locale holdHint); a click without a press (a screen reader or voice control) asks for a second
+   * one, and the second click within 5 s runs onClick.
    */
   hold?: number | boolean | ButtonHold;
+  /** Texts read by screen readers: loading, holdHint, holdConfirm, holdCancel, holdDone */
+  locale?: ComponentLocaleProp<'Button'>;
   /** Called when the button is clicked (with hold: once the hold is complete) */
   onClick?: (event: MouseEvent<HTMLButtonElement | HTMLAnchorElement>) => void;
   children?: ReactNode;
@@ -73,6 +86,14 @@ export interface ButtonProps extends ButtonElementAttributes, PartProps<ButtonPa
 
 // built-in icons; a ConfigProvider `icons` map may replace them
 const ICONS = { Loader2 };
+
+const DEFAULT_LOCALE = {
+  loading: 'Loading',
+  holdHint: 'Press and hold to confirm. With a screen reader, activate it twice.',
+  holdConfirm: 'Activate again to confirm',
+  holdCancel: 'Let go too early, nothing was done',
+  holdDone: 'Confirmed',
+};
 
 /**
  * Button.
@@ -92,6 +113,8 @@ const ICONS = { Loader2 };
  * @param {string} href              renders a link instead of a button
  * @param {number|boolean|object} hold   press and hold before onClick runs: ms, true, or { duration, direction,
  *                                   color, release, holdingText, vibrate, onStart, onCancel, onProgress }
+ * @param {string} disabledReason   with disabled: why; the button stays focusable and screen readers read it
+ * @param {object} locale            screen reader texts: loading, holdHint, holdConfirm, holdCancel, holdDone
  * @param {object} classNames / styles   class / style per part: root, icon, label, spinner, hold
  *                                       (parts carry data-slot="button-<part>")
  * Defaults for every Button can come from <ConfigProvider components={{ Button: {...} }}>.
@@ -107,11 +130,13 @@ export default function Button(props: ButtonProps) {
   shape = 'default',
   loading = false,
   disabled = false,
+  disabledReason,
   block = false,
   htmlType = 'button',
   href,
   target,
   hold: holdProp,
+  locale: localeProp,
   onClick,
   className,
   style,
@@ -122,20 +147,28 @@ export default function Button(props: ButtonProps) {
   } = useComponentProps('Button', props);
   const slot = slots('button', { className, style, classNames, styles });
   const { Loader2 } = useIcons(ICONS);
+  const locale = useComponentLocale('Button', DEFAULT_LOCALE, localeProp);
+  // disabled with a reason: still focusable (aria-disabled), the reason is its description
+  const reason = disabled && typeof disabledReason === 'string' && disabledReason.trim() ? disabledReason : undefined;
+  const softDisabled = !!reason;
   const iconOnly = !!(icon || loading) && (children === undefined || children === null || children === '');
   const holdConfig = holdProp && typeof holdProp === 'object' ? holdProp : undefined;
   const settings = holdSettings(holdProp);
   const hold = !!settings;
-  const look = buttonLook({ type, danger, variant: variantProp, color: colorProp, size, shape, iconOnly, block, loading, hold });
+  const look = buttonLook({ type, danger, variant: variantProp, color: colorProp, size, shape, iconOnly, block, loading, hold, softDisabled });
   // read by the hold on every frame, so changed props apply at once
-  const live = useRef({ settings, holdConfig });
-  live.current = { settings, holdConfig };
+  const live = useRef({ settings, holdConfig, locale });
+  live.current = { settings, holdConfig, locale };
   // the element being held (taken from the event, so a ref the app passes stays its own)
   const elRef = useRef<HTMLElement | null>(null);
   const [progress, setProgress] = useState(0);
   const [holding, setHolding] = useState(false);
   // set while the completed hold clicks the element, so that one click gets through
   const holdDone = useRef(false);
+  // time of the last pointer press / release on the button (its click belongs to that press), and of a
+  // first click without a press (a screen reader or voice control): a second one in time confirms
+  const pointerAt = useRef(0);
+  const armedAt = useRef(0);
   const engine = useRef<Hold | null>(null);
   if (hold && !engine.current) {
     engine.current = createHold(() => live.current.settings ?? holdSettings(true)!, {
@@ -144,9 +177,14 @@ export default function Button(props: ButtonProps) {
         setHolding(h);
       },
       onStart: () => live.current.holdConfig?.onStart?.(),
-      onCancel: (pct) => live.current.holdConfig?.onCancel?.(pct),
+      onCancel: (pct) => {
+        announce(live.current.locale.holdCancel, elRef.current);
+        live.current.holdConfig?.onCancel?.(pct);
+      },
       onProgress: (pct) => live.current.holdConfig?.onProgress?.(pct),
       onComplete: () => {
+        armedAt.current = 0;
+        announce(live.current.locale.holdDone, elRef.current);
         holdDone.current = true;
         elRef.current?.click();
         holdDone.current = false;
@@ -156,8 +194,29 @@ export default function Button(props: ButtonProps) {
   useEffect(() => () => engine.current?.destroy(), []);
   // a hold that is cut short (disabled / loading on the way, hold turned off) lets go
   useEffect(() => {
-    if (disabled || loading || !hold) engine.current?.reset();
+    if (disabled || loading || !hold) {
+      engine.current?.reset();
+      armedAt.current = 0;
+    }
   }, [disabled, loading, hold]);
+  // the focused element (from its focus events): loading that starts while it has focus is announced
+  const focused = useRef<HTMLElement | null>(null);
+  const wasLoading = useRef(loading);
+  useEffect(() => {
+    if (loading && !wasLoading.current && focused.current?.isConnected) announce(locale.loading, focused.current);
+    wasLoading.current = loading;
+  }, [loading, locale.loading]);
+  // hidden descriptions (made in the browser only, so server and first client render match)
+  const holdHint = hold && !disabled ? locale.holdHint : undefined;
+  const [describedBy, setDescribedBy] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const ids = [describe(reason), describe(holdHint)].filter(Boolean).join(' ');
+    setDescribedBy(ids || undefined);
+    return () => {
+      undescribe(reason);
+      undescribe(holdHint);
+    };
+  }, [reason, holdHint]);
   const press = (el: HTMLElement) => {
     if (disabled || loading) return;
     elRef.current = el;
@@ -168,10 +227,12 @@ export default function Button(props: ButtonProps) {
     ? {
         onPointerDown: (e: PointerEvent<HTMLButtonElement & HTMLAnchorElement>) => {
           rest.onPointerDown?.(e);
+          pointerAt.current = Date.now();
           if (e.button === 0) press(e.currentTarget);
         },
         onPointerUp: (e: PointerEvent<HTMLButtonElement & HTMLAnchorElement>) => {
           rest.onPointerUp?.(e);
+          pointerAt.current = Date.now();
           letGo();
         },
         onPointerLeave: (e: PointerEvent<HTMLButtonElement & HTMLAnchorElement>) => {
@@ -196,6 +257,7 @@ export default function Button(props: ButtonProps) {
         },
         onBlur: (e: FocusEvent<HTMLButtonElement & HTMLAnchorElement>) => {
           rest.onBlur?.(e);
+          focused.current = null;
           letGo();
         },
         // a long press on touch opens no menu
@@ -205,6 +267,17 @@ export default function Button(props: ButtonProps) {
         },
       }
     : undefined;
+  // remembers the focused element for the loading announcement
+  const focusProps = {
+    onFocus: (e: FocusEvent<HTMLButtonElement & HTMLAnchorElement>) => {
+      rest.onFocus?.(e);
+      focused.current = e.currentTarget;
+    },
+    onBlur: (e: FocusEvent<HTMLButtonElement & HTMLAnchorElement>) => {
+      rest.onBlur?.(e);
+      focused.current = null;
+    },
+  };
   // the label while held
   const holdingText = holdConfig?.holdingText;
   let label: ReactNode = children;
@@ -230,14 +303,34 @@ export default function Button(props: ButtonProps) {
 
   // While loading, a click does nothing: preventDefault also stops a submit button from submitting
   // its form (mouse or Enter key) and a link from navigating. The button stays focusable.
+  // Disabled with a reason (aria-disabled, still focusable): the same, nothing happens.
   const handleClick = (e: MouseEvent<HTMLButtonElement | HTMLAnchorElement>) => {
+    if (loading || softDisabled) {
+      e.preventDefault();
+      return;
+    }
     // with hold only the completed hold clicks: a plain click (or Enter / Space) does nothing
-    if (loading || (hold && !holdDone.current)) {
+    if (hold && !holdDone.current) {
+      const now = Date.now();
+      // a click without a pointer press (a screen reader or voice control cannot hold): the first one
+      // asks to confirm, a second one within a few seconds runs the action
+      if (now - pointerAt.current >= POINTER_CLICK_MS) {
+        if (armedAt.current && now - armedAt.current < HOLD_CONFIRM_MS) {
+          armedAt.current = 0;
+          announce(locale.holdDone, e.currentTarget);
+          onClick?.(e);
+          return;
+        }
+        armedAt.current = now;
+        announce(locale.holdConfirm, e.currentTarget);
+      }
       e.preventDefault();
       return;
     }
     onClick?.(e);
   };
+  const ariaDescribedBy = [rest['aria-describedby'], describedBy].filter(Boolean).join(' ') || undefined;
+  const reasonTitle = reason && rest.title === undefined ? reason : rest.title;
 
   if (href) {
     return (
@@ -250,6 +343,9 @@ export default function Button(props: ButtonProps) {
         rel={rest.rel ?? (target === '_blank' ? 'noopener noreferrer' : undefined)}
         aria-disabled={disabled || undefined}
         aria-busy={loading || undefined}
+        aria-describedby={ariaDescribedBy}
+        title={reasonTitle}
+        {...focusProps}
         {...holdProps}
         onClick={handleClick}
         {...rootProps}
@@ -259,7 +355,19 @@ export default function Button(props: ButtonProps) {
     );
   }
   return (
-    <button {...rest} {...holdProps} type={htmlType} disabled={disabled} aria-busy={loading || undefined} onClick={handleClick} {...rootProps}>
+    <button
+      {...rest}
+      {...focusProps}
+      {...holdProps}
+      type={htmlType}
+      disabled={disabled && !softDisabled}
+      aria-disabled={softDisabled || undefined}
+      aria-busy={loading || undefined}
+      aria-describedby={ariaDescribedBy}
+      title={reasonTitle}
+      onClick={handleClick}
+      {...rootProps}
+    >
       {content}
     </button>
   );

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react';
 import { Bell, CheckCheck, CircleAlert, CircleCheck, CircleX, Inbox, Info } from '../../lib/icons.tsx';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { fullTime, groupByDay, relativeTime } from '@klaveriuzent/essential-ui-core/time.js';
@@ -13,7 +13,7 @@ import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { Placement } from '@klaveriuzent/essential-ui-core/floating.js';
 import type { DateInput } from '@klaveriuzent/essential-ui-core/time.js';
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { HTMLAttributes, KeyboardEvent, ReactElement, ReactNode } from 'react';
 
 /** Key of a notification. */
 export type NotificationCenterKey = string | number;
@@ -72,6 +72,9 @@ export type NotificationCenterPart =
   | 'item-time'
   | 'item-dot'
   | 'empty'
+  | 'loading'
+  | 'error'
+  | 'undo'
   | 'footer';
 
 export interface NotificationCenterProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'className' | 'style' | 'children'>, PartProps<NotificationCenterPart> {
@@ -83,9 +86,11 @@ export interface NotificationCenterProps extends Omit<HTMLAttributes<HTMLDivElem
   onRead?: (keys: NotificationCenterKey[]) => void;
   /** "Mark all as read" was clicked */
   onReadAll?: () => void;
+  /** "Undo" after "Mark all as read": these keys are unread again. Needed for the Undo button when onRead keeps read state in your data */
+  onUnread?: (keys: NotificationCenterKey[]) => void;
   /** Shows a "View all" link at the bottom */
   onViewAll?: () => void;
-  /** Today / Yesterday / Earlier this week / Older groups. @default true */
+  /** Today / Yesterday / Last 7 days / Older groups. @default true */
   groupByDay?: boolean;
   /** All / Unread tabs. @default true */
   tabs?: boolean;
@@ -101,7 +106,13 @@ export interface NotificationCenterProps extends Omit<HTMLAttributes<HTMLDivElem
   onOpenChange?: (open: boolean) => void;
   /** Panel position. @default 'bottomRight' */
   placement?: Placement;
-  /** Own trigger instead of the bell */
+  /** Data is still coming: skeleton rows instead of the empty text. @default false */
+  loading?: boolean;
+  /** Loading failed: true for the default text, or your own text */
+  error?: ReactNode;
+  /** Shows a "Try again" button next to the error */
+  onRetry?: () => void;
+  /** Own trigger instead of the bell; it gets aria-expanded, aria-haspopup and the unread count as its description */
   children?: ReactNode;
   /** Draw one notification's content yourself; it stays inside the clickable row. origin is the built-in content */
   itemRender?: (item: NotificationCenterItem, info: NotificationCenterItemRenderInfo) => ReactNode;
@@ -118,13 +129,20 @@ const DEFAULT_LOCALE = {
   all: 'All',
   unread: 'Unread',
   viewAll: 'View all notifications',
-  empty: "You're all caught up",
+  empty: 'No notifications yet',
   emptyUnread: 'No unread notifications',
   today: 'Today',
   yesterday: 'Yesterday',
-  week: 'Earlier this week',
+  week: 'Last 7 days',
   older: 'Older',
   newCount: (n: number) => `${n} new`,
+  unreadCount: (n: number) => `${n} unread`,
+  announce: (n: number) => (n === 1 ? '1 new notification' : `${n} new notifications`),
+  markedAllRead: 'All marked as read',
+  undo: 'Undo',
+  loading: 'Loading notifications',
+  error: "Couldn't load notifications",
+  retry: 'Try again',
   lang: 'en',
 };
 
@@ -137,8 +155,9 @@ const TYPES: Record<NotificationCenterItemType | 'default', [keyof typeof ICONS,
   default: ['Bell', 'bg-primary/10 text-primary-strong dark:bg-primary/15 dark:text-primary-light'],
 };
 
+// 44 px on touch screens, 40 px with a mouse
 const triggerButton =
-  'relative inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-[1.15rem]';
+  'relative inline-flex size-10 pointer-coarse:size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-[1.15rem]';
 
 /**
  * A bell with the unread count that opens a panel of notifications: All / Unread tabs, grouped by day,
@@ -148,8 +167,10 @@ const triggerButton =
  * @param {(item) => void} onItemClick       an item was opened (it is marked read too)
  * @param {(keys: string[]) => void} onRead  items became read; without it the component keeps read state itself
  * @param {() => void} onReadAll             "Mark all as read"
+ * @param {(keys) => void} onUnread         "Undo" after "Mark all as read" (needed for Undo when onRead is set)
+ * @param {boolean} loading / error / onRetry   skeleton rows; error text with a "Try again" button
  * @param {() => void} onViewAll             shows a "View all" footer link
- * @param {boolean} groupByDay               Today / Yesterday / Earlier this week / Older (default true)
+ * @param {boolean} groupByDay               Today / Yesterday / Last 7 days / Older (default true)
  * @param {boolean} tabs                     All / Unread switch (default true)
  * @param {number} count                     badge number (default: unread items)
  * @param {string} placement                 default bottomRight
@@ -163,6 +184,10 @@ const triggerButton =
  *                                           group-title, item, item-icon, item-content, item-title,
  *                                           item-description, item-time, item-dot, empty, footer
  *                                           (data-slot="notification-center-<part>")
+ *
+ * Keyboard and screen readers: opening moves focus to the panel title (a dialog named by it); Tab stays in the
+ * panel; Escape, opening an item or "View all" give focus back to the trigger. A rise in the unread count is
+ * announced once (polite); unread rows say "Unread".
  * Defaults for every NotificationCenter can come from <ConfigProvider components={{ NotificationCenter: {...} }}>.
  */
 export default function NotificationCenter(props: NotificationCenterProps) {
@@ -171,6 +196,7 @@ export default function NotificationCenter(props: NotificationCenterProps) {
     onItemClick,
     onRead,
     onReadAll,
+    onUnread,
     onViewAll,
     groupByDay: grouped = true,
     tabs = true,
@@ -181,6 +207,9 @@ export default function NotificationCenter(props: NotificationCenterProps) {
     onOpenChange,
     title,
     itemRender,
+    loading = false,
+    error,
+    onRetry,
     locale: localeProp,
     className,
     style,
@@ -200,12 +229,24 @@ export default function NotificationCenter(props: NotificationCenterProps) {
   };
   const [readKeys, setReadKeys] = useState(() => new Set<NotificationCenterKey>());
   const [tab, setTab] = useState<'all' | 'unread'>('all');
+  const [undoKeys, setUndoKeys] = useState<NotificationCenterKey[] | null>(null);
+  const [announcement, setAnnouncement] = useState('');
   const now = useNow(60000, open);
+  const uid = useId();
+  const ids = { panel: `${uid}-panel`, title: `${uid}-title`, count: `${uid}-count`, all: `${uid}-tab-all`, unread: `${uid}-tab-unread`, tabpanel: `${uid}-tabpanel` };
+  const rootRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const afterRef = useRef<HTMLSpanElement>(null); // the live region; sits right after the trigger
+  const openerRef = useRef<HTMLElement | null>(null);
+  const pendingFocus = useRef<'title' | 'readAll' | 'undo' | number | null>(null);
 
   const isRead = (it: NotificationCenterItem) => !!it.read || readKeys.has(it.key);
   const unread = items.filter((it) => !isRead(it));
   const badge = count ?? unread.length;
   const shown = tab === 'unread' ? unread : items;
+  // Undo needs a way back: the component's own read state, or onUnread for read state kept in your data
+  const canUndo = !!onUnread || !onRead;
 
   const markRead = (keys: NotificationCenterKey[]) => {
     if (!keys.length) return;
@@ -213,8 +254,122 @@ export default function NotificationCenter(props: NotificationCenterProps) {
     else setReadKeys((old) => new Set([...old, ...keys]));
   };
   const readAll = () => {
-    markRead(unread.map((it) => it.key));
+    const keys = unread.map((it) => it.key);
+    markRead(keys);
     onReadAll?.();
+    if (keys.length && canUndo) {
+      setUndoKeys(keys);
+      pendingFocus.current = 'undo'; // the pressed button turns disabled: keep focus in the panel
+    } else pendingFocus.current = 'title';
+  };
+  const undoReadAll = () => {
+    const keys = undoKeys ?? [];
+    setUndoKeys(null);
+    if (!keys.length) return;
+    if (!onRead)
+      setReadKeys((old) => {
+        const next = new Set(old);
+        for (const k of keys) next.delete(k);
+        return next;
+      });
+    onUnread?.(keys);
+    pendingFocus.current = 'readAll';
+  };
+
+  // The element that gets focus back when the panel closes: whatever opened it, else the bell or own trigger.
+  const triggerEl = (): HTMLElement | null => {
+    const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
+    const opener = openerRef.current;
+    if (opener?.isConnected) return opener;
+    if (bellRef.current?.isConnected) return bellRef.current;
+    const box = afterRef.current?.previousElementSibling;
+    if (!box) return null;
+    return box.matches(FOCUSABLE) ? (box as HTMLElement) : box.querySelector<HTMLElement>(FOCUSABLE);
+  };
+
+  // Opening moves focus to the panel title; closing gives it back to the trigger when focus was in the panel
+  // (Escape, an item, "View all") or nowhere. Only on a change of `open`: a panel that is open from the first
+  // render does not pull focus on page load.
+  const prevOpen = useRef(open);
+  useEffect(() => {
+    const was = prevOpen.current;
+    prevOpen.current = open;
+    if (open && !was) {
+      const active = document.activeElement;
+      openerRef.current = active instanceof HTMLElement && active !== document.body && !rootRef.current?.contains(active) ? active : null;
+      const raf = requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
+      return () => cancelAnimationFrame(raf);
+    }
+    if (!open && was) {
+      const active = document.activeElement;
+      if (active === null || active === document.body) triggerEl()?.focus({ preventScroll: true });
+      openerRef.current = null;
+    }
+    return undefined;
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The undo offer ends with the panel
+  useEffect(() => {
+    if (!open) setUndoKeys(null);
+  }, [open]);
+
+  // Focus that a click took away (a disabled button, a removed row) goes to a sensible place
+  useEffect(() => {
+    const want = pendingFocus.current;
+    if (want === null) return;
+    pendingFocus.current = null;
+    const root = rootRef.current;
+    const active = document.activeElement;
+    // only when focus is lost or still in the panel; never pull it back from elsewhere
+    if (!root || (active && active !== document.body && !root.contains(active))) return;
+    const q =(name: string) => root.querySelector<HTMLElement>(`[data-slot="notification-center-${name}"]:not(:disabled)`);
+    let el: HTMLElement | null = null;
+    if (want === 'undo') el = root.querySelector<HTMLElement>('[data-slot="notification-center-undo"] button');
+    else if (want === 'readAll') el = q('read-all');
+    else if (typeof want === 'number') {
+      const rows = root.querySelectorAll<HTMLElement>('[data-slot="notification-center-item"]');
+      el = rows[Math.min(want, rows.length - 1)] ?? null;
+    }
+    (el ?? titleRef.current)?.focus({ preventScroll: true });
+  });
+
+  // Announce a rise in the unread count once (polite), e.g. "2 new notifications"; never steals focus
+  const prevBadge = useRef(badge);
+  const announceTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => {
+    const prev = prevBadge.current;
+    prevBadge.current = badge;
+    if (!(badge > prev)) return;
+    announceTimers.current.forEach(clearTimeout);
+    setAnnouncement(''); // blank first, so the same text twice is read twice
+    const text = locale.announce(badge - prev);
+    announceTimers.current = [setTimeout(() => setAnnouncement(text), 100), setTimeout(() => setAnnouncement(''), 7000)];
+  }, [badge]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => announceTimers.current.forEach(clearTimeout), []);
+
+  // Tab and Shift+Tab stay inside the panel
+  const onPanelKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab' || e.defaultPrevented) return;
+    const root = rootRef.current;
+    if (!root) return;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && !root.contains(active)) return; // a popup of the item content (portaled elsewhere)
+    const focusable = [...root.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]')].filter(
+      (el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && !el.closest('[hidden]')
+    );
+    if (!focusable.length) {
+      e.preventDefault();
+      titleRef.current?.focus();
+      return;
+    }
+    const i = active ? focusable.indexOf(active) : -1;
+    if (e.shiftKey && i <= 0) {
+      e.preventDefault();
+      focusable[focusable.length - 1].focus();
+    } else if (!e.shiftKey && i === focusable.length - 1) {
+      e.preventDefault();
+      focusable[0].focus();
+    }
   };
 
   // part classes once per render, not per item
@@ -234,7 +389,7 @@ export default function NotificationCenter(props: NotificationCenterProps) {
     groupTitle: slot('group-title', 'sticky top-0 z-[1] border-b border-line bg-surface/95 px-4 py-1.5 text-[11px] font-medium tracking-wide text-ink/65 uppercase backdrop-blur dark:border-line-dark dark:bg-surface-dark/95 dark:text-ink-dark/65'),
   };
 
-  const row = (it: NotificationCenterItem) => {
+  const row = (it: NotificationCenterItem, index: number) => {
     const read = isRead(it);
     const [typeIcon, tint] = (it.type ? TYPES[it.type] : undefined) ?? TYPES.default;
     const TypeIcon = icons[typeIcon];
@@ -260,7 +415,7 @@ export default function NotificationCenter(props: NotificationCenterProps) {
             </span>
           )}
         </span>
-        {!read && <span aria-label={locale.unread} {...p.dot} />}
+        {!read && <span aria-hidden="true" {...p.dot} />}
       </>
     );
     return (
@@ -274,22 +429,25 @@ export default function NotificationCenter(props: NotificationCenterProps) {
             if (onItemClick) {
               setOpen(false);
               onItemClick(it);
-            }
+            } else if (!read && tab === 'unread') pendingFocus.current = index; // the row leaves the Unread list
           }}
           className={read ? p.item : p.itemUnread}
           style={p.itemSty}
         >
+          {/* read status as text too, not only the dot, weight and tint */}
+          {!read && <span className="sr-only">{`${locale.unread}: `}</span>}
           {itemRender ? itemRender(it, { read, origin }) : origin}
         </button>
       </li>
     );
   };
 
+  const indexOf = new Map(shown.map((it, i) => [it, i]));
   const list = grouped
     ? groupByDay(shown, 'time', now).map((g) => (
         <li key={g.bucket} {...p.group}>
           <div {...p.groupTitle}>{locale[g.bucket]}</div>
-          <ul className="divide-y divide-line dark:divide-line-dark">{g.items.map(row)}</ul>
+          <ul className="divide-y divide-line dark:divide-line-dark">{g.items.map((it) => row(it, indexOf.get(it) ?? 0))}</ul>
         </li>
       ))
     : shown.map(row);
@@ -298,12 +456,15 @@ export default function NotificationCenter(props: NotificationCenterProps) {
     <button
       type="button"
       role="tab"
+      id={ids[key]}
       aria-selected={tab === key}
+      aria-controls={ids.tabpanel}
+      tabIndex={tab === key ? 0 : -1}
       onClick={() => setTab(key)}
       {...slot(
         'tab',
         cx(
-          'flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors',
+          'flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 pointer-coarse:min-h-11 text-xs font-medium transition-colors',
           tab === key ? 'bg-surface text-ink shadow-sm dark:bg-white/15 dark:text-ink-dark' : 'text-ink/65 hover:text-ink dark:text-ink-dark/65 dark:hover:text-ink-dark'
         )
       )}
@@ -312,10 +473,86 @@ export default function NotificationCenter(props: NotificationCenterProps) {
     </button>
   );
 
+  // Arrow keys, Home and End move between the two tabs (and select them)
+  const onTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const next: 'all' | 'unread' | null =
+      e.key === 'Home' ? 'all' : e.key === 'End' ? 'unread' : e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? (tab === 'all' ? 'unread' : 'all') : null;
+    if (!next) return;
+    e.preventDefault();
+    setTab(next);
+    document.getElementById(ids[next])?.focus();
+  };
+
+  const retry = () => {
+    pendingFocus.current = 'title'; // the button goes away while loading again
+    onRetry?.();
+  };
+
+  let body: ReactNode;
+  if (error) {
+    body = (
+      <div role="alert" {...slot('error', 'flex flex-col items-center gap-2 px-4 py-10 text-center text-ink/65 dark:text-ink-dark/65')}>
+        <span className="flex size-11 items-center justify-center rounded-lg bg-danger/10 text-danger-strong dark:bg-danger/15 dark:text-danger-light [&_svg]:size-5">
+          <icons.CircleX />
+        </span>
+        {error === true ? locale.error : error}
+        {onRetry && (
+          <button
+            type="button"
+            onClick={retry}
+            className="cursor-pointer rounded px-2 py-1 pointer-coarse:min-h-11 text-sm font-medium text-primary transition-colors hover:bg-primary/10 dark:text-primary-light"
+          >
+            {locale.retry}
+          </button>
+        )}
+      </div>
+    );
+  } else if (loading && !shown.length) {
+    body = (
+      <div aria-busy="true" {...slot('loading', 'divide-y divide-line dark:divide-line-dark')}>
+        <span className="sr-only">{locale.loading}</span>
+        {[0, 1, 2].map((i) => (
+          <div key={i} aria-hidden="true" className="flex items-start gap-3 px-4 py-3 motion-safe:animate-pulse">
+            <span className="size-8 shrink-0 rounded-md bg-black/5 dark:bg-white/10" />
+            <span className="flex flex-1 flex-col gap-1.5 pt-0.5">
+              <span className="h-3 w-3/4 rounded bg-black/5 dark:bg-white/10" />
+              <span className="h-2.5 w-1/2 rounded bg-black/5 dark:bg-white/10" />
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  } else if (shown.length) {
+    body = (
+      <ul aria-busy={loading || undefined} {...slot('list', 'overflow-y-auto overscroll-contain [scrollbar-width:thin]', { maxHeight })}>
+        {list}
+      </ul>
+    );
+  } else {
+    body = (
+      <div {...slot('empty', 'flex flex-col items-center gap-2 px-4 py-10 text-center text-ink/65 dark:text-ink-dark/65')}>
+        <span className="flex size-11 items-center justify-center rounded-lg bg-black/5 text-ink/65 dark:bg-white/10 dark:text-ink-dark/65 [&_svg]:size-5">
+          <icons.Inbox />
+        </span>
+        {tab === 'unread' ? locale.emptyUnread : locale.empty}
+      </div>
+    );
+  }
+
   const panel = (
-    <div {...rest} {...slot('root', 'flex w-[22rem] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-lg bg-surface text-sm dark:bg-surface-dark')}>
+    <div
+      {...rest}
+      ref={rootRef}
+      onKeyDown={(e) => {
+        rest.onKeyDown?.(e);
+        onPanelKeyDown(e);
+      }}
+      {...slot('root', 'flex w-[22rem] max-w-[calc(100vw-1rem)] max-sm:w-[calc(100vw-1rem-2px)] flex-col overflow-hidden rounded-lg bg-surface text-sm dark:bg-surface-dark')}
+    >
       <div {...slot('header', 'flex items-center gap-2 border-b border-line px-4 py-3 dark:border-line-dark')}>
-        <span {...slot('title', 'font-semibold')}>{title ?? locale.title}</span>
+        <span ref={titleRef} id={ids.title} role="heading" aria-level={2} tabIndex={-1} {...slot('title', 'font-semibold outline-none')}>
+          {title ?? locale.title}
+        </span>
         {unread.length > 0 && (
           <span {...slot('count', 'rounded-full bg-primary/10 px-1.5 text-xs font-medium text-primary-strong dark:bg-primary/20 dark:text-primary-light')}>{locale.newCount(unread.length)}</span>
         )}
@@ -325,16 +562,28 @@ export default function NotificationCenter(props: NotificationCenterProps) {
           disabled={!unread.length}
           {...slot(
             'read-all',
-            'ml-auto flex cursor-pointer items-center gap-1 rounded px-1.5 py-1 text-xs text-primary transition-colors hover:bg-primary/10 disabled:cursor-default disabled:text-ink/30 disabled:hover:bg-transparent dark:text-primary-light dark:disabled:text-ink-dark/30 [&_svg]:size-3.5'
+            'ml-auto flex cursor-pointer items-center gap-1 rounded px-1.5 py-1 pointer-coarse:min-h-11 text-xs text-primary transition-colors hover:bg-primary/10 disabled:cursor-default disabled:text-ink/30 disabled:hover:bg-transparent dark:text-primary-light dark:disabled:text-ink-dark/30 [&_svg]:size-3.5'
           )}
         >
           <icons.CheckCheck />
           {locale.markAllRead}
         </button>
       </div>
+      {undoKeys && (
+        <div role="status" {...slot('undo', 'flex items-center gap-2 border-b border-line bg-black/[0.02] px-4 py-1.5 text-xs text-ink/80 dark:border-line-dark dark:bg-white/5 dark:text-ink-dark/80')}>
+          {locale.markedAllRead}
+          <button
+            type="button"
+            onClick={undoReadAll}
+            className="ml-auto cursor-pointer rounded px-1.5 py-1 pointer-coarse:min-h-11 font-medium text-primary transition-colors hover:bg-primary/10 dark:text-primary-light"
+          >
+            {locale.undo}
+          </button>
+        </div>
+      )}
       {tabs && (
         <div {...slot('tabs', 'border-b border-line px-4 py-2 dark:border-line-dark')}>
-          <div role="tablist" className="inline-flex rounded-md bg-black/5 p-0.5 dark:bg-white/10">
+          <div role="tablist" aria-label={locale.title} onKeyDown={onTabKeyDown} className="inline-flex rounded-md bg-black/5 p-0.5 dark:bg-white/10">
             {tabButton('all', locale.all)}
             {tabButton(
               'unread',
@@ -346,15 +595,12 @@ export default function NotificationCenter(props: NotificationCenterProps) {
           </div>
         </div>
       )}
-      {shown.length ? (
-        <ul {...slot('list', 'overflow-y-auto overscroll-contain [scrollbar-width:thin]', { maxHeight })}>{list}</ul>
-      ) : (
-        <div {...slot('empty', 'flex flex-col items-center gap-2 px-4 py-10 text-center text-ink/65 dark:text-ink-dark/65')}>
-          <span className="flex size-11 items-center justify-center rounded-lg bg-black/5 text-ink/65 dark:bg-white/10 dark:text-ink-dark/65 [&_svg]:size-5">
-            <icons.Inbox />
-          </span>
-          {tab === 'unread' ? locale.emptyUnread : locale.empty}
+      {tabs ? (
+        <div role="tabpanel" id={ids.tabpanel} aria-labelledby={ids[tab]} tabIndex={shown.length && !error ? undefined : 0} className="flex min-h-0 flex-col outline-none">
+          {body}
         </div>
+      ) : (
+        body
       )}
       {onViewAll && (
         <button
@@ -374,7 +620,22 @@ export default function NotificationCenter(props: NotificationCenterProps) {
     </div>
   );
 
+  const triggerName = badge ? `${locale.title}, ${locale.unreadCount(badge)}` : locale.title;
+  // own trigger: keep its name, add the popup state and the count as a description
+  let trigger: ReactNode = children;
+  const custom = children !== undefined && children !== null;
+  if (custom && isValidElement<Record<string, unknown>>(children)) {
+    const own = children.props['aria-describedby'];
+    trigger = cloneElement(children as ReactElement<Record<string, unknown>>, {
+      'aria-expanded': open,
+      'aria-haspopup': 'dialog',
+      'aria-controls': open ? ids.panel : undefined,
+      'aria-describedby': badge ? cx(typeof own === 'string' ? own : undefined, ids.count) : own,
+    });
+  }
+
   return (
+    <>
     <FloatingTrigger
       trigger="click"
       placement={placement}
@@ -384,13 +645,24 @@ export default function NotificationCenter(props: NotificationCenterProps) {
       role="dialog"
       zIndex={1030}
       popup={panel}
-      panelAttrs={{ 'data-slot': 'notification-center-popup' }}
+      panelAttrs={{ 'data-slot': 'notification-center-popup', id: ids.panel, 'aria-labelledby': ids.title }}
       panelClassName={slot.cls('popup', 'rounded-lg border border-line bg-surface text-ink shadow-lg dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark')}
       panelStyle={slot.sty('popup')}
     >
-      {children ?? (
-        <button type="button" aria-label={`${locale.title}${badge ? ` (${badge})` : ''}`} aria-expanded={open} {...slot('trigger', triggerButton)}>
-          <span {...slot('badge', 'inline-flex')}>
+      {custom ? (
+        trigger
+      ) : (
+        <button
+          ref={bellRef}
+          type="button"
+          aria-label={triggerName}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-controls={open ? ids.panel : undefined}
+          {...slot('trigger', triggerButton)}
+        >
+          {/* the number is in the button's name already */}
+          <span aria-hidden="true" {...slot('badge', 'inline-flex')}>
             <Badge count={badge} overflowCount={99}>
               <icons.Bell />
             </Badge>
@@ -398,5 +670,15 @@ export default function NotificationCenter(props: NotificationCenterProps) {
         </button>
       )}
     </FloatingTrigger>
+    {/* polite live region for new notifications; the count text that an own trigger is described by */}
+    <span ref={afterRef} aria-live="polite" className="sr-only">
+      {announcement}
+    </span>
+    {custom && badge ? (
+      <span id={ids.count} hidden>
+        {locale.unreadCount(badge)}
+      </span>
+    ) : null}
+    </>
   );
 }

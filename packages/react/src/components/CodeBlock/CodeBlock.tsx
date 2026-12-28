@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { codeLines, highlightCode, lineSet } from '@klaveriuzent/essential-ui-core/CodeBlock/highlight.js';
 import {
   CODE_BLOCK_INK_INSET,
+  CODE_BLOCK_MARK,
   CODE_BLOCK_TABS,
   codeBlockBodyClass,
   codeBlockCodeClass,
@@ -12,13 +13,15 @@ import {
   codeBlockLineNumberClass,
   codeBlockNumberWidth,
   codeBlockRootClass,
+  codeBlockScrollable,
+  codeBlockStatusClass,
   codeBlockTabClass,
   codeBlockTitleClass,
   codeTokenClass,
   copyText,
 } from '@klaveriuzent/essential-ui-core/recipes/code-block.js';
 import type { CodeBlockPart, CodeBlockVariant } from '@klaveriuzent/essential-ui-core/recipes/code-block.js';
-import { Check, Copy } from '../../lib/icons.tsx';
+import { Check, CircleAlert, Copy } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -62,7 +65,7 @@ export interface CodeBlockProps extends Omit<HTMLAttributes<HTMLDivElement>, 'cl
   lineNumbers?: boolean | number;
   /** Lines to highlight (1-based): [2, 5] or "2, 4-6". */
   highlightLines?: number[] | string;
-  /** Long lines wrap instead of scrolling sideways. @default false */
+  /** Long lines wrap instead of scrolling sideways: true always, false never; not set, they wrap on narrow screens (under 640 px) only. */
   wrap?: boolean;
   /** Height limit; taller code scrolls (number = px). */
   maxHeight?: number | string;
@@ -76,10 +79,12 @@ const DEFAULT_LOCALE = {
   copy: 'Copy code',
   copied: 'Copied',
   copyFailed: 'Could not copy',
+  copyFailedHelp: 'Could not copy. Select the code and press Ctrl+C.',
+  region: 'Code',
   tabs: 'Languages',
 };
 
-const ICONS = { Check, Copy };
+const ICONS = { Check, CircleAlert, Copy };
 
 /**
  * Code with colors, for docs pages, settings screens (an API key, a webhook payload) or examples
@@ -101,7 +106,7 @@ export default function CodeBlock(props: CodeBlockProps) {
     onCopied,
     lineNumbers = false,
     highlightLines,
-    wrap = false,
+    wrap,
     maxHeight,
     variant = 'dark',
     locale: localeProp,
@@ -146,9 +151,37 @@ export default function CodeBlock(props: CodeBlockProps) {
 
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      clearTimeout(timer.current);
+    };
+  }, []);
+
+  // the code area takes a tab stop (to scroll by keyboard) only when its code does not fit
+  const bodyRef = useRef<HTMLPreElement>(null);
+  const [scrollable, setScrollable] = useState(true);
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const check = () => setScrollable(codeBlockScrollable(el));
+    check();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [text, wrap, maxHeight, lineNumbers]);
+
+  const resetCopy = () => {
+    clearTimeout(timer.current);
+    setCopyState('idle');
+  };
 
   const pick = (key: string) => {
+    if (key !== String(active?.key)) resetCopy();
     if (activeKeyProp === undefined) setInnerKey(key);
     if (key !== String(active?.key)) onChange?.(key);
   };
@@ -163,11 +196,14 @@ export default function CodeBlock(props: CodeBlockProps) {
     tabRefs.current[next]?.focus();
   };
 
+  // "copied" goes away after a moment; a failure stays (with what to do instead) until the next copy or tab
   const copy = async () => {
+    resetCopy();
     const ok = await copyText(text);
+    if (!alive.current) return;
     setCopyState(ok ? 'copied' : 'failed');
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopyState('idle'), 1600);
+    if (ok) timer.current = setTimeout(() => setCopyState('idle'), 1600);
     if (ok) onCopied?.(text, active ? String(active.key) : undefined);
   };
 
@@ -177,11 +213,15 @@ export default function CodeBlock(props: CodeBlockProps) {
   const showNumbers = lineNumbers !== false && lineNumbers != null;
   const header = !!(list || title);
   const panelId = list ? `${tabsId}-panel` : undefined;
+  const titleId = `${tabsId}-title`;
+  const plainTitle = typeof title === 'string' || typeof title === 'number' ? String(title) : null;
+  // without tabs, a code area that scrolls is a named region
+  const region = !list && scrollable;
 
   const copyLabel = copyState === 'copied' ? locale.copied : copyState === 'failed' ? locale.copyFailed : locale.copy;
   const copyButton = copyable ? (
     <button type="button" onClick={copy} aria-label={copyLabel} title={copyLabel} {...slot('copy', codeBlockCopyClass({ floating: !header, variant }))}>
-      {copyState === 'copied' ? <icons.Check aria-hidden="true" /> : <icons.Copy aria-hidden="true" />}
+      {copyState === 'copied' ? <icons.Check aria-hidden="true" /> : copyState === 'failed' ? <icons.CircleAlert aria-hidden="true" /> : <icons.Copy aria-hidden="true" />}
     </button>
   ) : null;
 
@@ -189,7 +229,7 @@ export default function CodeBlock(props: CodeBlockProps) {
     <div {...rest} {...slot('root', codeBlockRootClass(variant))}>
       {header && (
         <div {...slot('header', codeBlockHeaderClass(variant))}>
-          {title != null && <span {...slot('title', codeBlockTitleClass(variant))}>{title}</span>}
+          {title != null && <span id={titleId} {...slot('title', codeBlockTitleClass(variant))}>{title}</span>}
           {list && (
             <div ref={tabsRef} role="tablist" aria-label={locale.tabs} {...slot('tabs', CODE_BLOCK_TABS)}>
               {list.map((it, i) => {
@@ -222,21 +262,26 @@ export default function CodeBlock(props: CodeBlockProps) {
       )}
       {!header && copyButton}
       <pre
+        ref={bodyRef}
         id={panelId}
-        role={list ? 'tabpanel' : undefined}
-        aria-labelledby={list ? `${tabsId}-tab-${list.indexOf(active!)}` : undefined}
-        tabIndex={0}
-        {...slot('body', codeBlockBodyClass({ wrap, floating: !header && copyable }), maxHeight != null ? { maxHeight } : undefined)}
+        role={list ? 'tabpanel' : region ? 'region' : undefined}
+        aria-labelledby={list ? `${tabsId}-tab-${list.indexOf(active!)}` : region && title != null && plainTitle == null ? titleId : undefined}
+        aria-label={region && (title == null || plainTitle != null) ? (plainTitle ? `${locale.region} ${plainTitle}` : locale.region) : undefined}
+        tabIndex={list || scrollable ? 0 : undefined}
+        {...slot('body', codeBlockBodyClass({ wrap, floating: !header && copyable, variant }), maxHeight != null ? { maxHeight } : undefined)}
       >
         <code className={codeBlockCodeClass(wrap)}>
-          {lines.map((tokens, i) => (
-            <span key={i} {...slot('line', codeBlockLineClass({ highlighted: marked.has(i + 1), variant }))}>
+          {lines.map((tokens, i) => {
+            const hot = marked.has(i + 1);
+            const Text = hot ? 'mark' : 'span';
+            return (
+            <span key={i} {...slot('line', codeBlockLineClass({ highlighted: hot, variant }))}>
               {showNumbers && (
                 <span aria-hidden="true" {...slot('lineNumber', codeBlockLineNumberClass(variant), { width: codeBlockNumberWidth(first + lines.length - 1) })}>
                   {first + i}
                 </span>
               )}
-              <span className="min-w-0">
+              <Text className={hot ? CODE_BLOCK_MARK : 'min-w-0'}>
                 {tokens.map((t, j) =>
                   t.type === 'plain' ? (
                     t.text
@@ -246,14 +291,16 @@ export default function CodeBlock(props: CodeBlockProps) {
                     </span>
                   )
                 )}
-              </span>
+              </Text>
             </span>
-          ))}
+            );
+          })}
         </code>
       </pre>
-      <span role="status" className="sr-only">
-        {copyState === 'copied' ? locale.copied : copyState === 'failed' ? locale.copyFailed : ''}
-      </span>
+      <div role="status" {...slot('status', codeBlockStatusClass({ failed: copyState === 'failed', variant }))}>
+        {copyState === 'failed' && <icons.CircleAlert aria-hidden="true" />}
+        {copyState === 'copied' ? locale.copied : copyState === 'failed' ? locale.copyFailedHelp : ''}
+      </div>
     </div>
   );
 }

@@ -41,3 +41,42 @@ export function approach(shown: number, target: number, dt: number): number {
 export function finishMs(shown: number): number {
   return Math.round(Math.min(500, Math.max(150, ((100 - shown) / PACE) * 1000)));
 }
+
+/** Wait (ms) before the bar shows, so quick loads don't flash it. */
+export const DELAY_MS = 200;
+/** Once shown, the bar stays at least this long (ms), so it never blinks. */
+export const MIN_SHOWN_MS = 300;
+/** A failed load keeps the red bar this long (ms) instead of fading out like a success. */
+export const ERROR_MS = 2000;
+/** After this long (ms) the bar counts as stuck: it turns to the warning color and says so. */
+export const TIMEOUT_MS = 30000;
+/** Screen readers hear "Loading…" only when loading lasts longer than this (ms). */
+export const ANNOUNCE_MS = 1000;
+
+/** How long (ms) the bar must still stay up when loading ends after `shownMs` on screen. */
+export function holdMs(shownMs: number, minMs: number = MIN_SHOWN_MS): number {
+  return Math.max(0, Math.round(minMs - shownMs));
+}
+
+/**
+ * Counter for several loads at once (start / done / error). `active` is how many still run; `failed`
+ * is set when one of the current batch failed. A start after the batch ended begins a new batch.
+ */
+export interface LoadCount {
+  active: number;
+  failed: boolean;
+}
+
+export const LOAD_IDLE: LoadCount = { active: 0, failed: false };
+
+export function countStart(s: LoadCount): LoadCount {
+  return { active: s.active + 1, failed: s.active > 0 ? s.failed : false };
+}
+
+export function countDone(s: LoadCount): LoadCount {
+  return s.active > 0 ? { active: s.active - 1, failed: s.failed } : s;
+}
+
+export function countError(s: LoadCount): LoadCount {
+  return { active: Math.max(0, s.active - 1), failed: true };
+}

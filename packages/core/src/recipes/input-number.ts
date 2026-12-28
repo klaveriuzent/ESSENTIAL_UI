@@ -1,6 +1,6 @@
 /*
  * InputNumber look, shared by every framework layer: the bordered box with − / + buttons at both ends
- * (controlsLayout 'sides') or small ▲ / ▼ buttons at the right (controlsLayout 'stacked'). The prefix,
+ * (controlsLayout 'sides') or a ▲ / ▼ pair at the right (controlsLayout 'stacked'). The prefix,
  * the addon group and the addon boxes are those of the Input (recipes/input.ts).
  */
 import { cx } from '../cx.ts';
@@ -22,25 +22,34 @@ export interface InputNumberBoxOptions {
 
 /** Classes of the parts that do not depend on the props. */
 export const INPUT_NUMBER_PARTS = {
-  /** root without addons, around the box */
-  root: 'inline-flex w-full',
-  /** stacked: the column holding ▲ and ▼, shown on hover and focus */
-  controls:
-    'flex h-full w-6 shrink-0 flex-col border-l border-line opacity-0 transition-opacity group-hover/field:opacity-100 group-focus-within/field:opacity-100 dark:border-line-dark [@media(hover:none)]:opacity-100',
+  /** root without addons, around the box; the message wraps onto its own line below */
+  root: 'inline-flex w-full flex-wrap',
+  /** stacked: the ▲ / ▼ pair at the right, always shown; each button is at least 24 × 24 px */
+  controls: 'flex h-full shrink-0 border-l border-line dark:border-line-dark',
   /** stacked: one ▲ / ▼ button */
   stackedButton:
-    'flex flex-1 cursor-pointer items-center justify-center text-ink/65 dark:text-ink-dark/65 first:border-b first:border-line hover:bg-black/5 hover:text-primary dark:hover:bg-white/10 dark:hover:text-primary-light dark:first:border-line-dark',
+    'flex h-full min-h-6 w-6 shrink-0 cursor-pointer items-center justify-center text-ink/65 transition-colors first:border-r first:border-line hover:bg-black/5 hover:text-primary disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-ink/65 dark:text-ink-dark/65 dark:first:border-line-dark dark:hover:bg-white/10 dark:hover:text-primary-light',
   /** stacked: the ▲ / ▼ icon */
   stackedIcon: 'size-3',
 };
+
+/**
+ * The message under the field: 'error' (a number out of range, unreadable text), 'notice' (the number was
+ * changed to a bound) or null (nothing to say: kept as an empty, visually hidden live region).
+ */
+export const inputNumberMessage = (kind: 'error' | 'notice' | null): string =>
+  kind === null
+    ? 'sr-only'
+    : cx('mt-1 block basis-full text-xs', kind === 'error' ? 'text-danger dark:text-danger-light' : 'text-ink/75 dark:text-ink-dark/75');
 
 /** The bordered box. */
 export function inputNumberBox({ size = 'middle', status, disabled, variant, controls = 'sides', addonBefore = false, addonAfter = false }: InputNumberBoxOptions = {}): string {
   const s = FIELD_SIZES[size] ?? FIELD_SIZES.middle;
   return cx(
     'group/field relative flex w-full items-center gap-2 overflow-hidden',
-    // between addons the box may get narrower than its input, so the addons stay in view on small screens
-    (addonBefore || addonAfter) && 'min-w-0',
+    // between addons the box may get narrower than its input, so the addons stay in view on small screens;
+    // flex-1 (not its full width) sizes it, so the addons stay on its line in the wrapping root
+    (addonBefore || addonAfter) && 'min-w-0 flex-1',
     s.h,
     controls === 'sides' ? null : controls === 'stacked' ? s.pl : s.px,
     s.text,

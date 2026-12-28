@@ -45,6 +45,12 @@ public sealed class EuiButton : EuiComponentBase
     /// <summary>Disabled.</summary>
     [Parameter] public bool Disabled { get; set; }
 
+    /// <summary>
+    /// Why the button is disabled. With <see cref="Disabled"/>, the button stays focusable (aria-disabled),
+    /// screen readers read the reason and it shows on hover. Clicks still do nothing.
+    /// </summary>
+    [Parameter] public string? DisabledReason { get; set; }
+
     /// <summary>Full width.</summary>
     [Parameter] public bool Block { get; set; }
 
@@ -100,6 +106,7 @@ public sealed class EuiButton : EuiComponentBase
         a.Add("shape", Shape);
         a.Add("loading", Loading);
         a.Add("disabled", Disabled);
+        a.Add("disabled-reason", DisabledReason);
         a.Add("block", Block);
         a.Add("html-type", HtmlType);
         a.AddJson("hold", Hold?.ToJson());

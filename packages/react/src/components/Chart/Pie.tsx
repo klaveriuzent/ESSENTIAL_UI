@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react';
-import { ChartFrame, ChartTooltip, DataTable, Legend, fieldMeta, inkOn, legendPosition, useHidden } from './ChartFrame.tsx';
+import { useEffect, useMemo, useState } from 'react';
+import { ChartFrame, ChartTooltip, DataTable, Legend, fieldMeta, legendPosition, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
-import { arcPath, colorAt, formatNumber, groupSeries, midPoint, pieSlices, textWidth } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
+import { arcPath, colorAt, groupSeries, midPoint, pieSlices, textWidth } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { formatLocaleNumber } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
+import { foldSlices, labelInk, paletteSize, percentText } from '@klaveriuzent/essential-ui-core/Chart/chartPie.js';
 import type { ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ReactNode } from 'react';
 
@@ -25,9 +28,25 @@ export interface PieProps<T extends object = Record<string, unknown>> extends Ch
   label?: boolean;
   /** Chart height (px); the width follows the container. @default 300 */
   height?: number;
+  /**
+   * Most slices drawn: the smallest categories beyond it are summed into one "Other" slice (the table
+   * still lists every category). Never more than the number of colors, so no two slices share one.
+   * false draws every category. @default 6
+   */
+  maxSlices?: number | false;
+  /** Texts: ariaLabel, total, totalShown, other */
+  locale?: { ariaLabel?: string; total?: string; totalShown?: string; other?: string };
 }
 
-const percentText = (p: number): string => `${Math.round(p * 1000) / 10}%`;
+const DEFAULT_LOCALE = {
+  ariaLabel: 'Pie chart',
+  total: 'Total',
+  totalShown: 'Total (shown)',
+  other: 'Other',
+};
+
+/** Legend / hidden-set key of the "Other" slice (cannot clash with a category name from data). */
+const OTHER = '\u0000other';
 
 
 /**
@@ -61,33 +80,54 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
   legend,
   meta,
   loading = false,
+  maxSlices = 6,
+  locale: localeProp,
   className,
   style,
   classNames,
   styles,
-  'aria-label': ariaLabel = 'Pie chart',
+  'aria-label': ariaLabelProp,
   ...rest // id, data-* reach the root element
   } = useComponentProps('Pie', props);
+  const locale = useComponentLocale('Pie', DEFAULT_LOCALE, localeProp);
+  const { numberLocale } = useFormatLocale();
+  const ariaLabel = ariaLabelProp ?? locale.ariaLabel;
   const { categories, values } = useMemo(() => {
     const g = groupSeries(data, colorField, angleField);
     return { categories: g.categories, values: g.series[0]?.values ?? [] };
   }, [data, colorField, angleField]);
+  // at most maxSlices slices, and never more than there are colors (no repeated color)
+  const colors = paletteSize(color);
+  const cap = maxSlices === false ? Infinity : Math.min(maxSlices > 0 ? maxSlices : 6, colors);
+  const fold = useMemo(() => foldSlices(values, cap), [values, cap]);
+  const folded = fold.folded.length > 0;
+  // what is drawn: the kept categories, then "Other"; keys index the hidden set and the legend
+  const shown = folded
+    ? [...fold.kept.map((i) => ({ key: categories[i], value: values[i] })), { key: OTHER, value: fold.other as number | null }]
+    : categories.map((c, i) => ({ key: c, value: values[i] }));
+  const tooMany = maxSlices === false && shown.filter((s) => (s.value ?? 0) > 0).length > colors;
+  useEffect(() => {
+    if (tooMany) console.warn(`Pie: more slices than colors (${colors}); slices repeat colors. Set maxSlices to fold the smallest into "Other".`);
+  }, [tooMany, colors]);
   const [hidden, toggle] = useHidden();
   const [active, setActive] = useState<number | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
 
   const value = fieldMeta(meta, angleField);
   const name = fieldMeta(meta, colorField);
-  const fmt = (v: number): ReactNode => (value.format ? value.format(v) : formatNumber(v));
-  const nameText = (c: string): string => (name.format ? String(name.format(c)) : c);
+  const fmt = (v: number): ReactNode => (value.format ? value.format(v) : formatLocaleNumber(v, numberLocale));
+  const pct = (r: number): string => percentText(r, numberLocale);
+  const nameText = (c: string): string => (c === OTHER ? locale.other : name.format ? String(name.format(c)) : c);
 
-  const { total, slices } = pieSlices(values.map((v, i) => (hidden.has(categories[i]) ? null : v)));
+  // slice.index points into `shown`
+  const { total, slices } = pieSlices(shown.map((s) => (hidden.has(s.key) ? null : s.value)));
+  const allTotal = values.reduce<number>((sum, v) => sum + (v != null && v > 0 ? v : 0), 0);
   const percentOf = new Map(slices.map((s) => [s.index, s.percent]));
-  const items = categories.map((c, i) => ({
-    name: c,
-    label: nameText(c),
+  const items = shown.map((s, i) => ({
+    name: s.key,
+    label: nameText(s.key),
     color: colorAt(i, color),
-    extra: percentOf.has(i) ? percentText(percentOf.get(i)!) : null,
+    extra: percentOf.has(i) ? pct(percentOf.get(i)!) : null,
   }));
   const activeSlice = slices.find((s) => s.index === active);
 
@@ -110,7 +150,7 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
     const center =
       r0 > 0 && statistic !== false
         ? {
-            title: statistic?.title ?? (activeSlice ? nameText(categories[activeSlice.index]) : 'Total'),
+            title: statistic?.title ?? (activeSlice ? nameText(shown[activeSlice.index].key) : hidden.size ? locale.totalShown : locale.total),
             content: statistic?.content ?? fmt(activeSlice ? activeSlice.value : total),
           }
         : null;
@@ -125,8 +165,10 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
               const fill = colorAt(s.index, color);
               const mid = (r + r0) / 2 || r * 0.6;
               const [lx, ly] = midPoint(s, r0 > 0 ? mid : r * 0.62);
-              const text = percentText(s.percent);
-              const room = (s.endAngle - s.startAngle) * (r0 > 0 ? mid : r * 0.62) > textWidth(text) + 8 && r - r0 >= 18;
+              const text = pct(s.percent);
+              // a label only where it fits and reaches 4.5:1 on its fill (else the legend and tooltip carry the %)
+              const ink = labelInk(s.index, color);
+              const room = !!ink && (s.endAngle - s.startAngle) * (r0 > 0 ? mid : r * 0.62) > textWidth(text) + 8 && r - r0 >= 18;
               return (
                 <g
                   key={s.index}
@@ -147,7 +189,7 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
                     className="stroke-surface dark:stroke-surface-dark"
                   />
                   {label && room && (
-                    <text x={lx} y={ly} dy="0.32em" textAnchor="middle" className="pointer-events-none text-[12px] font-medium tabular-nums" style={{ fill: inkOn(fill, s.index, color) }}>
+                    <text x={lx} y={ly} dy="0.32em" textAnchor="middle" className={`pointer-events-none text-[12px] font-medium tabular-nums ${ink.className ?? ''}`} style={ink.fill ? { fill: ink.fill } : undefined}>
                       {text}
                     </text>
                   )}
@@ -173,7 +215,7 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
             height={height}
             rows={[
               {
-                name: `${nameText(categories[activeSlice.index])} · ${percentText(activeSlice.percent)}`,
+                name: `${nameText(shown[activeSlice.index].key)} · ${pct(activeSlice.percent)}`,
                 color: colorAt(activeSlice.index, color),
                 value: fmt(activeSlice.value),
               },
@@ -201,7 +243,7 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
       rootProps={rest}
       height={height}
       loading={loading}
-      empty={!categories.length || (!total && !hidden.size)}
+      empty={!categories.length || !allTotal}
       legend={position && { position, node: legendNode }}
       frameProps={{
         role: 'group',
@@ -227,7 +269,7 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
         <DataTable
           caption={ariaLabel}
           head={[name.name, value.name, '%']}
-          rows={categories.map((c, i) => [nameText(c), values[i] == null ? '' : fmt(values[i]), percentOf.has(i) ? percentText(percentOf.get(i)!) : ''])}
+          rows={categories.map((c, i) => [nameText(c), values[i] == null ? '' : fmt(values[i]), allTotal && (values[i] ?? 0) > 0 ? pct(values[i]! / allTotal) : ''])}
         />
       }
     >

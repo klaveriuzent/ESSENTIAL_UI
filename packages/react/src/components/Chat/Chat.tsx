@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, Check, CheckCheck, CircleAlert, Clock, File, MessagesSquare, Paperclip, Reply, Send, X } from '../../lib/icons.tsx';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDown, Check, CheckCheck, CircleAlert, Clock, Eye, File, MessagesSquare, Paperclip, Reply, Send, X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { fullTime } from '@klaveriuzent/essential-ui-core/time.js';
-import { authorName, clockTime, dayLabel, groupMessages, linkSegments } from '@klaveriuzent/essential-ui-core/Chat/chatUtils.js';
+import { anyStreaming, authorName, chatFileProblem, clockTime, dayLabel, groupMessages, linkSegments } from '@klaveriuzent/essential-ui-core/Chat/chatUtils.js';
+import { formatBytes } from '@klaveriuzent/essential-ui-core/Upload/uploadUtils.js';
 import {
   CHAT_PARTS,
   chatBubbleClass,
@@ -14,6 +15,7 @@ import {
   chatJumpClass,
   chatLinkClass,
   chatMessageClass,
+  chatPickedFileClass,
   chatQuoteClass,
   chatQuoteTextClass,
   chatQuoteWhoClass,
@@ -92,6 +94,8 @@ export interface ChatMessage {
   attachments?: ChatAttachment[];
   /** Key of the message this one answers; it is quoted above the text */
   replyTo?: string | number;
+  /** The text is still coming in (a streamed answer): the log waits and reads it once when it is done */
+  streaming?: boolean;
 }
 
 /** What onSend gets besides the text. */
@@ -123,8 +127,8 @@ export interface ChatProps<T extends ChatMessage = ChatMessage>
   onSend?: (text: string, info: ChatSendInfo) => void | Promise<unknown>;
   /** Retry button on your failed messages */
   onRetry?: (message: T) => void;
-  /** Attach button in the composer; true or { accept, multiple }. @default false */
-  attachment?: boolean | { accept?: string; multiple?: boolean };
+  /** Attach button in the composer; true or { accept, multiple, maxSize (bytes) }. A file too large or of another type shows why on its chip and blocks sending. @default false */
+  attachment?: boolean | { accept?: string; multiple?: boolean; maxSize?: number };
   /** People typing now; shows "Rina is typing…" under the messages. @default [] */
   typing?: ChatPerson[];
   /** Header title (a person, a group, a document number) */
@@ -137,8 +141,12 @@ export interface ChatProps<T extends ChatMessage = ChatMessage>
   extra?: ReactNode;
   /** There are older messages: a "Load earlier messages" button on top */
   hasMore?: boolean;
-  /** Loads older messages (put them before the others; the view keeps its place). May return a Promise */
+  /** Loads older messages (put them before the others; the view keeps its place). May return a Promise; a rejection shows "could not be loaded" with Retry */
   onLoadMore?: () => void | Promise<unknown>;
+  /** The first messages are still loading: placeholder bubbles instead of the empty text. @default false */
+  loading?: boolean;
+  /** While a message is streaming, the send button becomes Stop and calls this */
+  onStop?: () => void;
   /** Key of the first unread message: an "Unread messages" line goes before it and the view opens there */
   unreadFrom?: string | number;
   /** Reply button on messages. @default true */
@@ -162,7 +170,7 @@ export interface ChatProps<T extends ChatMessage = ChatMessage>
 }
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { ArrowDown, Check, CheckCheck, CircleAlert, Clock, File, MessagesSquare, Paperclip, Reply, Send, X };
+const ICONS = { ArrowDown, Check, CheckCheck, CircleAlert, Clock, Eye, File, MessagesSquare, Paperclip, Reply, Send, X };
 
 const DEFAULT_LOCALE = {
   placeholder: 'Type a message…',
@@ -188,6 +196,14 @@ const DEFAULT_LOCALE = {
   failed: 'Not sent',
   retry: 'Retry',
   empty: 'No messages yet. Say hello.',
+  sendFailed: 'Message not sent. Your text is kept — try sending again.',
+  loadMoreFailed: 'Earlier messages could not be loaded.',
+  loadedMore: (n: number) => (n === 1 ? '1 earlier message loaded' : `${n} earlier messages loaded`),
+  loading: 'Loading messages…',
+  stop: 'Stop generating',
+  hint: 'Enter to send · Shift + Enter for a new line',
+  fileTooLarge: (max: string) => `Too large (max. ${max})`,
+  fileWrongType: 'File type not allowed',
   lang: 'en',
 };
 
@@ -237,7 +253,9 @@ const NEAR_BOTTOM = 80;
  * @param {boolean|{accept?, multiple?}} attachment   attach button
  * @param {(string|{name})[]} typing           people typing now
  * @param title / description / avatar / extra   header
- * @param {boolean} hasMore / {() => void|Promise} onLoadMore   older messages on demand
+ * @param {boolean} hasMore / {() => void|Promise} onLoadMore   older messages on demand; a rejection offers Retry
+ * @param {boolean} loading                     first messages still loading: placeholder bubbles
+ * @param {() => void} onStop                   Stop button while a message has streaming: true
  * @param unreadFrom                            key of the first unread message
  * @param {number|string} height                default 480
  * @param {(message, {mine, first, last}) => ReactNode} messageRender   own bubble content
@@ -260,6 +278,8 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
     extra,
     hasMore = false,
     onLoadMore,
+    loading = false,
+    onStop,
     unreadFrom,
     allowReply = true,
     showAvatar = true,
@@ -293,6 +313,13 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
   const opened = useRef(false);
   const [unseen, setUnseen] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  // older messages coming in: the log stays busy a moment longer so they are not read out one by one
+  const [moreBusy, setMoreBusy] = useState(false);
+  const [announce, setAnnounce] = useState('');
+  const mounted = useRef(true);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [replyTo, setReplyTo] = useState<T['key'] | null>(null);
   const [flash, setFlash] = useState<T['key'] | null>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
@@ -383,14 +410,36 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
     if (atBottom.current && unseen) setUnseen(0);
   };
 
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const loadMore = async () => {
     if (!onLoadMore || loadingMore) return;
+    const before = messagesRef.current.length;
     setLoadingMore(true);
+    setMoreBusy(true);
+    setLoadError(false);
+    setAnnounce('');
+    let ok = true;
     try {
       await onLoadMore();
-    } finally {
-      setLoadingMore(false);
+    } catch {
+      ok = false;
     }
+    if (!mounted.current) return;
+    setLoadingMore(false);
+    if (!ok) setLoadError(true);
+    // after the new rows are drawn: end the busy state and say once how many came in
+    setTimeout(() => {
+      if (!mounted.current) return;
+      setMoreBusy(false);
+      const added = messagesRef.current.length - before;
+      if (ok && added > 0) setAnnounce(locale.loadedMore(added));
+    }, 100);
   };
 
   // scroll to a quoted message and light it up for a moment
@@ -405,6 +454,14 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
     const id = setTimeout(() => setFlash(null), 1200);
     return () => clearTimeout(id);
   }, [flash]);
+
+  // the Retry button goes away once the message is sent again: focus moves to the composer, else the log
+  const retry = (m: T) => {
+    onRetry?.(m);
+    const editor = editorRef.current;
+    if (editor && !editor.disabled) editor.focus();
+    else listRef.current?.focus();
+  };
 
   const startReply = (key: T['key']) => {
     setReplyTo(key);
@@ -422,7 +479,8 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
   const statusIcon = (m: T) => {
     const s = m.status;
     if (!s || s === 'failed') return null;
-    const Icon = s === 'sending' ? icons.Clock : s === 'sent' ? icons.Check : icons.CheckCheck;
+    // read has its own shape (an eye), so it does not depend on colour
+    const Icon = s === 'sending' ? icons.Clock : s === 'sent' ? icons.Check : s === 'read' ? icons.Eye : icons.CheckCheck;
     return (
       <span title={locale[s]} className={chatStatusClass(s === 'read')}>
         <Icon aria-label={locale[s]} />
@@ -544,7 +602,7 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
               {onRetry && (
                 <>
                   {' · '}
-                  <button type="button" onClick={() => onRetry(m)} className={CHAT_PARTS.retry}>
+                  <button type="button" onClick={() => retry(m)} className={CHAT_PARTS.retry}>
                     {locale.retry}
                   </button>
                 </>
@@ -557,6 +615,8 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
   };
 
   const typingNames = typing.map(nameOf).filter(Boolean);
+  const streamingNow = anyStreaming(messages);
+  const showSkeleton = loading && rows.length === 0;
   const headerAvatar =
     avatar === false || avatar === null
       ? null
@@ -583,6 +643,7 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
         ref={listRef}
         role="log"
         aria-live="polite"
+        aria-busy={loading || moreBusy || streamingNow || undefined}
         aria-label={typeof title === 'string' ? title : undefined}
         tabIndex={0}
         onScroll={onScroll}
@@ -590,12 +651,28 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
       >
         {hasMore && onLoadMore && (
           <div {...slot('more', CHAT_PARTS.more)}>
-            <Button size="small" type="text" loading={loadingMore} onClick={loadMore}>
-              {locale.loadMore}
-            </Button>
+            {loadError && !loadingMore ? (
+              <div className={CHAT_PARTS.moreError}>
+                <icons.CircleAlert />
+                {locale.loadMoreFailed}
+                <Button size="small" type="link" onClick={loadMore}>
+                  {locale.retry}
+                </Button>
+              </div>
+            ) : (
+              <Button size="small" type="text" loading={loadingMore} onClick={loadMore}>
+                {locale.loadMore}
+              </Button>
+            )}
           </div>
         )}
-        {rows.length === 0 && !typingNames.length ? (
+        {showSkeleton ? (
+          <div aria-hidden="true" className={CHAT_PARTS.skeleton} data-slot="chat-skeleton">
+            {['w-2/5 self-start', 'w-1/2 self-end', 'w-1/3 self-start', 'w-2/5 self-end'].map((w) => (
+              <span key={w} className={`${CHAT_PARTS.skeletonBubble} ${w}`} />
+            ))}
+          </div>
+        ) : rows.length === 0 && !typingNames.length ? (
           <div {...slot('empty', CHAT_PARTS.empty)}>
             <icons.MessagesSquare />
             {locale.empty}
@@ -638,6 +715,9 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
           </div>
         )}
       </div>
+      <span role="status" className="sr-only">
+        {showSkeleton ? locale.loading : announce}
+      </span>
       {unseen > 0 && (
         <button
           type="button"
@@ -660,6 +740,7 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
           }}
           attachment={attachment}
           disabled={disabled}
+          stop={onStop && streamingNow ? onStop : undefined}
           placeholder={placeholder ?? locale.placeholder}
           locale={locale}
           slot={slot}
@@ -681,6 +762,8 @@ interface ComposerProps {
   onSend: (text: string, files: File[]) => Promise<unknown>;
   attachment: ChatProps['attachment'];
   disabled: boolean;
+  /** set while a message streams and onStop is given: the send button becomes Stop */
+  stop?: () => void;
   placeholder: string;
   locale: ChatTexts;
   slot: Slot<ChatPart>;
@@ -688,13 +771,24 @@ interface ComposerProps {
 }
 
 /** Text box with files and a reply preview: Enter sends, Shift + Enter for a new line, Esc drops the reply. */
-function Composer({ editorRef, onSend, attachment, disabled, placeholder, locale, slot, reply }: ComposerProps) {
+function Composer({ editorRef, onSend, attachment, disabled, stop, placeholder, locale, slot, reply }: ComposerProps) {
   const icons = useIcons(ICONS);
   const [text, setText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const fileOptions = typeof attachment === 'object' && attachment ? attachment : {};
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  const problemOf = (f: File) => chatFileProblem(f, fileOptions);
+  const problemText = (f: File) => {
+    const problem = problemOf(f);
+    if (problem === 'type') return locale.fileWrongType;
+    if (problem === 'size') return locale.fileTooLarge(formatBytes(fileOptions.maxSize ?? 0, locale.lang === 'id' ? ',' : '.'));
+    return null;
+  };
 
   // grow with the text
   useLayoutEffect(() => {
@@ -704,11 +798,13 @@ function Composer({ editorRef, onSend, attachment, disabled, placeholder, locale
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [text, editorRef]);
 
-  const canSend = !disabled && !busy && (text.trim() !== '' || files.length > 0);
+  // a file that is too large or of another type has to go first (its chip says why)
+  const canSend = !disabled && !busy && !stop && (text.trim() !== '' || files.length > 0) && !files.some((f) => problemOf(f));
 
   const submit = async () => {
     if (!canSend) return;
     setBusy(true);
+    setFailed(false);
     const sentText = text;
     const sentFiles = files;
     try {
@@ -717,7 +813,8 @@ function Composer({ editorRef, onSend, attachment, disabled, placeholder, locale
       setText((t) => (t === sentText ? '' : t));
       setFiles((list) => list.filter((f) => !sentFiles.includes(f)));
     } catch {
-      // keep the text and files so they can be sent again
+      // keep the text and files so they can be sent again, and say so above the composer
+      setFailed(true);
     } finally {
       setBusy(false);
       editorRef.current?.focus();
@@ -738,6 +835,12 @@ function Composer({ editorRef, onSend, attachment, disabled, placeholder, locale
   const boxStyle: CSSProperties | undefined = slot.sty('editor');
   return (
     <div className={slot.cls('editor', CHAT_PARTS.editor)} style={boxStyle} data-slot="chat-editor">
+      {failed && (
+        <div id={errorId} role="alert" className={CHAT_PARTS.sendError} data-slot="chat-send-error">
+          <icons.CircleAlert />
+          <span>{locale.sendFailed}</span>
+        </div>
+      )}
       {reply && (
         <div {...slot('reply-preview', CHAT_PARTS.replyPreview)}>
           <div className="min-w-0 flex-1">
@@ -757,10 +860,15 @@ function Composer({ editorRef, onSend, attachment, disabled, placeholder, locale
       )}
       {files.length > 0 && (
         <ul className={CHAT_PARTS.picked}>
-          {files.map((f, i) => (
-            <li key={`${f.name}-${i}`} className={CHAT_PARTS.pickedFile}>
+          {files.map((f, i) => {
+            const problem = problemText(f);
+            const size = typeof f.size === 'number' ? formatBytes(f.size, locale.lang === 'id' ? ',' : '.') : '';
+            return (
+            <li key={`${f.name}-${i}`} className={chatPickedFileClass(!!problem)}>
               <icons.Paperclip className={CHAT_PARTS.pickedIcon} />
-              <span className="truncate">{f.name}</span>
+              <span className={CHAT_PARTS.pickedName}>{f.name}</span>
+              {size && <span className={CHAT_PARTS.pickedSize}>{size}</span>}
+              {problem && <span className={CHAT_PARTS.pickedError}>{problem}</span>}
               <button
                 type="button"
                 aria-label={`${locale.removeFile}: ${f.name}`}
@@ -770,7 +878,8 @@ function Composer({ editorRef, onSend, attachment, disabled, placeholder, locale
                 <icons.X />
               </button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       <div className={CHAT_PARTS.row}>
@@ -807,12 +916,32 @@ function Composer({ editorRef, onSend, attachment, disabled, placeholder, locale
           disabled={disabled}
           placeholder={placeholder}
           aria-label={placeholder}
+          aria-describedby={[failed ? errorId : '', disabled ? '' : hintId].filter(Boolean).join(' ') || undefined}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
           className={CHAT_PARTS.textarea}
         />
-        <Button type="primary" icon={<icons.Send />} aria-label={locale.send} title={locale.send} loading={busy} disabled={!canSend} onClick={submit} className="shrink-0" />
+        {stop ? (
+          <Button
+            type="primary"
+            icon={<span className={CHAT_PARTS.stopIcon} />}
+            aria-label={locale.stop}
+            title={locale.stop}
+            onClick={() => {
+              stop();
+              editorRef.current?.focus();
+            }}
+            className="shrink-0"
+          />
+        ) : (
+          <Button type="primary" icon={<icons.Send />} aria-label={locale.send} title={locale.send} loading={busy} disabled={!canSend} onClick={submit} className="shrink-0" />
+        )}
       </div>
+      {!disabled && (
+        <div id={hintId} className={CHAT_PARTS.hint}>
+          {locale.hint}
+        </div>
+      )}
     </div>
   );
 }

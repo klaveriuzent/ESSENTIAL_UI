@@ -31,7 +31,10 @@ export interface SCurveProps<T extends object = Record<string, unknown>> extends
   total?: number;
   /** Vertical axis: share of the total (0–100%) or the amounts. @default 'percent' */
   unit?: 'percent' | 'value';
-  /** Period of the "today" line, or false for none. @default the last period with an actual */
+  /**
+   * Period of the "Today" line, or false for none. Left out, the line marks the last period with an actual and
+   * reads "Data to {period}" (that period also shows in the summary).
+   */
   today?: string | false;
   /** A gap this small (share, 0.01 = 1%) still counts as on track. @default 0.01 */
   tolerance?: number;
@@ -47,14 +50,15 @@ const DEFAULT_LOCALE = {
   plan: 'Plan',
   actual: 'Actual',
   today: 'Today',
+  dataUntil: (period: string) => `Data to ${period}`,
   gap: 'Gap',
   ahead: (gap: string) => `Ahead by ${gap}`,
   behind: (gap: string) => `Behind by ${gap}`,
   onTrack: 'On track',
 };
 
-/** Plan in a muted color (dashed), actual in the first palette color. */
-const DEFAULT_COLORS = ['var(--color-gray-400)', 'var(--color-chart-1)'];
+/** Plan in a muted color (dashed, at least 3:1 on white), actual in the first palette color. */
+const DEFAULT_COLORS = ['var(--color-gray-500)', 'var(--color-chart-1)'];
 
 /**
  * S-curve: the running total of the plan against the running total of the actual over time, as a share of
@@ -113,6 +117,8 @@ export default function SCurve<T extends object = Record<string, unknown>>(props
 
   const status = sCurveStatus(points, null, tolerance);
   const todayIndex = today === false ? -1 : today !== undefined ? points.findIndex((p) => p.period === today) : (status?.index ?? -1);
+  // without today the line marks the last report, so it says so instead of "Today"
+  const dataUntil = today === undefined && status ? locale.dataUntil(xLabel(points[status.index].period)) : null;
   const gapText = (s: SCurveStatus) => pct(Math.abs(s.gap));
   const verdict = (s: SCurveStatus) => (s.status === 'ahead' ? locale.ahead(gapText(s)) : s.status === 'behind' ? locale.behind(gapText(s)) : locale.onTrack);
 
@@ -168,7 +174,7 @@ export default function SCurve<T extends object = Record<string, unknown>>(props
             <g className="text-[11px]">
               <line x1={xAt(todayIndex)} x2={xAt(todayIndex)} y1={plotTop} y2={plotTop + plotH} className="stroke-danger" strokeDasharray="3 3" strokeWidth={1} />
               <text x={xAt(todayIndex) + 4} y={plotTop + 10} className="fill-danger dark:fill-danger-light">
-                {locale.today}
+                {dataUntil ?? locale.today}
               </text>
             </g>
           )}
@@ -231,6 +237,7 @@ export default function SCurve<T extends object = Record<string, unknown>>(props
         >
           {verdict(status)}
         </span>
+        {dataUntil && <span className="text-xs text-ink/65 dark:text-ink-dark/65">{dataUntil}</span>}
       </div>
     ) : null;
 
@@ -248,7 +255,7 @@ export default function SCurve<T extends object = Record<string, unknown>>(props
       legend={position && { position, node: legendNode }}
       frameProps={{
         role: 'group',
-        'aria-label': status ? `${ariaLabel}: ${locale.actual} ${pct(status.actualShare)}, ${locale.plan} ${pct(status.planShare)}, ${verdict(status)}` : ariaLabel,
+        'aria-label': status ? `${ariaLabel}: ${locale.actual} ${pct(status.actualShare)}, ${locale.plan} ${pct(status.planShare)}, ${verdict(status)}${dataUntil ? `, ${dataUntil}` : ''}` : ariaLabel,
         'aria-roledescription': 'chart',
         className: 'relative rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
         onPointerLeave: () => {

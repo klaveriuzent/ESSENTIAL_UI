@@ -3,10 +3,10 @@ import { Check, CircleAlert, Copy, RotateCcw, WandSparkles, createIcon } from '.
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import Button from '../Button/Button.tsx';
-import { useComponentLocale } from '../ConfigProvider/context.ts';
+import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
-import { chunksOf, inlineParts, plainText, toBlocks } from '@klaveriuzent/essential-ui-core/AISummary/aiSummaryUtils.js';
-import type { HTMLAttributes, ReactNode } from 'react';
+import { chunksOf, formatGeneratedAt, inlineParts, plainText, toBlocks } from '@klaveriuzent/essential-ui-core/AISummary/aiSummaryUtils.js';
+import type { FocusEvent, HTMLAttributes, ReactNode } from 'react';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 
@@ -23,12 +23,17 @@ export type AISummaryPart =
   | 'intro'
   | 'skeleton'
   | 'error'
+  | 'empty'
   | 'stopped'
+  | 'stale'
+  | 'previous'
   | 'sources'
   | 'source'
   | 'footer'
+  | 'time'
   | 'disclaimer'
-  | 'feedback';
+  | 'feedback'
+  | 'reasons';
 
 /** A document the summary is based on: a name, or { title, href?, description? }. */
 export type AISummarySource = string | { key?: string; title: ReactNode; href?: string; description?: string };
@@ -43,13 +48,23 @@ export interface AISummaryProps extends Omit<HTMLAttributes<HTMLElement>, 'title
   autoGenerate?: boolean;
   /** A summary made earlier, shown as done */
   defaultText?: string;
+  /** When the shown summary was made (Date, ISO string or timestamp): shows "Generated <date, time>"; a new summary made in the panel shows its own time */
+  generatedAt?: Date | string | number;
+  /** The data changed after the summary was made: shows a note with Regenerate, until a new summary is made */
+  stale?: boolean;
+  /** No summary can be made now (e.g. the document is empty); the buttons stay visible but do nothing */
+  disabled?: boolean;
+  /** With disabled: why, shown under the intro and read by screen readers */
+  disabledReason?: string;
   /** Panel title. @default 'Summary' */
   title?: ReactNode;
-  /** Shows the thumbs; called with the rating and the text */
-  onFeedback?: (value: 'up' | 'down', text: string) => void;
+  /** Shows the thumbs; called with the rating, the text and, for 'down', the reason picked from feedbackReasons. The rating can be changed */
+  onFeedback?: (value: 'up' | 'down', text: string, reason?: string) => void;
+  /** Reasons offered after "Not helpful"; picking one calls onFeedback('down', text, reason) */
+  feedbackReasons?: string[];
   /** After a complete summary */
   onDone?: (text: string) => void;
-  /** Note under the summary; false hides it. @default true */
+  /** Note under the summary; false hides it (the badge then still carries it for screen readers and as a tooltip). @default true */
   disclaimer?: boolean | ReactNode;
   /** Documents the summary is based on, shown under it; href makes one a link */
   sources?: AISummarySource[];
@@ -57,11 +72,11 @@ export interface AISummaryProps extends Omit<HTMLAttributes<HTMLElement>, 'title
   renderSource?: (source: AISummarySource, index: number) => ReactNode;
   /** Extra buttons in the header, before the built-in ones */
   actions?: ReactNode;
-  /** Texts: title, aiGenerated, intro, generate, regenerate, stop, stopped, copy, copied, good, bad, thanks, error, retry, writing, disclaimer, sources */
+  /** Texts: title, aiGenerated, intro, generate, regenerate, stop, stopped, copy, copied, copyFailed, good, bad, thanks, feedbackReason, error, retry, writing, done, empty, restored, showPrevious, showLatest, previousVersion, generatedAt, stale, newTab, disclaimer, sources */
   locale?: ComponentLocaleProp<'AISummary'>;
 }
 
-type SummaryState = 'idle' | 'loading' | 'streaming' | 'done' | 'stopped' | 'error';
+type SummaryState = 'idle' | 'loading' | 'streaming' | 'done' | 'stopped' | 'error' | 'empty';
 
 const ThumbsUp = createIcon('ThumbsUp', [
   ['path', { d: 'M7 10v12' }],
@@ -86,24 +101,36 @@ const DEFAULT_LOCALE = {
   stopped: 'Stopped before the end.',
   copy: 'Copy',
   copied: 'Copied',
+  copyFailed: 'Could not copy. Select the text and copy it yourself.',
   good: 'Helpful',
   bad: 'Not helpful',
   thanks: 'Thanks for the feedback.',
-  error: 'The summary could not be made.',
+  feedbackReason: 'What was wrong?',
+  error: 'The summary could not be made. Try again in a moment, or read the document itself.',
   retry: 'Try again',
   writing: 'Writing the summary…',
+  done: 'The summary is ready.',
+  empty: 'There is nothing to summarize yet.',
+  restored: 'The previous summary is shown again.',
+  showPrevious: 'Show previous version',
+  showLatest: 'Show latest version',
+  previousVersion: 'Previous version',
+  generatedAt: (date: string): string => `Generated ${date}`,
+  stale: 'The data changed after this summary was made.',
+  newTab: '(opens in a new tab)',
   disclaimer: 'Made by AI and may contain mistakes. Check important figures against the document.',
   sources: 'Sources',
 };
 
 /** A source as text: a string, or { title, href?, description? }. */
-function DefaultSource({ source }: { source: AISummarySource }) {
+function DefaultSource({ source, newTab }: { source: AISummarySource; newTab: string }) {
   if (source == null || typeof source !== 'object' || !('title' in source)) return <span className="px-2 py-0.5">{source}</span>;
   const inner = source.title;
-  // a link fills the whole chip, so the hover tint covers it
+  // a link fills the whole chip, so the hover tint covers it; it opens a new tab, which screen readers hear
   return source.href ? (
     <a href={source.href} target="_blank" rel="noreferrer" title={source.description} className="flex px-2 py-0.5 text-primary-strong hover:bg-primary/10 hover:underline dark:text-primary-light">
       {inner}
+      <span className="sr-only"> {newTab}</span>
     </a>
   ) : (
     <span title={source.description} className="px-2 py-0.5">
@@ -170,7 +197,14 @@ function Blocks({ text, caret }: { text: string; caret: boolean }) {
 }
 
 const iconButton =
-  'flex size-7 cursor-pointer items-center justify-center rounded-md text-ink/65 transition-colors hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark';
+  'flex size-7 cursor-pointer items-center justify-center rounded-md text-ink/65 transition-colors hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark';
+const pressed = 'bg-primary/10 text-primary-strong dark:bg-primary/20 dark:text-primary-light';
+const textButton = 'cursor-pointer rounded px-1 text-primary-strong underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none dark:text-primary-light';
+
+// where focus goes when the button that had it disappears (in this order, the first one that is shown)
+const FOCUS_ORDER = ['stop', 'retry', 'regenerate', 'generate'];
+const isAbort = (err: unknown) => typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError';
+const timeOf = (value: Date | string | number | undefined) => (value == null || value === '' ? NaN : new Date(value).getTime());
 
 /**
  * A summary panel for a document (a PO, a quotation, a long comment thread). The text comes from
@@ -181,19 +215,27 @@ const iconButton =
  *
  * Text supports light markdown: ## headings, - / 1. lists, **bold**.
  *
+ * Screen readers hear one "Writing the summary…" and then one message when it is done, stopped or failed,
+ * never the text chunk by chunk. Regenerate keeps the old summary until the new one is complete: a failed
+ * or stopped run brings it back, and after a new one it stays one click away ("Show previous version").
+ *
  * @param {({ signal }) => string | Promise<string> | AsyncIterable<string> | ReadableStream} onGenerate
  * @param {boolean} autoGenerate     start right away instead of showing the Summarize button
  * @param {string} defaultText       a summary made earlier, shown as done
+ * @param {Date|string|number} generatedAt   when the shown summary was made ("Generated <date, time>")
+ * @param {boolean} stale            the data changed since: shows a note with Regenerate
+ * @param {boolean} disabled / {string} disabledReason   no summary can be made now, and why
  * @param {React.ReactNode} title
- * @param {(value: 'up' | 'down', text) => void} onFeedback   shows the thumbs
+ * @param {(value: 'up' | 'down', text, reason?) => void} onFeedback   shows the thumbs
+ * @param {string[]} feedbackReasons reasons offered after "Not helpful"
  * @param {(text) => void} onDone    after a complete summary
  * @param {boolean|React.ReactNode} disclaimer   note under the summary (false hides it)
  * @param {(string | { key?, title, href?, description? })[]} sources   documents the summary is based on, shown under it
  * @param {(source, index) => React.ReactNode} renderSource   draw one source yourself
  * @param {React.ReactNode} actions  extra buttons in the header, before the built-in ones
  * @param {object} classNames / styles   class / style per part: root, accent, header, icon, title, badge, actions,
- *                                       body, intro, skeleton, error, stopped, sources, source, footer, disclaimer,
- *                                       feedback (parts carry data-slot="ai-summary-<part>")
+ *                                       body, intro, skeleton, error, empty, stopped, stale, previous, sources, source,
+ *                                       footer, time, disclaimer, feedback, reasons (parts carry data-slot="ai-summary-<part>")
  * Defaults for every AISummary can come from <ConfigProvider components={{ AISummary: {...} }}>.
  */
 export default function AISummary(props: AISummaryProps) {
@@ -201,8 +243,13 @@ export default function AISummary(props: AISummaryProps) {
     onGenerate,
     autoGenerate = false,
     defaultText,
+    generatedAt,
+    stale = false,
+    disabled = false,
+    disabledReason,
     title,
     onFeedback,
+    feedbackReasons,
     onDone,
     disclaimer = true,
     sources,
@@ -213,26 +260,75 @@ export default function AISummary(props: AISummaryProps) {
     style,
     classNames,
     styles,
+    onFocus,
+    onBlur,
     ...rest // id, aria-*, data-* reach the root element
   } = useComponentProps('AISummary', props);
   const slot = slots('ai-summary', { className, style, classNames, styles });
   const { Check, CircleAlert, Copy, RotateCcw, Stop: StopIcon, ThumbsDown, ThumbsUp, WandSparkles } = useIcons(ICONS);
   const locale = useComponentLocale('AISummary', DEFAULT_LOCALE, localeProp);
+  const fmt = useFormatLocale();
   const [text, setText] = useState(defaultText ?? '');
-  const [state, setState] = useState<SummaryState>(defaultText ? 'done' : 'idle'); // idle | loading | streaming | done | stopped | error
+  const [state, setState] = useState<SummaryState>(defaultText ? 'done' : 'idle');
+  const [previous, setPrevious] = useState<string | null>(null); // the summary before the last Regenerate
+  const [viewPrevious, setViewPrevious] = useState(false);
   const [feedback, setFeedback] = useState<'up' | 'down' | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [reason, setReason] = useState<string | null>(null);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [live, setLive] = useState(''); // what the hidden status region says
+  const [madeAt, setMadeAt] = useState<Date | null>(null); // when a summary made in this panel was done
+  const [freshSinceStale, setFreshSinceStale] = useState(false);
+  const [restored, setRestored] = useState(false); // the text shown is the summary from before a failed Regenerate
   const controller = useRef<AbortController | null>(null);
   const run = useRef(0);
+  const backup = useRef<{ text: string; state: 'done' | 'stopped' } | null>(null); // shown again when a Regenerate fails or stops
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mounted = useRef(false);
+  const rootRef = useRef<HTMLElement | null>(null);
+  const focusInside = useRef(false);
+
+  // the same message twice in a row is still announced (a trailing no-break space makes the text differ)
+  const announce = (msg: string) => setLive((prev) => (prev === msg ? `${msg}\u00a0` : msg));
+
+  const busy = state === 'loading' || state === 'streaming';
+
+  /** A run ended without a new summary: bring back the one from before Regenerate, or keep what came so far. */
+  const endWithout = (kind: 'error' | 'empty' | 'stopped', partial: string) => {
+    const old = backup.current;
+    if (kind === 'stopped' && old) {
+      backup.current = null;
+      setText(old.text);
+      setState(old.state);
+      announce(`${locale.stopped} ${locale.restored}`);
+      return;
+    }
+    // error / empty keep the backup, so Try again can still fall back to it
+    const shown = old ? old.text : partial;
+    setText(shown);
+    setRestored(Boolean(old));
+    if (kind === 'stopped') setState(shown ? 'stopped' : 'idle');
+    else setState(kind);
+    const msg = kind === 'error' ? locale.error : kind === 'empty' ? locale.empty : locale.stopped;
+    announce(old && kind !== 'stopped' ? `${msg} ${locale.restored}` : msg);
+  };
 
   const generate = async () => {
+    if (disabled || busy) return;
     controller.current?.abort();
     const ctrl = new AbortController();
     controller.current = ctrl;
     const ticket = ++run.current;
+    // keep the summary on screen until the new one is complete; after a failed run the backup is what is shown
+    if (state === 'done' || state === 'stopped') backup.current = text ? { text, state } : null;
+    else if (state !== 'error' && state !== 'empty') backup.current = null;
     setText('');
+    setViewPrevious(false);
     setFeedback(null);
+    setReason(null);
+    setCopyState('idle');
+    setRestored(false);
     setState('loading');
+    announce(locale.writing);
     let acc = '';
     try {
       for await (const chunk of chunksOf(onGenerate?.({ signal: ctrl.signal }))) {
@@ -242,104 +338,255 @@ export default function AISummary(props: AISummaryProps) {
         setState('streaming');
       }
       if (ticket !== run.current) return;
+      if (!acc.trim()) {
+        endWithout('empty', '');
+        return;
+      }
+      const old = backup.current;
+      backup.current = null;
+      if (old) setPrevious(old.text);
       setState('done');
+      setMadeAt(new Date());
+      setFreshSinceStale(true);
+      announce(locale.done);
       onDone?.(acc);
     } catch (err) {
       if (ticket !== run.current) return;
-      if (ctrl.signal.aborted || (typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError')) setState(acc ? 'stopped' : 'idle');
-      else setState('error');
+      endWithout(ctrl.signal.aborted || isAbort(err) ? 'stopped' : 'error', acc);
     }
   };
 
   const stop = () => {
     controller.current?.abort();
     run.current += 1; // ignore whatever is still on its way
-    setState(text ? 'stopped' : 'idle');
+    endWithout('stopped', text);
   };
 
   useEffect(() => {
-    if (autoGenerate && !defaultText) generate();
+    mounted.current = true;
+    if (autoGenerate && !defaultText && !disabled) generate();
     return () => {
+      mounted.current = false;
       controller.current?.abort();
+      run.current += 1; // a run still in flight must not touch state after unmount
+      clearTimeout(copyTimer.current);
     };
     // only on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(plainText(text));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard not allowed: nothing to do */
+  // a new generatedAt from the app wins over the time of a summary made in the panel
+  const generatedKey = timeOf(generatedAt);
+  useEffect(() => {
+    setMadeAt(null);
+  }, [generatedKey]);
+
+  // stale turned on again: show the note even if a summary was made earlier
+  useEffect(() => {
+    if (stale) setFreshSinceStale(false);
+  }, [stale]);
+
+  const shownText = viewPrevious && previous != null ? previous : text;
+  const hasText = !busy && text !== '';
+  const showStale = stale && !freshSinceStale && hasText && !viewPrevious;
+
+  useEffect(() => {
+    if (showStale) announce(locale.stale);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showStale]);
+
+  // the button that had focus may be gone (Summarize, Stop, Regenerate): move focus to what took its place
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !focusInside.current || typeof document === 'undefined') return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    for (const key of FOCUS_ORDER) {
+      const el = root.querySelector<HTMLElement>(`[data-ai-summary-focus="${key}"]`);
+      if (el && !(el as HTMLButtonElement).disabled) {
+        el.focus();
+        return;
+      }
     }
+    root.querySelector<HTMLElement>('[data-ai-summary-focus="title"]')?.focus();
+  });
+
+  const handleFocus = (e: FocusEvent<HTMLElement>) => {
+    focusInside.current = true;
+    onFocus?.(e);
+  };
+  const handleBlur = (e: FocusEvent<HTMLElement>) => {
+    onBlur?.(e);
+    const next = e.relatedTarget as Node | null;
+    if (next && rootRef.current?.contains(next)) return;
+    if (next) {
+      focusInside.current = false;
+      return;
+    }
+    // no next element: either the focused button was removed (keep tracking) or the user clicked elsewhere
+    const target = e.target;
+    queueMicrotask(() => {
+      if (target.isConnected && document.activeElement !== target) focusInside.current = false;
+    });
   };
 
-  const busy = state === 'loading' || state === 'streaming';
+  const copy = async () => {
+    let ok = false;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('no clipboard');
+      await navigator.clipboard.writeText(plainText(shownText));
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    if (!mounted.current) return;
+    setCopyState(ok ? 'copied' : 'failed');
+    announce(ok ? locale.copied : locale.copyFailed);
+    clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopyState('idle'), ok ? 1500 : 5000);
+  };
+
+  const rate = (v: 'up' | 'down') => {
+    if (feedback === v) return;
+    setFeedback(v);
+    setReason(null);
+    announce(locale.thanks);
+    onFeedback?.(v, text);
+  };
+
+  const pickReason = (r: string) => {
+    if (reason === r) return;
+    setReason(r);
+    announce(locale.thanks);
+    onFeedback?.('down', text, r);
+  };
+
   const finished = state === 'done' || state === 'stopped';
   const keysOfSources = sources ? sourceKeys(sources) : [];
+  const disabledNote = disabled && typeof disabledReason === 'string' && disabledReason.trim() ? disabledReason : undefined;
+  const stamp = generatedAt != null ? formatGeneratedAt(madeAt ?? generatedAt, fmt.numberLocale || fmt.lang) : '';
+  const disclaimerText = disclaimer === true ? locale.disclaimer : disclaimer;
+  const showBody = state === 'streaming' || hasText;
+  const showFeedback = Boolean(onFeedback) && finished && !viewPrevious;
+  const showFooter = showBody && Boolean(disclaimer || showFeedback || stamp || (previous != null && !busy));
+  const regenerateButton = (
+    <button
+      type="button"
+      onClick={generate}
+      className={iconButton}
+      aria-label={locale.regenerate}
+      title={disabledNote ?? locale.regenerate}
+      aria-disabled={disabled || undefined}
+      data-ai-summary-focus="regenerate"
+    >
+      <RotateCcw className="size-4" />
+    </button>
+  );
 
   return (
-    <section aria-label={typeof title === 'string' ? title : locale.title} {...rest} {...slot('root', 'relative overflow-hidden rounded-lg border border-primary/25 bg-surface text-sm text-ink dark:border-primary/30 dark:bg-surface-dark dark:text-ink-dark')}>
+    <section
+      ref={rootRef}
+      aria-label={typeof title === 'string' ? title : locale.title}
+      {...rest}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+      {...slot('root', 'relative overflow-hidden rounded-lg border border-primary/25 bg-surface text-sm text-ink dark:border-primary/30 dark:bg-surface-dark dark:text-ink-dark')}
+    >
+      {/* the only live region: one message when a run starts and one when it ends, never the text itself */}
+      <span role="status" className="sr-only">
+        {live}
+      </span>
       {/* a thin brand line on top marks AI content at a glance */}
       <span aria-hidden="true" {...slot('accent', 'absolute inset-x-0 top-0 h-0.5 bg-linear-to-r from-primary via-sky-400 to-violet-500')} />
       <header {...slot('header', 'flex items-center gap-2 px-4 pt-3.5 pb-2')}>
         <span {...slot('icon', 'flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary-strong dark:bg-primary/20 dark:text-primary-light')}>
           <WandSparkles className="size-4" />
         </span>
-        <h3 {...slot('title', 'font-semibold')}>{title ?? locale.title}</h3>
-        {(finished || busy) && (
-          <span {...slot('badge', 'rounded-full bg-primary/10 px-2 py-px text-[11px] font-medium text-primary-strong dark:bg-primary/20 dark:text-primary-light')}>{locale.aiGenerated}</span>
+        <h3 tabIndex={-1} data-ai-summary-focus="title" {...slot('title', 'font-semibold focus:outline-none')}>
+          {title ?? locale.title}
+        </h3>
+        {(showBody || busy) && (
+          <span title={typeof disclaimerText === 'string' ? disclaimerText : locale.disclaimer} {...slot('badge', 'rounded-full bg-primary/10 px-2 py-px text-[11px] font-medium text-primary-strong dark:bg-primary/20 dark:text-primary-light')}>
+            {locale.aiGenerated}
+            {/* without the note under the summary, screen readers still hear it with the badge */}
+            {!disclaimer && <span className="sr-only">. {locale.disclaimer}</span>}
+          </span>
         )}
         <div {...slot('actions', 'ml-auto flex items-center gap-0.5')}>
           {actions}
           {busy && (
-            <button type="button" onClick={stop} className={iconButton} aria-label={locale.stop} title={locale.stop}>
+            <button type="button" onClick={stop} className={iconButton} aria-label={locale.stop} title={locale.stop} data-ai-summary-focus="stop">
               <StopIcon className="size-4" />
             </button>
           )}
-          {finished && (
+          {hasText && (
             <>
-              <button type="button" onClick={copy} className={iconButton} aria-label={copied ? locale.copied : locale.copy} title={copied ? locale.copied : locale.copy}>
-                {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
+              <button
+                type="button"
+                onClick={copy}
+                className={iconButton}
+                aria-label={locale.copy}
+                title={copyState === 'copied' ? locale.copied : copyState === 'failed' ? locale.copyFailed : locale.copy}
+              >
+                {copyState === 'copied' ? <Check className="size-4 text-success" /> : copyState === 'failed' ? <CircleAlert className="size-4 text-danger" /> : <Copy className="size-4" />}
               </button>
-              <button type="button" onClick={generate} className={iconButton} aria-label={locale.regenerate} title={locale.regenerate}>
-                <RotateCcw className="size-4" />
-              </button>
+              {regenerateButton}
             </>
           )}
         </div>
       </header>
 
-      <div aria-live="polite" aria-busy={busy} {...slot('body', 'px-4 pb-3.5 leading-relaxed text-ink/85 dark:text-ink-dark/85')}>
-        {state === 'idle' && (
-          <div {...slot('intro', 'flex flex-wrap items-center gap-3')}>
-            <p className="min-w-0 flex-1 text-ink/65 dark:text-ink-dark/65">{locale.intro}</p>
-            <Button type="primary" icon={<WandSparkles />} onClick={generate}>
+      <div aria-busy={busy} {...slot('body', 'px-4 pb-3.5 leading-relaxed text-ink/85 dark:text-ink-dark/85')}>
+        {(state === 'idle' || (state === 'empty' && !text)) && (
+          <div {...slot(state === 'empty' ? 'empty' : 'intro', 'flex flex-wrap items-center gap-3')}>
+            <div className="min-w-0 flex-1 text-ink/65 dark:text-ink-dark/65">
+              <p>{state === 'empty' ? locale.empty : locale.intro}</p>
+              {disabledNote && <p className="mt-1 text-xs">{disabledNote}</p>}
+            </div>
+            <Button type="primary" icon={<WandSparkles />} onClick={generate} disabled={disabled} disabledReason={disabledNote} data-ai-summary-focus="generate">
               {locale.generate}
             </Button>
           </div>
         )}
         {state === 'loading' && (
-          <div role="status" aria-label={locale.writing} {...slot('skeleton', 'space-y-2 py-1')}>
+          <div aria-hidden="true" {...slot('skeleton', 'space-y-2 py-1')}>
             {['w-11/12', 'w-full', 'w-3/4'].map((w) => (
               <div key={w} className={cx('h-3 animate-pulse rounded bg-skeleton motion-reduce:animate-none dark:bg-skeleton-dark', w)} />
             ))}
           </div>
         )}
-        {(state === 'streaming' || finished) && <Blocks text={text} caret={state === 'streaming'} />}
-        {state === 'stopped' && <p {...slot('stopped', 'mt-2 text-xs text-ink/65 italic dark:text-ink-dark/65')}>{locale.stopped}</p>}
+        {viewPrevious && previous != null && <p {...slot('previous', 'mb-2 text-xs font-medium text-ink/65 dark:text-ink-dark/65')}>{locale.previousVersion}</p>}
+        {showBody && <Blocks text={shownText} caret={state === 'streaming'} />}
+        {state === 'stopped' && !viewPrevious && <p {...slot('stopped', 'mt-2 text-xs text-ink/65 italic dark:text-ink-dark/65')}>{locale.stopped}</p>}
+        {state === 'empty' && text !== '' && (
+          <p {...slot('empty', 'mt-2 flex items-center gap-1.5 text-xs text-ink/65 dark:text-ink-dark/65')}>
+            <CircleAlert className="size-3.5 shrink-0" />
+            {locale.empty} {locale.restored}
+          </p>
+        )}
         {state === 'error' && (
-          <div {...slot('error', 'flex flex-wrap items-center gap-3 rounded-md bg-danger/[0.07] px-3 py-2 text-danger-strong dark:text-danger-light')}>
+          <div {...slot('error', cx('flex flex-wrap items-center gap-3 rounded-md bg-danger/[0.07] px-3 py-2 text-danger-strong dark:text-danger-light', text && 'mt-3'))}>
             <CircleAlert className="size-4 shrink-0" />
-            <span className="min-w-0 flex-1">{locale.error}</span>
-            <Button size="small" onClick={generate}>
+            <span className="min-w-0 flex-1">
+              {locale.error}
+              {restored && text ? ` ${locale.restored}` : ''}
+            </span>
+            <Button size="small" onClick={generate} disabled={disabled} disabledReason={disabledNote} data-ai-summary-focus="retry">
               {locale.retry}
             </Button>
           </div>
         )}
-        {(state === 'streaming' || finished) && sources && sources.length > 0 && (
+        {showStale && (
+          <div {...slot('stale', 'mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-warning/15 px-3 py-2 text-xs text-ink dark:text-ink-dark')}>
+            <CircleAlert className="size-4 shrink-0 text-warning" />
+            <span className="min-w-0 flex-1">{locale.stale}</span>
+            <Button size="small" icon={<RotateCcw />} onClick={generate} disabled={disabled} disabledReason={disabledNote}>
+              {locale.regenerate}
+            </Button>
+          </div>
+        )}
+        {copyState === 'failed' && <p className="mt-2 text-xs text-danger-strong dark:text-danger-light">{locale.copyFailed}</p>}
+        {showBody && sources && sources.length > 0 && (
           <div {...slot('sources', 'mt-3 flex flex-wrap items-center gap-1.5 text-xs')}>
             <span className="text-ink/65 dark:text-ink-dark/65">{locale.sources}:</span>
             <ul className="contents">
@@ -348,7 +595,7 @@ export default function AISummary(props: AISummaryProps) {
                   key={keysOfSources[i]}
                   {...slot('source', 'inline-flex overflow-hidden rounded-md border border-line bg-page/60 text-ink/80 dark:border-line-dark dark:bg-white/5 dark:text-ink-dark/80')}
                 >
-                  {renderSource ? renderSource(s, i) : <DefaultSource source={s} />}
+                  {renderSource ? renderSource(s, i) : <DefaultSource source={s} newTab={locale.newTab} />}
                 </li>
               ))}
             </ul>
@@ -356,36 +603,49 @@ export default function AISummary(props: AISummaryProps) {
         )}
       </div>
 
-      {finished && (onFeedback || disclaimer) && (
+      {showFooter && (
         <footer {...slot('footer', 'flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-4 py-2 text-xs text-ink/65 dark:border-line-dark dark:text-ink-dark/65')}>
-          {disclaimer && <span {...slot('disclaimer', 'min-w-0 flex-1')}>{disclaimer === true ? locale.disclaimer : disclaimer}</span>}
-          {onFeedback &&
-            (feedback ? (
-              <span {...slot('feedback', 'ml-auto')}>{locale.thanks}</span>
-            ) : (
-              <span {...slot('feedback', 'ml-auto flex items-center gap-0.5')}>
-                {(
-                  [
-                    ['up', ThumbsUp, locale.good],
-                    ['down', ThumbsDown, locale.bad],
-                  ] as const
-                ).map(([v, Icon, label]) => (
-                  <button
-                    key={v}
-                    type="button"
-                    aria-label={label}
-                    title={label}
-                    onClick={() => {
-                      setFeedback(v);
-                      onFeedback(v, text);
-                    }}
-                    className={iconButton}
-                  >
-                    <Icon className="size-3.5" />
-                  </button>
-                ))}
-              </span>
-            ))}
+          {disclaimer && <span {...slot('disclaimer', 'min-w-0 flex-1')}>{disclaimerText}</span>}
+          {stamp && !viewPrevious && <span {...slot('time', 'whitespace-nowrap')}>{locale.generatedAt(stamp)}</span>}
+          {previous != null && !busy && (
+            <button type="button" className={textButton} onClick={() => setViewPrevious((v) => !v)} aria-pressed={viewPrevious}>
+              {viewPrevious ? locale.showLatest : locale.showPrevious}
+            </button>
+          )}
+          {showFeedback && (
+            <span {...slot('feedback', 'ml-auto flex items-center gap-1')}>
+              {feedback && <span>{locale.thanks}</span>}
+              {(
+                [
+                  ['up', ThumbsUp, locale.good],
+                  ['down', ThumbsDown, locale.bad],
+                ] as const
+              ).map(([v, Icon, label]) => (
+                <button key={v} type="button" aria-label={label} title={label} aria-pressed={feedback === v} onClick={() => rate(v)} className={cx(iconButton, feedback === v && pressed)}>
+                  <Icon className="size-3.5" />
+                </button>
+              ))}
+            </span>
+          )}
+          {showFeedback && feedback === 'down' && feedbackReasons && feedbackReasons.length > 0 && (
+            <div role="group" aria-label={locale.feedbackReason} {...slot('reasons', 'flex w-full flex-wrap items-center gap-1.5 pt-1')}>
+              <span>{locale.feedbackReason}</span>
+              {feedbackReasons.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={reason === r}
+                  onClick={() => pickReason(r)}
+                  className={cx(
+                    'cursor-pointer rounded-full border border-line px-2 py-0.5 hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none dark:border-line-dark dark:hover:bg-white/10',
+                    reason === r && pressed
+                  )}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          )}
         </footer>
       )}
     </section>

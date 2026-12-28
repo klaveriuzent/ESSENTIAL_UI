@@ -106,6 +106,8 @@ Check("alert: typed attributes, show-icon=false",
 html = await Render<EuiAlert>(new() { ["MessageContent"] = Text("M"), ["DescriptionContent"] = Text("D"), ["Action"] = Text("A"), ["IconContent"] = Text("I"), ["OnClose"] = CbNone(() => { }), ["OnAfterClose"] = CbNone(() => { }) });
 Check("alert: slots in order; callbacks do not break static render",
     html == "<eui-alert><span slot=\"message\">M</span><span slot=\"description\">D</span><span slot=\"action\">A</span><span slot=\"icon\">I</span></eui-alert>", html);
+html = await Render<EuiAlert>(new() { ["Message"] = "Note", ["Role"] = "", ["ReturnFocus"] = "#next" });
+Check("alert: empty role is written (no role), return-focus selector", html.Contains("role=\"\"") && html.Contains("return-focus=\"#next\""), html);
 
 // ---------- EuiCard
 html = await Render<EuiCard>(new()
@@ -158,6 +160,9 @@ Check("tabs: items JSON, enums, indicator false, panes and extra slot",
     && html.Contains("<div slot=\"general\">Requester</div><div slot=\"items\">Office chairs</div><span slot=\"extra\">Export</span></eui-tabs>"), html);
 html = await Render<EuiTabs>(new() { ["Items"] = Array.Empty<TabItem>(), ["Indicator"] = new TabsIndicator { Size = 24, Align = TabsIndicatorAlign.Start } });
 Check("tabs: indicator object", html.Contains($"indicator=\"{J("{\"size\":24,\"align\":\"start\"}")}\""), html);
+html = await Render<EuiTabs>(new() { ["Items"] = new[] { new TabItem("a", "A") { Status = TabItemStatus.Error }, new TabItem("b", "B") { Disabled = true, DisabledReason = "Auditor only" } } });
+Check("tabs: status and disabled reason",
+    html.Contains($"items=\"{J("[{\"key\":\"a\",\"label\":\"A\",\"status\":\"error\"},{\"key\":\"b\",\"label\":\"B\",\"disabled\":true,\"disabledReason\":\"Auditor only\"}]")}\""), html);
 
 // ---------- EuiDatePicker / EuiRangePicker
 html = await Render<EuiDatePicker>(new() { ["Value"] = null, ["ValueChanged"] = Cb<string?>(_ => { }), ["Name"] = "deliveryDate", ["Picker"] = DatePickerMode.Month, ["AllowClear"] = false, ["Status"] = FieldStatus.Error, ["Variant"] = FieldVariant.Filled, ["Required"] = true });

@@ -1,12 +1,13 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { ChevronDown, ChevronRight } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
-import { ChartParts, ChartTooltip, DataTable, useWidth } from './ChartFrame.tsx';
+import Button from '../Button/Button.tsx';
+import { ChartParts, ChartTooltip, DataTable, useChartLocale, useWidth } from './ChartFrame.tsx';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { colorAt, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
-import { SCALE_PX, dayDate, dayNumber, dependencyPath, ganttRows, headerCells, normalizeTasks, timeRange } from '@klaveriuzent/essential-ui-core/Chart/ganttUtils.js';
+import { SCALE_PX, dayDate, dayNumber, dependencyPath, ganttRows, ganttTaskText, headerCells, isLate, normalizeTasks, timeRange } from '@klaveriuzent/essential-ui-core/Chart/ganttUtils.js';
 import type { ChartPartName, ChartTooltipRow } from './ChartFrame.tsx';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
@@ -62,7 +63,15 @@ export interface GanttProps<T extends GanttTask = GanttTask> extends Omit<HTMLAt
   listWidth?: number;
   /** When a task bar or name is clicked (or Enter) */
   onTaskClick?: { f(task: GanttTaskData<T>): void }['f'];
-  /** Texts: task, day, week, month, today, start, end, duration(n), progress, milestone, after, zoom, expand, collapse */
+  /** Show a loading state: a row-shaped placeholder while there are no tasks yet, else the chart dimmed. @default false */
+  loading?: boolean;
+  /** Loading failed: shows this message (true: the built-in text) and a reload button (with onRetry) in place of the chart */
+  error?: ReactNode;
+  /** Called by the reload button of the error state */
+  onRetry?: () => void;
+  /** Text of the empty state (no tasks). @default locale.empty */
+  emptyText?: ReactNode;
+  /** Texts: task, day, week, month, today, start, end, duration(n), progress, milestone, after, zoom, expand, collapse, group, durationLabel, taskCount(n), expandedState, collapsedState, late, lateCount(n), hiddenIn(group), todayIs(date), scrollToday, empty, loading */
   locale?: ComponentLocaleProp<'Gantt'>;
   /** Name for screen readers; up / down arrows move between tasks, left / right fold groups */
   'aria-label'?: string;
@@ -86,6 +95,18 @@ const DEFAULT_LOCALE = {
   zoom: 'Zoom',
   expand: 'Expand',
   collapse: 'Collapse',
+  group: 'Group',
+  durationLabel: 'Duration',
+  taskCount: (n: number) => `${n} ${n === 1 ? 'task' : 'tasks'}`,
+  expandedState: 'expanded',
+  collapsedState: 'collapsed',
+  late: 'Late',
+  lateCount: (n: number) => `${n} late`,
+  hiddenIn: (group: string) => `hidden in group ${group}`,
+  todayIs: (date: string) => `Today, ${date}`,
+  scrollToday: 'Scroll to today',
+  empty: 'No tasks to show yet.',
+  loading: 'Loading tasks…',
 };
 
 const HEADER = 44; // two header rows of 22px
@@ -118,8 +139,12 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
   zoomControl = true,
   today: todayProp,
   rowHeight = 36,
-  listWidth = 220,
+  listWidth: listWidthProp = 220,
   onTaskClick,
+  loading = false,
+  error,
+  onRetry,
+  emptyText,
   locale: localeProp,
   className,
   style,
@@ -132,6 +157,8 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
   const slot = slots<GanttPart | ChartPartName>('chart', { className, style, classNames, styles });
   const { ChevronDown, ChevronRight } = useIcons(ICONS);
   const locale = useComponentLocale('Gantt', DEFAULT_LOCALE, localeProp);
+  const chartLocale = useChartLocale();
+  const uid = useId().replace(/[^\w-]/g, '');
   const { lang } = useFormatLocale();
   const [innerScale, setInnerScale] = useState<GanttScale>(defaultScale);
   const scale = scaleProp ?? innerScale;
@@ -159,16 +186,55 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
     return m;
   }, [rows]);
   const byId = useMemo(() => new Map(list.map((t) => [t.id, t])), [list]);
+  // the row of a task, or of the collapsed group it hides in
+  const shownRowOf = (id: GanttTaskDays['id']) => {
+    const r = rowOf.get(id);
+    if (r != null) return r;
+    const g = byId.get(id)?.group;
+    return g == null ? undefined : rows.findIndex((x) => x.type === 'group' && x.name === String(g));
+  };
 
   const [rootRef, rootW] = useWidth();
+  // narrow screens: the task list takes at most 40% of the width (never less than 96px)
+  const listWidth = rootW > 0 ? Math.min(listWidthProp, Math.max(96, Math.round(rootW * 0.4))) : listWidthProp;
   // the timeline fills the pane when the range is shorter than the space
   const svgW = Math.max(timelineW, rootW - listWidth - 1);
   const paneRef = useRef<HTMLDivElement>(null);
   const [scrollLeft, setScrollLeft] = useState(0);
   const [hover, setHover] = useState<number | null>(null); // row index
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null); // { x, y } relative to the root, for the tooltip
+  const [byKey, setByKey] = useState(false); // the active row was reached by keyboard (shows the focus marker)
+  const [message, setMessage] = useState(''); // polite live text: the row reached by keyboard
 
   const fmtDate = (day: number, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }) => new Intl.DateTimeFormat(lang ?? 'en-US', { timeZone: 'UTC', ...opts }).format(dayDate(day));
+
+  const lower = (text: string) => {
+    try {
+      return text.toLocaleLowerCase(lang || undefined);
+    } catch {
+      return text.toLowerCase();
+    }
+  };
+  // what a screen reader hears for a row reached by keyboard
+  const rowText = (r: (typeof rows)[number], open?: boolean): string => {
+    if (r.type === 'task') {
+      return ganttTaskText(r.task, {
+        locale,
+        date: (d) => fmtDate(d),
+        today,
+        lang,
+        dependency: (id) => {
+          const p = byId.get(id);
+          if (!p) return null;
+          return { name: p.name, hiddenIn: !rowOf.has(id) && p.group != null ? String(p.group) : null };
+        },
+      });
+    }
+    const parts = [r.name, `${lower(locale.group)}, ${locale.taskCount(r.count)}`, `${lower(locale.start)} ${fmtDate(r.s)}`, `${lower(locale.end)} ${fmtDate(r.e - 1)}`];
+    if (r.progress != null) parts.push(`${lower(locale.progress)} ${Math.round(r.progress * 100)}%`);
+    parts.push((open ?? r.open) ? locale.expandedState : locale.collapsedState);
+    return parts.join(', ');
+  };
 
   // start the view at today (or the first task), a little before it
   const scrollTo = (day: number, smooth = false) => {
@@ -193,7 +259,6 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
     });
 
   // ---- tooltip for the hovered / focused row
-  const toolbarH = zoomControl ? 40 : 0;
   const row = hover != null ? rows[hover] : null;
   let tip: { x: number; y: number; title: ReactNode; rows: ChartTooltipRow[] } | null = null;
   if (row && hover != null) {
@@ -214,7 +279,7 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
     }
     tip = {
       x: pointer?.x ?? Math.min(rootW - 8, Math.max(listWidth, barEnd)),
-      y: toolbarH + HEADER + hover * rowHeight + rowHeight / 2,
+      y: HEADER + hover * rowHeight + rowHeight / 2,
       title: row.type === 'task' ? row.task.name : row.name,
       rows: rowsOut,
     };
@@ -226,13 +291,20 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
       const next = Math.min(rows.length - 1, Math.max(0, (hover ?? -1) + (e.key === 'ArrowDown' ? 1 : -1)));
       setHover(next);
       setPointer(null);
+      setByKey(true);
       const r = rows[next];
+      setMessage(rowText(r));
       scrollTo(r.type === 'task' ? r.task.s : r.s, true);
     } else if ((e.key === 'Enter' || e.key === ' ') && row) {
-      if (row.type === 'group') toggleGroup(row.name);
-      else onTaskClick?.(row.task);
+      if (row.type === 'group') {
+        toggleGroup(row.name);
+        setMessage(rowText(row, !row.open));
+      } else onTaskClick?.(row.task);
     } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && row?.type === 'group') {
-      if ((e.key === 'ArrowLeft') === row.open) toggleGroup(row.name);
+      if ((e.key === 'ArrowLeft') === row.open) {
+        toggleGroup(row.name);
+        setMessage(rowText(row, !row.open));
+      }
     } else if (e.key === 'Escape') setHover(null);
     else return;
     e.preventDefault();
@@ -257,6 +329,47 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
     scale === 'day' ? fmtDate(c.from, { day: 'numeric' }) : scale === 'week' ? fmtDate(c.from, { day: 'numeric', month: 'short' }) : fmtDate(c.from, { month: 'short' });
   const topLabel = (c: GanttHeaderCell) => (scale === 'month' ? fmtDate(c.from, { year: 'numeric' }) : fmtDate(c.from, { month: 'long', year: 'numeric' }));
 
+  const failed = error != null && error !== false;
+  const empty = !list.length;
+  const lateCount = useMemo(() => list.filter((t) => isLate(t, today)).length, [list, today]);
+  const todayText = today != null ? [locale.todayIs(fmtDate(today)), lateCount ? locale.lateCount(lateCount) : ''].filter(Boolean).join(' · ') : '';
+  const zoomLabelId = `gantt-zoom${uid}`;
+  // the polite live region: the state (error, loading, empty) or the row reached by keyboard
+  const live: ReactNode = failed ? (error === true ? chartLocale.error : error) : loading ? locale.loading : empty ? (emptyText ?? locale.empty) : message;
+  const stateH = HEADER + Math.max(4, rows.length) * rowHeight;
+
+  let state: ReactNode = null;
+  if (failed) {
+    state = (
+      <div className="flex flex-col items-center justify-center gap-3 p-4 text-center text-sm" style={{ minHeight: stateH }}>
+        <p className="text-ink/80 dark:text-ink-dark/80">{error === true ? chartLocale.error : error}</p>
+        {onRetry && (
+          <Button size="small" onClick={onRetry}>
+            {chartLocale.retry}
+          </Button>
+        )}
+      </div>
+    );
+  } else if (empty && loading) {
+    // row-shaped placeholder the size of the chart (decorative; the live region says it loads)
+    state = (
+      <div aria-hidden="true" data-chart-skeleton="" className="flex flex-col gap-3 px-3" style={{ minHeight: stateH, paddingTop: HEADER }}>
+        {[60, 45, 75, 35, 55].map((w, i) => (
+          <div key={i} className="flex items-center gap-3" style={{ height: rowHeight - 12 }}>
+            <div className="h-3 shrink-0 rounded bg-ink/8 motion-safe:animate-pulse dark:bg-ink-dark/12" style={{ width: listWidth - 40 }} />
+            <div className="h-4 rounded bg-ink/8 motion-safe:animate-pulse dark:bg-ink-dark/12" style={{ width: `${w}%`, marginLeft: `${(i * 7) % 30}%` }} />
+          </div>
+        ))}
+      </div>
+    );
+  } else if (empty) {
+    state = (
+      <div className="flex items-center justify-center p-4 text-center text-sm text-ink/70 dark:text-ink-dark/70" style={{ minHeight: stateH }}>
+        {emptyText ?? locale.empty}
+      </div>
+    );
+  }
+
   return (
     <ChartParts.Provider value={slot}>
     <div
@@ -265,8 +378,9 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
       role="group"
       aria-label={ariaLabel}
       aria-roledescription="chart"
-      tabIndex={0}
-      onKeyDown={onKeyDown}
+      aria-busy={loading || undefined}
+      tabIndex={state ? undefined : 0}
+      onKeyDown={state ? undefined : onKeyDown}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setHover(null)}
       onPointerLeave={() => {
         setHover(null);
@@ -277,23 +391,37 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
         'relative overflow-hidden rounded-lg border border-line bg-surface text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark'
       )}
     >
-      {zoomControl && (
-        <div {...slot('toolbar', 'flex h-10 items-center gap-2 border-b border-line px-3 dark:border-line-dark')}>
-          <span className="text-xs text-ink/65 dark:text-ink-dark/65">{locale.zoom}</span>
-          <div className="inline-flex rounded-md bg-black/[0.05] p-0.5 dark:bg-white/[0.07]">{(['day', 'week', 'month'] as const).map(zoomButton)}</div>
+      {zoomControl && !state && (
+        <div {...slot('toolbar', 'flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-1 dark:border-line-dark')}>
+          <span id={zoomLabelId} className="text-xs text-ink/65 dark:text-ink-dark/65">
+            {locale.zoom}
+          </span>
+          <div role="group" aria-labelledby={zoomLabelId} className="inline-flex rounded-md bg-black/[0.05] p-0.5 dark:bg-white/[0.07]">
+            {(['day', 'week', 'month'] as const).map(zoomButton)}
+          </div>
+          {today != null && (
+            <span data-gantt-today="" className="ml-auto text-xs text-ink/70 dark:text-ink-dark/70">
+              {locale.todayIs(fmtDate(today))}
+              {lateCount > 0 && <span className="font-medium text-danger dark:text-danger-light"> · {locale.lateCount(lateCount)}</span>}
+            </span>
+          )}
           {today != null && (
             <button
               type="button"
+              aria-label={locale.scrollToday}
+              title={locale.scrollToday}
               onClick={() => scrollTo(today, true)}
-              className="ml-auto cursor-pointer rounded-md border border-line px-2.5 py-1 text-xs font-medium hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary dark:border-line-dark dark:hover:text-primary-light"
+              className="cursor-pointer rounded-md border border-line px-2.5 py-1 text-xs font-medium hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary dark:border-line-dark dark:hover:text-primary-light"
             >
               {locale.today}
             </button>
           )}
         </div>
       )}
+      {!zoomControl && !state && todayText && <p className="sr-only">{todayText}</p>}
 
-      <div className="flex">
+      {state ?? (
+      <div className={cx('relative flex', loading && 'opacity-60')}>
         {/* task list */}
         <div {...slot('list', 'shrink-0 border-r border-line dark:border-line-dark', { width: listWidth })}>
           <div className="flex items-end border-b border-line bg-page px-3 pb-1.5 text-xs font-medium text-ink/65 dark:border-line-dark dark:bg-page-dark dark:text-ink-dark/65" style={{ height: HEADER }}>
@@ -302,22 +430,29 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
           {rows.map((r, i) => {
             const isGroup = r.type === 'group';
             const name = isGroup ? r.name : r.task.name;
+            const late = !isGroup && isLate(r.task, today);
+            const active = hover === i;
             return (
               <div
                 key={isGroup ? `g:${r.name}` : `t:${r.task.id}`}
+                data-gantt-row=""
+                data-active={active && byKey ? 'keyboard' : active ? '' : undefined}
                 onPointerEnter={() => {
                   setHover(i);
                   setPointer(null);
+                  setByKey(false);
                 }}
                 onClick={() => (isGroup ? toggleGroup(r.name) : onTaskClick?.(r.task))}
                 className={cx(
-                  'flex cursor-pointer items-center gap-1.5 border-b border-line/60 px-3 text-sm dark:border-line-dark/60',
-                  hover === i && 'bg-ink/5 dark:bg-ink-dark/10',
+                  'relative flex cursor-pointer items-center gap-1.5 border-b border-line/60 px-3 text-sm dark:border-line-dark/60',
+                  active && (byKey ? 'bg-primary/10 dark:bg-primary/20' : 'bg-ink/5 dark:bg-ink-dark/10'),
                   isGroup && 'font-semibold'
                 )}
                 style={{ height: rowHeight }}
                 title={name}
               >
+                {/* keyboard focus marker: a solid bar on the left, not only a tint */}
+                {active && byKey && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-primary" />}
                 {isGroup ? (
                   <button
                     type="button"
@@ -340,16 +475,21 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
                 {!isGroup && r.task.progress != null && (
                   <span className="shrink-0 text-xs text-ink/65 tabular-nums dark:text-ink-dark/65">{Math.round(r.task.progress * 100)}%</span>
                 )}
+                {late && (
+                  <span data-gantt-late="" className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-danger dark:text-danger-light">
+                    <span aria-hidden="true">!</span>
+                    {locale.late}
+                  </span>
+                )}
               </div>
             );
           })}
         </div>
-
         {/* timeline */}
         <div ref={paneRef} {...slot('plot', 'min-w-0 flex-1 overflow-x-auto')} onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}>
           <svg width={svgW} height={HEADER + bodyH} className="block" aria-hidden="true">
             <defs>
-              <marker id="gantt-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <marker id={`gantt-arrow${uid}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0 0L8 4L0 8Z" className="fill-ink/45 dark:fill-ink-dark/50" />
               </marker>
             </defs>
@@ -388,8 +528,11 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
                 y={HEADER + i * rowHeight}
                 width={svgW}
                 height={rowHeight}
-                className={hover === i ? 'fill-ink/5 dark:fill-ink-dark/10' : 'fill-transparent'}
-                onPointerEnter={() => setHover(i)}
+                className={hover === i ? (byKey ? 'fill-primary/10 dark:fill-primary/20' : 'fill-ink/5 dark:fill-ink-dark/10') : 'fill-transparent'}
+                onPointerEnter={() => {
+                  setHover(i);
+                  setByKey(false);
+                }}
               />
             ))}
 
@@ -406,14 +549,15 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
               {list.flatMap((t) =>
                 (t.dependencies ?? []).map((dep) => {
                   const p = byId.get(dep);
-                  const ri = rowOf.get(t.id);
-                  const pi = rowOf.get(dep);
-                  if (!p || ri == null || pi == null) return null;
+                  // a task in a collapsed group: the arrow ends at its group's summary row
+                  const ri = shownRowOf(t.id);
+                  const pi = shownRowOf(dep);
+                  if (!p || ri == null || pi == null || ri < 0 || pi < 0 || ri === pi) return null;
                   const x1 = xOf(p.milestone ? p.s : p.e) + (p.milestone ? px / 2 + 6 : 0);
                   const x2 = xOf(t.s) + (t.milestone ? px / 2 - 6 : 0);
                   const y1 = HEADER + pi * rowHeight + rowHeight / 2;
                   const y2 = HEADER + ri * rowHeight + rowHeight / 2;
-                  return <path key={`${dep}>${t.id}`} d={dependencyPath(x1, y1, x2, y2, rowHeight)} markerEnd="url(#gantt-arrow)" />;
+                  return <path key={`${dep}>${t.id}`} d={dependencyPath(x1, y1, x2, y2, rowHeight)} markerEnd={`url(#gantt-arrow${uid})`} />;
                 })
               )}
             </g>
@@ -434,11 +578,12 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
               }
               const t = r.task;
               const c = colorOf(t);
+              const late = isLate(t, today);
               if (t.milestone) {
                 const mx = xOf(t.s) + px / 2;
                 return (
                   <g key={`tb${t.id}`} onClick={() => onTaskClick?.(t)} className="cursor-pointer" onPointerEnter={() => setHover(i)}>
-                    <rect x={mx - 6} y={yMid - 6} width={12} height={12} rx={2} transform={`rotate(45 ${mx} ${yMid})`} style={{ fill: c }} className="stroke-surface dark:stroke-surface-dark" strokeWidth={2} />
+                    <rect x={mx - 6} y={yMid - 6} width={12} height={12} rx={2} transform={`rotate(45 ${mx} ${yMid})`} style={{ fill: c }} className={late ? 'stroke-danger' : 'stroke-surface dark:stroke-surface-dark'} strokeWidth={2} />
                   </g>
                 );
               }
@@ -448,22 +593,48 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
               const done = t.progress != null ? w * t.progress : w;
               return (
                 <g key={`tb${t.id}`} onClick={() => onTaskClick?.(t)} className="cursor-pointer" onPointerEnter={() => setHover(i)}>
-                  <rect x={x + 1} y={yMid - barH / 2} width={w} height={barH} rx={4} style={{ fill: c }} fillOpacity={t.progress != null ? 0.3 : 1} />
+                  {/* the unfinished part keeps a solid outline, so the bar's length shows without relying on the faint fill */}
+                  <rect
+                    x={x + 1.5}
+                    y={yMid - barH / 2 + 0.5}
+                    width={Math.max(2, w - 1)}
+                    height={barH - 1}
+                    rx={4}
+                    style={{ fill: c, stroke: c }}
+                    fillOpacity={t.progress != null ? 0.3 : 1}
+                    strokeWidth={t.progress != null ? 1 : 0}
+                  />
                   {t.progress != null && done > 0 && <rect x={x + 1} y={yMid - barH / 2} width={done} height={barH} rx={4} style={{ fill: c }} />}
+                  {/* late: a dashed red frame, besides the "Late" text in the list and the table */}
+                  {late && <rect x={x - 1} y={yMid - barH / 2 - 2} width={w + 4} height={barH + 4} rx={5} fill="none" strokeWidth={1.5} strokeDasharray="4 2" className="stroke-danger" />}
                 </g>
               );
             })}
           </svg>
         </div>
+
+        {tip && <ChartTooltip {...tip} width={rootW} height={HEADER + bodyH} />}
       </div>
+      )}
 
-      {tip && <ChartTooltip {...tip} width={rootW} height={toolbarH + HEADER + bodyH} />}
-
-      <DataTable
-        caption={ariaLabel}
-        head={[locale.task, locale.start, locale.end, locale.progress]}
-        rows={list.map((t) => [t.name, fmtDate(t.s), t.milestone ? '' : fmtDate(t.e - 1), t.progress != null ? `${Math.round(t.progress * 100)}%` : ''])}
-      />
+      {!state && (
+        <DataTable
+          caption={ariaLabel}
+          head={[locale.task, locale.group, locale.start, locale.end, locale.durationLabel, locale.progress, locale.after]}
+          rows={list.map((t) => [
+            t.name,
+            t.group != null ? String(t.group) : '',
+            fmtDate(t.s),
+            t.milestone ? locale.milestone : fmtDate(t.e - 1),
+            t.milestone ? locale.milestone : locale.duration(t.days),
+            [t.progress != null ? `${Math.round(t.progress * 100)}%` : '', isLate(t, today) ? locale.late : ''].filter(Boolean).join(', '),
+            (t.dependencies ?? []).map((id) => byId.get(id)?.name ?? String(id)).join(', '),
+          ])}
+        />
+      )}
+      <div aria-live="polite" aria-atomic="true" className="sr-only">
+        {live}
+      </div>
     </div>
     </ChartParts.Provider>
   );

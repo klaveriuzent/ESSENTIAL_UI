@@ -9,7 +9,9 @@
  * Props: title (text; taken off the host so the browser shows no tooltip), variant, color, bordered,
  * size, loading, hoverable, tools (JSON array of 'collapse' | 'maximize' | 'reload' | 'close'),
  * collapsed (controlled: the card shows this value and only reports clicks), default-collapsed,
- * tool-labels (JSON, the screen reader names of the tool buttons).
+ * tool-labels (JSON, the screen reader names of the tool buttons and the loading / reload error texts),
+ * heading-level (1-6, default 3: the title is announced as a heading of that level; 0 = not a heading),
+ * href / target (the whole card is a link: the title link stretches over the card).
  * Slots: the children are the body; slot="title" (instead of the title attribute), slot="extra" (right
  * of the header). Actions: every child with slot="actions" becomes one cell of the bottom action bar,
  * in order (write slot="actions" on each action, not on a wrapper around them).
@@ -19,16 +21,19 @@
  *   `reload`    detail { waitUntil(promise) }: the reload tool was pressed (onReload). Pass a promise
  *               to waitUntil and the card shows its loading placeholder until the promise settles:
  *               card.addEventListener('reload', (e) => e.detail.waitUntil(fetchRows()))
+ *               A rejected promise shows an error message with a retry button.
  *   `close`     detail { event }, cancelable: preventDefault() keeps the card (onClose); otherwise the
- *               card renders nothing from then on.
+ *               card renders nothing from then on and the focus moves to the next element on the page.
  * The maximize tool fills the window like a dialog (role="dialog", focus kept inside, page scroll
- * locked); Esc or a click on the backdrop restores it.
+ * locked, named by the title); Esc or a click on the backdrop restores it.
  */
 import {
   CARD_PARTS,
   cardActionsClass,
   cardBodyClass,
+  cardFocusAway,
   cardHeaderClass,
+  cardHeadingLevel,
   cardRootLook,
   cardTitleClass,
   cardToolsClass,
@@ -51,6 +56,8 @@ export interface CardCollapseDetail {
 export interface CardReloadDetail {
   waitUntil(promise: PromiseLike<unknown>): void;
 }
+
+let cardSeq = 0;
 
 /** A tool button of the header. */
 type CardTool = 'collapse' | 'maximize' | 'reload' | 'close';
@@ -79,6 +86,9 @@ export class EuiCard extends EuiElement {
   } satisfies EventDefs;
   static override props = {
     title: { type: 'string', consume: true },
+    headingLevel: { type: 'number', attribute: 'heading-level', default: 3 },
+    href: { type: 'string' },
+    target: { type: 'string' },
     variant: { type: 'string', tsType: "'elevated' | 'outlined' | 'borderless' | 'filled' | 'accent'" },
     color: { type: 'string', default: 'primary' },
     bordered: { type: 'boolean' },
@@ -91,11 +101,15 @@ export class EuiCard extends EuiElement {
     toolLabels: {
       type: 'json',
       attribute: 'tool-labels',
-      tsType: '{ collapse?: string; expand?: string; maximize?: string; restore?: string; reload?: string; close?: string }',
+      tsType:
+        '{ collapse?: string; expand?: string; maximize?: string; restore?: string; reload?: string; close?: string; loading?: string; reloadFailed?: string; retry?: string }',
     },
   } satisfies PropDefs;
 
   // Props (accessors made by define(); see button.ts). title is an HTMLElement member: not declared.
+  declare headingLevel: number;
+  declare href: string | undefined;
+  declare target: string | undefined;
   declare variant: 'elevated' | 'outlined' | 'borderless' | 'filled' | 'accent' | undefined;
   declare color: string;
   declare bordered: boolean | undefined;
@@ -105,7 +119,9 @@ export class EuiCard extends EuiElement {
   declare tools: Array<'collapse' | 'maximize' | 'reload' | 'close'> | undefined;
   declare collapsed: boolean | undefined;
   declare defaultCollapsed: boolean;
-  declare toolLabels: { collapse?: string; expand?: string; maximize?: string; restore?: string; reload?: string; close?: string } | undefined;
+  declare toolLabels:
+    | { collapse?: string; expand?: string; maximize?: string; restore?: string; reload?: string; close?: string; loading?: string; reloadFailed?: string; retry?: string }
+    | undefined;
 
   // Internal state (`declare`: set in the constructor or on the first render)
   /** collapsed state while `collapsed` is not set */
@@ -114,6 +130,10 @@ export class EuiCard extends EuiElement {
   /** reload promises still running */
   declare _reloading: number;
   declare _closed: boolean;
+  /** the last reload promise was rejected */
+  declare _failed: boolean;
+  /** id base of the title and body */
+  declare _uid: string;
   /** action nodes in order, and the internal slot name / cell of each */
   declare _actionOrder: Node[];
   declare _actionIds: WeakMap<Node, string>;
@@ -128,6 +148,11 @@ export class EuiCard extends EuiElement {
   declare _header: HTMLDivElement;
   declare _title: HTMLDivElement;
   declare _titleText: Text;
+  /** the title as a link stretched over the card (href) */
+  declare _titleLink: HTMLAnchorElement;
+  declare _loadingText: HTMLSpanElement;
+  declare _error: HTMLDivElement;
+  declare _errorText: HTMLSpanElement;
   declare _extra: HTMLDivElement;
   declare _tools: HTMLSpanElement;
   declare _body: HTMLDivElement;
@@ -140,6 +165,8 @@ export class EuiCard extends EuiElement {
     this._maximized = false;
     this._reloading = 0;
     this._closed = false;
+    this._failed = false;
+    this._uid = `eui-card-${++cardSeq}`;
     this._actionOrder = [];
     this._actionIds = new WeakMap();
     this._actionCells = new Map();
@@ -242,6 +269,10 @@ export class EuiCard extends EuiElement {
   }
 
   _reload(): void {
+    if (this._failed) {
+      this._failed = false;
+      this.requestUpdate();
+    }
     const waits: PromiseLike<unknown>[] = [];
     this.emit('reload', {
       waitUntil: (promise: PromiseLike<unknown>) => {
@@ -250,17 +281,24 @@ export class EuiCard extends EuiElement {
     });
     for (const w of waits) {
       this._reloading++;
-      const done = () => {
+      const done = (ok: boolean) => {
         this._reloading--;
-        this.requestUpdate();
+        if (!ok) this._failed = true;
+        if (this.isConnected) this.requestUpdate();
       };
-      Promise.resolve(w).then(done, done);
+      Promise.resolve(w).then(
+        () => done(true),
+        () => done(false)
+      );
     }
     if (waits.length) this.requestUpdate();
   }
 
   _close(e: Event): void {
     if (!this.emit('close', { event: e } satisfies CloseDetail, { cancelable: true })) return;
+    // keyboard users keep their place: the focus moves to the next element on the page
+    const root = this._root;
+    if (root && root.contains(document.activeElement)) cardFocusAway(root);
     this._closed = true;
     this._restore();
     this.requestUpdate();
@@ -290,11 +328,22 @@ export class EuiCard extends EuiElement {
       this._header = h('div');
       this._title = h('div');
       this._titleText = this.mark(document.createTextNode(''));
+      this._titleLink = this.mark(h('a', { className: CARD_PARTS.titleLink }));
+      this._loadingText = h('span', { className: CARD_PARTS.srOnly });
+      this._errorText = h('span');
+      this._error = this.mark(
+        h('div', { attrs: { role: 'alert' } }, [
+          this._errorText,
+          h('button', { attrs: { type: 'button' }, className: CARD_PARTS.retry, on: { click: () => this._reload() } }),
+        ])
+      );
       this._extra = h('div');
       // parts placed next to slotted content are marked, so they are not taken for content
       this._tools = this.mark(h('span'));
       this._body = h('div');
-      this._skeleton = this.mark(h('div', { className: CARD_PARTS.skeleton, attrs: { 'aria-busy': 'true' } }, CARD_PARTS.skeletonLines.map((line) => h('div', { className: line }))));
+      this._skeleton = this.mark(
+        h('div', { className: CARD_PARTS.skeleton }, [this._loadingText, ...CARD_PARTS.skeletonLines.map((line) => h('div', { className: line, attrs: { 'aria-hidden': 'true' } }))])
+      );
       this._actionsBar = h('ul');
       this.own(this._root);
       this.slotTarget('title', this._title);
@@ -316,13 +365,23 @@ export class EuiCard extends EuiElement {
     const variant = cardVariant(p.variant, p.bordered);
     const filled = variant === 'filled';
     const rootUser = cx(p.classNames?.root, p.className);
+    const clickable = !!p.href;
+    const titleId = `${this._uid}-title`;
+    const bodyId = `${this._uid}-body`;
 
     // backdrop and root
     if (maximized) this.own(this._backdrop, this._root);
     else this.drop(this._backdrop);
-    const look = cardRootLook({ variant, color: p.color, hoverable: p.hoverable, maximized, rootUser });
+    const look = cardRootLook({ variant, color: p.color, hoverable: p.hoverable, clickable, maximized, rootUser });
     this.applyPart(this._root, part('root', look.className, look.style));
-    setAttrs(this._root, { role: maximized ? 'dialog' : null, 'aria-modal': maximized ? 'true' : null, tabindex: maximized ? '-1' : null });
+    const slottedTitle = this.hasSlotted('title');
+    const hasTitle = slottedTitle || !!p.title;
+    setAttrs(this._root, {
+      role: maximized ? 'dialog' : null,
+      'aria-modal': maximized ? 'true' : null,
+      'aria-labelledby': maximized && hasTitle ? titleId : null,
+      tabindex: maximized ? '-1' : null,
+    });
 
     // header: title, extra and tools
     const tools = (Array.isArray(p.tools) ? p.tools : ([] as CardTool[])).filter((t) => Object.hasOwn(TOOL_ICONS, t));
@@ -336,21 +395,36 @@ export class EuiCard extends EuiElement {
         b.dataset.state = key;
         b.replaceChildren(svgIcon(flipped ? alt : icon, { className: t === 'reload' && this._reloading > 0 ? CARD_PARTS.reloading : undefined }));
       }
-      setAttrs(b, { 'aria-label': label, title: label });
+      setAttrs(b, {
+        'aria-label': label,
+        title: label,
+        // the tool names its card too ("Close, Orders this week")
+        'aria-describedby': hasTitle ? titleId : null,
+        'aria-expanded': t === 'collapse' ? String(open) : null,
+        'aria-controls': t === 'collapse' && open ? bodyId : null,
+      });
+      if (t === 'close') b.classList.toggle(CARD_PARTS.closeGap, tools.indexOf(t) > 0);
     }
-    const slottedTitle = this.hasSlotted('title');
-    const hasTitle = slottedTitle || !!p.title;
     const hasExtra = this.hasSlotted('extra');
     const hasHeader = hasTitle || hasExtra || tools.length > 0;
+    // the title text sits in the stretched link when the card has an href
+    const titleBox = clickable ? this._titleLink : this._title;
+    this.slotTarget('title', titleBox);
+    if (clickable) {
+      setAttrs(this._titleLink, { href: p.href, target: p.target || null, rel: p.target === '_blank' ? 'noopener noreferrer' : null });
+      if (this._titleLink.parentNode !== this._title) this._title.prepend(this._titleLink);
+    } else this._titleLink.remove();
     this._titleText.data = slottedTitle ? '' : (p.title ?? '');
     if (slottedTitle || !p.title) this._titleText.remove();
-    else if (this._titleText.parentNode !== this._title) this._title.prepend(this._titleText);
+    else if (this._titleText.parentNode !== titleBox) titleBox.prepend(this._titleText);
+    const level = cardHeadingLevel(p.headingLevel);
     if (hasHeader) {
       this.applyPart(this._header, part('header', cardHeaderClass({ open, filled, small })));
       this.applyPart(this._title, part('title', cardTitleClass(small)));
+      setAttrs(this._title, { id: hasTitle ? titleId : null, role: hasTitle && level ? 'heading' : null, 'aria-level': hasTitle && level ? String(level) : null });
       const showExtra = hasExtra || tools.length > 0;
       if (showExtra) {
-        this.applyPart(this._extra, part('extra', CARD_PARTS.extra));
+        this.applyPart(this._extra, part('extra', cx(CARD_PARTS.extra, clickable && CARD_PARTS.aboveLink)));
         // the tools come after the extra content
         if (!tools.length) this._tools.remove();
         else if (this._extra.lastChild !== this._tools) this._extra.append(this._tools);
@@ -365,8 +439,17 @@ export class EuiCard extends EuiElement {
     // body: the content, or the loading placeholder
     if (open) {
       this.applyPart(this._body, part('body', cardBodyClass({ small, maximized })));
+      setAttrs(this._body, { id: bodyId, 'aria-busy': busy ? 'true' : null });
+      this._loadingText.textContent = labels.loading;
       if (busy) this._body.prepend(this._skeleton);
       else this._skeleton.remove();
+      // a failed reload: message and retry button above the content
+      if (this._failed && !busy) {
+        this._error.className = cx(CARD_PARTS.error, clickable && CARD_PARTS.aboveLink);
+        this._errorText.textContent = labels.reloadFailed;
+        (this._error.lastChild as HTMLButtonElement).textContent = labels.retry;
+        if (this._body.firstChild !== this._error) this._body.prepend(this._error);
+      } else this._error.remove();
     }
     // the content waits out of the page while the card is folded or loading (React unmounts it)
     this.slotTarget('default', open && !busy ? this._body : null);
@@ -381,7 +464,7 @@ export class EuiCard extends EuiElement {
       }
     }
     if (showActions) {
-      this.applyPart(this._actionsBar, part('actions', cardActionsClass(filled)));
+      this.applyPart(this._actionsBar, part('actions', cx(cardActionsClass(filled), clickable && CARD_PARTS.aboveLink)));
       const cells = actions.map((node) => {
         let cell = this._actionCells.get(node);
         if (!cell) {

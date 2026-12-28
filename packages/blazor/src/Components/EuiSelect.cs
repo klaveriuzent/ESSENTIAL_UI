@@ -129,8 +129,17 @@ public abstract class EuiSelectBase<TOption> : EuiComponentBase, IDisposable
     /// <summary>Shows a clear button.</summary>
     [Parameter] public bool AllowClear { get; set; }
 
-    /// <summary>Shows a spinner (e.g. while options load).</summary>
+    /// <summary>Shows a spinner, a "Loading…" row (read out) and aria-busy (e.g. while options load).</summary>
     [Parameter] public bool Loading { get; set; }
+
+    /// <summary>Loading the options failed: shows the built-in message with "Try again" (see <see cref="OnRetry"/>).</summary>
+    [Parameter] public bool LoadFailed { get; set; }
+
+    /// <summary>Loading the options failed: this message with "Try again" (wins over <see cref="LoadFailed"/>).</summary>
+    [Parameter] public string? LoadError { get; set; }
+
+    /// <summary>Multiple mode: tags shown before a "+n" tag that names the rest for screen readers.</summary>
+    [Parameter] public int? MaxTagCount { get; set; }
 
     /// <summary>Placeholder text.</summary>
     [Parameter] public string? Placeholder { get; set; }
@@ -180,6 +189,9 @@ public abstract class EuiSelectBase<TOption> : EuiComponentBase, IDisposable
     /// <summary>Id of the element that names the select.</summary>
     [Parameter] public string? AriaLabelledBy { get; set; }
 
+    /// <summary>Ids of the elements that describe the select (help, error).</summary>
+    [Parameter] public string? AriaDescribedBy { get; set; }
+
     /// <summary>Texts of the select.</summary>
     [Parameter] public JsonObject? Locale { get; set; }
 
@@ -192,8 +204,11 @@ public abstract class EuiSelectBase<TOption> : EuiComponentBase, IDisposable
     /// <summary>The list opened (true) or closed (false).</summary>
     [Parameter] public EventCallback<bool> OnOpenChange { get; set; }
 
+    /// <summary>"Try again" next to the load error was pressed (or Enter in the empty list).</summary>
+    [Parameter] public EventCallback OnRetry { get; set; }
+
     /// <inheritdoc />
-    protected override IEnumerable<string> OwnEvents => ["euichange", "euisearch", "euiopenchange"];
+    protected override IEnumerable<string> OwnEvents => ["euichange", "euisearch", "euiopenchange", "euiretry"];
 
     // the options of the current Options by value text: events resolve options here, never from the browser's copy
     private Dictionary<string, TOption>? _byValue;
@@ -239,6 +254,8 @@ public abstract class EuiSelectBase<TOption> : EuiComponentBase, IDisposable
         a.AddState("filter-option", FilterOption);
         a.Add("allow-clear", AllowClear);
         a.Add("loading", Loading);
+        a.Add("load-error", !string.IsNullOrEmpty(LoadError) ? LoadError : LoadFailed ? "true" : null);
+        a.Add("max-tag-count", MaxTagCount);
         a.Add("placeholder", Placeholder);
         a.Add("not-found-content", NotFoundContent);
         a.Add("list-height", ListHeight);
@@ -260,11 +277,13 @@ public abstract class EuiSelectBase<TOption> : EuiComponentBase, IDisposable
         a.Add("form", Form);
         a.Add("aria-label", AriaLabel);
         a.Add("aria-labelledby", AriaLabelledBy);
+        a.Add("aria-describedby", AriaDescribedBy);
         a.AddJson("locale", Locale);
         if (BindsValue || OnChange.HasDelegate) AddHandler(a, "euichange", HandleChange);
         if (OnSearch.HasDelegate) AddHandler(a, "euisearch", e => EuiDetail.Str(e.Detail, "value") is { } v ? OnSearch.InvokeAsync(v) : Task.CompletedTask);
         if (OnOpenChange.HasDelegate)
             AddHandler(a, "euiopenchange", e => EuiDetail.Bool(e.Detail, "open") is bool v ? OnOpenChange.InvokeAsync(v) : Task.CompletedTask);
+        if (OnRetry.HasDelegate) AddHandler(a, "euiretry", _ => OnRetry.InvokeAsync());
     }
 
     private async Task HandleChange(EuiEventArgs e)

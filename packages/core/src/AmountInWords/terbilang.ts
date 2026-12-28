@@ -91,15 +91,41 @@ function roundDigits(int: string, frac: string, precision: number): { int: strin
   return { int: digits.slice(0, cut) || '0', frac: digits.slice(cut) };
 }
 
+/**
+ * Drops thousands separators from a numeric string and returns it with '.' as the decimal point.
+ * decimal '.': only grouping that cannot be read as a decimal point ("1,000,000.50", "1.000.000", "1.250.000,50");
+ * "1.000" stays one and "1,000" stays an error. decimal ',': "1.000" is one thousand and "1,5" is one and a half.
+ */
+function normalize(s: string, decimal: '.' | ','): string {
+  const sign = /^[+-]/.test(s) ? s[0] : '';
+  const body = sign ? s.slice(1) : s;
+  const dotGroups = (b: string) => b.replace(/\./g, '').replace(',', '.');
+  if (decimal === ',') {
+    if (/^\d{1,3}(\.\d{3})+(,\d*)?$/.test(body) || /^\d*,\d*$/.test(body)) return sign + dotGroups(body);
+    return s;
+  }
+  if (/^\d{1,3}(,\d{3}){2,}(\.\d*)?$/.test(body) || /^\d{1,3}(,\d{3})+\.\d*$/.test(body)) return sign + body.replace(/,/g, '');
+  if (/^\d{1,3}(\.\d{3}){2,}(,\d*)?$/.test(body) || /^\d{1,3}(\.\d{3})+,\d*$/.test(body)) return sign + dotGroups(body);
+  return s;
+}
+
+/**
+ * True for a JavaScript number too big to hold every digit exactly (above Number.MAX_SAFE_INTEGER):
+ * its words may not match the amount meant. Pass such amounts as a string or bigint.
+ */
+export function isImpreciseAmount(value: unknown): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) > Number.MAX_SAFE_INTEGER;
+}
+
 /** number | bigint | numeric string -> { negative, int, frac } as digit strings. */
-function parse(value: unknown): { negative: boolean; int: string; frac: string } {
+function parse(value: unknown, decimal: '.' | ',' = '.'): { negative: boolean; int: string; frac: string } {
   let s: string;
   if (typeof value === 'bigint') s = value.toString();
   else if (typeof value === 'number') {
     if (!Number.isFinite(value)) throw new TypeError(`terbilang: not a finite number (${value})`);
     s = String(value);
     if (/e/i.test(s)) s = Number.isInteger(value) ? BigInt(value).toString() : value.toFixed(20);
-  } else if (typeof value === 'string') s = value.trim().replace(/_/g, '');
+  } else if (typeof value === 'string') s = normalize(value.trim().replace(/_/g, ''), decimal);
   else throw new TypeError(`terbilang: expected a number, bigint or numeric string, got ${typeof value}`);
   const m = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(s);
   if (!m || (!m[2] && !m[3])) throw new TypeError(`terbilang: not a number ("${value}")`);
@@ -125,6 +151,12 @@ export interface TerbilangOptions {
   capitalize?: TerbilangCase;
   /** Appended text, e.g. 'saja' / 'only'. */
   suffix?: string;
+  /**
+   * Decimal mark of string amounts (default '.'). With ',' strings in Indonesian format are read:
+   * "1.000.000" and "1.250.000,50". With '.' only grouping that cannot be a decimal point is accepted
+   * ("1.000.000", "1.250.000,50", "1,000,000.50"); "1.000" is one.
+   */
+  decimalSeparator?: '.' | ',';
 }
 
 const CASES: Record<TerbilangCase, (t: string) => string> = {
@@ -147,12 +179,13 @@ const CASES: Record<TerbilangCase, (t: string) => string> = {
  * @param options.precision  decimals kept (rounded half up, default 2); 0 drops them
  * @param options.capitalize  'sentence' (default), 'title', 'upper' or 'lower'
  * @param options.suffix  appended text, e.g. 'saja' / 'only'
+ * @param options.decimalSeparator  decimal mark of string amounts ('.' default, ',' reads "1.250.000,50")
  */
 export function terbilang(amount: number | bigint | string, options: TerbilangOptions = {}): string {
-  const { lang = 'id', currency = 'rupiah', fraction = 'point', centWord = 'sen', precision = 2, capitalize = 'sentence', suffix } = options;
+  const { lang = 'id', currency = 'rupiah', fraction = 'point', centWord = 'sen', precision = 2, capitalize = 'sentence', suffix, decimalSeparator = '.' } = options;
   const dict = lang === 'en' ? EN : ID;
   const p = fraction === 'cents' ? Math.min(2, precision) : Math.max(0, precision);
-  const parsed = parse(amount);
+  const parsed = parse(amount, decimalSeparator === ',' ? ',' : '.');
   let { int, frac } = roundDigits(parsed.int, parsed.frac, p);
   if (fraction === 'cents') frac = frac.padEnd(2, '0').slice(0, 2);
   frac = frac.replace(/0+$/, '');

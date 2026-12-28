@@ -10,4 +10,9 @@ export default {
   saving: 'Saving draft...',
   saved: (time: string) => `Draft saved ${time}`,
   restored: 'Draft restored',
+  savedShort: 'Draft saved',
+  failed: 'The draft cannot be saved in this browser',
+  discarded: 'Draft discarded.',
+  undo: 'Undo',
+  unsaved: 'Unsaved changes',
 } satisfies NonNullable<LocalePack['FormDraft']>;

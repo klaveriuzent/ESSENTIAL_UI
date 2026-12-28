@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from '../ConfigProvider/portal.tsx';
-import { ChevronLeft, ChevronRight, Download, Eye, Image as ImageIcon, RotateCcw, X, createIcon } from '../../lib/icons.tsx';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Eye, Image as ImageIcon, RotateCcw, X, createIcon } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { useOverlay, usePresence } from '../../lib/overlay.ts';
-import { clampOffset, rotatedSize, stepIndex, stepScale, transformOf, zoomAt } from '@klaveriuzent/essential-ui-core/Image/imageUtils.js';
+import { clampOffset, panOffset, rotatedSize, stepIndex, stepScale, transformOf, zoomAt } from '@klaveriuzent/essential-ui-core/Image/imageUtils.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import type { PartClassNames, PartProps, PartStyles, Slot } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocale, ComponentLocaleProp } from '../ConfigProvider/context.ts';
@@ -29,6 +29,8 @@ export interface ImagePreviewConfig {
   download?: boolean;
   /** Own content of the hover layer (default an eye icon and "Preview") */
   mask?: ReactNode;
+  /** Name of the preview button and the preview image when alt is empty ("" marks a decorative image, which gets no preview unless preview is set on purpose) */
+  label?: string;
 }
 
 /** Preview settings of an Image.PreviewGroup. */
@@ -60,8 +62,8 @@ export interface ImageProps
     PartProps<ImagePart> {
   /** Image address */
   src?: string;
-  /** Alternative text. @default '' */
-  alt?: string;
+  /** Alternative text, required: describe the picture, or pass "" for a decorative image (it then gets no preview unless preview is set on purpose) */
+  alt: string;
   /** Width of the image box */
   width?: number | string;
   /** Height of the image box */
@@ -80,7 +82,7 @@ export interface ImageProps
   className?: string;
   /** Style of the <img> (not the outer box) */
   style?: CSSProperties;
-  /** Texts: preview, dialog, close, previous, next, zoomIn, zoomOut, rotateLeft, rotateRight, flipHorizontal, flipVertical, reset, download, error, counter(i, n) */
+  /** Texts: preview, previewOf(name), dialog, close, previous, next, zoomIn, zoomOut, rotateLeft, rotateRight, flipHorizontal, flipVertical, panLeft, panRight, panUp, panDown, reset, download, error, retry, counter(i, n) */
   locale?: ComponentLocaleProp<'Image'>;
 }
 
@@ -156,7 +158,7 @@ const FlipVertical = createIcon('FlipVertical', [
 ]);
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { ChevronLeft, ChevronRight, Download, Eye, FlipHorizontal, FlipVertical, Image: ImageIcon, RotateCcw, RotateCw, X, ZoomIn, ZoomOut };
+const ICONS = { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Eye, FlipHorizontal, FlipVertical, Image: ImageIcon, RotateCcw, RotateCw, X, ZoomIn, ZoomOut };
 
 const DEFAULT_LOCALE: ComponentLocale<'Image'> = {
   preview: 'Preview',
@@ -172,9 +174,25 @@ const DEFAULT_LOCALE: ComponentLocale<'Image'> = {
   flipVertical: 'Flip vertically',
   reset: 'Reset',
   download: 'Download',
-  error: 'Image not available',
-  counter: (i, n) => `${i} / ${n}`,
+  error: 'Image failed to load',
+  retry: 'Try again',
+  counter: (i, n) => `Image ${i} of ${n}`,
+  previewOf: (name) => `View preview of ${name}`,
+  panLeft: 'Pan left',
+  panRight: 'Pan right',
+  panUp: 'Pan up',
+  panDown: 'Pan down',
 };
+
+// developer warnings, once per message per page
+const warned = new Set<string>();
+function warnOnce(message: string) {
+  if (warned.has(message) || typeof console === 'undefined') return;
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.NODE_ENV;
+  if (env === 'production') return;
+  warned.add(message);
+  console.warn(`essential-ui Image: ${message}`);
+}
 
 const START: PreviewView = { scale: 1, x: 0, y: 0, rotate: 0, flipX: false, flipY: false };
 const NO_PARTS = slots<ImagePart>('image');
@@ -184,15 +202,19 @@ const GroupContext = createContext<GroupValue | null>(null);
 
 /** Full-screen viewer: zoom (buttons, wheel, double-click), pan, rotate, flip, and prev / next for groups. */
 function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false, download = false, locale, zIndex = 1080, slot = NO_PARTS }: ImagePreviewProps) {
-  const { ChevronLeft, ChevronRight, Download, FlipHorizontal, FlipVertical, RotateCcw, RotateCw, X, ZoomIn, ZoomOut } = useIcons(ICONS);
+  const { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, FlipHorizontal, FlipVertical, RotateCcw, RotateCw, X, ZoomIn, ZoomOut } = useIcons(ICONS);
   const { mounted, visible } = usePresence(open);
   const panelRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const prevRef = useRef<HTMLButtonElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState(START);
   const viewRef = useRef(view);
   viewRef.current = view;
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [drag, setDrag] = useState<{ x: number; y: number; ox: number; oy: number; moved: boolean; onImage: boolean } | null>(null);
   useOverlay(open, { onEscape: onClose, panelRef });
 
@@ -203,6 +225,7 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
   useEffect(() => {
     setView(START);
     setLoaded(false);
+    setFailed(false);
   }, [index, open]);
 
   /** View with the offset kept on screen for its scale and rotation. */
@@ -223,7 +246,27 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
 
   const zoom = (direction: number, point?: { x: number; y: number }) => setView((v) => clamp({ ...v, ...zoomAt(v, stepScale(v.scale, direction), point) }));
   const rotate = (deg: number) => setView((v) => clamp({ ...v, rotate: v.rotate + deg }));
-  const go = (step: number) => onIndexChange?.(stepIndex(index, step, count, loop));
+  const go = (step: number) => {
+    const next = stepIndex(index, step, count, loop);
+    // the side button at the end gets disabled: keep the focus in the dialog on the other one
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    if (!loop && next === 0 && active === prevRef.current) nextRef.current?.focus();
+    if (!loop && next === count - 1 && active === nextRef.current) prevRef.current?.focus();
+    onIndexChange?.(next);
+  };
+  /** One pan step (10% of the stage) without dragging: keyboard arrows and the pan buttons. */
+  const pan = (dx: number, dy: number) => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    setView((v) => clamp({ ...v, ...panOffset(v, dx, dy, { width: stage.clientWidth, height: stage.clientHeight }) }));
+  };
+
+  // a focused control that disappears (pan buttons after zooming out, retry) must not drop the focus to the page
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return;
+    const panel = panelRef.current;
+    if (panel && (document.activeElement === document.body || document.activeElement === null)) panel.focus();
+  }, [open, view.scale, index, failed]);
 
   // the wheel listener must not be passive, so it can stop the page from scrolling
   useEffect(() => {
@@ -241,15 +284,22 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if ((e.target as Element).closest?.('input, textarea')) return;
+    // zoomed in: the arrows pan; PageUp / PageDown (and the arrows when not zoomed) step through a group
+    const panning = viewRef.current.scale > 1;
     const keys: Record<string, () => void> = {
-      ArrowLeft: () => go(-1),
-      ArrowRight: () => go(1),
+      ArrowLeft: () => (panning ? pan(-1, 0) : go(-1)),
+      ArrowRight: () => (panning ? pan(1, 0) : go(1)),
+      ArrowUp: () => pan(0, -1),
+      ArrowDown: () => pan(0, 1),
+      PageUp: () => go(-1),
+      PageDown: () => go(1),
       '+': () => zoom(1),
       '=': () => zoom(1),
       '-': () => zoom(-1),
       0: () => setView(START),
     };
-    if (count < 2 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+    if (!panning && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;
+    if (count < 2 && (e.key === 'PageUp' || e.key === 'PageDown' || (!panning && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')))) return;
     if (!keys[e.key]) return;
     e.preventDefault();
     keys[e.key]();
@@ -278,12 +328,12 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
   if (!mounted || !item || typeof document === 'undefined') return null; // server render: portal needs document.body
 
   const toolButton =
-    'flex size-9 cursor-pointer items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent [&_svg]:size-[18px]';
+    'flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent aria-disabled:cursor-not-allowed aria-disabled:opacity-35 aria-disabled:hover:bg-transparent [&_svg]:size-[18px]';
   const sideButton =
     'absolute top-1/2 z-10 flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-0 [&_svg]:size-6';
   const zoomed = view.scale > 1;
 
-  const tools = [
+  const tools: { label: string; icon: ReactNode; run: () => void; disabled?: boolean }[] = [
     { label: locale.flipVertical, icon: <FlipVertical />, run: () => setView((v) => ({ ...v, flipY: !v.flipY })) },
     { label: locale.flipHorizontal, icon: <FlipHorizontal />, run: () => setView((v) => ({ ...v, flipX: !v.flipX })) },
     { label: locale.rotateLeft, icon: <RotateCcw />, run: () => rotate(-90) },
@@ -291,6 +341,21 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
     { label: locale.zoomOut, icon: <ZoomOut />, run: () => zoom(-1), disabled: view.scale <= 0.25 },
     { label: locale.zoomIn, icon: <ZoomIn />, run: () => zoom(1), disabled: view.scale >= 8 },
   ];
+  // zoomed in: buttons pan the image too, so it never needs dragging
+  if (zoomed) {
+    tools.push(
+      { label: locale.panLeft, icon: <ChevronLeft />, run: () => pan(-1, 0) },
+      { label: locale.panUp, icon: <ChevronUp />, run: () => pan(0, -1) },
+      { label: locale.panDown, icon: <ChevronDown />, run: () => pan(0, 1) },
+      { label: locale.panRight, icon: <ChevronRight />, run: () => pan(1, 0) }
+    );
+  }
+  const retry = () => {
+    setFailed(false);
+    setLoaded(false);
+    setAttempt((a) => a + 1);
+    panelRef.current?.focus();
+  };
 
   return createPortal(
     <div
@@ -313,15 +378,26 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
         onDoubleClick={(e) => setView((v) => (v.scale > 1 ? clamp({ ...v, scale: 1, x: 0, y: 0 }) : clamp({ ...v, ...zoomAt(v, 2, pointOf(e)) })))}
         className={cx('absolute inset-x-0 top-14 bottom-20 flex touch-none items-center justify-center overflow-hidden select-none', zoomed ? (drag?.moved ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default')}
       >
-        {!loaded && <span className="absolute size-8 animate-spin rounded-full border-2 border-white/25 border-t-white motion-reduce:animate-none" aria-hidden="true" />}
+        {!loaded && !failed && <span className="absolute size-8 animate-spin rounded-full border-2 border-white/25 border-t-white motion-reduce:animate-none" aria-hidden="true" />}
+        {failed ? (
+          <span role="alert" className="flex flex-col items-center gap-3 px-4 text-center text-sm text-white/85">
+            <span>{item.alt ? `${locale.error}: ${item.alt}` : locale.error}</span>
+            <button type="button" onClick={retry} className="h-11 cursor-pointer rounded-full bg-white/15 px-5 font-medium text-white transition-colors hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none">
+              {locale.retry}
+            </button>
+          </span>
+        ) : (
         <img
           ref={imgRef}
-          key={item.src}
+          key={`${item.src}-${attempt}`}
           src={item.src}
           alt={item.alt ?? ''}
           draggable={false}
           onLoad={() => setLoaded(true)}
-          onError={() => setLoaded(true)}
+          onError={() => {
+            setLoaded(true);
+            setFailed(true);
+          }}
           style={{ transform: transformOf(view) }}
           className={cx(
             'max-h-full max-w-[calc(100vw-120px)] object-contain shadow-2xl motion-reduce:transition-none',
@@ -329,14 +405,21 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
             loaded ? 'opacity-100' : 'opacity-0'
           )}
         />
+        )}
       </div>
 
       {/* top bar: caption, counter, close */}
       <div className="absolute inset-x-0 top-0 flex h-14 items-center gap-3 px-4">
         <span className="min-w-0 flex-1 truncate text-sm text-white/80">{item.alt}</span>
         {count > 1 && (
-          <span className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-sm tabular-nums" aria-live="polite">
+          <span className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-sm tabular-nums" aria-hidden="true">
             {locale.counter(index + 1, count)}
+          </span>
+        )}
+        {/* read once per image: "Image 2 of 5: caption" */}
+        {count > 1 && (
+          <span className="sr-only" aria-live="polite">
+            {item.alt ? `${locale.counter(index + 1, count)}: ${item.alt}` : locale.counter(index + 1, count)}
           </span>
         )}
         <span className="flex flex-1 justify-end">
@@ -348,10 +431,10 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
 
       {count > 1 && (
         <>
-          <button type="button" aria-label={locale.previous} title={locale.previous} disabled={!loop && index === 0} onClick={() => go(-1)} className={cx(sideButton, 'left-4')}>
+          <button ref={prevRef} type="button" aria-label={locale.previous} title={locale.previous} disabled={!loop && index === 0} onClick={() => go(-1)} className={cx(sideButton, 'left-4')}>
             <ChevronLeft />
           </button>
-          <button type="button" aria-label={locale.next} title={locale.next} disabled={!loop && index === count - 1} onClick={() => go(1)} className={cx(sideButton, 'right-4')}>
+          <button ref={nextRef} type="button" aria-label={locale.next} title={locale.next} disabled={!loop && index === count - 1} onClick={() => go(1)} className={cx(sideButton, 'right-4')}>
             <ChevronRight />
           </button>
         </>
@@ -361,7 +444,8 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
       <div className="absolute inset-x-0 bottom-5 flex justify-center px-4">
         <div role="toolbar" aria-label={locale.dialog} {...slot('toolbar', 'flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-white/10 px-2 py-1 backdrop-blur-md')}>
           {tools.map((t) => (
-            <button key={t.label} type="button" aria-label={t.label} title={t.label} disabled={t.disabled} onClick={t.run} className={toolButton}>
+            // aria-disabled, not disabled: a zoom button reaching its limit keeps the focus
+            <button key={t.label} type="button" aria-label={t.label} title={t.label} aria-disabled={t.disabled || undefined} onClick={() => !t.disabled && t.run()} className={toolButton}>
               {t.icon}
             </button>
           ))}
@@ -370,7 +454,7 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
             onClick={() => setView(START)}
             title={locale.reset}
             aria-label={`${locale.reset} (${Math.round(view.scale * 100)}%)`}
-            className="h-9 min-w-14 cursor-pointer rounded-full px-2 text-xs font-medium text-white/85 tabular-nums transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
+            className="h-11 min-w-14 shrink-0 cursor-pointer rounded-full px-2 text-xs font-medium text-white/85 tabular-nums transition-colors hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
           >
             {Math.round(view.scale * 100)}%
           </button>
@@ -400,7 +484,7 @@ function useMaybeControlled<T>(value: T | undefined, initial: T, onChange?: (v: 
  * Picture with a loading placeholder, a fallback when it fails, and a full-screen preview on click.
  *
  * @param {string} src
- * @param {string} alt
+ * @param {string} alt                      required; "" marks a decorative image (no preview unless preview is set)
  * @param {number|string} width / height
  * @param {string} fallback                 shown when src fails to load
  * @param {boolean|React.ReactNode} placeholder   true: grey pulse while loading (default); a node: your own
@@ -415,9 +499,10 @@ function useMaybeControlled<T>(value: T | undefined, initial: T, onChange?: (v: 
  * Defaults for every Image can come from <ConfigProvider components={{ Image: {...} }}>.
  */
 export default function Image(props: ImageProps) {
+  const merged = useComponentProps('Image', props);
   const {
     src,
-    alt = '',
+    alt: altProp,
     width,
     height,
     fallback,
@@ -433,7 +518,8 @@ export default function Image(props: ImageProps) {
     onError,
     onLoad,
     ...imgProps
-  } = useComponentProps('Image', props);
+  } = merged;
+  const alt = altProp ?? '';
   // the outer box is the root part; className / style keep reaching the <img> as they always did
   const slot = slots('image', { className: rootClassName, style: rootStyle, classNames, styles });
   const { Eye, Image: ImageIcon } = useIcons(ICONS);
@@ -442,9 +528,18 @@ export default function Image(props: ImageProps) {
   const [current, setCurrent] = useState(src);
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const [prevSrc, setPrevSrc] = useState(src);
+  const [attempt, setAttempt] = useState(0); // "Try again" remounts the <img> so the browser fetches src again
   const imgRef = useRef<HTMLImageElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
   const id = useId();
   const options: ImagePreviewConfig = typeof preview === 'object' && preview !== null ? preview : {};
+  // an empty alt marks a decorative image: no preview unless preview is set on purpose (then preview.label names it)
+  const name = alt.trim() || options.label?.trim() || '';
+  const previewOn = preview !== false && (alt.trim() !== '' || merged.preview !== undefined);
+  if (altProp === undefined) warnOnce('alt is missing. Describe the picture, or pass alt="" for a decorative image (it then gets no preview).');
+  else if (previewOn && !name) warnOnce('a preview needs a name: give alt, or preview.label when alt is empty.');
   const [open, setOpen] = useMaybeControlled(options.open, false, options.onOpenChange);
 
   // a new src starts loading again (reset while rendering, so a fast load is never overwritten)
@@ -461,18 +556,33 @@ export default function Image(props: ImageProps) {
     if (img.naturalWidth > 0) setStatus('loaded');
     else if (fallback && current !== fallback) setCurrent(fallback);
     else setStatus('error');
-  }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const fellBack = fallback && current === fallback && src !== fallback;
-  const previewSrc = fellBack ? fallback : (options.src ?? src);
-  const canPreview = preview !== false && status === 'loaded';
+  // after "Try again" the focus moves on to the preview button (loaded) or back to "Try again" (failed again)
+  useEffect(() => {
+    if (!refocus.current || status === 'loading') return;
+    refocus.current = false;
+    (status === 'error' ? retryRef.current : triggerRef.current)?.focus();
+  }, [status]);
+
+  // the fallback picture is not the described one: its alt says so, and it gets no preview
+  const fellBack = !!fallback && current === fallback && src !== fallback;
+  const previewSrc = options.src ?? src;
+  const canPreview = previewOn && !fellBack && status === 'loaded';
 
   // register with the group so its preview can step through every image, in page order
   const register = group?.register;
   useLayoutEffect(() => {
-    if (!register || preview === false) return undefined;
-    return register(id, { src: previewSrc, alt, download: options.download });
-  }, [register, id, previewSrc, alt, preview, options.download]);
+    if (!register || !previewOn || fellBack) return undefined;
+    return register(id, { src: previewSrc, alt: name, download: options.download });
+  }, [register, id, previewSrc, name, previewOn, fellBack, options.download]);
+
+  const retry = () => {
+    refocus.current = true;
+    setCurrent(src);
+    setStatus('loading');
+    setAttempt((a) => a + 1);
+  };
 
   const onImgError = (e: SyntheticEvent<HTMLImageElement>) => {
     if (fallback && current !== fallback) {
@@ -486,9 +596,10 @@ export default function Image(props: ImageProps) {
     <>
       <span {...slot('root', 'relative inline-block overflow-hidden align-middle', width !== undefined || height !== undefined ? { width, height } : undefined)}>
         <img
+          key={attempt}
           ref={imgRef}
           src={current}
-          alt={alt}
+          alt={fellBack ? (alt ? `${locale.error}: ${alt}` : locale.error) : alt}
           width={width}
           height={height}
           onLoad={(e) => {
@@ -515,14 +626,25 @@ export default function Image(props: ImageProps) {
           ))}
         {status === 'error' && (
           <span {...slot('error', 'absolute inset-0 flex flex-col items-center justify-center gap-1 bg-page p-2 text-center text-xs text-ink/65 dark:bg-page-dark dark:text-ink-dark/65')}>
-            <ImageIcon className="size-6" />
-            <span className="line-clamp-2">{locale.error}</span>
+            <ImageIcon className="size-6" aria-hidden="true" />
+            <span className="line-clamp-2">{alt ? `${locale.error}: ${alt}` : locale.error}</span>
+            {src && (
+              <button
+                ref={retryRef}
+                type="button"
+                onClick={retry}
+                className="min-h-6 cursor-pointer rounded px-2 font-medium text-primary-strong underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:text-primary-light"
+              >
+                {locale.retry}
+              </button>
+            )}
           </span>
         )}
         {canPreview && (
           <button
+            ref={triggerRef}
             type="button"
-            aria-label={alt ? `${locale.preview}: ${alt}` : locale.preview}
+            aria-label={name ? locale.previewOf(name) : locale.preview}
             onClick={() => (group ? group.open(id) : setOpen(true))}
             {...slot(
               'mask',
@@ -537,9 +659,15 @@ export default function Image(props: ImageProps) {
             )}
           </button>
         )}
+        {/* always visible (touch screens have no hover): the image opens a preview */}
+        {canPreview && (
+          <span aria-hidden="true" className="pointer-events-none absolute right-1 bottom-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white [&_svg]:size-3.5">
+            <Eye />
+          </span>
+        )}
       </span>
-      {!group && preview !== false && (
-        <ImagePreview open={open} onClose={() => setOpen(false)} items={[{ src: previewSrc, alt }]} index={0} download={!!options.download} locale={locale} slot={slot} />
+      {!group && previewOn && !fellBack && (
+        <ImagePreview open={open} onClose={() => setOpen(false)} items={[{ src: previewSrc, alt: name }]} index={0} download={!!options.download} locale={locale} slot={slot} />
       )}
     </>
   );

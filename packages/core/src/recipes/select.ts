@@ -15,6 +15,8 @@ export interface SelectRootOptions {
   variant?: FieldVariant;
   /** the list is open: the field shows its focus look */
   open?: boolean;
+  /** the clear button shows (it sits next to the arrow, so the text keeps clear of both) */
+  clearable?: boolean;
 }
 
 /** Options of selectOption(). */
@@ -29,10 +31,11 @@ export interface SelectOptionLookOptions {
 /**
  * Classes of the field (the root part).
  */
-export function selectRoot({ multiple = false, size = 'middle', status, disabled = false, variant, open = false }: SelectRootOptions = {}): string {
+export function selectRoot({ multiple = false, size = 'middle', status, disabled = false, variant, open = false, clearable = false }: SelectRootOptions = {}): string {
   const s = FIELD_SIZES[size] ?? FIELD_SIZES.middle;
   return cx(
-    'group/field relative flex w-full cursor-pointer items-center gap-1 pr-8 outline-none',
+    'group/field relative flex w-full cursor-pointer items-center gap-1 outline-none',
+    clearable ? 'pr-14' : 'pr-8',
     multiple ? 'min-h-8 flex-wrap py-0.5 pl-1' : cx(s.h, s.pl),
     s.text,
     fieldBox({ status, disabled, variant, active: open, rounded: 'rounded-md' }),
@@ -42,10 +45,16 @@ export function selectRoot({ multiple = false, size = 'middle', status, disabled
 
 /** Classes of the fixed inner parts. */
 export const SELECT_PARTS = {
-  tag: 'flex h-6 max-w-full items-center gap-1 rounded bg-black/5 pr-1 pl-2 text-sm dark:bg-white/10',
+  tag: 'flex h-6 max-w-full items-center rounded bg-black/5 pl-2 text-sm dark:bg-white/10',
   tagLabel: 'truncate',
-  tagRemove: 'cursor-pointer text-ink/65 hover:text-ink dark:text-ink-dark/65 dark:hover:text-ink-dark',
+  /** the tag's remove button: a 24 px target (the tag's full height) */
+  tagRemove:
+    'flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-ink/65 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-primary dark:text-ink-dark/65 dark:hover:text-ink-dark',
   tagRemoveIcon: 'size-3',
+  /** the "+n" tag of the chosen values past maxTagCount */
+  more: 'flex h-6 items-center rounded bg-black/5 px-2 text-sm text-ink/65 dark:bg-white/10 dark:text-ink-dark/65',
+  /** the combobox of a select without search: holds the chosen label / placeholder and takes the focus */
+  combo: 'flex min-w-0 flex-1 items-center self-stretch outline-none',
   /** the chosen label / placeholder when there is no search input */
   value: 'flex-1 truncate',
   placeholder: 'flex-1 truncate text-ink/65 dark:text-ink-dark/65',
@@ -55,15 +64,27 @@ export const SELECT_PARTS = {
   searchPlaceholder: 'pointer-events-none absolute inset-0 truncate leading-6 text-ink/65 dark:text-ink-dark/65',
   arrow: 'pointer-events-none absolute top-1/2 right-2.5 flex -translate-y-1/2 text-ink/65 dark:text-ink-dark/65 [&_svg]:size-4',
   spinner: 'animate-spin',
+  /** always shown while there is a value, next to the arrow (not over it); a 24 px target */
   clear:
-    'absolute top-1/2 right-2.5 flex -translate-y-1/2 cursor-pointer bg-surface text-ink/65 dark:text-ink-dark/65 opacity-0 group-hover/field:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:text-ink/70 dark:hover:text-ink-dark/70 dark:bg-surface-dark [&_svg]:size-4',
+    'absolute top-1/2 right-7 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-ink/65 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-primary dark:text-ink-dark/65 dark:hover:text-ink-dark [&_svg]:size-4',
   popup:
     'z-[1050] overflow-hidden rounded-md border border-line bg-surface text-sm text-ink shadow-lg dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark',
   header: 'grid gap-3 border-b border-line px-4 py-2 text-xs font-medium tracking-wide text-ink/65 uppercase dark:border-line-dark dark:text-ink-dark/65',
   list: 'overflow-auto p-1 [scrollbar-width:thin]',
   empty: 'px-3 py-4 text-center text-ink/65 dark:text-ink-dark/65',
+  /** the "Loading…" row while `loading` */
+  loading: 'flex items-center gap-2 px-3 py-2 text-ink/65 dark:text-ink-dark/65 [&_svg]:size-4',
+  /** the load error with its retry button */
+  error: 'flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-danger dark:text-danger-light',
+  retry:
+    'inline-flex min-h-6 cursor-pointer items-center rounded px-2 font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-primary dark:text-primary-light',
   group: 'px-3 pt-2 pb-1 text-xs font-medium text-ink/65 dark:text-ink-dark/65',
-  optionLabel: 'flex-1 truncate',
+  /** the options of a group (inside its role="group" element) */
+  groupList: 'm-0 list-none p-0',
+  /** visually hidden text (the live region, the names of the tags behind "+n") */
+  srOnly: 'sr-only',
+  /** labels wrap instead of being cut off, so zoomed / long text stays readable */
+  optionLabel: 'min-w-0 flex-1 break-words',
   optionContent: 'min-w-0 flex-1',
   check: 'size-4 shrink-0',
 };
@@ -87,7 +108,7 @@ export const selectHeaderCell = (align?: 'left' | 'center' | 'right'): string =>
 /**
  * Classes of a cell in an option row (with columns).
  */
-export const selectCell = (align?: 'left' | 'center' | 'right'): string => cx('min-w-0 truncate', align === 'right' && 'text-right tabular-nums', align === 'center' && 'text-center');
+export const selectCell = (align?: 'left' | 'center' | 'right'): string => cx('min-w-0 break-words', align === 'right' && 'text-right tabular-nums', align === 'center' && 'text-center');
 
 /**
  * Classes of an option row.
@@ -99,6 +120,7 @@ export function selectOption({ table = false, grouped = false, disabled = false,
     disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer',
     // chosen options: primary text + a check (no filled row); the hovered / keyboard row gets the grey
     selected && 'font-medium text-primary dark:text-primary-light',
-    active && !disabled && 'bg-black/5 dark:bg-white/10'
+    // a bar on the left besides the grey, so the active row does not rely on a faint fill alone
+    active && !disabled && 'bg-black/5 shadow-[inset_3px_0_0_0_var(--color-primary)] dark:bg-white/10 dark:shadow-[inset_3px_0_0_0_var(--color-primary-light)]'
   );
 }

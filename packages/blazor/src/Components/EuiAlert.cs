@@ -32,7 +32,7 @@ public sealed class EuiAlert : EuiComponentBase
     /// <summary>The description text under the message.</summary>
     [Parameter] public string? Description { get; set; }
 
-    /// <summary>Shows the type's icon; null keeps the default (on for banners).</summary>
+    /// <summary>Shows the type's icon; null keeps the default (on). A hidden type prefix ("Warning:") is read before the message either way.</summary>
     [Parameter] public bool? ShowIcon { get; set; }
 
     /// <summary>A built-in icon by name instead of the type's icon.</summary>
@@ -50,7 +50,13 @@ public sealed class EuiAlert : EuiComponentBase
     /// <summary>Look.</summary>
     [Parameter] public AlertVariant? Variant { get; set; }
 
-    /// <summary>Texts, e.g. <c>{ "close": "Tutup" }</c>.</summary>
+    /// <summary>ARIA role of the message box. Null: <c>alert</c> for errors, <c>status</c> otherwise; an empty string: no role (a note that is part of the page from the start).</summary>
+    [Parameter] public string? Role { get; set; }
+
+    /// <summary>CSS selector of the element that gets the keyboard focus after the × closes the alert, or <c>false</c> to leave the focus alone. Default: the next focusable element.</summary>
+    [Parameter] public string? ReturnFocus { get; set; }
+
+    /// <summary>Texts, e.g. <c>{ "close": "Tutup pesan", "error": "Galat:" }</c>.</summary>
     [Parameter] public JsonObject? Locale { get; set; }
 
     /// <summary>Any message content (rendered as <c>&lt;span slot="message"&gt;</c>). Plain <see cref="EuiComponentBase.ChildContent"/> also goes to the message.</summary>
@@ -92,6 +98,8 @@ public sealed class EuiAlert : EuiComponentBase
         a.Add("close-icon", CloseIcon);
         a.Add("banner", Banner);
         a.Add("variant", Variant);
+        a.AddRaw("role", Role);
+        a.Add("return-focus", ReturnFocus);
         a.AddJson("locale", Locale);
         if (OnClose.HasDelegate) AddHandler(a, "euiclose", _ => OnClose.InvokeAsync());
         if (OnAfterClose.HasDelegate) AddHandler(a, "euiafterclose", _ => OnAfterClose.InvokeAsync());

@@ -66,6 +66,9 @@ public sealed class EuiSteps : EuiComponentBase
     /// <summary>Clickable steps; null: when <see cref="CurrentChanged"/> or <see cref="OnChange"/> is bound.</summary>
     [Parameter] public bool? Clickable { get; set; }
 
+    /// <summary>Texts, e.g. <c>{ "stepLabel": "Langkah {n}", "finish": "Selesai", "error": "Gagal" }</c>: the bar caption and the status words read after each title by screen readers.</summary>
+    [Parameter] public JsonObject? Locale { get; set; }
+
     /// <summary>A step was clicked: its index.</summary>
     [Parameter] public EventCallback<int> OnChange { get; set; }
 
@@ -95,6 +98,7 @@ public sealed class EuiSteps : EuiComponentBase
         a.Add("initial", Initial);
         a.AddState("responsive", Responsive);
         a.Add("percent", Percent);
+        a.AddJson("locale", Locale);
         a.Add("clickable", Clickable ?? (CurrentChanged.HasDelegate || OnChange.HasDelegate));
         if (CurrentChanged.HasDelegate || OnChange.HasDelegate) AddHandler(a, "euichange", HandleChange);
     }

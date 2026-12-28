@@ -3,4 +3,6 @@ import type { LocalePack } from '../id_ID.ts';
 
 export default {
   actions: 'Actions',
+  actionsFor: (label: string) => `Actions for ${label}`,
+  menu: 'Actions',
 } satisfies NonNullable<LocalePack['SwipeAction']>;

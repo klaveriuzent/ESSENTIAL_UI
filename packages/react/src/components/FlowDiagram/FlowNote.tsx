@@ -106,7 +106,7 @@ export default function FlowNote({
       onFocus={(e) => e.target === e.currentTarget && onFocus(e)}
       onContextMenu={onContextMenu}
       className={cx(
-        'absolute overflow-hidden rounded-lg border bg-surface shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-primary dark:bg-surface-dark',
+        'absolute touch-none overflow-hidden rounded-lg border bg-surface shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-primary dark:bg-surface-dark',
         selected && 'ring-2 ring-primary/40',
         editable && draggable && !editing ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
       )}

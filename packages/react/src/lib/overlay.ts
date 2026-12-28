@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { escapeLayer, lockScroll, openLayer, unlockScroll } from '@klaveriuzent/essential-ui-core/overlay.js';
+import { escapeLayer, lockScroll, openLayer, rememberFocus, unlockScroll } from '@klaveriuzent/essential-ui-core/overlay.js';
 import { trapTab } from '@klaveriuzent/essential-ui-core/focus.js';
 
 // plain DOM parts live in the core package; re-exported for the components that import them from here
@@ -97,11 +97,13 @@ export function useOverlay(open: boolean, { onEscape, keyboard = true, panelRef,
     if (!open) return undefined;
     const getPanel = () => live.current.panelRef?.current;
     const layer = openLayer();
-    const previouslyFocused = document.activeElement;
+    const restoreFocus = rememberFocus();
     getPanel()?.focus({ preventScroll: true });
 
     const onKey = (e: KeyboardEvent) => {
       if (!layer.isTop()) return;
+      // Esc while an IME is composing cancels the composition, not the overlay
+      if (e.key === 'Escape' && (e.isComposing || e.keyCode === 229)) return;
       if (e.key === 'Escape' && live.current.keyboard) {
         e.stopPropagation();
         live.current.onEscape?.(e);
@@ -114,7 +116,7 @@ export function useOverlay(open: boolean, { onEscape, keyboard = true, panelRef,
     return () => {
       document.removeEventListener('keydown', onKey);
       layer.close();
-      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus({ preventScroll: true });
+      restoreFocus(getPanel()); // back to the opener, or near it when it left the page
     };
   }, [open]);
 

@@ -10,8 +10,11 @@
  *   the choice and a form post sends the chosen value. On its own a radio is controlled with `checked`
  *   or starts from `default-checked`; like a native radio, clicking it again does not uncheck it (and
  *   checking it unchecks the other lone radios of the same name). `id` moves to the inner input.
- *   Props: value, checked, default-checked, disabled, name, required, form, aria-label /
- *   aria-labelledby / aria-describedby. Slot: default (the label).
+ *   Props: value, checked, default-checked, disabled, name, required, form, status ('error' marks the
+ *   input aria-invalid; inside a group it follows the group), description (text under the label),
+ *   disabled-reason (why it is disabled: shown under the label while disabled; both linked with
+ *   aria-describedby, a tooltip in the button look), aria-label / aria-labelledby / aria-describedby.
+ *   Slot: default (the label).
  *   Parts: root (the <label>), control (the input), indicator (the dot), label (data-slot="radio", ...).
  *   As a button (a group with option-type="button") the input is visually hidden and the root is the segment.
  *   Events: `change` (detail { checked: true, value }) on a lone radio, cancelable; the radios inside a
@@ -19,9 +22,11 @@
  * <eui-radio-button>: the same, with preset key 'Radio.Button' on top of 'Radio'.
  *
  * <eui-radio-group>
- *   Props: options (JSON: plain values or { label, value, disabled }), value, default-value,
- *   option-type ('default' | 'button'), button-style ('outline' | 'solid'), size (button look),
- *   disabled, name (generated when not set), aria-label / aria-labelledby.
+ *   Props: options (JSON: plain values or { label, value, disabled, description, disabledReason }),
+ *   value, default-value, option-type ('default' | 'button'), button-style ('outline' | 'solid'), size
+ *   (button look), disabled, name (generated when not set), status ('error' marks the group and every
+ *   radio aria-invalid), aria-label / aria-labelledby / aria-describedby (an <eui-form-item> links its
+ *   help / error text there and sets aria-required on a required group).
  *   Extra <eui-radio> children come after the options. Parts: root (data-slot="radio-group",
  *   role="radiogroup"), item (every radio's root) and thumb (button look: the background that slides to
  *   the chosen segment).
@@ -31,9 +36,10 @@
 import { CHOICE_PARTS, choiceInputClass, choiceRootClass, radioButtonClass, radioGroupClass, radioThumbClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PartClassNames, PartStyles, PropDefs } from './base.ts';
+import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { h, setAttrs } from './dom.ts';
 import { place } from './portal.ts';
-import { groupOf, optionList, refreshMembers, sameValue, withItemLook } from './choice.ts';
+import { choiceDescription, groupOf, optionList, refreshMembers, sameValue, withItemLook } from './choice.ts';
 import type { ChoiceGroupHost, ChoiceOption, ChoiceValue } from './choice.ts';
 
 /** detail of a lone radio's change event (cancelable) */
@@ -67,6 +73,9 @@ export class EuiRadio extends EuiElement {
     name: { type: 'string' },
     required: { type: 'boolean' },
     form: { type: 'string' },
+    status: { type: 'string', tsType: "'error' | 'warning' | ''" },
+    description: { type: 'string' },
+    disabledReason: { type: 'string', attribute: 'disabled-reason' },
     id: { type: 'string', consume: true },
     label: { type: 'string', attribute: 'aria-label' },
     labelledby: { type: 'string', attribute: 'aria-labelledby' },
@@ -81,6 +90,9 @@ export class EuiRadio extends EuiElement {
   declare name: string | undefined;
   declare required: boolean | undefined;
   declare form: string | undefined;
+  declare status: 'error' | 'warning' | '' | undefined;
+  declare description: string | undefined;
+  declare disabledReason: string | undefined;
   declare label: string | undefined;
   declare labelledby: string | undefined;
   declare describedby: string | undefined;
@@ -94,6 +106,9 @@ export class EuiRadio extends EuiElement {
   declare _input: HTMLInputElement;
   declare _dot: HTMLSpanElement;
   declare _label: HTMLSpanElement;
+  /** label + description column, and the description (only while there is one) */
+  declare _text: HTMLSpanElement;
+  declare _desc: HTMLSpanElement;
 
   override connected(): void {
     if (this._onReset) document.addEventListener('reset', this._onReset, true);
@@ -113,6 +128,8 @@ export class EuiRadio extends EuiElement {
     this._dot = h('span', { attrs: { 'aria-hidden': 'true' } });
     this._box = h('span', { className: CHOICE_PARTS.wrapper }, [this._input, this._dot]);
     this._label = h('span');
+    this._text = h('span');
+    this._desc = choiceDescription.make();
     this._root = h('label');
     this.own(this._root);
     this.slotTarget('default', this._label);
@@ -167,21 +184,34 @@ export class EuiRadio extends EuiElement {
     const root = this._root as HTMLLabelElement;
     const input = this._input;
     const button = state?.optionType === 'button';
+    const reason = disabled ? p.disabledReason : undefined;
+    const described = choiceDescription.fill(this._desc, p.description, reason);
+    const dim = described && disabled && !button ? CHOICE_PARTS.dimmed : undefined;
+    const status = p.status || state?.status;
 
     if (button) {
       this.applyPart(root, part('root', radioButtonClass({ size: state.size, checked, solid: state.buttonStyle === 'solid', disabled, thumbReady: state.thumbReady })));
       this.applyPart(input, part('control', 'sr-only'));
-      // the text sits in the root next to the hidden input
-      place(root, [input, this._label], [this._box, input, this._label, this._dot]);
+      // the text sits in the root next to the hidden input; a description is a tooltip (and read with the radio)
+      this._desc.className = 'sr-only';
+      place(root, [input, this._label, described && this._desc], [this._box, input, this._label, this._dot, this._text, this._desc]);
+      setAttrs(root, { title: [p.description, reason].filter(Boolean).join(' \u2013 ') || null });
     } else {
-      this.applyPart(root, part('root', choiceRootClass(disabled)));
+      this.applyPart(root, part('root', choiceRootClass(disabled, described)));
+      this._box.className = cx(CHOICE_PARTS.wrapper, dim);
+      this._desc.className = CHOICE_PARTS.description;
       this.applyPart(input, part('control', choiceInputClass('radio')));
       this.applyPart(this._dot, part('indicator', CHOICE_PARTS.dot));
       place(this._box, [input, this._dot], [input, this._dot]);
       const hasLabel = this.hasSlotted('default');
-      place(root, [this._box, hasLabel && this._label], [this._box, this._label]);
+      if (described) {
+        this._text.className = CHOICE_PARTS.text;
+        place(this._text, [hasLabel && this._label, this._desc], [this._label, this._desc]);
+        place(root, [this._box, this._text], [this._box, input, this._label, this._desc, this._text]);
+      } else place(root, [this._box, hasLabel && this._label], [this._box, input, this._label, this._desc, this._text]);
+      setAttrs(root, { title: null });
     }
-    this.applyPart(this._label, part('label', ''));
+    this.applyPart(this._label, part('label', dim ?? ''));
 
     setAttrs(input, {
       type: 'radio',
@@ -191,9 +221,10 @@ export class EuiRadio extends EuiElement {
       required: !!p.required,
       form: p.form ?? null,
       disabled,
+      'aria-invalid': status === 'error' ? 'true' : null,
       'aria-label': p.label ?? null,
       'aria-labelledby': p.labelledby ?? null,
-      'aria-describedby': p.describedby ?? null,
+      'aria-describedby': [p.describedby, described && this._desc.id].filter(Boolean).join(' ') || null,
     });
     const initial = group ? checked : !!(p.defaultChecked ?? p.checked);
     if (input.defaultChecked !== initial) input.defaultChecked = initial;
@@ -228,6 +259,7 @@ interface RadioMemberState {
   size: 'large' | 'middle' | 'small';
   /** button look: the group's sliding thumb draws the chosen segment's background */
   thumbReady: boolean;
+  status: string | undefined;
 }
 
 export class EuiRadioGroup extends EuiElement implements ChoiceGroupHost {
@@ -245,8 +277,10 @@ export class EuiRadioGroup extends EuiElement implements ChoiceGroupHost {
     size: { type: 'string', tsType: "'large' | 'middle' | 'small'" },
     disabled: { type: 'boolean' },
     name: { type: 'string' },
+    status: { type: 'string', tsType: "'error' | 'warning' | ''" },
     label: { type: 'string', attribute: 'aria-label' },
     labelledby: { type: 'string', attribute: 'aria-labelledby' },
+    describedby: { type: 'string', attribute: 'aria-describedby' },
   } satisfies PropDefs;
 
   declare options: (string | number | ChoiceOption)[] | undefined;
@@ -257,8 +291,10 @@ export class EuiRadioGroup extends EuiElement implements ChoiceGroupHost {
   declare size: 'large' | 'middle' | 'small' | undefined;
   declare disabled: boolean | undefined;
   declare name: string | undefined;
+  declare status: 'error' | 'warning' | '' | undefined;
   declare label: string | undefined;
   declare labelledby: string | undefined;
+  declare describedby: string | undefined;
 
   declare _value: ChoiceValue | undefined;
   declare _started: boolean | undefined;
@@ -300,6 +336,7 @@ export class EuiRadioGroup extends EuiElement implements ChoiceGroupHost {
       buttonStyle: this.prop('buttonStyle') === 'solid' ? 'solid' : 'outline',
       size: this.prop('size') ?? this.config.componentSize ?? 'middle',
       thumbReady: this.prop('optionType') === 'button' && !!this._box,
+      status: this.prop('status'),
     };
   }
 
@@ -357,7 +394,13 @@ export class EuiRadioGroup extends EuiElement implements ChoiceGroupHost {
     const made = this._made as Map<string, EuiRadio>;
     const part = this.parts(p);
     this.applyPart(root, part('root', radioGroupClass(p.optionType === 'button' ? 'button' : 'default')));
-    setAttrs(root, { role: 'radiogroup', 'aria-label': p.label ?? null, 'aria-labelledby': p.labelledby ?? null });
+    setAttrs(root, {
+      role: 'radiogroup',
+      'aria-label': p.label ?? null,
+      'aria-labelledby': p.labelledby ?? null,
+      'aria-describedby': p.describedby ?? null,
+      'aria-invalid': p.status === 'error' ? 'true' : null,
+    });
 
     const kids: EuiRadio[] = [];
     const keep = new Set<string>();
@@ -371,6 +414,8 @@ export class EuiRadioGroup extends EuiElement implements ChoiceGroupHost {
       }
       radio.value = key;
       radio.disabled = o.disabled || undefined;
+      radio.description = o.description || undefined;
+      radio.disabledReason = o.disabledReason || undefined;
       if (radio.textContent !== o.label) radio.textContent = o.label;
       kids.push(radio);
     }

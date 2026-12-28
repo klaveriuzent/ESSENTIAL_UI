@@ -9,7 +9,9 @@
  *   "on") under `name` while it is checked, required works and a form reset goes back to the start.
  *   `id` moves to the inner input, so <label for="..."> points at it.
  *   Props: checked, default-checked, indeterminate, disabled, value, name, required, form, status
- *   ('error' marks the input aria-invalid), aria-label / aria-labelledby / aria-describedby.
+ *   ('error' marks the input aria-invalid), description (text under the label), disabled-reason (why it
+ *   is disabled: shown under the label while disabled; both linked with aria-describedby),
+ *   aria-label / aria-labelledby / aria-describedby.
  *   Slot: default (the label). Parts: root (the <label>), control (the input), indicator (the check /
  *   dash), label (data-slot="checkbox", "checkbox-control", ...).
  *   Events: `change` (detail { checked, value }), cancelable. When no listener cancels it the element
@@ -17,10 +19,11 @@
  *   The `checked` property reads the current state. Methods: focus(), blur().
  *
  * <eui-checkbox-group>
- *   Props: options (JSON: plain values or { label, value, disabled }), value / default-value (JSON
- *   array), disabled, name (given to every checkbox, so a form post sends each checked value),
- *   status ('error' marks every checkbox aria-invalid, like a checkbox inside an invalid form field),
- *   aria-label / aria-labelledby. Extra <eui-checkbox value="..."> children come after the options.
+ *   Props: options (JSON: plain values or { label, value, disabled, description, disabledReason }),
+ *   value / default-value (JSON array), disabled, name (given to every checkbox, so a form post sends
+ *   each checked value), status ('error' marks the group and every checkbox aria-invalid, like a
+ *   checkbox inside an invalid form field), aria-label / aria-labelledby / aria-describedby (an
+ *   <eui-form-item> links its help / error text there). Extra <eui-checkbox value="..."> children come after the options.
  *   Parts: root (data-slot="checkbox-group", role="group") and item (every checkbox's root).
  *   Events: `change` (detail { value }: the checked values in the options' order), cancelable. The
  *   checkboxes inside fire no change of their own. Preset key: 'Checkbox.Group'.
@@ -29,9 +32,10 @@ import { CHOICE_GROUP_CLASS, CHOICE_PARTS, choiceInputClass, choiceRootClass } f
 import { Check, Minus } from '@klaveriuzent/essential-ui-core/icons.js';
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PartClassNames, PartStyles, PropDefs } from './base.ts';
+import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { h, setAttrs, svgIcon } from './dom.ts';
 import { place } from './portal.ts';
-import { groupOf, optionList, refreshMembers, sameValue, withItemLook } from './choice.ts';
+import { choiceDescription, groupOf, optionList, refreshMembers, sameValue, withItemLook } from './choice.ts';
 import type { ChoiceGroupHost, ChoiceOption, ChoiceValue } from './choice.ts';
 
 /** detail of a checkbox's change event: the state it asks for (cancelable) */
@@ -65,6 +69,8 @@ export class EuiCheckbox extends EuiElement {
     required: { type: 'boolean' },
     form: { type: 'string' },
     status: { type: 'string', tsType: "'error' | 'warning' | ''" },
+    description: { type: 'string' },
+    disabledReason: { type: 'string', attribute: 'disabled-reason' },
     id: { type: 'string', consume: true },
     label: { type: 'string', attribute: 'aria-label' },
     labelledby: { type: 'string', attribute: 'aria-labelledby' },
@@ -81,6 +87,8 @@ export class EuiCheckbox extends EuiElement {
   declare required: boolean | undefined;
   declare form: string | undefined;
   declare status: 'error' | 'warning' | '' | undefined;
+  declare description: string | undefined;
+  declare disabledReason: string | undefined;
   declare label: string | undefined;
   declare labelledby: string | undefined;
   declare describedby: string | undefined;
@@ -98,6 +106,9 @@ export class EuiCheckbox extends EuiElement {
   declare _check: SVGSVGElement;
   declare _dash: SVGSVGElement;
   declare _label: HTMLSpanElement;
+  /** label + description column, and the description (only while there is one) */
+  declare _text: HTMLSpanElement;
+  declare _desc: HTMLSpanElement;
 
   override connected(): void {
     if (this._onReset) document.addEventListener('reset', this._onReset, true);
@@ -118,6 +129,8 @@ export class EuiCheckbox extends EuiElement {
     this._dash = svgIcon(Minus, { strokeWidth: 3.5 });
     this._box = h('span', { className: CHOICE_PARTS.wrapper }, [this._input, this._check, this._dash]);
     this._label = h('span');
+    this._text = h('span');
+    this._desc = choiceDescription.make();
     this._root = h('label', {}, [this._box]);
     this.own(this._root);
     this.slotTarget('default', this._label);
@@ -165,14 +178,21 @@ export class EuiCheckbox extends EuiElement {
     const part = this.parts(withItemLook(p, group));
     const root = this._root as HTMLLabelElement;
     const input = this._input;
+    const described = choiceDescription.fill(this._desc, p.description, disabled ? p.disabledReason : undefined);
+    const dim = described && disabled ? CHOICE_PARTS.dimmed : undefined;
 
-    this.applyPart(root, part('root', choiceRootClass(disabled)));
+    this.applyPart(root, part('root', choiceRootClass(disabled, described)));
+    this._box.className = cx(CHOICE_PARTS.wrapper, dim);
     this.applyPart(input, part('control', choiceInputClass('checkbox')));
     this.applyPart(this._check, part('indicator', CHOICE_PARTS.check));
     this.applyPart(this._dash, part('indicator', CHOICE_PARTS.dash));
     const hasLabel = this.hasSlotted('default');
-    place(root, [this._box, hasLabel && this._label], [this._box, this._label]);
-    if (hasLabel) this.applyPart(this._label, part('label', ''));
+    if (described) {
+      this._text.className = CHOICE_PARTS.text;
+      place(this._text, [hasLabel && this._label, this._desc], [this._label, this._desc]);
+      place(root, [this._box, this._text], [this._box, this._label, this._text]);
+    } else place(root, [this._box, hasLabel && this._label], [this._box, this._label, this._text]);
+    if (hasLabel) this.applyPart(this._label, part('label', dim ?? ''));
 
     setAttrs(input, {
       type: 'checkbox',
@@ -186,13 +206,13 @@ export class EuiCheckbox extends EuiElement {
       'aria-invalid': (p.status || state?.status) === 'error' ? 'true' : null,
       'aria-label': p.label ?? null,
       'aria-labelledby': p.labelledby ?? null,
-      'aria-describedby': p.describedby ?? null,
+      'aria-describedby': [p.describedby, described && this._desc.id].filter(Boolean).join(' ') || null,
     });
     // the starting state is the native default, so a form reset goes back to it
     const initial = !!(p.defaultChecked ?? p.checked);
     if (!group && input.defaultChecked !== initial) input.defaultChecked = initial;
     if (input.checked !== checked) input.checked = checked;
-    input.indeterminate = !!p.indeterminate;
+    if (input.indeterminate !== !!p.indeterminate) input.indeterminate = !!p.indeterminate;
   }
 
   /** Moves focus to the inner input. */
@@ -220,6 +240,7 @@ export class EuiCheckboxGroup extends EuiElement implements ChoiceGroupHost {
     status: { type: 'string', tsType: "'error' | 'warning' | ''" },
     label: { type: 'string', attribute: 'aria-label' },
     labelledby: { type: 'string', attribute: 'aria-labelledby' },
+    describedby: { type: 'string', attribute: 'aria-describedby' },
   } satisfies PropDefs;
 
   declare options: (string | number | ChoiceOption)[] | undefined;
@@ -230,6 +251,7 @@ export class EuiCheckboxGroup extends EuiElement implements ChoiceGroupHost {
   declare status: 'error' | 'warning' | '' | undefined;
   declare label: string | undefined;
   declare labelledby: string | undefined;
+  declare describedby: string | undefined;
 
   // Internal state
   /** the checked values (undefined before they are first read) */
@@ -289,7 +311,14 @@ export class EuiCheckboxGroup extends EuiElement implements ChoiceGroupHost {
     const made = this._made as Map<string, EuiCheckbox>;
     const part = this.parts(p);
     this.applyPart(root, part('root', CHOICE_GROUP_CLASS));
-    setAttrs(root, { role: 'group', 'aria-label': p.label ?? null, 'aria-labelledby': p.labelledby ?? null });
+    // role group takes no aria-required; an <eui-form-item> marks the label of a required group
+    setAttrs(root, {
+      role: 'group',
+      'aria-label': p.label ?? null,
+      'aria-labelledby': p.labelledby ?? null,
+      'aria-describedby': p.describedby ?? null,
+      'aria-invalid': p.status === 'error' ? 'true' : null,
+    });
 
     // a checkbox per option, before the slotted children
     const opts = optionList(p.options);
@@ -305,6 +334,8 @@ export class EuiCheckboxGroup extends EuiElement implements ChoiceGroupHost {
       }
       cb.value = key;
       cb.disabled = o.disabled || undefined;
+      cb.description = o.description || undefined;
+      cb.disabledReason = o.disabledReason || undefined;
       if (cb.textContent !== o.label) cb.textContent = o.label;
       kids.push(cb);
     }

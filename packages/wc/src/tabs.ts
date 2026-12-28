@@ -5,33 +5,40 @@
  *     <div slot="items">Office chairs, printer toner, ...</div>
  *     <eui-button slot="extra" size="small">Export</eui-button>
  *   </eui-tabs>
- * Props: items (JSON: [{ key, label, children?, icon?, disabled?, closable?, className?, style?,
- * classNames? { tab, panel }, styles? { tab, panel } }], icon = built-in icon name, children = plain
- * text panel content), active-key (controlled: the tabs show this key and only report clicks),
+ * Props: items (JSON: [{ key, label, children?, icon?, disabled?, disabledReason?, status?, labelText?,
+ * closable?, className?, style?, classNames? { tab, panel }, styles? { tab, panel } }], icon = built-in
+ * icon name, children = plain text panel content, disabledReason = why a disabled tab is off (hover text
+ * and screen readers), status = 'error' | 'dirty' (a dot for errors / unsaved changes in the panel),
+ * labelText = the name used in the × label), active-key (controlled: the tabs show this key and only report clicks),
  * default-active-key, type ('pills' default | 'line' | 'card' | 'editable-card' | 'segmented'), size,
  * tab-position, centered, hide-add, destroy-on-hidden (or destroy-inactive-tab-pane), indicator (JSON,
- * false | { size, align }), locale (JSON, { close, tab, add }).
+ * false | { size, align }), locale (JSON, { close, tab, add, scrollBack, scrollForward, error, dirty }).
  * Panel content: children with slot="<item key>" go into that item's panel (recommended for server
  * rendered pages). Every panel is in the page and inactive ones are `hidden`, so fields inside keep
  * their values and are posted with their form. destroy-on-hidden takes the content of inactive panels
  * out of the page instead (it is kept and comes back when its tab is chosen again).
  * Slots: slot="extra" or slot="extra-right" (right of the tab bar), slot="extra-left"
  * (tabBarExtraContent { left, right }). Item keys named like these slots are not available.
- * Parts: root, nav, list, item, tab, indicator, extra, add, remove, panels, panel
+ * Parts: root, nav, list, item, tab, indicator, extra, add, remove, scroll, status, panels, panel
  * (data-slot="tabs", "tabs-nav", ...); the active tab and its item carry data-active.
  * Keyboard: arrow keys move to the previous / next enabled tab (wrapping), Home / End to the first /
- * last, and the moved-to tab is chosen and focused.
+ * last, and the moved-to tab is chosen and focused. Delete closes the focused tab of editable-card
+ * (when closable); after a close, focus goes to the active tab, or the + button when no tab is left.
+ * Tabs that do not fit get scroll arrows at the ends of the strip (for the pointer) and faded edges.
  * Events:
  *   `change`     detail { activeKey }: another tab was chosen (onChange)
  *   `tab-click`  detail { key }: an enabled tab was clicked, also the active one
  *   `edit`       detail { targetKey, action: 'add' | 'remove' } (onEdit, editable-card): the + or ×
- *                was pressed. The app adds or removes the item; closing the active tab first moves to
- *                its neighbour (with a `change`).
+ *                was pressed (or Delete on a tab). The app adds or removes the item. preventDefault()
+ *                on a remove keeps the tab; otherwise closing the active tab then moves to its
+ *                neighbour (with a `change`), unless the handler already chose another tab.
  */
 import {
   TABS_PARTS,
   tabsAddClass,
+  tabsClosable,
   tabsExtraClass,
+  tabsFadeClass,
   tabsIndicatorClass,
   tabsInkStyle,
   tabsItemClass,
@@ -40,13 +47,19 @@ import {
   tabsMode,
   tabsNavClass,
   tabsNeighbour,
+  tabsOverflow,
+  tabsOverflowSame,
   tabsPanelsClass,
   tabsRootClass,
+  tabsScrollBy,
+  tabsScrollClass,
+  tabsScrollIntoList,
+  tabsStatusClass,
   tabsTabClass,
   tabsThumbClass,
 } from '@klaveriuzent/essential-ui-core/recipes/tabs.js';
-import { Plus, X } from '@klaveriuzent/essential-ui-core/icons.js';
-import type { TabsInkBox } from '@klaveriuzent/essential-ui-core/recipes/tabs.js';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Plus, X } from '@klaveriuzent/essential-ui-core/icons.js';
+import type { TabsInkBox, TabsOverflow, TabStatus } from '@klaveriuzent/essential-ui-core/recipes/tabs.js';
 import { tw } from '@klaveriuzent/essential-ui-core/tw.js';
 import type { StyleObject } from '@klaveriuzent/essential-ui-core/slots.js';
 import { EuiElement } from './base.ts';
@@ -95,6 +108,9 @@ export interface TabsItem {
   children?: string;
   icon?: string;
   disabled?: boolean;
+  disabledReason?: string;
+  status?: TabStatus;
+  labelText?: string;
   closable?: boolean;
   className?: string;
   style?: Record<string, string | number>;
@@ -107,6 +123,10 @@ export interface TabParts {
   item: HTMLElement;
   tab: HTMLButtonElement;
   remove: HTMLElement;
+  /** dot of a tab with a status */
+  status: HTMLSpanElement;
+  /** hidden text read as the tab's description (status, disabled reason) */
+  note: HTMLSpanElement;
   panel: HTMLElement;
   panelText: Text;
   iconName?: string;
@@ -127,7 +147,7 @@ export class EuiTabs extends EuiElement {
       type: 'json',
       default: [],
       tsType:
-        'Array<{ key: string; label?: string; children?: string; icon?: string; disabled?: boolean; closable?: boolean; className?: string; style?: Record<string, string | number>; classNames?: { tab?: string; panel?: string }; styles?: { tab?: Record<string, string | number>; panel?: Record<string, string | number> } }>',
+        "Array<{ key: string; label?: string; children?: string; icon?: string; disabled?: boolean; disabledReason?: string; status?: 'error' | 'dirty'; labelText?: string; closable?: boolean; className?: string; style?: Record<string, string | number>; classNames?: { tab?: string; panel?: string }; styles?: { tab?: Record<string, string | number>; panel?: Record<string, string | number> } }>",
     },
     activeKey: { type: 'string', attribute: 'active-key' },
     defaultActiveKey: { type: 'string', attribute: 'default-active-key' },
@@ -139,7 +159,10 @@ export class EuiTabs extends EuiElement {
     destroyOnHidden: { type: 'boolean', attribute: 'destroy-on-hidden' },
     destroyInactiveTabPane: { type: 'boolean', attribute: 'destroy-inactive-tab-pane' },
     indicator: { type: 'json', tsType: "false | { size?: number; align?: 'start' | 'center' | 'end' }" },
-    locale: { type: 'json', tsType: '{ close?: string | ((label: string) => string); tab?: string; add?: string }' },
+    locale: {
+      type: 'json',
+      tsType: '{ close?: string | ((label: string) => string); tab?: string; add?: string; scrollBack?: string; scrollForward?: string; error?: string; dirty?: string }',
+    },
   } satisfies PropDefs;
 
   // Props (see button.ts): declared only, define() makes the accessors.
@@ -154,7 +177,9 @@ export class EuiTabs extends EuiElement {
   declare destroyOnHidden: boolean | undefined;
   declare destroyInactiveTabPane: boolean | undefined;
   declare indicator: false | { size?: number; align?: 'start' | 'center' | 'end' } | undefined;
-  declare locale: { close?: string | ((label: string) => string); tab?: string; add?: string } | undefined;
+  declare locale:
+    | { close?: string | ((label: string) => string); tab?: string; add?: string; scrollBack?: string; scrollForward?: string; error?: string; dirty?: string }
+    | undefined;
 
   // Internal state
   declare _id: string;
@@ -167,6 +192,12 @@ export class EuiTabs extends EuiElement {
   /** the tab the ResizeObserver watches */
   declare _observed: HTMLButtonElement | null | undefined;
   declare _measuredKey: string | undefined;
+  /** which ends of the tab strip have tabs out of view */
+  declare _overflow: TabsOverflow;
+  /** key of the tab just closed: focus goes to the active tab once it has left items */
+  declare _closed: string | null;
+  declare _scrollBack: HTMLButtonElement;
+  declare _scrollForward: HTMLButtonElement;
   declare _root: HTMLDivElement | undefined;
   // made with _root, on the first render
   declare _nav: HTMLDivElement;
@@ -184,10 +215,27 @@ export class EuiTabs extends EuiElement {
     this._current = undefined;
     this._tabs = new Map();
     this._ink = null;
+    this._overflow = { start: false, end: false };
+    this._closed = null;
   }
 
   override connected(): void {
-    if (typeof ResizeObserver !== 'undefined' && !this._resize) this._resize = new ResizeObserver(() => this._measure());
+    if (typeof ResizeObserver !== 'undefined' && !this._resize)
+      this._resize = new ResizeObserver(() => {
+        this._measure();
+        this._checkOverflow();
+      });
+    // observe again after a reconnect (disconnected() stopped it)
+    this._observed = undefined;
+  }
+
+  /** Updates the overflow state (scroll arrows, faded edges); re-renders only when it changed. */
+  _checkOverflow(): void {
+    const vertical = this.prop('tabPosition') === 'left' || this.prop('tabPosition') === 'right';
+    const next = tabsOverflow(this._list, vertical);
+    if (tabsOverflowSame(this._overflow, next)) return;
+    this._overflow = next;
+    this.requestUpdate();
   }
 
   override disconnected(): void {
@@ -215,21 +263,35 @@ export class EuiTabs extends EuiElement {
   }
 
   _select(key: string): void {
-    if (key === this._activeKey) return;
+    if (key === this._activeKey || this._items.find((i) => i.key === key)?.disabled) return;
     if (this.prop('activeKey') === undefined) this._current = key;
     this.emit('change', { activeKey: key } satisfies TabsChangeDetail);
     this.requestUpdate();
   }
 
+  /**
+   * Reports the close first (a cancelable `edit`): preventDefault() keeps the tab. Otherwise, when the
+   * closed tab is still the active one, moves to its neighbour (next, else previous).
+   */
   _remove(key: string): void {
-    if (key === this._activeKey) {
-      const neighbour = tabsNeighbour(this._items, key);
-      if (neighbour) this._select(neighbour.key);
-    }
-    this.emit('edit', { targetKey: key, action: 'remove' } satisfies TabsEditDetail);
+    const neighbour = key === this._activeKey ? tabsNeighbour(this._items, key) : undefined;
+    if (!this.emit('edit', { targetKey: key, action: 'remove' } satisfies TabsEditDetail, { cancelable: true })) return;
+    this._closed = key;
+    if (neighbour && this._activeKey === key) this._select(neighbour.key);
+    this.requestUpdate();
   }
 
   _onKeyDown(e: KeyboardEvent): void {
+    if (e.key === 'Delete') {
+      // Delete closes the focused tab when it can be closed
+      const key = [...this._tabs].find(([, t]) => t.tab === e.target)?.[0];
+      const item = key === undefined ? undefined : this._items.find((i) => i.key === key);
+      if (item && tabsClosable(this.prop('type'), item)) {
+        e.preventDefault();
+        this._remove(item.key);
+      }
+      return;
+    }
     const target = tabsKeyTarget(this._items, this._activeKey, e.key);
     if (!target) return;
     e.preventDefault();
@@ -244,14 +306,18 @@ export class EuiTabs extends EuiElement {
         attrs: { type: 'button', role: 'tab' },
         on: {
           click: () => {
+            if (this._items.find((i) => i.key === key)?.disabled) return;
             this.emit('tab-click', { key } satisfies TabsTabClickDetail);
             this._select(key);
           },
         },
       });
-      const remove = h('button', { attrs: { type: 'button' }, on: { click: () => this._remove(key) } }, [svgIcon(X, { className: TABS_PARTS.removeIcon })]);
+      // tabindex -1: one Tab stop for the tab list; Delete closes the focused tab
+      const remove = h('button', { attrs: { type: 'button', tabindex: '-1' }, on: { click: () => this._remove(key) } }, [svgIcon(X, { className: TABS_PARTS.removeIcon })]);
       const panel = h('div', { attrs: { role: 'tabpanel' } });
-      t = { item: h('div', {}, [tab]), tab, remove, panel, panelText: this.mark(document.createTextNode('')) };
+      const status = h('span', { attrs: { 'aria-hidden': 'true' } });
+      const note = h('span', { attrs: { hidden: true } });
+      t = { item: h('div', {}, [tab]), tab, remove, status, note, panel, panelText: this.mark(document.createTextNode('')) };
       this._tabs.set(key, t);
     }
     return t;
@@ -284,24 +350,19 @@ export class EuiTabs extends EuiElement {
 
   /** Brings the active tab into view inside the tab strip only (not the page). */
   _scrollIntoList(): void {
-    const list = this._list;
-    const el = this._tabs.get(this._activeKey ?? '')?.tab;
-    if (!list || !el) return;
     const vertical = this.prop('tabPosition') === 'left' || this.prop('tabPosition') === 'right';
-    const a = el.getBoundingClientRect();
-    const b = list.getBoundingClientRect();
-    if (vertical) {
-      if (a.top < b.top) list.scrollTop -= b.top - a.top;
-      else if (a.bottom > b.bottom) list.scrollTop += a.bottom - b.bottom;
-    } else if (a.left < b.left) list.scrollLeft -= b.left - a.left;
-    else if (a.right > b.right) list.scrollLeft += a.right - b.right;
+    tabsScrollIntoList(this._list, this._tabs.get(this._activeKey ?? '')?.tab, vertical);
   }
 
   override render(p: ElementProps<typeof EuiTabs>): void {
     if (!this._root) {
       this._root = h('div');
       this._nav = h('div');
-      this._list = h('div', { attrs: { role: 'tablist' }, on: { keydown: (e) => this._onKeyDown(e) } });
+      this._list = h('div', { attrs: { role: 'tablist' }, on: { keydown: (e) => this._onKeyDown(e), scroll: () => this._checkOverflow() } });
+      // scroll arrows, for the pointer only: the arrow keys already reach every tab
+      const vert = () => this.prop('tabPosition') === 'left' || this.prop('tabPosition') === 'right';
+      this._scrollBack = h('button', { attrs: { type: 'button', tabindex: '-1' }, on: { click: () => tabsScrollBy(this._list, -1, vert()) } });
+      this._scrollForward = h('button', { attrs: { type: 'button', tabindex: '-1' }, on: { click: () => tabsScrollBy(this._list, 1, vert()) } });
       this._indicator = h('span', { attrs: { 'aria-hidden': 'true' } });
       this._add = h('button', { attrs: { type: 'button' }, on: { click: () => this.emit('edit', { targetKey: undefined, action: 'add' } satisfies TabsEditDetail) } }, [svgIcon(Plus, { className: TABS_PARTS.addIcon })]);
       this._extraLeft = h('div');
@@ -341,7 +402,12 @@ export class EuiTabs extends EuiElement {
     const boxes = items.map((item) => {
       const t = this._parts(item.key);
       const active = item.key === activeKey;
-      const closable = type === 'editable-card' && item.closable !== false;
+      const closable = tabsClosable(type, item);
+      const disabled = !!item.disabled;
+      const reason = disabled && item.disabledReason ? String(item.disabledReason) : null;
+      const status = item.status === 'error' || item.status === 'dirty' ? item.status : null;
+      const note = [status ? texts[status] : '', reason ?? ''].filter(Boolean).join('. ');
+      const noteId = `${this._id}-note-${item.key}`;
       this.applyPart(t.item, part('item', tabsItemClass({ type, tabPosition, active })));
       setAttrs(t.item, { 'data-active': active || null });
 
@@ -353,11 +419,17 @@ export class EuiTabs extends EuiElement {
       setAttrs(tab, {
         id: `${this._id}-tab-${item.key}`,
         'aria-selected': String(active),
-        'aria-controls': `${this._id}-panel-${item.key}`,
+        // only point at a panel that is in the page (destroy-on-hidden takes inactive ones out)
+        'aria-controls': active || !destroy ? `${this._id}-panel-${item.key}` : null,
         'data-active': active || null,
         tabindex: active ? '0' : '-1',
-        disabled: !!item.disabled,
+        // aria-disabled, not disabled: the tab stays readable and its reason shows on hover
+        'aria-disabled': disabled ? 'true' : null,
+        'aria-describedby': note ? noteId : null,
+        'aria-keyshortcuts': closable ? 'Delete' : null,
+        title: reason,
       });
+      if (tab.disabled) tab.disabled = false;
       if (t.iconName !== item.icon) {
         t.iconEl?.remove();
         t.iconEl = item.icon ? builtInIcon(item.icon) : null;
@@ -365,16 +437,33 @@ export class EuiTabs extends EuiElement {
       }
       const label = item.label ?? '';
       const kids: Node[] = t.iconEl ? [t.iconEl] : [];
-      if (label) kids.push(tab.lastChild?.nodeType === 3 && tab.lastChild.textContent === label ? tab.lastChild : document.createTextNode(label));
+      if (label) {
+        const old = [...tab.childNodes].find((n) => n.nodeType === 3 && n.textContent === label);
+        kids.push(old ?? document.createTextNode(label));
+      }
+      if (status) {
+        this.applyPart(t.status, part('status', tabsStatusClass(status)));
+        kids.push(t.status);
+      }
       if (kids.length !== tab.childNodes.length || kids.some((k, i) => tab.childNodes[i] !== k)) tab.replaceChildren(...kids);
+
+      // hidden description: status and disabled reason
+      if (note) {
+        t.note.id = noteId;
+        t.note.textContent = note;
+      }
 
       // × of editable-card tabs
       if (closable) {
         const close = texts.close;
         this.applyPart(t.remove, part('remove', TABS_PARTS.remove));
-        t.remove.setAttribute('aria-label', typeof close === 'function' ? close(item.label ? label : texts.tab) : String(close));
-        if (t.remove.parentNode !== t.item) t.item.append(t.remove);
-      } else t.remove.remove();
+        const name = item.labelText ?? (label || texts.tab);
+        t.remove.setAttribute('aria-label', typeof close === 'function' ? close(name) : String(close));
+      }
+      const itemKids: HTMLElement[] = [tab];
+      if (note) itemKids.push(t.note);
+      if (closable) itemKids.push(t.remove);
+      arrange(t.item, itemKids, [t.note, t.remove]);
       return t.item;
     });
 
@@ -383,7 +472,7 @@ export class EuiTabs extends EuiElement {
     const showInk = slides && !!inkStyle;
     if (showInk) this.applyPart(this._indicator, part('indicator', thumb ? tabsThumbClass(type) : tabsIndicatorClass(tabPosition), inkStyle as TabsInkBox));
     arrange(this._list, showInk ? [...boxes, this._indicator] : boxes, [...[...this._tabs.values()].map((t) => t.item), this._indicator]);
-    this.applyPart(this._list, part('list', tabsListClass({ type, tabPosition, centered: p.centered })));
+    this.applyPart(this._list, part('list', tw(tabsListClass({ type, tabPosition, centered: p.centered }), tabsFadeClass(this._overflow, vertical))));
     this._list.setAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal');
 
     // tab bar
@@ -392,9 +481,33 @@ export class EuiTabs extends EuiElement {
       this.applyPart(this._add, part('add', tabsAddClass(vertical)));
       this._add.setAttribute('aria-label', texts.add);
     }
+    const overflow = this._overflow;
+    const showScroll = overflow.start || overflow.end;
+    if (showScroll) {
+      for (const [btn, dir] of [
+        [this._scrollBack, -1],
+        [this._scrollForward, 1],
+      ] as const) {
+        this.applyPart(btn, part('scroll', tabsScrollClass(vertical)));
+        btn.setAttribute('aria-label', dir < 0 ? texts.scrollBack : texts.scrollForward);
+        btn.disabled = dir < 0 ? !overflow.start : !overflow.end;
+        const shape = dir < 0 ? (vertical ? ChevronUp : ChevronLeft) : vertical ? ChevronDown : ChevronRight;
+        if (btn.dataset.icon !== String(shape === ChevronUp || shape === ChevronDown) + dir) {
+          btn.dataset.icon = String(shape === ChevronUp || shape === ChevronDown) + dir;
+          btn.replaceChildren(svgIcon(shape, { className: TABS_PARTS.scrollIcon }));
+        }
+      }
+    }
     this.applyPart(this._nav, part('nav', tabsNavClass({ type, tabPosition })));
-    const navKids = [hasLeft ? this._extraLeft : null, this._list, showAdd ? this._add : null, hasRight ? this._extraRight : null].filter((x) => !!x);
-    arrange(this._nav, navKids as HTMLElement[], [this._extraLeft, this._add, this._extraRight]);
+    const navKids = [
+      hasLeft ? this._extraLeft : null,
+      showScroll ? this._scrollBack : null,
+      this._list,
+      showScroll ? this._scrollForward : null,
+      showAdd ? this._add : null,
+      hasRight ? this._extraRight : null,
+    ].filter((x) => !!x);
+    arrange(this._nav, navKids as HTMLElement[], [this._extraLeft, this._scrollBack, this._scrollForward, this._add, this._extraRight]);
 
     // panels: content from slot="<key>", else the item's text
     const panels: HTMLElement[] = [];
@@ -426,8 +539,8 @@ export class EuiTabs extends EuiElement {
     arrange(this._root, tabPosition === 'bottom' || tabPosition === 'right' ? [this._panels, this._nav] : [this._nav, this._panels], []);
 
     // measure the ink bar / thumb once the layout is there, and again when sizes change
-    const activeTab = this._tabs.get(activeKey ?? '')?.tab ?? null;
-    if (this._resize && slides && this._observed !== activeTab) {
+    const activeTab = slides ? (this._tabs.get(activeKey ?? '')?.tab ?? null) : null;
+    if (this._resize && this._observed !== activeTab) {
       this._resize.disconnect();
       this._resize.observe(this._list);
       if (activeTab) this._resize.observe(activeTab);
@@ -436,9 +549,21 @@ export class EuiTabs extends EuiElement {
     const key = `${activeKey}|${type}|${tabPosition}|${size}|${items.length}|${slides}`;
     if (this._measuredKey !== key) {
       this._measuredKey = key;
-      if (slides) {
-        this._measure();
-        this._scrollIntoList();
+      // bring the active tab into view for every type (also card / editable-card, indicator false)
+      this._scrollIntoList();
+      if (slides) this._measure();
+    }
+    this._checkOverflow();
+
+    // after a close (× or Delete), once the tab has left items: focus the active tab, or the + button
+    // when no tab is left, so focus does not fall to the page; not when the user focused elsewhere
+    const closed = this._closed;
+    if (closed !== null && !items.some((i) => i.key === closed)) {
+      this._closed = null;
+      const focused = document.activeElement;
+      if (!focused || focused === document.body || this.contains(focused)) {
+        const target = this._tabs.get(activeKey ?? '')?.tab ?? (showAdd ? this._add : null);
+        target?.focus();
       }
     }
   }

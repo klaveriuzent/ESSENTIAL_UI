@@ -61,3 +61,59 @@ export function addTags(
 
 /** Simple e-mail check for validate={isEmail}. */
 export const isEmail = (v: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+
+/** Texts rejectionMessage needs (the TagInput locale has them all). */
+export interface RejectionTexts {
+  duplicate: (tag: string) => string;
+  invalid: (tag: string) => string;
+  max: (n: number) => string;
+  duplicates: (n: number) => string;
+  invalids: (n: number) => string;
+  overflow: (n: number, max: number) => string;
+}
+
+/**
+ * One message for every rejected entry, grouped by reason ("2 entries are already in the list. ...").
+ * One entry of a reason keeps its own message (validate's message, or the single text).
+ * `alert` is true when an entry is invalid: that part is urgent; duplicates and overflow are not.
+ * Null when nothing was rejected.
+ */
+export function rejectionMessage(rejected: RejectedTag[], maxCount: number | undefined, texts: RejectionTexts): { text: string; alert: boolean } | null {
+  if (!rejected.length) return null;
+  const of = (reason: RejectedTag['reason']) => rejected.filter((r) => r.reason === reason);
+  const invalid = of('invalid');
+  const duplicate = of('duplicate');
+  const over = of('max');
+  const parts: string[] = [];
+  if (invalid.length === 1) parts.push(invalid[0].message ?? texts.invalid(invalid[0].value));
+  else if (invalid.length > 1) {
+    // the same message from validate for every entry says what to fix; otherwise count them
+    const msg = invalid[0].message;
+    parts.push(msg && invalid.every((r) => r.message === msg) ? `${texts.invalids(invalid.length)}: ${msg}` : texts.invalids(invalid.length));
+  }
+  if (duplicate.length === 1) parts.push(texts.duplicate(duplicate[0].value));
+  else if (duplicate.length > 1) parts.push(texts.duplicates(duplicate.length));
+  if (over.length === 1) parts.push(texts.max(maxCount ?? 0));
+  else if (over.length > 1) parts.push(texts.overflow(over.length, maxCount ?? 0));
+  const text = parts.length === 1 ? parts[0] : parts.map((p) => p.replace(/[.\s]+$/, '')).join('. ');
+  return { text, alert: invalid.length > 0 };
+}
+
+/** The rejected entries that stay in the field to fix or to add later: invalid ones and those over the limit. Duplicates are dropped. */
+export const leftoverText = (rejected: RejectedTag[]): string =>
+  rejected
+    .filter((r) => r.reason !== 'duplicate')
+    .map((r) => r.value)
+    .join(', ');
+
+/** Index of the tag `value` would duplicate, or -1. */
+export function duplicateIndex(tags: string[], value: string, caseSensitive = false): number {
+  const key = (v: string): string => (caseSensitive ? v : v.toLowerCase());
+  return tags.findIndex((t) => key(t) === key(value));
+}
+
+/** `tags` with `tag` put back at `index` (clamped to the list). */
+export function insertTag(tags: string[], tag: string, index: number): string[] {
+  const at = Math.max(0, Math.min(Number.isFinite(index) ? index : tags.length, tags.length));
+  return [...tags.slice(0, at), tag, ...tags.slice(at)];
+}

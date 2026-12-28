@@ -9,6 +9,7 @@ export interface HeaderAction<S = string> {
   can?: boolean | ((status: S) => boolean);
   overflow?: boolean;
   type?: string;
+  danger?: boolean;
 }
 
 /**
@@ -29,7 +30,8 @@ export function isAvailable<S = string>(action: HeaderAction<S> | null | undefin
  * - `max` buttons at most (the rest overflow), primary actions first in line for a button
  * - narrow: one button (the first primary, or the first action), the rest overflow
  * - actions with `overflow: true` always go to the menu
- * Returns { buttons, menu } keeping the original order inside each.
+ * Returns { buttons, menu } in the original order, except that primary buttons always come last (the same spot,
+ * whatever the array order) and danger items always come last in the menu (so they can sit under a divider).
  */
 export function splitActions<S = string, A extends HeaderAction<S> = HeaderAction<S>>(
   actions: A[] = [],
@@ -40,8 +42,11 @@ export function splitActions<S = string, A extends HeaderAction<S> = HeaderActio
   const limit = narrow ? 1 : max;
   const ranked = [...pinned].sort((a, b) => Number(b.type === 'primary') - Number(a.type === 'primary'));
   const chosen = new Set(ranked.slice(0, limit));
+  const isPrimary = (a: A) => a.type === 'primary';
+  const buttons = available.filter((a) => chosen.has(a));
+  const menu = available.filter((a) => !chosen.has(a));
   return {
-    buttons: available.filter((a) => chosen.has(a)),
-    menu: available.filter((a) => !chosen.has(a)),
+    buttons: [...buttons.filter((a) => !isPrimary(a)), ...buttons.filter(isPrimary)],
+    menu: [...menu.filter((a) => !a.danger), ...menu.filter((a) => !!a.danger)],
   };
 }

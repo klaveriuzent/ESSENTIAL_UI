@@ -15,8 +15,9 @@ export const POPCONFIRM_Z_INDEX = 1060;
 export const POPOVER_PARTS = {
   root: 'max-w-80 min-w-44 rounded-lg border border-line bg-surface text-sm text-ink shadow-lg dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark',
   arrow: 'border border-line bg-inherit dark:border-line-dark',
-  // the box takes the bubble's background and corners, so it covers the inner half of the arrow
-  box: 'relative rounded-[inherit] bg-inherit',
+  // the box takes the bubble's background and corners, so it covers the inner half of the arrow;
+  // tall content scrolls inside it on a low screen (the arrow sits outside the box, so it is not cut off)
+  box: 'relative max-h-[calc(100dvh-24px)] overflow-y-auto rounded-[inherit] bg-inherit',
   content: 'px-4 py-3 text-ink/80 dark:text-ink-dark/80',
 };
 
@@ -34,6 +35,8 @@ export const POPCONFIRM_PARTS = {
   title: 'font-semibold',
   description: 'mt-0.5 text-ink/70 dark:text-ink-dark/70',
   buttons: 'mt-3 flex justify-end gap-2 border-t border-line pt-3 dark:border-line-dark',
+  // the failure of the last OK (role="alert"); takes no room while empty
+  error: 'mt-2 text-sm font-medium text-danger-strong empty:mt-0 dark:text-danger-light',
 };
 
 /** The icon square of a popconfirm: red when the OK button is danger, otherwise amber. */

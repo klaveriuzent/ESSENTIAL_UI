@@ -346,3 +346,35 @@ export function diffFields<F extends DiffField = DiffField>(
     return { ...f, label: f.label ?? f.key, old: o, new: n, changed: !same };
   });
 }
+
+/**
+ * Indexes of the rows that start a change block (a run of added / removed rows), for "next / previous change".
+ */
+export function changeStarts(rows: readonly { type: string }[]): number[] {
+  const out: number[] = [];
+  rows.forEach((r, i) => {
+    if (r.type !== 'equal' && (i === 0 || rows[i - 1].type === 'equal')) out.push(i);
+  });
+  return out;
+}
+
+/**
+ * A record value as text: numbers with grouping ("12.450.000" in id-ID), dates as a local date (and time when
+ * it is not midnight), other objects as JSON. Empty (undefined, null, '') gives ''.
+ */
+export function formatDiffValue(value: unknown, numberLocale = 'id-ID'): string {
+  if (value === undefined || value === null || value === '') return '';
+  try {
+    if (typeof value === 'number') return Number.isFinite(value) ? new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 10 }).format(value) : String(value);
+    if (value instanceof Date) {
+      if (Number.isNaN(value.getTime())) return String(value);
+      const midnight = value.getHours() === 0 && value.getMinutes() === 0 && value.getSeconds() === 0;
+      return value.toLocaleString(numberLocale, midnight ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+  } catch {
+    // an unknown locale tag: fall back to the plain text
+    return String(value);
+  }
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}

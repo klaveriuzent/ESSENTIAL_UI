@@ -36,6 +36,15 @@ public sealed class EuiCard : EuiComponentBase
     /// <summary>The title text.</summary>
     [Parameter] public string? Title { get; set; }
 
+    /// <summary>Heading level of the title for screen readers (1-6, default 3; 0 = not a heading). The look stays the same.</summary>
+    [Parameter] public int? HeadingLevel { get; set; }
+
+    /// <summary>Makes the whole card a link: the title becomes a link stretched over the card.</summary>
+    [Parameter] public string? Href { get; set; }
+
+    /// <summary>Where the <see cref="Href"/> link opens, e.g. <c>_blank</c>.</summary>
+    [Parameter] public string? Target { get; set; }
+
     /// <summary>Look.</summary>
     [Parameter] public CardVariant? Variant { get; set; }
 
@@ -51,7 +60,7 @@ public sealed class EuiCard : EuiComponentBase
     /// <summary>Shows a loading placeholder instead of the body.</summary>
     [Parameter] public bool Loading { get; set; }
 
-    /// <summary>Lifts on hover.</summary>
+    /// <summary>Lifts on hover; use it only for cards that can be clicked (see <see cref="Href"/>).</summary>
     [Parameter] public bool Hoverable { get; set; }
 
     /// <summary>Tool buttons in the header, in order.</summary>
@@ -98,6 +107,9 @@ public sealed class EuiCard : EuiComponentBase
     protected override void AddAttributes(EuiAttributes a)
     {
         a.Add("title", Title);
+        a.Add("heading-level", HeadingLevel);
+        a.Add("href", Href);
+        a.Add("target", Target);
         a.Add("variant", Variant);
         a.Add("color", Color);
         a.AddState("bordered", Bordered);
@@ -139,6 +151,12 @@ public sealed record CardToolLabels
     public string? Reload { get; init; }
     /// <summary>Close button.</summary>
     public string? Close { get; init; }
+    /// <summary>Screen reader text while the body loads.</summary>
+    public string? Loading { get; init; }
+    /// <summary>Message when a reload fails.</summary>
+    public string? ReloadFailed { get; init; }
+    /// <summary>Retry button after a failed reload.</summary>
+    public string? Retry { get; init; }
 
     /// <summary>The labels as the JSON the element reads.</summary>
     public JsonObject ToJson()
@@ -154,6 +172,9 @@ public sealed record CardToolLabels
         Put("restore", Restore);
         Put("reload", Reload);
         Put("close", Close);
+        Put("loading", Loading);
+        Put("reloadFailed", ReloadFailed);
+        Put("retry", Retry);
         return o;
     }
 }

@@ -146,8 +146,11 @@ const BETWEEN = ['antara', 'between', 'dari'];
 const BETWEEN_JOIN = ['dan', 'and', 'sampai', 'hingga', 's/d', 'sd', 'to', '-', '–'];
 const NEGATIONS = ['bukan', 'selain', 'kecuali', 'tanpa', 'not', 'except', 'excluding', 'without'];
 const OR_WORDS = ['atau', 'or', 'dan', 'and', ','];
-const DATE_BEFORE = ['sebelum', 'before', 'sampai', 'until'];
-const DATE_AFTER = ['setelah', 'sesudah', 'sejak', 'after', 'since', 'mulai'];
+// "sebelum/setelah" leave the named period out; "sampai/sejak" keep it in (until its last day, from its first day)
+const DATE_BEFORE = ['sebelum', 'before'];
+const DATE_UNTIL = ['sampai', 'hingga', 'until', 'till'];
+const DATE_AFTER = ['setelah', 'sesudah', 'after'];
+const DATE_SINCE = ['sejak', 'mulai', 'since'];
 
 const norm = (s: unknown): string =>
   String(s ?? '')
@@ -350,10 +353,24 @@ export function parseQuery(
     if (dateHit) {
       const field = pick(fields, 'date', context);
       if (field) {
-        const before = i > 0 && owner[i - 1] === -1 && DATE_BEFORE.includes(tokens[i - 1].word);
-        const after = i > 0 && owner[i - 1] === -1 && DATE_AFTER.includes(tokens[i - 1].word);
+        const word = i > 0 && owner[i - 1] === -1 ? tokens[i - 1].word : '';
+        const until = DATE_UNTIL.includes(word);
+        const since = DATE_SINCE.includes(word);
+        const before = until || DATE_BEFORE.includes(word);
+        const after = since || DATE_AFTER.includes(word);
         const [a, b] = dateHit.range;
-        const value = before ? isoDay(a) : after ? isoDay(b) : a.getTime() === b.getTime() ? isoDay(a) : [isoDay(a), isoDay(b)];
+        // before/after leave their day out, so "sampai" ends the day after the period and "sejak" starts the day before it
+        const value = until
+          ? isoDay(addDays(b, 1))
+          : since
+            ? isoDay(addDays(a, -1))
+            : before
+              ? isoDay(a)
+              : after
+                ? isoDay(b)
+                : a.getTime() === b.getTime()
+                  ? isoDay(a)
+                  : [isoDay(a), isoDay(b)];
         const op = before ? 'before' : after ? 'after' : Array.isArray(value) ? 'between' : 'on';
         const from = before || after ? i - 1 : i;
         // a second plain date on the same field widens the range ("hari ini atau kemarin")

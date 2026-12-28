@@ -19,10 +19,23 @@ export interface FormItemContextValue {
   id?: string;
   /** Id of the label element, for controls that are named with aria-labelledby */
   labelId?: string;
+  /** Ids of the item's help / error and extra text, for the control's aria-describedby */
+  describedBy?: string;
+  /** The item is required (its rules or `required`), for the control's aria-required */
+  required?: boolean;
+}
+
+/** What a Form tells the elements inside about its submit. */
+export interface FormStatus {
+  /** onFinish returned a Promise that has not settled yet */
+  submitting: boolean;
 }
 
 /** Form-wide settings (Form size / disabled / variant are inherited by every field). */
 export const FormConfigContext = createContext<FormConfig>({});
+
+/** The Form's submit state (Form.useStatus()); a submit button can show its loading from it. */
+export const FormStatusContext = createContext<FormStatus>({ submitting: false });
 
 /** Per Form.Item: validation status, the id that links the label to the control, and the label's own id. */
 export const FormItemContext = createContext<FormItemContextValue>({});

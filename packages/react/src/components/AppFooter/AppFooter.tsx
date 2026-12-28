@@ -8,14 +8,14 @@ export type AppFooterPart = 'root' | 'content' | 'extra';
 export interface AppFooterProps extends Omit<HTMLAttributes<HTMLElement>, 'className' | 'style' | 'children'>, PartProps<AppFooterPart> {
   /** Left content, e.g. copyright */
   children?: ReactNode;
-  /** Right content, hidden on very small screens */
+  /** Right content; moves below the left content when the row is too narrow */
   extra?: ReactNode;
 }
 
 /**
  * Page footer.
  * @param children left content (e.g. copyright)
- * @param extra    right content, hidden on very small screens (same name as Card `extra`)
+ * @param extra    right content; wraps below on narrow screens (same name as Card `extra`)
  * @param {object} classNames / styles   class / style per part: root, content, extra
  *                                       (parts carry data-slot="app-footer-<part>")
  * Defaults can come from <ConfigProvider components={{ AppFooter: {...} }}>.
@@ -26,10 +26,10 @@ export default function AppFooter(props: AppFooterProps) {
   return (
     <footer
       {...rest}
-      {...slot('root', 'flex items-center justify-between gap-4 border-t border-line bg-surface p-4 text-ink/75 dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark/75')}
+      {...slot('root', 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line bg-surface p-4 text-ink/75 dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark/75')}
     >
       <div {...slot('content')}>{children}</div>
-      {extra && <div {...slot('extra', 'hidden sm:block')}>{extra}</div>}
+      {extra != null && extra !== false && extra !== '' && <div {...slot('extra')}>{extra}</div>}
     </footer>
   );
 }

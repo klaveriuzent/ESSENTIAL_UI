@@ -75,3 +75,38 @@ export function nextEnabled(list: readonly ({ disabled?: boolean } | null | unde
   }
   return -1;
 }
+
+/** The typed text starts a word of `text` (ignoring case): at its start or after a space / sign. */
+export function startsWord(text: unknown, typed: unknown): boolean {
+  const q = String(typed ?? '').trim().toLowerCase();
+  if (!q) return false;
+  const s = String(text ?? '').toLowerCase();
+  for (let i = s.indexOf(q); i !== -1; i = s.indexOf(q, i + 1)) {
+    if (i === 0 || !/[\p{L}\p{N}]/u.test(s[i - 1])) return true;
+  }
+  return false;
+}
+
+/**
+ * The option Enter picks without moving first (defaultActiveFirstOption): the first enabled option where the typed
+ * text starts a word of its label or value, so Enter does not swap free text for an unrelated suggestion. -1 when the
+ * typed text is empty or no option matches that way.
+ */
+export function firstActive(list: readonly (AutoCompleteOption | null | undefined)[], typed: unknown): number {
+  if (!String(typed ?? '').trim()) return -1;
+  return list.findIndex((o) => !!o && !o.disabled && (startsWord(textOf(o.label), typed) || startsWord(o.value, typed)));
+}
+
+/** What the suggestion list says: searching, failed, N suggestions, nothing found, or nothing (''). */
+export type SuggestionState = 'loading' | 'error' | 'count' | 'notFound' | '';
+
+/**
+ * The state the list shows and a screen reader hears. An error wins over loading and results (the old results are
+ * not shown under an error); loading wins over "nothing found"; results stay with loading (they are dimmed).
+ */
+export function suggestionState({ loading = false, error = false, count = 0, typed = '' }: { loading?: boolean; error?: boolean; count?: number; typed?: string }): SuggestionState {
+  if (error) return 'error';
+  if (loading) return 'loading';
+  if (count > 0) return 'count';
+  return typed.trim() !== '' ? 'notFound' : '';
+}

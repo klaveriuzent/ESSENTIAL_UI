@@ -14,7 +14,7 @@ namespace EssentialUI.Blazor;
 /// </code>
 /// The code is always shown as text: nothing in it runs. Colors come from a small built-in highlighter for
 /// js, ts, jsx, tsx, html, xml, vue, razor, css, json, csharp and bash.
-/// Parts: root, header, title, tabs, tab, copy, body, line, lineNumber.
+/// Parts: root, header, title, tabs, tab, copy, body, line, lineNumber, status.
 /// </summary>
 public sealed class EuiCodeBlock : EuiComponentBase
 {
@@ -54,7 +54,7 @@ public sealed class EuiCodeBlock : EuiComponentBase
     /// <summary>Lines to highlight (1-based), e.g. <c>"2, 4-6"</c>.</summary>
     [Parameter] public string? HighlightLines { get; set; }
 
-    /// <summary>Long lines wrap instead of scrolling sideways.</summary>
+    /// <summary>Long lines always wrap instead of scrolling sideways. Not set: they wrap on narrow screens (under 640 px) only.</summary>
     [Parameter] public bool Wrap { get; set; }
 
     /// <summary>Height limit, any CSS length (<c>320px</c>, <c>50vh</c>); taller code scrolls.</summary>

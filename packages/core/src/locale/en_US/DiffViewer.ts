@@ -12,4 +12,7 @@ export default {
   removed: 'removed',
   changed: 'changed',
   tooLarge: 'Too large to compare line by line: every old line is shown as removed and every new line as added.',
+  prevChange: 'Previous change',
+  nextChange: 'Next change',
+  changeOf: (i, n) => `Change ${i} of ${n}`,
 } satisfies NonNullable<LocalePack['DiffViewer']>;

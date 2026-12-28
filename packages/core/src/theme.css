@@ -58,6 +58,9 @@
   /* borders */
   --color-line: #dee2e6;
   --color-line-dark: #495057;
+  /* borders of form fields (Input, Select, DatePicker, ...): at least 3:1 against the surface and the page */
+  --color-line-field: #7d858d;
+  --color-line-field-dark: #80868e;
   /* text */
   --color-ink: #212529;
   --color-ink-dark: #dee2e6;
@@ -102,6 +105,8 @@
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
+      /* no waiting either: parts that change one after another (Steps) change at once */
+      transition-delay: 0s !important;
       scroll-behavior: auto !important;
     }
   }
@@ -130,6 +135,18 @@
     }
     to {
       transform: translateX(100%);
+    }
+  }
+  /* percent={null}: the amount is unknown, a short segment slides across (stays at the start with reduced motion) */
+  .progress-indeterminate {
+    animation: progress-slide 1.6s ease-in-out infinite;
+  }
+  @keyframes progress-slide {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(250%);
     }
   }
 }
@@ -170,9 +187,14 @@
 
 /*
  * Background animated: gradient and mesh drift slowly, aurora's blurred spots sway. The duration is set
- * inline (speed). The reduce-motion rule above stops both.
+ * inline (speed). The reduce-motion rule above stops both. paused holds every moving part where it is.
  */
 @layer components {
+  .background-paused,
+  .background-paused::before,
+  .background-paused::after {
+    animation-play-state: paused;
+  }
   .background-pan {
     background-size: 200% 200%;
     animation: background-pan 16s ease-in-out infinite alternate;
@@ -232,33 +254,36 @@
       background-position: 100% 50%;
     }
   }
+  /* only a shift: the blurred picture is drawn once and moved, which light devices can keep up with */
   @keyframes background-aurora {
     0% {
-      transform: translate3d(-6%, -4%, 0) rotate(0deg) scale(1);
+      transform: translate3d(-6%, -4%, 0);
     }
     50% {
-      transform: translate3d(5%, 3%, 0) rotate(8deg) scale(1.08);
+      transform: translate3d(5%, 3%, 0);
     }
     100% {
-      transform: translate3d(-2%, 6%, 0) rotate(-6deg) scale(1.02);
+      transform: translate3d(-2%, 6%, 0);
     }
   }
 }
 
 /*
  * Chart series colors (Column, Line, Pie), assigned in this order. The order is part of the design:
- * neighbours stay distinguishable for color-blind readers, checked against the light surface and the
- * dark surface (#212529). Dark mode uses its own steps of the same hues, not an automatic flip.
+ * every light color reaches 3:1 against white and every dark color 3:1 against the dark surface (#212529)
+ * (tests/core/chartColors.test.js). Neighbours differ in hue as well as lightness, but color alone is not
+ * enough: Column / Bar offer `pattern` (a hatch per series) and `label` for readers who cannot tell them apart.
+ * Dark mode uses its own steps of the same hues, not an automatic flip.
  * Keep a chart to 8 series at most; fold the rest into an "Other" series.
  */
 @layer base {
   :root,
   .eui-light {
     --color-chart-1: #257de0;
-    --color-chart-2: #f47230;
-    --color-chart-3: #00b894;
-    --color-chart-4: #f2a600;
-    --color-chart-5: #ee7fac;
+    --color-chart-2: #e86c2e;
+    --color-chart-3: #00a484;
+    --color-chart-4: #c28500;
+    --color-chart-5: #d47199;
     --color-chart-6: #008a17;
     --color-chart-7: #6a4ce2;
     --color-chart-8: #ec4647;

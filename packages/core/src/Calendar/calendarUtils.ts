@@ -81,3 +81,28 @@ export function splitItems<T>(items: T[] = [], max = 3): { shown: T[]; more: num
   const keep = Math.max(0, max - 1);
   return { shown: items.slice(0, keep), more: items.length - keep };
 }
+
+/** [r, g, b] (0-255) of a '#rgb', '#rrggbb' (alpha ignored) or 'rgb()' / 'rgba()' color; null for other colors. */
+export function parseColor(color: string): [number, number, number] | null {
+  const c = color.trim().toLowerCase();
+  const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(c);
+  if (hex) {
+    const h = hex[1].length <= 4 ? [...hex[1].slice(0, 3)].map((x) => x + x).join('') : hex[1].slice(0, 6);
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+  }
+  const rgb = /^rgba?\(\s*(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)/.exec(c);
+  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null;
+}
+
+/** Text color with the higher contrast on a background color: '#fff' or '#000'. Colors it cannot read get '#fff'. */
+export function readableTextOn(background: string): '#fff' | '#000' {
+  const rgb = parseColor(background);
+  if (!rgb) return '#fff';
+  const [r, g, b] = rgb.map((v) => {
+    const s = Math.min(255, v) / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // contrast with white = 1.05 / (lum + 0.05); with black = (lum + 0.05) / 0.05
+  return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.05 ? '#fff' : '#000';
+}

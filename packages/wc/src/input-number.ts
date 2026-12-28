@@ -7,31 +7,47 @@
  * number as text (with `precision` decimals), so a plain form post sends it. `id` moves to the inner
  * input, so <label for="..."> points at it. The input has role="spinbutton" with aria-valuemin /
  * aria-valuemax / aria-valuenow.
- * Typing: digits, one decimal separator ("." or ",") and a leading minus. A number in range is taken
- * while typing; on blur and Enter the text is clamped to min / max and rounded to `precision`.
- * Keyboard: ArrowUp / ArrowDown step by `step`. The step buttons (`controls`, default on) are − / + at
- * both ends (controls-layout="sides", default) or ▲ / ▼ at the right, shown on hover (stacked).
+ * Typing: digits, "." / "," and a leading minus ("1.000" is 1000 when "." is the group separator, see
+ * numberText.ts). A number in range is taken while typing; a number out of range is not: the input gets
+ * aria-invalid and a message ("Maximum 100") shows under it. On blur and Enter the text is changed to
+ * min / max (with a notice) and rounded to `precision`; unreadable text keeps the last number. Pasted
+ * text is cleaned ("Rp 1.250.000" -> 1250000). Keyboard: ArrowUp / ArrowDown step by `step`, PageUp /
+ * PageDown by 10 steps, Home / End go to min / max (when set), Escape undoes the typing. The step
+ * buttons (`controls`, default on) are − / + at both ends (controls-layout="sides", default) or a ▲ / ▼
+ * pair at the right (stacked); both are disabled at the bounds.
  * Props: value, default-value, min, max, step (default 1), precision, controls, controls-layout,
  * placeholder, name, required, disabled, readonly, form, size, variant, status, prefix, addon-before,
- * addon-after, locale (JSON, { increase, decrease }), aria-label / aria-labelledby / aria-describedby.
+ * addon-after, locale (JSON, texts of InputNumber), aria-label / aria-labelledby / aria-describedby.
  * Shown text: format="thousands" groups the digits while the field is not focused ("1.250.000,5"),
  * with group-separator / decimal-separator (default: the locale's global groupSeparator /
- * decimalSeparator, else "." and ","); typed decimals use the decimal separator. As JS properties:
+ * decimalSeparator, else "." and ","); without a format the decimal separator is the locale's (else
+ * "."). The input's aria-valuetext is the shown text when it differs from the number. As JS properties:
  * formatter(text) -> string (the text shown while not focused; wins over `format`) and parser(text)
  * -> number | string (reads typed text; with it any character may be typed). While focused the field
  * shows the plain number, so the caret stays where the user puts it. With a format and `name`, a
- * hidden input posts the plain number (the visible text is not sent).
+ * hidden input posts the plain number (the visible text is not sent); so does a decimal separator other than ".".
  * Slots: slot="prefix", slot="addon-before", slot="addon-after" (they win over the text attributes).
- * Parts: root, box, input, prefix, decrease, increase, controls, addon-before, addon-after
+ * Parts: root, box, input, prefix, decrease, increase, controls, addon-before, addon-after, message
  * (data-slot="input-number-<part>").
  * Events: `change` (detail { value }: a number, or null when empty) whenever the number changes.
  * The `value` property reads the current number (null when empty). Methods: focus(), blur().
  */
-import { INPUT_NUMBER_PARTS, inputNumberBox, inputNumberInput, inputNumberSideButton, inputNumberSideIcon } from '@klaveriuzent/essential-ui-core/recipes/input-number.js';
+import { INPUT_NUMBER_PARTS, inputNumberBox, inputNumberInput, inputNumberMessage, inputNumberSideButton, inputNumberSideIcon } from '@klaveriuzent/essential-ui-core/recipes/input-number.js';
 import { INPUT_PARTS, inputAddon, inputGroup } from '@klaveriuzent/essential-ui-core/recipes/input.js';
 import { toNumber } from '@klaveriuzent/essential-ui-core/InputNumber/toNumber.js';
+import {
+  cleanNumberText,
+  formatNumberText,
+  groupNumberText,
+  isNumberTyping,
+  numberSeparators,
+  parseNumberText,
+  rangeIssue,
+} from '@klaveriuzent/essential-ui-core/InputNumber/numberText.js';
+import type { NumberSeparators } from '@klaveriuzent/essential-ui-core/InputNumber/numberText.js';
 import { ChevronDown, ChevronUp, Minus, Plus } from '@klaveriuzent/essential-ui-core/icons.js';
 import inputNumberTexts from '@klaveriuzent/essential-ui-core/locale/en_US/InputNumber.js';
+import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
@@ -42,14 +58,19 @@ export interface InputNumberChangeDetail {
   value: number | null;
 }
 
-const toText = (n: number | null, precision: number | undefined): string =>
-  n === null || Number.isNaN(n) ? '' : precision !== undefined ? n.toFixed(precision) : String(n);
+/** The plain number posted by a form: "." decimals. */
+const toText = (n: number | null, precision: number | undefined): string => formatNumberText(n, precision, '.');
 
-/** "-1250000.5" -> "-1.250.000,5" (digits grouped by `group`, decimals after `decimal`); other text stays. */
-const groupText = (t: string, group: string, decimal: string): string => {
-  const m = /^(-?)(\d*)(?:[.,](\d*))?$/.exec(t);
-  return m ? m[1] + m[2].replace(/\B(?=(\d{3})+(?!\d))/g, group) + (m[3] !== undefined ? decimal + m[3] : '') : t;
-};
+/** InputNumber texts; the messages take the bound already formatted. */
+type InputNumberTexts = typeof inputNumberTexts;
+
+/** A message under the field: error (red) or notice (grey). */
+interface Notice {
+  tone: 'error' | 'notice';
+  text: string;
+}
+
+let uid = 0;
 
 const finite = (n: number | undefined, fallback: number): number => (typeof n === 'number' && !Number.isNaN(n) ? n : fallback);
 
@@ -81,7 +102,11 @@ export class EuiInputNumber extends EuiElement {
     prefixText: { type: 'string', attribute: 'prefix' },
     addonBefore: { type: 'string', attribute: 'addon-before' },
     addonAfter: { type: 'string', attribute: 'addon-after' },
-    locale: { type: 'json', tsType: '{ increase?: string; decrease?: string }' },
+    locale: {
+      type: 'json',
+      tsType:
+        '{ increase?: string; decrease?: string; invalid?: string; pasteInvalid?: string; max?: (n: string) => string; min?: (n: string) => string; clampedMax?: (n: string) => string; clampedMin?: (n: string) => string }',
+    },
     format: { type: 'string', tsType: "'thousands' | ''" },
     groupSeparator: { type: 'string', attribute: 'group-separator' },
     decimalSeparator: { type: 'string', attribute: 'decimal-separator' },
@@ -114,7 +139,7 @@ export class EuiInputNumber extends EuiElement {
   declare prefixText: string | undefined;
   declare addonBefore: string | undefined;
   declare addonAfter: string | undefined;
-  declare locale: { increase?: string; decrease?: string } | undefined;
+  declare locale: Partial<InputNumberTexts> | undefined;
   declare format: 'thousands' | '' | undefined;
   declare groupSeparator: string | undefined;
   declare decimalSeparator: string | undefined;
@@ -132,6 +157,8 @@ export class EuiInputNumber extends EuiElement {
   /** the text in the input */
   declare _text: string;
   declare _focused: boolean;
+  /** the message shown after blur / Enter / a refused paste (null: none) */
+  declare _notice: Notice | null;
   /** text nodes standing in for empty slots */
   declare _texts: Record<string, Text | undefined>;
   declare _onReset: ((e: Event) => void) | undefined;
@@ -148,6 +175,8 @@ export class EuiInputNumber extends EuiElement {
   declare _dec: HTMLButtonElement;
   declare _inc: HTMLButtonElement;
   declare _controls: HTMLSpanElement;
+  declare _message: HTMLSpanElement;
+  declare _messageId: string | undefined;
   declare _up: HTMLButtonElement;
   declare _down: HTMLButtonElement;
   /** the size the side icons were drawn for */
@@ -157,6 +186,7 @@ export class EuiInputNumber extends EuiElement {
     super();
     this._text = '';
     this._focused = false;
+    this._notice = null;
     this._texts = {};
   }
 
@@ -179,17 +209,37 @@ export class EuiInputNumber extends EuiElement {
       this._focused = true;
       // the plain number while typing (a formatted text goes away at once, before the first key)
       if (input.value !== this._text) input.value = this._text;
+      if (this._notice) {
+        this._notice = null;
+        this.requestUpdate();
+      }
     });
     input.addEventListener('blur', () => {
       this._focused = false;
       this._commitText();
     });
+    input.addEventListener('paste', (e) => this._onPaste(e));
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const { min, max } = this._limits();
+      const plain = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+      const steps: Record<string, number> = { ArrowUp: 1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
+      if (plain && e.key in steps) {
         e.preventDefault();
-        this._stepBy(e.key === 'ArrowUp' ? 1 : -1);
-      } else if (e.key === 'Enter') {
-        this._commitText(); // an out-of-range number is clamped before a form submits
+        this._stepBy(steps[e.key]);
+      } else if (plain && ((e.key === 'Home' && Number.isFinite(min)) || (e.key === 'End' && Number.isFinite(max)))) {
+        // Home / End go to a bound only when there is one; otherwise they move the caret
+        e.preventDefault();
+        this._stepTo(e.key === 'Home' ? min : max);
+      } else if (e.key === 'Escape' && this._text !== this._toText(this._num ?? null)) {
+        // undo the typing; a dialog around stays open
+        e.preventDefault();
+        e.stopPropagation();
+        this._text = this._toText(this._num ?? null);
+        input.value = this._text;
+        this._notice = null;
+        this.requestUpdate();
+      } else if (e.key === 'Enter' && !e.isComposing) {
+        this._commitText(); // an out-of-range number is changed to the bound before a form submits
       }
     });
     const stepButton = (dir: 1 | -1) =>
@@ -208,6 +258,8 @@ export class EuiInputNumber extends EuiElement {
     this._up.append(svgIcon(ChevronUp, { className: INPUT_NUMBER_PARTS.stackedIcon }));
     this._down.append(svgIcon(ChevronDown, { className: INPUT_NUMBER_PARTS.stackedIcon }));
     this._controls = h('span', {}, [this._up, this._down]);
+    // always there, so screen readers announce a message as it appears
+    this._message = h('span', { attrs: { role: 'status' } });
     this._hidden = this.mark(h('input', { attrs: { type: 'hidden' } }));
     this._prefix = h('span');
     this._box = h('span');
@@ -235,32 +287,36 @@ export class EuiInputNumber extends EuiElement {
     return { min: finite(this.prop('min'), -Infinity), max: finite(this.prop('max'), Infinity), precision: typeof p === 'number' && p >= 0 ? p : undefined };
   }
 
-  _parse(t: string): number {
+  /** The typed text as a number: null when empty, NaN when unreadable. */
+  _parse(t: string): number | null {
+    if (t === '' || t === '-') return null;
     const parser = this.prop('parser');
-    return typeof parser === 'function' ? Number(parser(t)) : Number(t.replace(',', '.'));
+    return typeof parser === 'function' ? Number(parser(t)) : parseNumberText(t, this._seps());
   }
 
-  /** The separators of format="thousands", or null without it. */
-  _sep(): { group: string; decimal: string } | null {
-    if (this.prop('format') !== 'thousands') return null;
+  /** The separators: own attributes, then the locale's global format (an own formatter / parser keeps "."). */
+  _seps(): NumberSeparators {
+    const custom = typeof this.prop('formatter') === 'function' || typeof this.prop('parser') === 'function';
     const g = this.config.locale?.global as { groupSeparator?: string; decimalSeparator?: string } | undefined;
-    return { group: this.prop('groupSeparator') ?? g?.groupSeparator ?? '.', decimal: this.prop('decimalSeparator') ?? g?.decimalSeparator ?? ',' };
+    return numberSeparators({ format: this.prop('format'), groupSeparator: this.prop('groupSeparator'), decimalSeparator: this.prop('decimalSeparator'), global: custom ? null : g });
   }
 
-  /** The text of a number while typing (the format's decimal separator). */
+  /** The text of a number while typing (the field's decimal separator). */
   _toText(n: number | null): string {
-    const t = toText(n, this._limits().precision);
-    const sep = this._sep();
-    return sep ? t.replace('.', sep.decimal) : t;
+    return formatNumberText(n, this._limits().precision, this._seps().decimal);
+  }
+
+  /** `t` as shown while not focused: the formatter's text, grouped digits or the plain number. */
+  _format(t: string): string {
+    const formatter = this.prop('formatter');
+    if (typeof formatter === 'function') return String(formatter(t));
+    const seps = this._seps();
+    return this.prop('format') === 'thousands' && seps.group ? groupNumberText(t, seps.group, seps.decimal) : t;
   }
 
   /** The text shown: formatted while not focused. */
   _shown(): string {
-    if (this._focused) return this._text;
-    const formatter = this.prop('formatter');
-    if (typeof formatter === 'function') return String(formatter(this._text));
-    const sep = this._sep();
-    return sep ? groupText(this._text, sep.group, sep.decimal) : this._text;
+    return this._focused ? this._text : this._format(this._text);
   }
 
   /** Takes a new number (clamped and rounded); fires change when it differs. Returns it. */
@@ -274,45 +330,86 @@ export class EuiInputNumber extends EuiElement {
     return next;
   }
 
-  _onText(): void {
-    const input = this._input as HTMLInputElement;
-    let t = input.value;
-    // digits, one separator, an optional minus; anything else is put back (a parser reads any text)
-    if (typeof this.prop('parser') !== 'function' && !/^-?\d*[.,]?\d*$/.test(t)) {
-      input.value = this._text;
-      return;
-    }
-    // with a format, either separator typed becomes its decimal separator (same length: the caret stays)
-    const sep = this._sep();
-    if (sep && sep.decimal.length === 1 && /[.,]/.test(t) && !t.includes(sep.decimal)) {
-      const at = input.selectionStart;
-      t = t.replace(/[.,]/, sep.decimal);
-      input.value = t;
-      if (at !== null) input.setSelectionRange(at, at);
-    }
+  /** Typed text: kept while it can become a number; a number in range is taken at once. */
+  _take(t: string): void {
     this._text = t;
+    this._notice = null;
     const { min, max } = this._limits();
     const n = this._parse(t);
-    if (t === '' || t === '-') this._commit(null);
-    else if (!Number.isNaN(n) && n >= min && n <= max) this._commit(n);
+    if (n === null) this._commit(null);
+    else if (!Number.isNaN(n) && !rangeIssue(n, min, max)) this._commit(n);
     this.requestUpdate();
   }
 
-  /** Typed text -> clamped, rounded number (on blur and Enter); the input then shows it. */
+  _onText(): void {
+    const input = this._input as HTMLInputElement;
+    const t = input.value;
+    if (typeof this.prop('parser') === 'function' || isNumberTyping(t, this._seps())) return this._take(t);
+    // dropped or auto-filled text with other characters ("Rp 1.000"): the number in it, if any; else put back
+    const clean = cleanNumberText(t);
+    if (clean && clean !== this._text && !Number.isNaN(this._parse(clean))) {
+      input.value = clean;
+      this._take(clean);
+    } else input.value = this._text;
+  }
+
+  /** Pasted text with other characters is cleaned ("Rp 1.250.000"); with no number in it a message shows. */
+  _onPaste(e: ClipboardEvent): void {
+    if (typeof this.prop('parser') === 'function' || this.prop('readOnly') || this.prop('disabled')) return;
+    const pasted = e.clipboardData?.getData('text') ?? '';
+    if (isNumberTyping(pasted, this._seps())) return; // plain digits: the browser inserts them
+    e.preventDefault();
+    const input = this._input as HTMLInputElement;
+    const clean = cleanNumberText(pasted);
+    const from = input.selectionStart ?? this._text.length;
+    const to = input.selectionEnd ?? this._text.length;
+    const next = this._text.slice(0, from) + clean + this._text.slice(to);
+    if (!clean || Number.isNaN(this._parse(next))) {
+      this._notice = { tone: 'error', text: this._texts_().pasteInvalid };
+      this.requestUpdate();
+      return;
+    }
+    input.value = next;
+    input.setSelectionRange(from + clean.length, from + clean.length);
+    this._take(next);
+  }
+
+  /** The texts in use (locale prop over the configured locale over English). */
+  _texts_(): InputNumberTexts {
+    return this.texts('InputNumber', this.prop('locale') as Record<string, unknown> | undefined) as InputNumberTexts;
+  }
+
+  /** Typed text -> clamped, rounded number (on blur and Enter), with a notice when it was changed to a bound. */
   _commitText(): void {
-    const t = this._text;
-    const n = this._parse(t);
-    const next = this._commit(t === '' || t === '-' || Number.isNaN(n) ? null : n);
+    const n = this._parse(this._text);
+    if (n !== null && Number.isNaN(n)) {
+      this._text = this._toText(this._num ?? null);
+      this._notice = { tone: 'error', text: this._texts_().invalid };
+      this.requestUpdate();
+      return;
+    }
+    const { min, max } = this._limits();
+    const next = this._commit(n);
+    const issue = rangeIssue(n, min, max);
+    if (issue && next !== null) {
+      const t = this._texts_();
+      const bound = this._format(this._toText(next));
+      this._notice = { tone: 'notice', text: issue === 'max' ? t.clampedMax(bound) : t.clampedMin(bound) };
+    }
     this._text = this._toText(next);
     this.requestUpdate();
   }
 
-  _stepBy(dir: 1 | -1): void {
+  _stepTo(n: number): void {
     if (this.prop('disabled') || this.prop('readOnly')) return;
-    const step = finite(Number(this.prop('step')), 1);
-    const next = this._commit((this._num ?? 0) + dir * step);
-    this._text = this._toText(next);
+    this._notice = null;
+    this._text = this._toText(this._commit(n));
     this.requestUpdate();
+  }
+
+  _stepBy(dir: number): void {
+    const step = finite(Number(this.prop('step')), 1);
+    this._stepTo((this._num ?? 0) + dir * step);
   }
 
   /** Shows `text` in `target` while slot `name` is empty; true when there is something to show. */
@@ -357,7 +454,16 @@ export class EuiInputNumber extends EuiElement {
     const sides = show && p.controlsLayout !== 'stacked';
     const stacked = show && p.controlsLayout === 'stacked';
     const part = this.parts(p);
-    const t = this.texts('InputNumber', p.locale);
+    const t = this.texts('InputNumber', p.locale) as InputNumberTexts;
+    const atLimit = (dir: 1 | -1) => !!p.readOnly || (value !== null && (dir > 0 ? value >= max : value <= min));
+    // a typed number out of range: marked invalid and told at once (it is not taken)
+    const typed = this._focused ? this._parse(this._text) : null;
+    const typedIssue = typed !== null && !Number.isNaN(typed) ? rangeIssue(typed, min, max) : null;
+    const message: Notice | null = typedIssue
+      ? { tone: 'error', text: typedIssue === 'max' ? t.max(this._format(this._toText(max))) : t.min(this._format(this._toText(min))) }
+      : this._notice;
+    const messageId = (this._messageId ??= `eui-input-number-message-${++uid}`);
+    const valueText = value === null ? '' : this._format(this._toText(value));
 
     const hasPrefix = this._fill('prefix', this._prefix, p.prefixText);
     const hasBefore = this._fill('addon-before', this._before, p.addonBefore);
@@ -367,14 +473,14 @@ export class EuiInputNumber extends EuiElement {
     const root = hasBefore || hasAfter ? this._group : this._rootBox;
     this.own(root);
     this.drop(root === this._group ? this._rootBox : this._group);
-    place(root, [hasBefore && this._before, this._box, hasAfter && this._after], [this._before, this._box, this._after]);
+    place(root, [hasBefore && this._before, this._box, hasAfter && this._after, this._message], [this._before, this._box, this._after, this._message]);
     place(
       this._box,
       [sides && this._dec, hasPrefix && this._prefix, input, sides && this._inc, stacked && this._controls],
       [this._dec, this._prefix, input, this._inc, this._controls]
     );
 
-    if (root === this._group) this.applyPart(root, part('root', inputGroup(size)));
+    if (root === this._group) this.applyPart(root, part('root', cx(inputGroup(size), 'flex-wrap')));
     else this.applyPart(root, part('root', INPUT_NUMBER_PARTS.root));
     this.applyPart(
       this._box,
@@ -396,20 +502,19 @@ export class EuiInputNumber extends EuiElement {
         [this._inc, 1],
       ] as const) {
         this.applyPart(btn, part(dir > 0 ? 'increase' : 'decrease', inputNumberSideButton(dir, size)));
-        const atLimit = value !== null && (dir > 0 ? value >= max : value <= min);
-        setAttrs(btn, { type: 'button', tabindex: '-1', 'aria-label': dir > 0 ? t.increase : t.decrease, disabled: atLimit });
+        setAttrs(btn, { type: 'button', tabindex: '-1', 'aria-label': dir > 0 ? t.increase : t.decrease, disabled: atLimit(dir) });
       }
     }
     if (stacked) {
       this.applyPart(this._controls, part('controls', INPUT_NUMBER_PARTS.controls));
       this.applyPart(this._up, part('increase', INPUT_NUMBER_PARTS.stackedButton));
       this.applyPart(this._down, part('decrease', INPUT_NUMBER_PARTS.stackedButton));
-      setAttrs(this._up, { 'aria-label': t.increase });
-      setAttrs(this._down, { 'aria-label': t.decrease });
+      setAttrs(this._up, { 'aria-label': t.increase, disabled: atLimit(1) });
+      setAttrs(this._down, { 'aria-label': t.decrease, disabled: atLimit(-1) });
     }
 
     this.applyPart(input, part('input', inputNumberInput(sides)));
-    const formatted = typeof p.formatter === 'function' || !!this._sep();
+    const formatted = typeof p.formatter === 'function' || p.format === 'thousands' || this._seps().decimal !== '.';
     setAttrs(input, {
       id: p.id ?? null,
       type: 'text',
@@ -425,11 +530,15 @@ export class EuiInputNumber extends EuiElement {
       'aria-valuemin': Number.isFinite(min) ? min : null,
       'aria-valuemax': Number.isFinite(max) ? max : null,
       'aria-valuenow': value ?? null,
-      'aria-invalid': status === 'error' ? 'true' : null,
+      'aria-valuetext': valueText && valueText !== String(value) ? valueText : null,
+      'aria-invalid': status === 'error' || typedIssue ? 'true' : null,
       'aria-label': p.label ?? null,
       'aria-labelledby': p.labelledby ?? null,
-      'aria-describedby': p.describedby ?? null,
+      'aria-describedby': [p.describedby, message && messageId].filter(Boolean).join(' ') || null,
     });
+    this.applyPart(this._message, part('message', inputNumberMessage(message ? message.tone : null)));
+    setAttrs(this._message, { id: messageId, role: 'status' });
+    if (this._message.textContent !== (message?.text ?? '')) this._message.textContent = message?.text ?? '';
     // the starting text is the native default, so a form reset goes back to it
     const initial = this._toText(toNumber(p.defaultValue ?? p.value));
     if (input.defaultValue !== initial) input.defaultValue = initial;

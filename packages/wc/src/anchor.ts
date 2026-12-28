@@ -5,13 +5,28 @@
  * click scrolls to its section.
  * Props: items (JSON: { href, title, key?, children? }[]), direction (vertical | horizontal), affix
  * (default true), affix-top (offsetTop in React: that name is a built-in DOM property), target-offset, bounds, container (CSS selector of the scroll area; default
- * the page), replace, update-hash (default true; turn off for apps whose router uses the hash), locale.
+ * the page), replace, update-hash (default true; turn off for apps whose router uses the hash; on, the section in
+ * the address is scrolled to on load and after Back / Forward), locale.
+ * After a click, focus moves to the section. Nothing shows when there are no links.
  * Parts: root, list, item, link (data-slot="anchor", "anchor-list", ...).
  * Events: change ({ activeHref }), navigate ({ href, title }; cancelable: preventDefault() stops the scroll).
  */
-import { activeAnchor, anchorId, flatAnchors, scrollToAnchor, writeHash } from '@klaveriuzent/essential-ui-core/Anchor/anchor.js';
+import {
+  activeAnchor,
+  anchorId,
+  anchorTarget,
+  flatAnchors,
+  focusAnchorTarget,
+  hashAnchor,
+  revealInRow,
+  rowEdgeMask,
+  scrollToAnchor,
+  setRowMask,
+  warnMissingAnchor,
+  writeHash,
+} from '@klaveriuzent/essential-ui-core/Anchor/anchor.js';
 import type { AnchorContainer } from '@klaveriuzent/essential-ui-core/Anchor/anchor.js';
-import { ANCHOR_ITEM, anchorIndent, anchorLinkClass, anchorListClass, anchorRootClass } from '@klaveriuzent/essential-ui-core/recipes/anchor.js';
+import { ANCHOR_ITEM, anchorIndent, anchorLinkClass, anchorListClass, anchorRootClass, anchorRootStyle } from '@klaveriuzent/essential-ui-core/recipes/anchor.js';
 import type { AnchorDirection } from '@klaveriuzent/essential-ui-core/recipes/anchor.js';
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
@@ -81,6 +96,11 @@ export class EuiAnchor extends EuiElement {
   declare _area: AnchorContainer | null;
   declare _onScroll: () => void;
   declare _schedule: () => void;
+  declare _row: HTMLUListElement | null;
+  declare _onRow: () => void;
+  declare _onHistory: () => void;
+  declare _hashFrame: number;
+  declare _loaded: boolean;
 
   override connected(): void {
     this._found ??= '';
@@ -101,16 +121,59 @@ export class EuiAnchor extends EuiElement {
       }
       this._schedule();
     };
+    this._onRow ??= () => {
+      if (this._row) setRowMask(this._row, rowEdgeMask(this._row));
+    };
+    this._hashFrame ??= 0;
+    // popstate and hashchange can both come for one step back: one scroll
+    this._onHistory ??= () => {
+      if (!this._hashFrame) this._hashFrame = requestAnimationFrame(() => this._toHash());
+    };
     window.addEventListener('resize', this._schedule);
+    window.addEventListener('resize', this._onRow);
+    window.addEventListener('popstate', this._onHistory);
+    window.addEventListener('hashchange', this._onHistory);
     this._bind();
+    // the section in the address bar on page load (once)
+    if (!this._loaded) {
+      this._loaded = true;
+      if (window.location.hash) this._hashFrame = requestAnimationFrame(() => this._toHash('auto'));
+    }
   }
 
   override disconnected(): void {
     this._unbind();
     window.removeEventListener('resize', this._schedule);
+    window.removeEventListener('resize', this._onRow);
+    window.removeEventListener('popstate', this._onHistory);
+    window.removeEventListener('hashchange', this._onHistory);
     clearTimeout(this._unlock);
     if (this._frame) cancelAnimationFrame(this._frame);
+    if (this._hashFrame) cancelAnimationFrame(this._hashFrame);
     this._frame = 0;
+    this._hashFrame = 0;
+  }
+
+  /** Scrolls to the section the address bar names (when it is one of the links). */
+  _toHash(behavior?: ScrollBehavior): void {
+    this._hashFrame = 0;
+    if (!this.isConnected || this.prop('updateHash') === false) return;
+    const href = hashAnchor(this._hrefs, window.location.hash);
+    const target = href ? anchorTarget(href) : null;
+    if (!target) return;
+    this._lockOn(href);
+    scrollToAnchor(this._areaOf(), target, this._offset, behavior);
+  }
+
+  /** Marks a link while its smooth scroll runs. */
+  _lockOn(href: string): void {
+    this._locked = href;
+    this._found = href;
+    this.requestUpdate();
+    clearTimeout(this._unlock);
+    this._unlock = setTimeout(() => {
+      this._locked = null;
+    }, 1000);
   }
 
   /** The scroll area: the element the container selector finds, or the page. */
@@ -170,17 +233,13 @@ export class EuiAnchor extends EuiElement {
     }
     const id = anchorId(item.href);
     const target = id === null ? null : document.getElementById(id);
+    if (id !== null && !target) warnMissingAnchor(item.href);
     if (!target) return;
     e.preventDefault();
-    this._locked = item.href;
-    this._found = item.href;
-    this.requestUpdate();
+    this._lockOn(item.href);
     scrollToAnchor(this._areaOf(), target, this._offset);
     if (this.prop('updateHash') !== false) writeHash(item.href, this.prop('replace') === true);
-    clearTimeout(this._unlock);
-    this._unlock = setTimeout(() => {
-      this._locked = null;
-    }, 1000);
+    focusAnchorTarget(target);
   }
 
   override render(p: ElementProps<typeof EuiAnchor>): void {
@@ -199,10 +258,11 @@ export class EuiAnchor extends EuiElement {
     const horizontal = direction === 'horizontal';
     const affix = p.affix !== false;
     const top = Number(p.affixTop);
-    this.applyPart(root, part('root', anchorRootClass({ affix }), affix ? { top: `${Number.isFinite(top) ? top : 0}px` } : undefined));
-    setAttrs(root, { 'aria-label': texts.label });
-
+    this.applyPart(root, part('root', anchorRootClass({ affix }), anchorRootStyle({ affix, direction, top: Number.isFinite(top) ? top : 0 })));
     const items = Array.isArray(p.items) ? p.items : [];
+    // no links: nothing to show (an empty navigation landmark would still be announced)
+    setAttrs(root, { 'aria-label': texts.label, hidden: flatAnchors(items).length ? null : '' });
+
     const active = this._found;
 
     // the list is built again only when the links change; scrolling just moves the mark
@@ -217,7 +277,8 @@ export class EuiAnchor extends EuiElement {
           if (!item || typeof item.href !== 'string') continue;
           const li = h('li');
           this.applyPart(li, part('item', ANCHOR_ITEM));
-          const a = h('a', { attrs: { href: item.href }, on: { click: (e) => this._go(e as MouseEvent, item) } }, [String(item.title ?? item.href)]) as HTMLAnchorElement;
+          const text = String(item.title ?? item.href);
+          const a = h('a', { attrs: { href: item.href, title: horizontal ? text : null }, on: { click: (e) => this._go(e as MouseEvent, item) } }, [text]) as HTMLAnchorElement;
           this._links.push({ href: item.href, depth, a });
           li.append(a);
           if (!horizontal && Array.isArray(item.children) && item.children.length && depth < 10) li.append(build(item.children, depth + 1));
@@ -225,13 +286,24 @@ export class EuiAnchor extends EuiElement {
         }
         return ul;
       };
-      root.replaceChildren(build(items, 0));
+      this._row?.removeEventListener('scroll', this._onRow);
+      const row = build(items, 0);
+      root.replaceChildren(row);
+      this._row = horizontal ? row : null;
+      this._row?.addEventListener('scroll', this._onRow, { passive: true });
       this._schedule?.();
     }
     for (const { href, depth, a } of this._links) {
       const on = href === active;
       this.applyPart(a, part('link', anchorLinkClass({ direction, active: on }), horizontal ? undefined : { paddingLeft: anchorIndent(depth) }));
       setAttrs(a, { 'aria-current': on ? 'location' : null });
+    }
+
+    // horizontal row: fade the edges where more links hide, keep the marked link in view (the row only)
+    if (this._row) {
+      this._onRow?.();
+      const on = this._links.find((l) => l.href === active);
+      if (on) revealInRow(this._row, on.a);
     }
 
     if (active !== this._reported) {

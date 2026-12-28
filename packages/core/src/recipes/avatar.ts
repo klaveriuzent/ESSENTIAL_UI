@@ -7,15 +7,15 @@
 /** Name of a built-in gradient (AVATAR_GRADIENTS). */
 export type AvatarGradientName = 'ocean' | 'sunset' | 'forest' | 'grape' | 'fire' | 'lagoon' | 'berry' | 'slate';
 
-/** Gradient pairs for variant="gradient" (light enough that white initials stay readable). */
+/** Gradient pairs for variant="gradient": both ends dark enough that white initials keep at least 4.5:1 contrast. */
 export const AVATAR_GRADIENTS: Record<AvatarGradientName, [string, string]> = {
-  ocean: ['#0ea5e9', '#4f46e5'],
-  sunset: ['#f97316', '#db2777'],
-  forest: ['#10b981', '#0f766e'],
-  grape: ['#8b5cf6', '#c026d3'],
-  fire: ['#f59e0b', '#dc2626'],
-  lagoon: ['#06b6d4', '#2563eb'],
-  berry: ['#ec4899', '#7c3aed'],
+  ocean: ['#0369a1', '#4f46e5'],
+  sunset: ['#c2410c', '#db2777'],
+  forest: ['#047857', '#0f766e'],
+  grape: ['#7c3aed', '#c026d3'],
+  fire: ['#b45309', '#dc2626'],
+  lagoon: ['#0e7490', '#2563eb'],
+  berry: ['#db2777', '#7c3aed'],
   slate: ['#64748b', '#1e293b'],
 };
 

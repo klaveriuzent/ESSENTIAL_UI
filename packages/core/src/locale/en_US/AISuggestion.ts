@@ -2,7 +2,7 @@
 import type { LocalePack } from '../id_ID.ts';
 
 export default {
-  suggestion: 'Suggestion',
+  suggestion: 'AI suggestion',
   accept: 'Accept',
   dismiss: 'Dismiss',
   why: 'Why?',
@@ -10,8 +10,23 @@ export default {
   confidence: 'Confidence',
   source: 'Based on',
   tabHint: 'Tab to accept',
-  suggestions: (n) => `${n} ${n === 1 ? 'suggestion' : 'suggestions'}`,
+  suggestions: (n) => `${n} AI ${n === 1 ? 'suggestion' : 'suggestions'}`,
   acceptAll: 'Accept all',
   dismissAll: 'Dismiss all',
   allDone: 'All suggestions handled.',
+  shortcutHint: 'Alt+Enter to accept',
+  accepted: 'Accepted',
+  dismissed: 'Dismissed',
+  undo: 'Undo',
+  undone: 'Accept undone',
+  acceptedCount: (n) => `${n} ${n === 1 ? 'suggestion' : 'suggestions'} accepted`,
+  left: (n) => `${n} ${n === 1 ? 'suggestion' : 'suggestions'} left`,
+  confidenceHigh: 'High confidence',
+  confidenceMedium: 'Medium confidence',
+  confidenceLow: 'Low confidence',
+  loading: 'Looking for an AI suggestion…',
+  error: 'The AI suggestion could not be loaded.',
+  retry: 'Try again',
+  empty: 'No suggestion. Choose it yourself.',
+  reveal: 'Show AI suggestion',
 } satisfies NonNullable<LocalePack['AISuggestion']>;

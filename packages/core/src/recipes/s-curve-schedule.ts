@@ -5,7 +5,7 @@
 import { cx } from '../cx.ts';
 
 /** Parts (classNames / styles keys; data-slot="s-curve-schedule-<part>"). */
-export type SCurveSchedulePart = 'root' | 'bar' | 'summary' | 'legend' | 'legend-item' | 'scroll' | 'table' | 'head' | 'row' | 'cell' | 'foot' | 'curve' | 'tooltip';
+export type SCurveSchedulePart = 'root' | 'bar' | 'summary' | 'legend' | 'legend-item' | 'scroll' | 'table' | 'head' | 'row' | 'cell' | 'foot' | 'curve' | 'tooltip' | 'state';
 
 export const SCHEDULE_ROOT = 'text-ink dark:text-ink-dark';
 export const SCHEDULE_BAR = 'mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm';

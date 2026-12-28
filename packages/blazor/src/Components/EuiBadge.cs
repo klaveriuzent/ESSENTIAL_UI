@@ -40,6 +40,10 @@ public sealed class EuiBadge : EuiComponentBase
     /// <summary>Tooltip of the count or dot.</summary>
     [Parameter] public string? Title { get; set; }
 
+    /// <summary>What screen readers hear instead of the bare number or dot (e.g. <c>5 unread messages</c>).
+    /// Default: the locale text (<c>5 new</c>, <c>New items</c>).</summary>
+    [Parameter] public string? Label { get; set; }
+
     /// <summary>Any content as the count (rendered as <c>&lt;span slot="count"&gt;</c>).</summary>
     [Parameter] public RenderFragment? CountContent { get; set; }
 
@@ -53,6 +57,7 @@ public sealed class EuiBadge : EuiComponentBase
         a.Add("overflow-count", OverflowCount);
         a.Add("show-zero", ShowZero);
         a.Add("title", Title);
+        a.Add("label", Label);
     }
 
     /// <inheritdoc />

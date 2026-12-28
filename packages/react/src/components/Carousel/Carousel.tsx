@@ -1,5 +1,5 @@
 import { Children, isValidElement, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from '../../lib/icons.tsx';
+import { ChevronLeft, ChevronRight, CirclePause, Play } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
@@ -10,7 +10,7 @@ import type { ComponentLocale, ComponentLocaleProp } from '../ConfigProvider/con
 import type { HTMLAttributes, Key, KeyboardEvent, PointerEvent, ReactNode, Ref } from 'react';
 
 /** Parts of a Carousel (classNames / styles keys; data-slot="carousel-<part>"). */
-export type CarouselPart = 'root' | 'viewport' | 'track' | 'slide' | 'arrow' | 'dots' | 'dot' | 'indicator';
+export type CarouselPart = 'root' | 'viewport' | 'track' | 'slide' | 'arrow' | 'dots' | 'dot' | 'indicator' | 'pause';
 
 /** What a Carousel ref gives: control from outside. */
 export interface CarouselRef {
@@ -25,7 +25,7 @@ export interface CarouselRef {
 export interface CarouselProps extends Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'style' | 'children'>, PartProps<CarouselPart> {
   /** Each child is one slide */
   children?: ReactNode;
-  /** Move on by itself. dotDuration: the active dot fills as the time runs. Pauses while hovered, keyboard-focused, dragged, in a background tab, or when the user prefers reduced motion. @default false */
+  /** Move on by itself. dotDuration: the active dot fills as the time runs. Shows a Pause / Play button (first in Tab order). Pauses while hovered, focused, dragged, in a background tab, or when the user prefers reduced motion; stops after Pause or any move by the user (arrow, dot, swipe, key) until Play is pressed. @default false */
   autoplay?: boolean | { dotDuration?: boolean };
   /** Time per slide with autoplay (ms). @default 3000 */
   autoplaySpeed?: number;
@@ -72,7 +72,7 @@ interface TrackItem {
 }
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { ChevronLeft, ChevronRight };
+const ICONS = { ChevronLeft, ChevronRight, CirclePause, Play };
 
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
@@ -100,14 +100,23 @@ function usePageHidden() {
   return hidden;
 }
 
-const DEFAULT_LOCALE: ComponentLocale<'Carousel'> = { label: 'Carousel', prev: 'Previous slide', next: 'Next slide', slide: (n) => `Slide ${n}` };
+const DEFAULT_LOCALE: ComponentLocale<'Carousel'> = {
+  label: 'Carousel',
+  prev: 'Previous slide',
+  next: 'Next slide',
+  slide: (n) => `Slide ${n}`,
+  slideOf: (n, m) => `Slide ${n} of ${m}`,
+  pause: 'Pause',
+  play: 'Play',
+};
 
 /**
  * Slides shown one at a time: announcements, photos, featured items. Each child is one slide.
  *
  * @param {boolean|{dotDuration?: boolean}} autoplay  move on by itself; dotDuration fills the active
- *                               dot as the time runs. Pauses while hovered, focused, dragged, in a
- *                               background tab, or when the user prefers reduced motion
+ *                               dot as the time runs. Shows a Pause / Play button; pauses while hovered,
+ *                               focused, dragged, in a background tab, or when the user prefers reduced
+ *                               motion; stops after Pause or any move by the user until Play is pressed
  * @param {number} autoplaySpeed ms per slide with autoplay (default 3000)
  * @param {number} speed         ms of the slide / fade animation (default 500)
  * @param {'scrollx'|'fade'} effect
@@ -123,7 +132,7 @@ const DEFAULT_LOCALE: ComponentLocale<'Carousel'> = { label: 'Carousel', prev: '
  * @param {(index, active) => React.ReactNode} dotRender   own look inside each dot button
  * @param {React.ReactNode} prevArrow / nextArrow   own icons for the arrow buttons
  * @param {object} classNames / styles   class / style per part: root, viewport, track, slide, arrow, dots, dot,
- *                               indicator (the bar inside a dot) (data-slot="carousel-<part>")
+ *                               indicator (the bar inside a dot), pause (the Pause / Play button) (data-slot="carousel-<part>")
  * Defaults for every Carousel can come from <ConfigProvider components={{ Carousel: {...} }}>.
  */
 export default function Carousel(props: CarouselProps) {
@@ -154,7 +163,7 @@ export default function Carousel(props: CarouselProps) {
   ...rest // id, data-*, aria-describedby reach the root element
   } = useComponentProps('Carousel', props);
   const slot = slots('carousel', { className, style, classNames, styles });
-  const { ChevronLeft, ChevronRight } = useIcons(ICONS);
+  const { ChevronLeft, ChevronRight, CirclePause, Play } = useIcons(ICONS);
   const locale = useComponentLocale('Carousel', DEFAULT_LOCALE, localeProp);
   const ariaLabel = ariaLabelProp ?? locale.label;
   const slides = Children.toArray(children);
@@ -173,6 +182,8 @@ export default function Carousel(props: CarouselProps) {
   const [dragging, setDragging] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  // Pause pressed, or the user moved the slides: autoplay stays off until Play is pressed
+  const [stopped, setStopped] = useState(false);
 
   const active = Math.min(current, Math.max(0, count - 1)); // slides may have been removed
   const currentRef = useRef(active);
@@ -217,6 +228,11 @@ export default function Carousel(props: CarouselProps) {
       afterChange?.(p.index);
     });
   };
+  /** A move started by the user (arrow, dot, swipe, key): stops autoplay so they read at their own pace. */
+  const userGo = (target: number) => {
+    setStopped(true);
+    go(target);
+  };
   const goRef = useRef(go);
   goRef.current = go;
 
@@ -229,7 +245,8 @@ export default function Carousel(props: CarouselProps) {
   // ---- autoplay: a Web Animation is the timer, so pausing keeps the time already spent
   const auto = !!autoplay && count > 1;
   const dotDuration = auto && dots && typeof autoplay === 'object' && !!autoplay.dotDuration;
-  const paused = hovered || focused || dragging || pageHidden || reduced;
+  const paused = stopped || hovered || focused || dragging || pageHidden || reduced;
+  const showToggle = auto && !reduced;
   const timerRef = useRef<HTMLSpanElement>(null);
   const fillRef = useRef<HTMLSpanElement>(null);
   const anims = useRef<Animation[]>([]);
@@ -289,7 +306,7 @@ export default function Carousel(props: CarouselProps) {
     setTimeout(() => (swallowClick.current = false), 0);
     const dir = e.type === 'pointerup' ? swipeDirection(d.dx, viewportRef.current?.offsetWidth ?? 0) : 0;
     const before = currentRef.current;
-    if (dir) go(active + dir);
+    if (dir) userGo(active + dir);
     if (currentRef.current === before && duration > 0) {
       // snap back with an animation
       setAnimated(true);
@@ -300,8 +317,8 @@ export default function Carousel(props: CarouselProps) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     // only from the carousel itself or its own buttons, so arrow keys inside slide content still work
     if (e.target !== e.currentTarget && !(e.target as HTMLElement | SVGElement).dataset?.carouselNav) return;
-    if (e.key === 'ArrowLeft') go(active - 1);
-    else if (e.key === 'ArrowRight') go(active + 1);
+    if (e.key === 'ArrowLeft') userGo(active - 1);
+    else if (e.key === 'ArrowRight') userGo(active + 1);
     else return;
     e.preventDefault();
   };
@@ -320,19 +337,22 @@ export default function Carousel(props: CarouselProps) {
 
   const canPrev = infinite || active > 0;
   const canNext = infinite || active < count - 1;
-  const navButton =
-    'flex size-8 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-sm transition-colors hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:pointer-events-none disabled:opacity-0';
+  // dark fill with a light edge: at least 3:1 against light and dark slides
+  const controlLook =
+    'flex items-center justify-center rounded-full bg-black/60 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.6)] backdrop-blur-sm transition-colors hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none';
+  const navButton = cx(controlLook, 'size-8 disabled:pointer-events-none disabled:opacity-0');
 
   // part classes computed once per render, not per slide / dot
   const fadeOn = slot.cls('slide', 'min-w-0 [grid-area:1/1] z-[1] opacity-100');
   const fadeOff = slot.cls('slide', 'min-w-0 [grid-area:1/1] pointer-events-none opacity-0');
   const scrollSlide = slot.cls('slide', 'w-full min-w-0 shrink-0 grow-0 basis-full');
   const slideSty = slot.sty('slide');
-  const dotPart = slot('dot', 'group/dot flex cursor-pointer items-center px-0.5 py-2 focus-visible:outline-none');
+  // 24x24 px hit area around a small bar (WCAG 2.5.8)
+  const dotPart = slot('dot', 'group/dot flex min-h-6 min-w-6 cursor-pointer items-center justify-center px-0.5 focus-visible:outline-none');
   const indicatorBase =
-    'relative block h-[3px] overflow-hidden rounded-full shadow-[0_0_0_0.5px_rgba(0,0,0,0.25)] transition-all duration-300 group-focus-visible/dot:ring-2 group-focus-visible/dot:ring-white';
-  const indicatorOn = slot.cls('indicator', cx(indicatorBase, 'w-6', dotDuration ? 'bg-white/50 group-hover/dot:bg-white/80' : 'bg-white'));
-  const indicatorOff = slot.cls('indicator', cx(indicatorBase, 'w-4 bg-white/50 group-hover/dot:bg-white/80'));
+    'relative block h-[3px] overflow-hidden rounded-full shadow-[0_0_0_1px_rgba(0,0,0,0.6)] transition-all duration-300 group-focus-visible/dot:ring-2 group-focus-visible/dot:ring-white';
+  const indicatorOn = slot.cls('indicator', cx(indicatorBase, 'w-6', dotDuration ? 'bg-white/70 group-hover/dot:bg-white/90' : 'bg-white'));
+  const indicatorOff = slot.cls('indicator', cx(indicatorBase, 'w-4 bg-white/70 group-hover/dot:bg-white/90'));
   const indicatorSty = slot.sty('indicator');
 
   return (
@@ -346,9 +366,28 @@ export default function Carousel(props: CarouselProps) {
       onKeyDown={onKeyDown}
       onPointerEnter={(e) => e.pointerType === 'mouse' && setHovered(true)}
       onPointerLeave={() => setHovered(false)}
-      onFocus={(e) => setFocused(e.target.matches(':focus-visible'))}
+      onFocus={() => setFocused(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocused(false)}
     >
+      {showToggle && (
+        // first in Tab order, so keyboard and screen reader users can stop the slides before reaching them
+        <button
+          type="button"
+          data-carousel-nav="pause"
+          onClick={() => {
+            if (stopped) {
+              // Play: resume now, even though the pointer / focus is still on this button
+              setStopped(false);
+              setHovered(false);
+              setFocused(false);
+            } else setStopped(true);
+          }}
+          {...slot('pause', cx(controlLook, 'absolute left-2 z-20 h-8 gap-1 px-2.5 text-xs font-medium', dotPlacement === 'top' ? 'bottom-2' : 'top-2'))}
+        >
+          {stopped ? <Play className="size-3.5" /> : <CirclePause className="size-4" />}
+          <span>{stopped ? locale.play : locale.pause}</span>
+        </button>
+      )}
       <div
         ref={viewportRef}
         {...slot('viewport', cx('relative touch-pan-y overflow-hidden', draggable && count > 1 && (dragging ? 'cursor-grabbing' : 'cursor-grab'), dragging && 'select-none'))}
@@ -373,7 +412,7 @@ export default function Carousel(props: CarouselProps) {
                   key={key}
                   role="group"
                   aria-roledescription="slide"
-                  aria-label={`${index + 1} / ${count}`}
+                  aria-label={locale.slideOf(index + 1, count)}
                   aria-hidden={!on || undefined}
                   inert={!on || undefined}
                   data-slot="carousel-slide"
@@ -399,7 +438,7 @@ export default function Carousel(props: CarouselProps) {
                   key={key}
                   role={copy ? undefined : 'group'}
                   aria-roledescription={copy ? undefined : 'slide'}
-                  aria-label={copy ? undefined : `${index + 1} / ${count}`}
+                  aria-label={copy ? undefined : locale.slideOf(index + 1, count)}
                   aria-hidden={!on || undefined}
                   inert={!on || undefined}
                   data-slot="carousel-slide"
@@ -421,7 +460,7 @@ export default function Carousel(props: CarouselProps) {
             data-carousel-nav="prev"
             aria-label={locale.prev}
             disabled={!canPrev}
-            onClick={() => go(active - 1)}
+            onClick={() => userGo(active - 1)}
             {...slot('arrow', cx(navButton, 'absolute top-1/2 left-2 z-10 -translate-y-1/2'))}
           >
             {prevArrow ?? <ChevronLeft className="size-5" />}
@@ -431,7 +470,7 @@ export default function Carousel(props: CarouselProps) {
             data-carousel-nav="next"
             aria-label={locale.next}
             disabled={!canNext}
-            onClick={() => go(active + 1)}
+            onClick={() => userGo(active + 1)}
             {...slot('arrow', cx(navButton, 'absolute top-1/2 right-2 z-10 -translate-y-1/2'))}
           >
             {nextArrow ?? <ChevronRight className="size-5" />}
@@ -440,7 +479,7 @@ export default function Carousel(props: CarouselProps) {
       )}
 
       {dots && count > 1 && (
-        <div {...slot('dots', cx('absolute inset-x-0 z-10 flex justify-center gap-1', dotPlacement === 'top' ? 'top-1.5' : 'bottom-1.5'))}>
+        <div {...slot('dots', cx('absolute inset-x-0 z-10 flex justify-center', dotPlacement === 'top' ? 'top-0.5' : 'bottom-0.5'))}>
           {slides.map((_, i) => {
             const on = i === active;
             return (
@@ -450,7 +489,7 @@ export default function Carousel(props: CarouselProps) {
                 data-carousel-nav="dot"
                 aria-label={locale.slide(i + 1)}
                 aria-current={on || undefined}
-                onClick={() => go(i)}
+                onClick={() => userGo(i)}
                 {...dotPart}
               >
                 {dotRender ? (

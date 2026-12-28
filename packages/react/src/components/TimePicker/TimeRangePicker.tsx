@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Clock } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
@@ -7,7 +7,7 @@ import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { formatTime, parseValue } from '@klaveriuzent/essential-ui-core/TimePicker/time.js';
 import TimeInput from './TimeInput.tsx';
-import { ClearButton, clockClass, withPopup } from './shared.tsx';
+import { ClearButton, TIME_MESSAGE, clockClass, withPopup } from './shared.tsx';
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 import type { FieldBaseProps } from '../Input/Input.tsx';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -35,6 +35,10 @@ export const DEFAULT_LOCALE = {
   now: 'Now',
   ok: 'OK',
   clear: 'Clear',
+  invalid: (text: string) => `${text} is not a valid time. Example: 08:30.`,
+  minTime: (time: string) => `Earliest time: ${time}.`,
+  maxTime: (time: string) => `Latest time: ${time}.`,
+  unavailable: (time: string) => `${time} cannot be picked.`,
 };
 
 /** The time options TimePicker and TimeRangePicker share. */
@@ -89,7 +93,8 @@ export type TimeRangePickerPart =
   | 'extra'
   | 'footer'
   | 'now'
-  | 'ok';
+  | 'ok'
+  | 'message';
 
 export interface TimePickerRangePickerProps
   extends Omit<HTMLAttributes<HTMLSpanElement>, 'defaultValue' | 'onChange' | 'placeholder' | 'className' | 'style' | 'id'>,
@@ -177,6 +182,9 @@ export default function TimeRangePicker(props: TimePickerRangePickerProps) {
   const boxRef = useRef<HTMLSpanElement>(null);
   const startRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLInputElement>(null);
+  const [errors, setErrors] = useState<[string | null, string | null]>([null, null]);
+  const errorId = `${useId()}-error`;
+  const error = errors[0] ?? errors[1];
   const [start, end] = value ?? [null, null];
   const startSec = parseValue(start ?? '');
 
@@ -199,15 +207,17 @@ export default function TimeRangePicker(props: TimePickerRangePickerProps) {
 
   const shared = { showSeconds, use12Hours, hourStep, minuteStep, secondStep, min, max, disabledTime, texts, disabled, readOnly, slot, renderExtraFooter };
   const invalid = status === 'error' || undefined;
+  const setError = (which: 0 | 1) => (message: string | null) => setErrors((old) => (old[which] === message ? old : which === 0 ? [message, old[1]] : [old[0], message]));
   const clearable = allowClear && (start || end) && !disabled && !readOnly;
 
   return (
+    <>
     <span
       ref={boxRef}
       role="group"
       {...nameProps(ariaLabel, ariaLabelledby, labelId)}
       {...rest}
-      {...slot('root', cx('group/field flex w-full cursor-text items-center gap-2', s.h, s.px, s.text, fieldBox({ status, disabled, variant, rounded: 'rounded-md' })))}
+      {...slot('root', cx('group/field flex w-full cursor-text items-center gap-2', s.h, s.px, s.text, fieldBox({ status: error ? 'error' : status, disabled, variant, rounded: 'rounded-md' })))}
     >
       <TimeInput
         {...shared}
@@ -218,6 +228,8 @@ export default function TimeRangePicker(props: TimePickerRangePickerProps) {
         className="w-0"
         placeholder={placeholder?.[0] ?? texts.startPlaceholder}
         inputProps={{ 'aria-label': texts.startPlaceholder, 'aria-invalid': invalid }}
+        onError={setError(0)}
+        errorId={errorId}
       />
       <span aria-hidden="true" {...slot('separator', 'shrink-0 text-ink/65 dark:text-ink-dark/65')}>
         &ndash;
@@ -232,6 +244,8 @@ export default function TimeRangePicker(props: TimePickerRangePickerProps) {
         filter={order && startSec !== null ? (sec) => sec > startSec : undefined}
         placeholder={placeholder?.[1] ?? texts.endPlaceholder}
         inputProps={{ 'aria-label': texts.endPlaceholder, 'aria-invalid': invalid }}
+        onError={setError(1)}
+        errorId={errorId}
       />
       <Clock aria-hidden="true" {...slot('suffix', clockClass(clearable))} />
       {clearable && (
@@ -246,5 +260,11 @@ export default function TimeRangePicker(props: TimePickerRangePickerProps) {
         />
       )}
     </span>
+    {error && (
+      <span id={errorId} role="alert" {...slot('message', TIME_MESSAGE)}>
+        {error}
+      </span>
+    )}
+    </>
   );
 }

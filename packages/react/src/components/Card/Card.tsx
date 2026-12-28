@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
-import { CARD_PARTS, cardActionsClass, cardBodyClass, cardHeaderClass, cardRootLook, cardTitleClass, cardToolsClass, cardVariant } from '@klaveriuzent/essential-ui-core/recipes/card.js';
+import { CARD_PARTS, cardActionsClass, cardBodyClass, cardFocusAway, cardHeaderClass, cardHeadingLevel, cardRootLook, cardTitleClass, cardToolsClass, cardVariant } from '@klaveriuzent/essential-ui-core/recipes/card.js';
 import { ChevronDown, ChevronUp, Maximize, Minimize, RotateCcw, X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
-import { lockScroll, unlockScroll, useEscapeLayer } from '../../lib/overlay.ts';
+import { useOverlay } from '../../lib/overlay.ts';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -25,6 +25,12 @@ export type CardColor = 'primary' | 'secondary' | 'success' | 'danger' | 'warnin
 export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'style' | 'children' | 'title' | 'color'>, PartProps<CardPart> {
   /** Card title */
   title?: ReactNode;
+  /** Heading level of the title for screen readers (role="heading", the look stays the same); false when the title already holds its own heading. @default 3 */
+  headingLevel?: 1 | 2 | 3 | 4 | 5 | 6 | false;
+  /** Makes the whole card a link: the title becomes a link that stretches over the card (extra, tools and actions stay clickable) and the card lifts on hover */
+  href?: string;
+  /** Where the href link opens, e.g. '_blank' */
+  target?: string;
   /** Content on the right of the title, e.g. a link or button */
   extra?: ReactNode;
   /** Bottom action bar, split evenly */
@@ -39,7 +45,7 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'classNa
   size?: 'default' | 'small';
   /** Show a placeholder. @default false */
   loading?: boolean;
-  /** Effect when the pointer is over the card. @default false */
+  /** Effect when the pointer is over the card; use it only for cards that can be clicked (see href). @default false */
   hoverable?: boolean;
   /** Small buttons at the right of the header: 'collapse' folds the body, 'maximize' fills the window (Esc goes back), 'reload' calls onReload, 'close' removes the card; other elements show as is */
   tools?: (CardTool | ReactNode)[];
@@ -49,11 +55,11 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'classNa
   defaultCollapsed?: boolean;
   /** When folded / unfolded */
   onCollapse?: (collapsed: boolean) => void;
-  /** Reload button; when it returns a Promise, the body shows the placeholder until it settles */
+  /** Reload button; when it returns a Promise, the body shows the placeholder until it settles, and a rejected Promise shows an error with a retry button */
   onReload?: () => void | PromiseLike<unknown>;
-  /** Close button; e.preventDefault() cancels it */
+  /** Close button; e.preventDefault() cancels it (e.g. to remove the card yourself and offer Undo). Focus moves to the next element on the page */
   onClose?: (e: MouseEvent<HTMLButtonElement>) => void;
-  /** Screen reader names of the buttons */
+  /** Screen reader names of the buttons, and the loading / reload error texts */
   toolLabels?: ComponentLocaleProp<'Card'>;
   /** Card content */
   children?: ReactNode;
@@ -64,12 +70,24 @@ const isThenable = (v: unknown): v is PromiseLike<unknown> => !!v && typeof (v a
 // built-in icons; a ConfigProvider `icons` map may replace them
 const ICONS = { ChevronDown, ChevronUp, Maximize, Minimize, RotateCcw, X };
 
-const TOOL_LABELS = { collapse: 'Collapse', expand: 'Expand', maximize: 'Maximize', restore: 'Restore', reload: 'Reload', close: 'Close' };
+const TOOL_LABELS = {
+  collapse: 'Collapse',
+  expand: 'Expand',
+  maximize: 'Maximize',
+  restore: 'Restore',
+  reload: 'Reload',
+  close: 'Close',
+  loading: 'Loading…',
+  reloadFailed: 'Could not reload.',
+  retry: 'Try again',
+};
 
 /**
  * Content card.
  *
  * @param {React.ReactNode} title
+ * @param {1|2|3|4|5|6|false} headingLevel  heading level of the title for screen readers (default 3); false = not a heading
+ * @param {string} href / target       the whole card is a link (stretched title link)
  * @param {React.ReactNode} extra      content on the right of the header (links, buttons)
  * @param {React.ReactNode[]} actions  bottom action bar, items split into equal columns
  * @param {'elevated'|'outlined'|'borderless'|'filled'|'accent'} variant   look: elevated (default) = shadow
@@ -94,6 +112,9 @@ const TOOL_LABELS = { collapse: 'Collapse', expand: 'Expand', maximize: 'Maximiz
 export default function Card(props: CardProps) {
   const {
   title,
+  headingLevel,
+  href,
+  target,
   extra,
   actions,
   variant: variantProp,
@@ -127,13 +148,22 @@ export default function Card(props: CardProps) {
   const [maximized, setMaximized] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [closed, setClosed] = useState(false);
-  // a maximized card behaves like a dialog: Esc restores it and the page behind does not scroll
-  useEscapeLayer(maximized, () => setMaximized(false));
+  const [failed, setFailed] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pending = useRef(0); // reload promises still running
+  const alive = useRef(true);
   useEffect(() => {
-    if (!maximized) return undefined;
-    lockScroll();
-    return unlockScroll;
-  }, [maximized]);
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const baseId = useId();
+  const titleId = `${baseId}-title`;
+  const bodyId = `${baseId}-body`;
+  // a maximized card behaves like a modal dialog: focus moves in and stays, Esc restores it, focus goes
+  // back to the button that opened it, and the page behind does not scroll
+  useOverlay(maximized, { onEscape: () => setMaximized(false), panelRef: rootRef });
   if (closed) return null;
 
   const toggleCollapse = () => {
@@ -141,37 +171,57 @@ export default function Card(props: CardProps) {
     onCollapse?.(!collapsed);
   };
   const reload = async () => {
+    setFailed(false);
     const result = onReload?.();
-    if (isThenable(result)) {
-      setReloading(true);
-      try {
-        await result;
-      } finally {
-        setReloading(false);
-      }
+    if (!isThenable(result)) return;
+    pending.current++;
+    setReloading(true);
+    let ok = true;
+    try {
+      await result;
+    } catch {
+      ok = false;
     }
+    pending.current--;
+    if (!alive.current) return;
+    if (!ok) setFailed(true);
+    if (pending.current === 0) setReloading(false);
   };
   const close = (e: MouseEvent<HTMLButtonElement>) => {
     onClose?.(e);
-    if (!e.defaultPrevented) setClosed(true);
+    if (e.defaultPrevented) return;
+    // keyboard users keep their place: the focus moves to the next element on the page
+    const root = rootRef.current;
+    if (root && root.contains(document.activeElement)) cardFocusAway(root);
+    setClosed(true);
   };
-  const toolButton = (key: string, label: string, icon: ReactNode, onClick: (e: MouseEvent<HTMLButtonElement>) => void) => (
+  const hasTitle = title !== undefined && title !== null && title !== false && title !== '';
+  const level = cardHeadingLevel(headingLevel);
+  // tool buttons name their card too ("Close, Orders this week")
+  const describedBy = hasTitle ? titleId : undefined;
+  const toolButton = (key: string, label: string, icon: ReactNode, onClick: (e: MouseEvent<HTMLButtonElement>) => void, extraProps?: HTMLAttributes<HTMLButtonElement>, gap?: boolean) => (
     <button
       key={key}
       type="button"
       aria-label={label}
+      aria-describedby={describedBy}
       title={label}
       onClick={onClick}
-      className={CARD_PARTS.toolButton}
+      className={cx(CARD_PARTS.toolButton, gap && CARD_PARTS.closeGap)}
+      {...extraProps}
     >
       {icon}
     </button>
   );
   const toolNodes = tools?.map((t, i) => {
-    if (t === 'collapse') return toolButton('collapse', collapsed ? labels.expand : labels.collapse, collapsed ? <ChevronDown /> : <ChevronUp />, toggleCollapse);
+    if (t === 'collapse')
+      return toolButton('collapse', collapsed ? labels.expand : labels.collapse, collapsed ? <ChevronDown /> : <ChevronUp />, toggleCollapse, {
+        'aria-expanded': !collapsed || maximized,
+        'aria-controls': !collapsed || maximized ? bodyId : undefined,
+      });
     if (t === 'maximize') return toolButton('maximize', maximized ? labels.restore : labels.maximize, maximized ? <Minimize /> : <Maximize />, () => setMaximized(!maximized));
     if (t === 'reload') return toolButton('reload', labels.reload, <RotateCcw className={reloading ? CARD_PARTS.reloading : undefined} />, reload);
-    if (t === 'close') return toolButton('close', labels.close, <X />, close);
+    if (t === 'close') return toolButton('close', labels.close, <X />, close, undefined, i > 0);
     return <span key={i}>{t}</span>;
   });
   const hasTools = !!toolNodes && toolNodes.length > 0;
@@ -179,21 +229,33 @@ export default function Card(props: CardProps) {
   const open = !collapsed || maximized;
   const variant = cardVariant(variantProp, bordered);
   const filled = variant === 'filled';
-  const look = cardRootLook({ variant, color, hoverable, maximized, rootUser });
+  const clickable = !!href;
+  const look = cardRootLook({ variant, color, hoverable, clickable, maximized, rootUser });
   return (
     <>
     {maximized && <div aria-hidden="true" onClick={() => setMaximized(false)} className={CARD_PARTS.backdrop} />}
     <div
+      ref={rootRef}
       role={maximized ? 'dialog' : undefined}
       aria-modal={maximized || undefined}
+      aria-labelledby={maximized && hasTitle ? titleId : undefined}
+      tabIndex={maximized ? -1 : undefined}
       {...rest}
       {...slot('root', look.className, look.style)}
     >
-      {(title || extra || hasTools) && (
+      {(hasTitle || extra || hasTools) && (
         <div {...slot('header', cardHeaderClass({ open, filled, small }))}>
-          <div {...slot('title', cardTitleClass(small))}>{title}</div>
+          <div id={hasTitle ? titleId : undefined} role={hasTitle && level ? 'heading' : undefined} aria-level={hasTitle && level ? level : undefined} {...slot('title', cardTitleClass(small))}>
+            {clickable && hasTitle ? (
+              <a href={href} target={target} rel={target === '_blank' ? 'noopener noreferrer' : undefined} className={CARD_PARTS.titleLink}>
+                {title}
+              </a>
+            ) : (
+              title
+            )}
+          </div>
           {(extra || hasTools) && (
-            <div {...slot('extra', CARD_PARTS.extra)}>
+            <div {...slot('extra', cx(CARD_PARTS.extra, clickable && CARD_PARTS.aboveLink))}>
               {extra}
               {hasTools && <span {...slot('tools', cardToolsClass(!!extra))}>{toolNodes}</span>}
             </div>
@@ -201,20 +263,31 @@ export default function Card(props: CardProps) {
         </div>
       )}
       {open && (
-      <div {...slot('body', cardBodyClass({ small, maximized }))}>
+      <div id={bodyId} aria-busy={busy || undefined} {...slot('body', cardBodyClass({ small, maximized }))}>
         {busy ? (
-          <div className={CARD_PARTS.skeleton} aria-busy="true">
+          <div className={CARD_PARTS.skeleton}>
+            <span className={CARD_PARTS.srOnly}>{labels.loading}</span>
             {CARD_PARTS.skeletonLines.map((line) => (
-              <div key={line} className={line} />
+              <div key={line} aria-hidden="true" className={line} />
             ))}
           </div>
         ) : (
-          children
+          <>
+            {failed && (
+              <div role="alert" className={cx(CARD_PARTS.error, clickable && CARD_PARTS.aboveLink)}>
+                <span>{labels.reloadFailed}</span>
+                <button type="button" onClick={reload} className={CARD_PARTS.retry}>
+                  {labels.retry}
+                </button>
+              </div>
+            )}
+            {children}
+          </>
         )}
       </div>
       )}
       {open && !!actions && actions.length > 0 && (
-        <ul {...slot('actions', cardActionsClass(filled))}>
+        <ul {...slot('actions', cx(cardActionsClass(filled), clickable && CARD_PARTS.aboveLink))}>
           {actions.map((a, i) => (
             // each action fills its whole cell, so the hover tint covers the cell and not just the text
             <li

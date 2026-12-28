@@ -62,6 +62,8 @@ export interface TaxRow {
   label?: string | null;
   negative?: boolean;
   strong?: boolean;
+  /** Discount row: the asked discount was more than the subtotal and was limited to it. */
+  clamped?: boolean;
 }
 
 export interface TaxResult {
@@ -78,6 +80,15 @@ export interface TaxResult {
   payable: number;
   pphLines: Array<PphLine & { amount: number }>;
   rows: TaxRow[];
+  /** Prices included PPN (kept so a stored result still shows the note). */
+  inclusive?: boolean;
+  /** The asked discount was more than the subtotal and was limited to it. */
+  discountClamped?: boolean;
+  /** Rounding mode and decimals used for every amount, discount included. */
+  rounding?: RoundingMode;
+  precision?: number;
+  /** PPh types that were not known and had no rate; these entries were skipped. */
+  invalidPph?: string[];
 }
 
 /** One invoice line for computeTax: an amount, or qty x price as in LineItems. */
@@ -112,20 +123,28 @@ export function roundAmount(value: number, mode: RoundingMode = 'round', precisi
 
 /**
  * The `pph` option as a list of { key, label, rate, base }.
+ * An unknown type without a rate throws, or with `onInvalid` is reported and skipped.
  */
-export function normalizePph(pph: PphInput | PphInput[] | null | false | undefined): PphLine[] {
+export function normalizePph(pph: PphInput | PphInput[] | null | false | undefined, onInvalid?: (type: string) => void): PphLine[] {
   if (pph == null || pph === false) return [];
   const list = Array.isArray(pph) ? pph : [pph];
-  return list.map((p, i): PphLine => {
+  return list.flatMap((p, i): PphLine[] => {
     const item: PphOption = typeof p === 'number' ? { rate: p } : typeof p === 'string' ? { type: p } : { ...p };
     const preset = item.type != null ? PPH_PRESETS[item.type] : undefined;
-    if (item.type != null && !preset && item.rate == null) throw new TypeError(`computeTax: unknown PPh type "${item.type}" without a rate`);
-    return {
+    if (item.type != null && !preset && item.rate == null) {
+      // with onInvalid the entry is reported and skipped; without it the old error stays
+      if (onInvalid) {
+        onInvalid(String(item.type));
+        return [];
+      }
+      throw new TypeError(`computeTax: unknown PPh type "${item.type}" without a rate`);
+    }
+    return [{
       key: item.key ?? `pph-${i}`,
       label: item.label ?? preset?.label,
       rate: num(item.rate ?? preset?.rate),
       base: item.base ?? 'net',
-    };
+    }];
   });
 }
 
@@ -151,10 +170,12 @@ export function ratioLabel(ratio: number): string | null {
  *   discount (0)  amount, or a fraction (0.05 = 5%) with discountType 'percent'; taken off before tax
  *   pph  withholding deducted from the payable amount: a rate (0.02), a preset key ('23', '4(2)', '22'),
  *        { type?, label?, rate?, base?: 'net'|'dpp' }, or a list of them
- *   rounding ('round')  applied to every computed amount; precision (0)  decimals kept
+ *   rounding ('round')  applied to every computed amount, the discount included; precision (0)  decimals kept
  *   showDpp (false)  always include the DPP row
  * Result: net = price after discount without PPN; total = net + PPN; payable = total - pph;
- * rows = [{ key, type, value, rate?, label?, negative?, strong? }] for display.
+ * rows = [{ key, type, value, rate?, label?, negative?, strong?, clamped? }] for display.
+ * Also returned: inclusive, rounding, precision, discountClamped (discount limited to the subtotal) and
+ * invalidPph (unknown PPh types without a rate; skipped instead of throwing).
  *
  * @param input  the subtotal, or lines (amount, or qty x price as in LineItems)
  */
@@ -178,7 +199,9 @@ export function computeTax(input: number | TaxLine[], options: TaxOptions = {}):
     ? R(input.reduce((s, row) => s + (isAmount(row?.amount) ? num(row.amount) : amountOf(row, precision)), 0))
     : R(num(input));
   // never below 0 (a negative discount must not raise the total) nor above the subtotal
-  const discount = R(Math.max(0, Math.min(subtotal, discountType === 'percent' ? subtotal * num(discountValue) : num(discountValue))));
+  const askedDiscount = discountType === 'percent' ? subtotal * num(discountValue) : num(discountValue);
+  const discountClamped = R(askedDiscount) > subtotal;
+  const discount = R(Math.max(0, Math.min(subtotal, askedDiscount)));
   const afterDiscount = subtotal - discount;
 
   let net: number;
@@ -193,12 +216,13 @@ export function computeTax(input: number | TaxLine[], options: TaxOptions = {}):
   if (!inclusive) ppn = R(dpp * rate);
   const total = R(net + ppn);
 
-  const pphLines = normalizePph(pphOption).map((p) => ({ ...p, amount: R((p.base === 'dpp' ? dpp : net) * p.rate) }));
+  const invalidPph: string[] = [];
+  const pphLines = normalizePph(pphOption, (type) => invalidPph.push(type)).map((p) => ({ ...p, amount: R((p.base === 'dpp' ? dpp : net) * p.rate) }));
   const pph = R(pphLines.reduce((s, p) => s + p.amount, 0));
   const payable = R(total - pph);
 
   const rows: TaxRow[] = [{ key: 'subtotal', type: 'subtotal', value: subtotal }];
-  if (discount > 0) rows.push({ key: 'discount', type: 'discount', value: discount, negative: true, ...(discountType === 'percent' ? { rate: num(discountValue) } : {}) });
+  if (discount > 0) rows.push({ key: 'discount', type: 'discount', value: discount, negative: true, ...(discountType === 'percent' ? { rate: num(discountValue) } : {}), ...(discountClamped ? { clamped: true } : {}) });
   if (inclusive && rate > 0) rows.push({ key: 'net', type: 'net', value: net });
   if (ratio !== 1 || showDpp) rows.push({ key: 'dpp', type: 'dpp', value: dpp, ratio, label: (typeof dppOption === 'object' && dppOption?.label) || (ratio !== 1 ? ratioLabel(ratio) : null) });
   if (rate > 0) rows.push({ key: 'ppn', type: 'ppn', value: ppn, rate });
@@ -206,7 +230,7 @@ export function computeTax(input: number | TaxLine[], options: TaxOptions = {}):
   for (const p of pphLines) rows.push({ key: p.key, type: 'pph', value: p.amount, rate: p.rate, label: p.label, negative: true });
   if (pphLines.length) rows.push({ key: 'payable', type: 'payable', value: payable, strong: true });
 
-  return { subtotal, discount, net, dpp, ppn, total, pph, payable, pphLines, rows };
+  return { subtotal, discount, net, dpp, ppn, total, pph, payable, pphLines, rows, inclusive, discountClamped, rounding, precision, invalidPph };
 }
 
 export default computeTax;

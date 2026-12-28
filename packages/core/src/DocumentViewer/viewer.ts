@@ -83,27 +83,44 @@ export function pdfSourceKnown(url: string | null | undefined): boolean | null {
   return /^data:application\/pdf[;,]/i.test(u) && head !== null && looksLikePdf(head, true);
 }
 
+/** What reading a PDF source found: a PDF, something else (not shown unsandboxed), or nothing (could not be read). */
+export type PdfSourceResult = 'pdf' | 'other' | 'failed';
+
 /**
- * Checks that a PDF source is really a PDF before it is shown unsandboxed. A blob: URL is read: its type
- * must be application/pdf (with "%PDF-" in the first 1 KB) or empty (then "%PDF-" first, so the browser
- * cannot take it for a page). A file named or typed PDF that is really HTML gives false. Other sources
- * as `pdfSourceKnown`.
+ * Reads a PDF source before it is shown unsandboxed. A blob: URL is read: its type must be
+ * application/pdf (with "%PDF-" in the first 1 KB) or empty (then "%PDF-" first, so the browser cannot
+ * take it for a page), else 'other'. A file that cannot be read (revoked, network error) gives 'failed',
+ * so the viewer can say it failed to load instead of blaming the file type. Other sources as
+ * `pdfSourceKnown` ('pdf' or 'other').
  */
-export async function checkPdfSource(url: string | null | undefined, fetcher: typeof fetch = globalThis.fetch): Promise<boolean> {
+export async function readPdfSource(url: string | null | undefined, fetcher: typeof fetch = globalThis.fetch): Promise<PdfSourceResult> {
   const known = pdfSourceKnown(url);
-  if (known !== null) return known;
+  if (known !== null) return known ? 'pdf' : 'other';
+  let res: Response;
   try {
-    const res = await fetcher(normalizeUrl(url ?? ''));
-    if (!res.ok) return false;
-    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-    if (type !== '' && type !== 'application/pdf') return false;
+    res = await fetcher(normalizeUrl(url ?? ''));
+  } catch {
+    return 'failed';
+  }
+  if (!res.ok) return 'failed';
+  const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  if (type !== '' && type !== 'application/pdf') return 'other';
+  try {
     const bytes = new Uint8Array(await (await res.blob()).slice(0, PDF_HEAD).arrayBuffer());
     let head = '';
     for (const b of bytes) head += String.fromCharCode(b);
-    return looksLikePdf(head, type === 'application/pdf');
+    return looksLikePdf(head, type === 'application/pdf') ? 'pdf' : 'other';
   } catch {
-    return false;
+    return 'failed';
   }
+}
+
+/**
+ * Checks that a PDF source is really a PDF before it is shown unsandboxed (`readPdfSource` gave 'pdf').
+ * A file named or typed PDF that is really HTML, or one that cannot be read, gives false.
+ */
+export async function checkPdfSource(url: string | null | undefined, fetcher: typeof fetch = globalThis.fetch): Promise<boolean> {
+  return (await readPdfSource(url, fetcher)) === 'pdf';
 }
 
 /** A file size for people: 512 B, 12.4 KB, 3.1 MB. */
@@ -130,6 +147,11 @@ export function nextZoom(zoom: number, dir: 1 | -1): number {
 }
 
 /** The file name from a URL ("…/files/PO-12.pdf?x=1" -> "PO-12.pdf"). */
+/** Whether a URL is a data: URL (read as the browser does). Browsers refuse to open these as links: download them through a blob. */
+export function isDataUrl(url: string | null | undefined): boolean {
+  return /^data:/i.test(normalizeUrl(url ?? ''));
+}
+
 export function fileNameOf(url: string | null | undefined): string {
   const path = String(url ?? '').split(/[?#]/)[0];
   const last = path.split('/').filter(Boolean).pop() ?? '';

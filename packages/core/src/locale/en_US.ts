@@ -8,7 +8,7 @@
  * This file puts them together into enUS, the full object. Use it as the list of keys a locale can set:
  *   <ConfigProvider locale={enUS}>  or  <ConfigProvider locale={{ ...enUS, Table: { emptyText: 'Nothing here' } }}>
  *
- * Components: AdminLayout, AISuggestion, AISummary, Alert, AmountInWords, Anchor, AppHeader, ApprovalFlow, ApprovalInbox, ApprovalMatrix, AppSidebar, AutoComplete, Barcode, BottomSheet, Breadcrumb, BudgetMeter, Calendar, Card, Carousel, Cascader, Chat, CodeBlock, ColorPicker, CommandPalette, CommentThread, Compare, Conversations, DatePicker, DiffViewer, DocumentHeader, DocumentViewer, Drawer, Dropdown, EditableGrid, Empty, ExtractReview, FilterBar, FloatButton, FlowDiagram, Form, FormDraft, Funnel, Gantt, Gauge, Heatmap, Image, ImportWizard, Input, InputNumber, InputOTP, KanbanBoard, LineItems, List, Modal, Notification, NotificationCenter, Pagination, Popconfirm, PrintLayout, PullToRefresh, QRCode, RangePicker, ReasonModal, Scheduler, SchemaForm, SCurve, SCurveSchedule, Select, SelectionBar, Signature, SlaBadge, SmartFilter, Spin, Splitter, SwipeAction, Switch, Table, Tabs, Tag, TagInput, TaxSummary, ThreeWayMatch, TimePicker, Tour, Transfer, Tree, TreeSelect, Typography, Upload, VendorScorecard, Waterfall.
+ * Components: AdminLayout, AISuggestion, AISummary, Alert, AmountInWords, Anchor, AppHeader, ApprovalFlow, ApprovalInbox, ApprovalMatrix, AppSidebar, AutoComplete, Avatar, Badge, Barcode, BottomSheet, Breadcrumb, BudgetMeter, Button, Calendar, Card, Carousel, Cascader, Chart, Chat, CodeBlock, Collapse, ColorPicker, CommandPalette, CommentThread, Compare, Conversations, CurrencyInput, DatePicker, Descriptions, DiffViewer, DocumentHeader, DocumentViewer, Drawer, Dropdown, DualAxes, EditableGrid, Empty, ExtractReview, FilterBar, FloatButton, FlowDiagram, Form, FormDraft, Funnel, Gantt, Gauge, Heatmap, Image, ImportWizard, Input, InputNumber, InputOTP, KanbanBoard, Line, LineItems, List, LoadingBar, Message, Modal, Notification, NotificationCenter, Pagination, Pie, Popconfirm, PrintLayout, Progress, PullToRefresh, QRCode, Radar, RangePicker, Rate, ReasonModal, Result, Sankey, Scatter, Scheduler, SchemaForm, SCurve, SCurveSchedule, Select, SelectionBar, Signature, Skeleton, SlaBadge, Slider, SmartFilter, Spin, Splitter, Statistic, Steps, SwipeAction, Switch, Table, Tabs, Tag, TagInput, TaxSummary, ThreeWayMatch, Timeline, TimePicker, Tiny, Tour, Transfer, Tree, Treemap, TreeSelect, Typography, Upload, VendorScorecard, Waterfall.
  *
  * global: number and money format shared by all components. English texts do not change the money
  * format: amounts stay in rupiah (Rp, 1.250.000) unless global sets currencySymbol / separators.
@@ -29,27 +29,35 @@ import ApprovalInbox from './en_US/ApprovalInbox.ts';
 import ApprovalMatrix from './en_US/ApprovalMatrix.ts';
 import AppSidebar from './en_US/AppSidebar.ts';
 import AutoComplete from './en_US/AutoComplete.ts';
+import Avatar from './en_US/Avatar.ts';
+import Badge from './en_US/Badge.ts';
 import Barcode from './en_US/Barcode.ts';
 import BottomSheet from './en_US/BottomSheet.ts';
 import Breadcrumb from './en_US/Breadcrumb.ts';
 import BudgetMeter from './en_US/BudgetMeter.ts';
+import Button from './en_US/Button.ts';
 import Calendar from './en_US/Calendar.ts';
 import Card from './en_US/Card.ts';
 import Carousel from './en_US/Carousel.ts';
 import Cascader from './en_US/Cascader.ts';
+import Chart from './en_US/Chart.ts';
 import Chat from './en_US/Chat.ts';
 import CodeBlock from './en_US/CodeBlock.ts';
+import Collapse from './en_US/Collapse.ts';
 import ColorPicker from './en_US/ColorPicker.ts';
 import CommandPalette from './en_US/CommandPalette.ts';
 import CommentThread from './en_US/CommentThread.ts';
 import Compare from './en_US/Compare.ts';
 import Conversations from './en_US/Conversations.ts';
+import CurrencyInput from './en_US/CurrencyInput.ts';
 import DatePicker from './en_US/DatePicker.ts';
+import Descriptions from './en_US/Descriptions.ts';
 import DiffViewer from './en_US/DiffViewer.ts';
 import DocumentHeader from './en_US/DocumentHeader.ts';
 import DocumentViewer from './en_US/DocumentViewer.ts';
 import Drawer from './en_US/Drawer.ts';
 import Dropdown from './en_US/Dropdown.ts';
+import DualAxes from './en_US/DualAxes.ts';
 import EditableGrid from './en_US/EditableGrid.ts';
 import Empty from './en_US/Empty.ts';
 import ExtractReview from './en_US/ExtractReview.ts';
@@ -68,18 +76,28 @@ import Input from './en_US/Input.ts';
 import InputNumber from './en_US/InputNumber.ts';
 import InputOTP from './en_US/InputOTP.ts';
 import KanbanBoard from './en_US/KanbanBoard.ts';
+import Line from './en_US/Line.ts';
 import LineItems from './en_US/LineItems.ts';
 import List from './en_US/List.ts';
+import LoadingBar from './en_US/LoadingBar.ts';
+import Message from './en_US/Message.ts';
 import Modal from './en_US/Modal.ts';
 import Notification from './en_US/Notification.ts';
 import NotificationCenter from './en_US/NotificationCenter.ts';
 import Pagination from './en_US/Pagination.ts';
+import Pie from './en_US/Pie.ts';
 import Popconfirm from './en_US/Popconfirm.ts';
 import PrintLayout from './en_US/PrintLayout.ts';
+import Progress from './en_US/Progress.ts';
 import PullToRefresh from './en_US/PullToRefresh.ts';
 import QRCode from './en_US/QRCode.ts';
+import Radar from './en_US/Radar.ts';
 import RangePicker from './en_US/RangePicker.ts';
+import Rate from './en_US/Rate.ts';
 import ReasonModal from './en_US/ReasonModal.ts';
+import Result from './en_US/Result.ts';
+import Sankey from './en_US/Sankey.ts';
+import Scatter from './en_US/Scatter.ts';
 import Scheduler from './en_US/Scheduler.ts';
 import SchemaForm from './en_US/SchemaForm.ts';
 import SCurve from './en_US/SCurve.ts';
@@ -87,10 +105,14 @@ import SCurveSchedule from './en_US/SCurveSchedule.ts';
 import Select from './en_US/Select.ts';
 import SelectionBar from './en_US/SelectionBar.ts';
 import Signature from './en_US/Signature.ts';
+import Skeleton from './en_US/Skeleton.ts';
 import SlaBadge from './en_US/SlaBadge.ts';
+import Slider from './en_US/Slider.ts';
 import SmartFilter from './en_US/SmartFilter.ts';
 import Spin from './en_US/Spin.ts';
 import Splitter from './en_US/Splitter.ts';
+import Statistic from './en_US/Statistic.ts';
+import Steps from './en_US/Steps.ts';
 import SwipeAction from './en_US/SwipeAction.ts';
 import Switch from './en_US/Switch.ts';
 import Table from './en_US/Table.ts';
@@ -99,10 +121,13 @@ import Tag from './en_US/Tag.ts';
 import TagInput from './en_US/TagInput.ts';
 import TaxSummary from './en_US/TaxSummary.ts';
 import ThreeWayMatch from './en_US/ThreeWayMatch.ts';
+import Timeline from './en_US/Timeline.ts';
 import TimePicker from './en_US/TimePicker.ts';
+import Tiny from './en_US/Tiny.ts';
 import Tour from './en_US/Tour.ts';
 import Transfer from './en_US/Transfer.ts';
 import Tree from './en_US/Tree.ts';
+import Treemap from './en_US/Treemap.ts';
 import TreeSelect from './en_US/TreeSelect.ts';
 import Typography from './en_US/Typography.ts';
 import Upload from './en_US/Upload.ts';
@@ -123,27 +148,35 @@ export const enUS = {
   ApprovalMatrix,
   AppSidebar,
   AutoComplete,
+  Avatar,
+  Badge,
   Barcode,
   BottomSheet,
   Breadcrumb,
   BudgetMeter,
+  Button,
   Calendar,
   Card,
   Carousel,
   Cascader,
+  Chart,
   Chat,
   CodeBlock,
+  Collapse,
   ColorPicker,
   CommandPalette,
   CommentThread,
   Compare,
   Conversations,
+  CurrencyInput,
   DatePicker,
+  Descriptions,
   DiffViewer,
   DocumentHeader,
   DocumentViewer,
   Drawer,
   Dropdown,
+  DualAxes,
   EditableGrid,
   Empty,
   ExtractReview,
@@ -162,18 +195,28 @@ export const enUS = {
   InputNumber,
   InputOTP,
   KanbanBoard,
+  Line,
   LineItems,
   List,
+  LoadingBar,
+  Message,
   Modal,
   Notification,
   NotificationCenter,
   Pagination,
+  Pie,
   Popconfirm,
   PrintLayout,
+  Progress,
   PullToRefresh,
   QRCode,
+  Radar,
   RangePicker,
+  Rate,
   ReasonModal,
+  Result,
+  Sankey,
+  Scatter,
   Scheduler,
   SchemaForm,
   SCurve,
@@ -181,10 +224,14 @@ export const enUS = {
   Select,
   SelectionBar,
   Signature,
+  Skeleton,
   SlaBadge,
+  Slider,
   SmartFilter,
   Spin,
   Splitter,
+  Statistic,
+  Steps,
   SwipeAction,
   Switch,
   Table,
@@ -193,10 +240,13 @@ export const enUS = {
   TagInput,
   TaxSummary,
   ThreeWayMatch,
+  Timeline,
   TimePicker,
+  Tiny,
   Tour,
   Transfer,
   Tree,
+  Treemap,
   TreeSelect,
   Typography,
   Upload,

@@ -6,4 +6,5 @@ export default {
   decrease: 'Decrease',
   total: 'Total',
   runningTotal: 'Running total',
+  summary: (from: string, to: string, change: string) => `From ${from} to ${to} (${change})`,
 } satisfies NonNullable<LocalePack['Waterfall']>;

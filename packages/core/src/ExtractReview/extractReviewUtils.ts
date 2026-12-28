@@ -94,3 +94,74 @@ export function parseEdited(text: unknown, type?: string): string | number {
   }
   return t;
 }
+
+/** Why a corrected value was refused: `suggestion` is a close valid value in the edit-box format (dates only). */
+export interface EditError {
+  code: 'date' | 'number' | 'npwp';
+  suggestion?: string;
+}
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+const daysIn = (y: number, m: number): number => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+/** A date value shown in the edit box as dd/mm/yyyy (ISO yyyy-mm-dd strings and Date objects; anything else as text). */
+export function formatDateInput(value: unknown): string {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return `${pad2(value.getDate())}/${pad2(value.getMonth() + 1)}/${value.getFullYear()}`;
+  const s = value == null ? '' : String(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
+}
+
+/** The text to put in the edit box for a field's current value. */
+export const editText = (value: unknown, type?: string): string => (type === 'date' ? formatDateInput(value) : value == null ? '' : String(value));
+
+/** Loose date typing (03/12/2026, 3-12-26, 3.12.2026, 03122026, 2026-12-03) to ISO yyyy-mm-dd, or an error with a suggestion. */
+export function parseDateInput(text: unknown): { value: string } | { error: EditError } {
+  const t = String(text ?? '').trim();
+  let d: number, m: number, y: number;
+  let parts = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t);
+  if (parts) [y, m, d] = [Number(parts[1]), Number(parts[2]), Number(parts[3])];
+  else {
+    parts = /^(\d{1,2})[\s/.-]+(\d{1,2})[\s/.-]+(\d{2}|\d{4})$/.exec(t) ?? /^(\d{2})(\d{2})(\d{4})$/.exec(t);
+    if (!parts) return { error: { code: 'date' } };
+    [d, m, y] = [Number(parts[1]), Number(parts[2]), Number(parts[3])];
+    if (parts[3].length === 2) y += 2000;
+  }
+  if (m < 1 || m > 12 || d < 1) return { error: { code: 'date' } };
+  const last = daysIn(y, m);
+  if (d > last) return { error: { code: 'date', suggestion: `${pad2(last)}/${pad2(m)}/${y}` } };
+  return { value: `${y}-${pad2(m)}-${pad2(d)}` };
+}
+
+/**
+ * Text typed in an edit box checked and turned into the field's type. Empty text is allowed (a cleared field).
+ * number / money: digits with . or , separators and an optional Rp / IDR prefix; date: see parseDateInput;
+ * npwp: 15 or 16 digits, kept as typed.
+ */
+export function checkEdited(text: unknown, type?: string): { value: string | number } | { error: EditError } {
+  const t = String(text ?? '').trim();
+  if (t === '') return { value: '' };
+  if (type === 'number' || type === 'money') {
+    const bare = t.replace(/^(rp|idr)\.?/i, '').replace(/\s/g, '');
+    if (!/^-?[\d.,]*\d[\d.,]*$/.test(bare)) return { error: { code: 'number' } };
+    const n = parseEdited(bare, type);
+    return typeof n === 'number' ? { value: n } : { error: { code: 'number' } };
+  }
+  if (type === 'date') return parseDateInput(t);
+  if (type === 'npwp') {
+    const digits = t.replace(/\D/g, '');
+    return /^[\d\s.-]+$/.test(t) && (digits.length === 15 || digits.length === 16) ? { value: t } : { error: { code: 'npwp' } };
+  }
+  return { value: t };
+}
+
+/** Pending fields that must get a decision before submitting: 'low' = low confidence only, 'all' = every pending field, 'none' = none. */
+export function blockingFields<F extends ExtractedField>(
+  fields: F[],
+  decisions: FieldDecisions | null | undefined,
+  requireReview: 'low' | 'all' | 'none' = 'low',
+  levels?: { high?: number; low?: number },
+): F[] {
+  if (requireReview === 'none') return [];
+  return fields.filter((f) => decisionOf(decisions, f.key).status === 'pending' && (requireReview === 'all' || confidenceLevel(f.confidence, levels) === 'low'));
+}

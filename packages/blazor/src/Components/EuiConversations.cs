@@ -17,7 +17,10 @@ namespace EssentialUI.Blazor;
 /// </code>
 /// With <see cref="ActiveKey"/> set the list is controlled: it shows that key and reports picks through
 /// <see cref="ActiveKeyChanged"/>. Pinned conversations go first.
-/// Parts: root, header, search, list, item, avatar, title, description, time, count, empty.
+/// Each enabled row can have a "more" button beside it (<see cref="Actions"/>, <see cref="OnDelete"/> with
+/// an Undo bar); only one row is a Tab stop.
+/// Parts: root, header, search, list, item, avatar, title, description, time, count, empty, more, undo,
+/// loading, error.
 /// </summary>
 public sealed class EuiConversations : EuiComponentBase
 {
@@ -51,8 +54,32 @@ public sealed class EuiConversations : EuiComponentBase
     /// <summary>The search text changed (e.g. to search on the server as well).</summary>
     [Parameter] public EventCallback<string> OnSearch { get; set; }
 
+    /// <summary>Entries of the "more" menu beside each enabled row (e.g. pin, rename).</summary>
+    [Parameter] public IReadOnlyList<ConversationAction>? Actions { get; set; }
+
+    /// <summary>An entry of a row's "more" menu was picked: the entry key and the conversation key.</summary>
+    [Parameter] public EventCallback<ConversationActionArgs> OnAction { get; set; }
+
+    /// <summary>
+    /// Adds Delete at the bottom of the "more" menu. The row goes at once with an Undo bar; this gets the
+    /// conversation key when the bar times out. Remove the item then.
+    /// </summary>
+    [Parameter] public EventCallback<string> OnDelete { get; set; }
+
+    /// <summary>How long the Undo bar stays, in ms (at least 5000). Default 8000.</summary>
+    [Parameter] public int? UndoDuration { get; set; }
+
+    /// <summary>The conversations are loading: placeholder rows while the list is empty.</summary>
+    [Parameter] public bool Loading { get; set; }
+
+    /// <summary>A load error: its text, or an empty string for the default text. Null: no error.</summary>
+    [Parameter] public string? Error { get; set; }
+
+    /// <summary>The Reload button of the error was pressed.</summary>
+    [Parameter] public EventCallback OnRetry { get; set; }
+
     /// <inheritdoc />
-    protected override IEnumerable<string> OwnEvents => ["euichange", "euisearch"];
+    protected override IEnumerable<string> OwnEvents => ["euichange", "euisearch", "euiaction", "euidelete", "euiretry"];
 
     /// <inheritdoc />
     protected override void AddAttributes(EuiAttributes a)
@@ -65,10 +92,33 @@ public sealed class EuiConversations : EuiComponentBase
         a.Add("show-search", ShowSearch);
         a.Add("title", Title);
         a.AddJson("locale", Locale);
+        if (Actions is { Count: > 0 })
+        {
+            var actions = new JsonArray();
+            foreach (var action in Actions) actions.Add((JsonNode)action.ToJson());
+            a.AddJson("actions", actions);
+        }
+        a.Add("deletable", OnDelete.HasDelegate);
+        a.Add("undo-duration", UndoDuration);
+        a.Add("loading", Loading);
+        if (Error is not null)
+        {
+            if (Error.Length > 0) a.Add("error", Error);
+            else a.Add("error", true);
+        }
         if (ActiveKeyChanged.HasDelegate)
             AddHandler(a, "euichange", e => EuiDetail.Str(e.Detail, "activeKey") is { } key ? ActiveKeyChanged.InvokeAsync(key) : Task.CompletedTask);
         if (OnSearch.HasDelegate)
             AddHandler(a, "euisearch", e => OnSearch.InvokeAsync(EuiDetail.Str(e.Detail, "value") ?? ""));
+        if (OnAction.HasDelegate)
+            AddHandler(a, "euiaction", e =>
+                EuiDetail.Str(e.Detail, "key") is { } key && EuiDetail.TryGet(e.Detail, "item", out var item) && EuiDetail.Str(item, "key") is { } itemKey
+                    ? OnAction.InvokeAsync(new ConversationActionArgs(key, itemKey))
+                    : Task.CompletedTask);
+        if (OnDelete.HasDelegate)
+            AddHandler(a, "euidelete", e =>
+                EuiDetail.TryGet(e.Detail, "item", out var item) && EuiDetail.Str(item, "key") is { } itemKey ? OnDelete.InvokeAsync(itemKey) : Task.CompletedTask);
+        if (OnRetry.HasDelegate) AddHandler(a, "euiretry", _ => OnRetry.InvokeAsync());
     }
 
     /// <inheritdoc />
@@ -112,3 +162,34 @@ public sealed record ConversationItem(string Key, string Title)
         return o;
     }
 }
+
+/// <summary>One entry of the "more" menu of a <see cref="EuiConversations"/> row.</summary>
+/// <param name="Key">Key passed to <see cref="EuiConversations.OnAction"/>.</param>
+/// <param name="Label">Text.</param>
+public sealed record ConversationAction(string Key, string Label)
+{
+    /// <summary>Built-in icon name, e.g. <c>pin</c>.</summary>
+    public string? Icon { get; init; }
+    /// <summary>Red text.</summary>
+    public bool Danger { get; init; }
+    /// <summary>Not clickable.</summary>
+    public bool Disabled { get; init; }
+    /// <summary>Why it cannot be picked.</summary>
+    public string? DisabledReason { get; init; }
+
+    /// <summary>The entry as the JSON the element reads.</summary>
+    public JsonObject ToJson()
+    {
+        var o = new JsonObject { ["key"] = Key, ["label"] = Label };
+        if (Icon is not null) o["icon"] = Icon;
+        if (Danger) o["danger"] = true;
+        if (Disabled) o["disabled"] = true;
+        if (DisabledReason is not null) o["disabledReason"] = DisabledReason;
+        return o;
+    }
+}
+
+/// <summary>An entry of a row's "more" menu was picked.</summary>
+/// <param name="Key">Key of the menu entry.</param>
+/// <param name="ItemKey">Key of the conversation.</param>
+public sealed record ConversationActionArgs(string Key, string ItemKey);

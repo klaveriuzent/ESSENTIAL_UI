@@ -2,14 +2,15 @@ import { ArrowDownRight, ArrowUpRight, Minus } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import Countdown from './Countdown.tsx';
-import { useFormatLocale } from '../ConfigProvider/context.ts';
+import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps, SlotProps } from '../ConfigProvider/componentProps.ts';
+import type { ComponentLocale, ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 import type { DateInput } from '@klaveriuzent/essential-ui-core/time.js';
 
 /** Parts of a Statistic (classNames / styles keys; data-slot="statistic-<part>"). */
-export type StatisticPart = 'root' | 'icon' | 'body' | 'title' | 'value' | 'prefix' | 'suffix' | 'trend';
+export type StatisticPart = 'root' | 'icon' | 'body' | 'title' | 'value' | 'prefix' | 'suffix' | 'trend' | 'meta' | 'error';
 
 /** Theme colors of the tile icon square. */
 export type StatisticThemeColor = 'primary' | 'secondary' | 'success' | 'danger' | 'warning' | 'info';
@@ -55,6 +56,14 @@ export interface StatisticProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ti
   color?: StatisticThemeColor | (string & {});
   /** Change against an earlier period (extra): green when it moves the good way, red when not */
   trend?: StatisticTrend;
+  /** The period the number covers, e.g. 'November 2026'; shown under the value */
+  period?: ReactNode;
+  /** When the data was taken: a Date is formatted in the locale ("As of 9 Nov, 10.42"), other nodes are shown after "As of" */
+  asOf?: Date | ReactNode;
+  /** The number could not be loaded: shows "–" and this text (true: the locale text) */
+  error?: ReactNode;
+  /** Texts (up, down, better, worse, loading, empty, error, asOf, finished); defaults from ConfigProvider locale */
+  locale?: ComponentLocaleProp<'Statistic'>;
 }
 
 // precision / separators are left out: the countdown text comes from `format` only
@@ -67,10 +76,27 @@ export interface StatisticCountdownProps extends Omit<StatisticProps, 'value' | 
   onFinish?: () => void;
   /** Every tick, with the ms left */
   onChange?: (remaining: number) => void;
+  /** Shown instead of the time at zero (default: locale "Time is up"); null keeps the zero time */
+  finishedText?: ReactNode;
+  /** Stops the display (the deadline does not move): the time shown stays until it resumes. @default false */
+  paused?: boolean;
 }
 
 // built-in icons; a ConfigProvider `icons` map may replace them
 const ICONS = { ArrowDownRight, ArrowUpRight, Minus };
+
+const DEFAULT_LOCALE = {
+  up: 'up',
+  down: 'down',
+  flat: 'no change',
+  better: 'better',
+  worse: 'worse',
+  loading: 'Loading',
+  empty: 'No data',
+  error: 'Could not load',
+  asOf: 'As of',
+  finished: 'Time is up',
+};
 
 const THEME: readonly string[] = ['primary', 'secondary', 'success', 'danger', 'warning', 'info'];
 const colorVar = (c: string): string => (THEME.includes(c) ? `var(--color-${c})` : c);
@@ -134,6 +160,10 @@ function Statistic(props: StatisticProps) {
   icon,
   color = 'primary',
   trend,
+  period,
+  asOf,
+  error,
+  locale: localeProp,
   className,
   style,
   classNames,
@@ -144,18 +174,41 @@ function Statistic(props: StatisticProps) {
   const fmt = useFormatLocale();
   const groupSeparator = groupProp ?? fmt.groupSeparator ?? ',';
   const decimalSeparator = decimalProp ?? fmt.decimalSeparator ?? '.';
+  const t = useComponentLocale('Statistic', DEFAULT_LOCALE, localeProp);
   const { int, decimal } = formatValue(value, precision, groupSeparator, decimalSeparator);
+  const failed = error !== undefined && error !== null && error !== false;
+  const empty = !formatter && (value === undefined || value === null || (typeof value === 'string' && value.trim() === ''));
+  const asOfText = asOf instanceof Date ? formatAsOf(asOf, fmt.numberLocale ?? fmt.lang) : asOf;
+  const hasAsOf = asOfText !== undefined && asOfText !== null && asOfText !== false && asOfText !== '';
+  const showAsOf = hasAsOf && !loading && !failed;
+  // a dash for a missing number; the words go to screen readers
+  const dash = (text: ReactNode) => (
+    <span>
+      <span aria-hidden="true">–</span>
+      <span className="sr-only">{text}</span>
+    </span>
+  );
   const body = (
     <>
       {/* small caps title: the library's label look (same as Descriptions and the clean Table header) */}
       {title && <div {...slot('title', 'mb-1.5 text-xs font-medium tracking-wide text-ink/65 uppercase dark:text-ink-dark/65')}>{title}</div>}
       {loading ? (
-        <div className="h-8 w-32 animate-pulse rounded bg-skeleton dark:bg-skeleton-dark" aria-busy="true" />
+        <>
+          <div className="h-8 w-32 animate-pulse rounded bg-skeleton dark:bg-skeleton-dark" role="status" aria-busy="true">
+            <span className="sr-only">{t.loading}</span>
+          </div>
+          {/* keep the trend line's room so the tile does not jump when the data arrives */}
+          {trend && <div className="mt-1 h-4 w-24 animate-pulse rounded bg-skeleton dark:bg-skeleton-dark" aria-hidden="true" />}
+        </>
       ) : (
         <div {...slot('value', 'flex flex-wrap items-center text-2xl leading-8 font-semibold break-words tabular-nums', valueStyle)}>
           {prefix && <span {...slot('prefix', 'mr-1 inline-flex items-center [&_svg]:size-5')}>{prefix}</span>}
-          {formatter ? (
+          {failed ? (
+            dash(t.error)
+          ) : formatter ? (
             formatter(value)
+          ) : empty ? (
+            dash(t.empty)
           ) : (
             <span>
               {int}
@@ -165,7 +218,23 @@ function Statistic(props: StatisticProps) {
           {suffix && <span {...slot('suffix', 'ml-1 inline-flex items-center text-base [&_svg]:size-5')}>{suffix}</span>}
         </div>
       )}
-      {trend && !loading && <Trend {...trend} slotProps={slot('trend', 'mt-1 flex flex-wrap items-center gap-x-1.5 text-xs')} />}
+      {failed && !loading && (
+        <div {...slot('error', 'mt-1 text-xs text-danger dark:text-danger-light')}>{error === true ? t.error : error}</div>
+      )}
+      {trend && !loading && !failed && (
+        <Trend {...trend} texts={t} groupSeparator={groupSeparator} decimalSeparator={decimalSeparator} slotProps={slot('trend', 'mt-1 flex flex-wrap items-center gap-x-1.5 text-xs')} />
+      )}
+      {(period || showAsOf) && (
+        <div {...slot('meta', 'mt-1 text-xs text-ink/65 dark:text-ink-dark/65')}>
+          {period}
+          {period && showAsOf && ' · '}
+          {showAsOf && (
+            <>
+              {t.asOf} {asOfText}
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 
@@ -197,19 +266,49 @@ function Statistic(props: StatisticProps) {
   );
 }
 
-/** ▲ 12% vs last month: green when the change goes the good way, red when not, grey when flat. */
-function Trend({ value, suffix = '%', label, good = 'up', slotProps }: StatisticTrend & { slotProps: SlotProps }) {
+/** "9 Nov, 10.42" in the locale's language. */
+function formatAsOf(date: Date, lang: string | undefined): string {
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return date.toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return date.toLocaleString();
+  }
+}
+
+type TrendProps = StatisticTrend & { slotProps: SlotProps; texts: ComponentLocale<'Statistic'>; groupSeparator: string; decimalSeparator: string };
+
+/**
+ * ▲ 12% vs last month: green when the change goes the good way, red when not, grey when flat. Good and bad also
+ * differ in shape (filled vs outlined) and screen readers hear "up 12%, better".
+ */
+function Trend({ value, suffix = '%', label, good = 'up', slotProps, texts, groupSeparator, decimalSeparator }: TrendProps) {
   const { ArrowDownRight, ArrowUpRight, Minus } = useIcons(ICONS);
   const n = Number(value) || 0;
-  const tone = n === 0 ? 'text-ink/65 dark:text-ink-dark/65' : (n > 0) === (good === 'up') ? 'text-success dark:text-success-light' : 'text-danger dark:text-danger-light';
+  const better = n !== 0 && (n > 0) === (good === 'up');
+  const tone =
+    n === 0
+      ? 'text-ink/65 dark:text-ink-dark/65'
+      : better
+        ? 'rounded bg-success/10 px-1 text-success-strong dark:bg-success/20 dark:text-success-light'
+        : 'rounded px-1 text-danger ring-1 ring-current ring-inset dark:text-danger-light';
   const Icon = n > 0 ? ArrowUpRight : n < 0 ? ArrowDownRight : Minus;
+  const { int, decimal } = formatValue(Math.abs(n), undefined, groupSeparator, decimalSeparator);
+  const amount = `${int}${decimal}`;
   return (
     <div {...slotProps}>
       <span className={cx('inline-flex items-center gap-0.5 font-medium tabular-nums', tone)}>
         <Icon className="size-3.5" strokeWidth={2.5} aria-hidden="true" />
-        {n > 0 ? '+' : ''}
-        {n}
-        {suffix}
+        <span aria-hidden="true">
+          {n > 0 ? '+' : n < 0 ? '-' : ''}
+          {amount}
+          {suffix}
+        </span>
+        <span className="sr-only">
+          {n > 0 ? texts.up : n < 0 ? texts.down : texts.flat} {amount}
+          {suffix}
+          {n !== 0 && `, ${better ? texts.better : texts.worse}`}
+        </span>
       </span>
       {label && <span className="text-ink/65 dark:text-ink-dark/65">{label}</span>}
     </div>
@@ -218,7 +317,9 @@ function Trend({ value, suffix = '%', label, good = 'up', slotProps }: Statistic
 
 /** Statistic.Countdown: counts down to a deadline (see Countdown.jsx). */
 Statistic.Countdown = function StatisticCountdown(props: StatisticCountdownProps) {
-  return <Countdown Statistic={Statistic} {...useComponentProps('Statistic.Countdown', props)} />;
+  const own = useComponentProps('Statistic.Countdown', props);
+  const t = useComponentLocale('Statistic', DEFAULT_LOCALE, own.locale);
+  return <Countdown Statistic={Statistic} finishedLabel={t.finished} {...own} />;
 };
 
 export default Statistic;

@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { CircleAlert, CircleCheck, Clock } from '../../lib/icons.tsx';
+import { CircleAlert, CircleCheck, Clock, Hourglass } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { formatDuration, fullTime } from '@klaveriuzent/essential-ui-core/time.js';
 import { useNow } from '../../lib/useNow.ts';
 import Tag from '../Tag/Tag.tsx';
-import { slaState } from '@klaveriuzent/essential-ui-core/SlaBadge/sla.js';
+import { slaState, spokenDuration } from '@klaveriuzent/essential-ui-core/SlaBadge/sla.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -51,21 +51,23 @@ export interface SlaBadgeProps extends Omit<HTMLAttributes<HTMLElement>, 'classN
   onExpire?: () => void;
   /** Change the text, color or icon per state: ok, warn (near), over (passed), done (finished in time), late (finished late) */
   statusMap?: Partial<Record<SlaTone, SlaStatus>>;
-  /** Texts: left(d), overdue(d), doneEarly(d), doneOnTime, doneLate(d), due, units, lang */
+  /** Texts: left(d), near(d), overdue(d), doneEarly(d), doneOnTime, doneLate(d), due, units, words, lang */
   locale?: ComponentLocaleProp<'SlaBadge'>;
 }
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { CircleAlert, CircleCheck, Clock };
+const ICONS = { CircleAlert, CircleCheck, Clock, Hourglass };
 
 const DEFAULT_LOCALE: ComponentLocale<'SlaBadge'> = {
   left: (d) => `${d} left`,
+  near: (d) => `Almost due, ${d} left`,
   overdue: (d) => `Overdue ${d}`,
   doneEarly: (d) => `Done ${d} early`,
   doneOnTime: 'Done on time',
   doneLate: (d) => `Done ${d} late`,
   due: 'Due',
   units: { d: 'd', h: 'h', m: 'm', s: 's' },
+  words: { d: ['day', 'days'], h: ['hour', 'hours'], m: ['minute', 'minutes'], s: ['second', 'seconds'] },
   lang: 'en',
 };
 
@@ -76,7 +78,7 @@ const THEME = ['primary', 'secondary', 'success', 'danger', 'warning', 'info'];
 
 /**
  * Time left until a deadline (service level), as a tag, colored text, or a bar of the time used. It counts down by
- * itself and turns yellow when the deadline is near and red when it has passed; with doneAt it shows how the work
+ * itself; near the deadline it turns yellow with an hourglass and "almost due" text, and red once it has passed; with doneAt it shows how the work
  * finished (early / late) and stops counting.
  *
  * @param {Date|string|number} deadline
@@ -89,7 +91,8 @@ const THEME = ['primary', 'secondary', 'success', 'danger', 'warning', 'info'];
  * @param {{ [tone]: { label?, color?, icon? } }} statusMap   per tone ('ok' | 'warn' | 'over' | 'done' | 'late'):
  *        label: text, or (duration, state) => text; color: theme color or CSS color; icon: own icon
  * @param {() => void} onExpire             once, when the deadline passes while shown
- * @param {object} locale                   texts: left(d), overdue(d), doneEarly(d), doneOnTime, doneLate(d), due, units, lang
+ * @param {object} locale                   texts: left(d), near(d), overdue(d), doneEarly(d), doneOnTime, doneLate(d), due,
+ *                                          units (short letters shown), words (full unit words read aloud), lang
  * @param {object} classNames / styles      class / style per part: root, tag, icon, label, time, track, bar
  *                                          (parts carry data-slot="sla-badge-<part>")
  * Defaults for every SlaBadge can come from <ConfigProvider components={{ SlaBadge: {...} }}>.
@@ -113,7 +116,7 @@ export default function SlaBadge(props: SlaBadgeProps) {
     ...rest
   } = useComponentProps('SlaBadge', props);
   const slot = slots('sla-badge', { className, style, classNames, styles });
-  const { CircleAlert, CircleCheck, Clock } = useIcons(ICONS);
+  const { CircleAlert, CircleCheck, Clock, Hourglass } = useIcons(ICONS);
   const locale = useComponentLocale('SlaBadge', DEFAULT_LOCALE, localeProp);
   // tick every second in the last hour, otherwise every 30 seconds; no ticking once done
   const peek = slaState({ deadline, start, warnAt, warnBefore, doneAt });
@@ -130,33 +133,45 @@ export default function SlaBadge(props: SlaBadgeProps) {
 
   const d = formatDuration(remaining, locale.units);
   const own = statusMap?.[tone];
-  const text = format
-    ? format(state)
-    : own?.label != null
-      ? typeof own.label === 'function'
-        ? own.label(d, state)
-        : own.label
-      : tone === 'done'
-        ? remaining < 6e4
-          ? locale.doneOnTime
-          : locale.doneEarly(d)
-        : tone === 'late'
-          ? locale.doneLate(d)
-          : tone === 'over'
-            ? locale.overdue(d)
-            : locale.left(d);
-  const iconNode = own?.icon ?? (tone === 'done' ? <CircleCheck /> : tone === 'over' || tone === 'late' ? <CircleAlert /> : <Clock />);
+  // the built-in text for a duration; null when format or statusMap gives own text
+  const builtIn =
+    format || own?.label != null
+      ? null
+      : (dur: string): string =>
+          tone === 'done'
+            ? remaining < 6e4
+              ? locale.doneOnTime
+              : locale.doneEarly(dur)
+            : tone === 'late'
+              ? locale.doneLate(dur)
+              : tone === 'over'
+                ? locale.overdue(dur)
+                : tone === 'warn'
+                  ? locale.near(dur)
+                  : locale.left(dur);
+  const text = builtIn ? builtIn(d) : format ? format(state) : typeof own?.label === 'function' ? own.label(d, state) : own?.label;
+  // screen readers get the units in full words ("2 days 5 hours left" instead of "2d 5h left"); no live region,
+  // so the countdown is read when reached and never announced every second
+  const spoken = builtIn ? builtIn(spokenDuration(remaining, locale.words)) : null;
+  const iconNode = own?.icon ?? (tone === 'done' ? <CircleCheck /> : tone === 'over' || tone === 'late' ? <CircleAlert /> : tone === 'warn' ? <Hourglass /> : <Clock />);
   const icon = iconNode ? <span {...slot('icon', 'inline-flex shrink-0')}>{iconNode}</span> : null;
   // own color: a theme name or any CSS color
   const fg = own?.color ? (THEME.includes(own.color) ? `var(--fg-${own.color})` : own.color) : FG[tone];
-  const label = <span {...slot('label')}>{text}</span>;
   const title = `${locale.due}: ${fullTime(deadline, locale.lang)}`;
+  const label = (
+    <span aria-hidden={spoken ? true : undefined} {...slot('label')}>
+      {text}
+    </span>
+  );
+  // the deadline is in the tooltip for the mouse; screen readers get it as text (the bar shows it anyway)
+  const srText = <span className="sr-only">{[spoken, title].filter(Boolean).join('. ')}</span>;
 
   if (variant === 'text') {
     return (
       <span title={title} {...rest} {...slot('root', 'inline-flex items-center gap-1 text-sm font-medium whitespace-nowrap tabular-nums [&_svg]:size-3.5', { color: fg })}>
         {icon}
         {label}
+        {srText}
       </span>
     );
   }
@@ -170,6 +185,7 @@ export default function SlaBadge(props: SlaBadgeProps) {
           <span className="inline-flex items-center gap-1 font-medium tabular-nums [&_svg]:size-3.5" style={{ color: fg }}>
             {icon}
             {label}
+            {spoken && <span className="sr-only">{spoken}</span>}
           </span>
           <span {...slot('time', 'text-ink/65 tabular-nums dark:text-ink-dark/65')}>{fullTime(deadline, locale.lang)}</span>
         </div>
@@ -179,7 +195,7 @@ export default function SlaBadge(props: SlaBadgeProps) {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(used * 100)}
-          aria-label={typeof text === 'string' ? text : undefined}
+          aria-label={spoken ?? (typeof text === 'string' ? text : undefined)}
         >
           <div {...slot('bar', cx('h-full rounded-full transition-[width] duration-500', BAR[tone]), { width: `${used * 100}%`, ...barColor })} />
         </div>
@@ -191,6 +207,7 @@ export default function SlaBadge(props: SlaBadgeProps) {
     <span title={title} {...rest} {...slot('root', 'inline-flex tabular-nums')}>
       <Tag color={own?.color ?? TAG_COLOR[tone]} icon={icon} className={slot.cls('tag')} style={slot.sty('tag')}>
         {label}
+        {srText}
       </Tag>
     </span>
   );

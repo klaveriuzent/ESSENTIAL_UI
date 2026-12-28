@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { ChevronDown, ChevronLeft, createIcon } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import Button from '../Button/Button.tsx';
 import Dropdown from '../Dropdown/Dropdown.tsx';
+import Modal from '../Modal/Modal.tsx';
 import Tag from '../Tag/Tag.tsx';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { splitActions } from '@klaveriuzent/essential-ui-core/DocumentHeader/headerUtils.js';
@@ -50,6 +51,18 @@ export interface DocumentHeaderMetaItem {
   value: ReactNode;
 }
 
+/** What a confirmed action asks before it runs. */
+export interface DocumentHeaderConfirm {
+  /** Dialog title; name the document, e.g. "Cancel PO-2026-000781?". @default '<label> <number>?' */
+  title?: ReactNode;
+  /** What happens, e.g. "The vendor is told and the budget is released." @default locale.confirmContent */
+  content?: ReactNode;
+  /** Text of the button that runs the action. @default the action label */
+  okText?: ReactNode;
+  /** Text of the safe button (it has the focus when the dialog opens). @default locale.confirmCancel */
+  cancelText?: ReactNode;
+}
+
 /** An action of a DocumentHeader. */
 export interface DocumentHeaderAction extends HeaderAction<string> {
   /** Unique key */
@@ -58,14 +71,18 @@ export interface DocumentHeaderAction extends HeaderAction<string> {
   label?: ReactNode;
   /** Icon */
   icon?: ReactNode;
-  /** 'primary' gets a primary button, and a button before the others */
+  /** 'primary' gets a primary button; it is always given a button first and always sits last (rightmost) among the buttons */
   type?: ButtonType;
   /** Red button / menu item */
   danger?: boolean;
-  /** Called when clicked */
-  onClick?: () => void;
+  /** Called when clicked (after the confirm dialog, if any); a returned Promise keeps the dialog's button loading */
+  onClick?: () => void | PromiseLike<unknown>;
   /** Cannot be clicked */
   disabled?: boolean;
+  /** With disabled: why it cannot be clicked, read by screen readers and shown in the menu */
+  disabledReason?: string;
+  /** Ask first in a dialog (true for the default texts); use it for danger actions. The safe button has the focus */
+  confirm?: boolean | DocumentHeaderConfirm;
   /** Spinner on the button */
   loading?: boolean;
   /** Shown only in these statuses */
@@ -91,7 +108,7 @@ export interface DocumentHeaderProps extends Omit<HTMLAttributes<HTMLElement>, '
   statusTag?: DocumentHeaderStatus | ReactNode;
   /** Key facts: creator, dates, vendor, amount... @default [] */
   meta?: DocumentHeaderMetaItem[];
-  /** Actions. statuses: shown only in those statuses; can: false / (status) => boolean for permissions; overflow: always in the menu; primary ones get a button first. @default [] */
+  /** Actions. statuses: shown only in those statuses; can: false / (status) => boolean for permissions; overflow: always in the menu; primary ones get a button first and sit last among the buttons; danger items sit at the bottom of the menu under a line; confirm asks first. @default [] */
   actions?: DocumentHeaderAction[];
   /** Buttons shown before the rest go into the menu. @default 3 */
   maxActions?: number;
@@ -111,7 +128,7 @@ export interface DocumentHeaderProps extends Omit<HTMLAttributes<HTMLElement>, '
   children?: ReactNode;
   /** Label and Tag color per status key; the tag for the current status shows by itself when statusTag is left out */
   statusMap?: Record<string, DocumentHeaderStatus>;
-  /** Texts: back, more, actions */
+  /** Texts: back, more, actions, confirmTitle, confirmContent, confirmCancel */
   locale?: ComponentLocaleProp<'DocumentHeader'>;
 }
 
@@ -130,7 +147,12 @@ const DEFAULT_LOCALE: ComponentLocale<'DocumentHeader'> = {
   back: 'Back',
   more: 'More',
   actions: 'Actions',
+  confirmTitle: (action, number) => `${action}${number ? ` ${number}` : ''}?`,
+  confirmContent: 'This cannot be undone.',
+  confirmCancel: 'Go back',
 };
+
+const isText = (v: unknown): v is string | number => typeof v === 'string' || typeof v === 'number';
 
 /** Width of the header (px) under which the actions fold into one button + menu. */
 const useNarrow = (ref: RefObject<HTMLElement | null>, below: number) => {
@@ -170,9 +192,12 @@ const useStuck = (sentinel: RefObject<HTMLElement | null>, enabled: boolean) => 
  * @param {string} status               current status key (used to pick the actions)
  * @param {{label, color}|React.ReactNode} statusTag   how the status is shown (Tag color presets)
  * @param {{label, value}[]} meta       key facts: creator, dates, vendor, amount...
- * @param {{ key, label, icon?, type?, danger?, onClick?, disabled?, loading?, statuses?, can?, hidden?, overflow? }[]} actions
+ * @param {{ key, label, icon?, type?, danger?, onClick?, disabled?, disabledReason?, loading?, statuses?, can?, hidden?, overflow?, confirm? }[]} actions
  *        statuses: shown only in these statuses; can: false / (status) => boolean for permissions;
- *        overflow: always in the "more" menu
+ *        overflow: always in the "more" menu. Primary buttons always sit last (rightmost) among the buttons;
+ *        danger items sit at the bottom of the menu under a line. confirm (true or { title, content, okText,
+ *        cancelText }) asks in a dialog first, with the focus on the safe button; afterwards the focus goes
+ *        back to the button or menu that started it. disabledReason says why a disabled action cannot run
  * @param {number} maxActions           buttons shown before the menu (default 3)
  * @param {number} collapseBelow        header width (px) under which actions fold (default 640)
  * @param {() => void} onBack           shows a back button
@@ -220,6 +245,64 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
   const narrow = useNarrow(rootRef, collapseBelow);
   const stuck = useStuck(sentinelRef, sticky);
   const { buttons, menu } = splitActions(actions, { status, max: maxActions, narrow });
+  const confirmId = useId();
+  // the action waiting in the confirm dialog, the element to focus afterwards, and the dialog's loading state
+  const [pending, setPending] = useState<DocumentHeaderAction | null>(null);
+  const [running, setRunning] = useState(false);
+  const returnTo = useRef<HTMLElement | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const runAction = (a: DocumentHeaderAction, from: HTMLElement | null) => {
+    if (a.disabled) return;
+    if (!a.confirm) {
+      a.onClick?.();
+      return;
+    }
+    returnTo.current = from;
+    setPending(a);
+  };
+  // the dialog has opened: the safe button takes the focus (runs after the Modal has focused its panel)
+  const wasPending = useRef(false);
+  useEffect(() => {
+    if (pending) {
+      if (typeof document !== 'undefined') document.getElementById(confirmId)?.querySelector<HTMLElement>('[data-confirm-cancel]')?.focus({ preventScroll: true });
+    } else if (wasPending.current) {
+      // closed: back to the button that opened it, or to the "more" button when it came from the menu
+      const target = returnTo.current?.isConnected ? returnTo.current : rootRef.current?.querySelector<HTMLElement>('[data-document-header-more]');
+      target?.focus({ preventScroll: true });
+      returnTo.current = null;
+    }
+    wasPending.current = !!pending;
+  }, [pending, confirmId]);
+
+  const closeConfirm = () => {
+    if (!running) setPending(null);
+  };
+  const okConfirm = async () => {
+    if (!pending || running) return;
+    const result = pending.onClick?.();
+    if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+      setRunning(true);
+      try {
+        await result;
+        if (mountedRef.current) setPending(null);
+      } catch {
+        // a rejected promise keeps the dialog open, so the user can try again or go back
+      } finally {
+        if (mountedRef.current) setRunning(false);
+      }
+    } else {
+      setPending(null);
+    }
+  };
+  const confirmDef: DocumentHeaderConfirm = pending && typeof pending.confirm === 'object' ? pending.confirm : {};
+  const pendingLabel = pending?.label;
 
   const tagDef = statusTag === undefined && status != null ? statusMap?.[status] : statusTag;
   const tag =
@@ -231,8 +314,16 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
       tagDef
     );
 
-  const menuItems = menu.map((a) => ({ key: a.key, label: a.label, icon: a.icon, danger: a.danger, disabled: a.disabled }));
-  const onMenu = ({ key }: DropdownMenuClickInfo) => menu.find((a) => a.key === key)?.onClick?.();
+  // danger items come last (splitActions); a line keeps them apart from the rest
+  const firstDanger = menu.findIndex((a) => a.danger);
+  const menuItems = menu.flatMap((a, i) => {
+    const item = { key: a.key, label: a.label, icon: a.icon, danger: a.danger, disabled: a.disabled, disabledReason: a.disabled ? a.disabledReason : undefined };
+    return i === firstDanger && i > 0 ? [{ type: 'divider' as const, key: `${a.key}-divider` }, item] : [item];
+  });
+  const onMenu = ({ key }: DropdownMenuClickInfo) => {
+    const a = menu.find((x) => x.key === key);
+    if (a) runAction(a, null);
+  };
 
   return (
     <>
@@ -281,8 +372,9 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
                   danger={a.danger}
                   icon={a.icon}
                   disabled={a.disabled}
+                  disabledReason={a.disabledReason}
                   loading={a.loading}
-                  onClick={a.onClick}
+                  onClick={(e) => runAction(a, e.currentTarget as HTMLElement)}
                 >
                   {a.label}
                 </Button>
@@ -290,12 +382,12 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
               {menu.length > 0 && (
                 <Dropdown menu={{ items: menuItems, onClick: onMenu }} trigger={['click']} placement="bottomRight">
                   {narrow && buttons.length === 0 ? (
-                    <Button>
+                    <Button data-document-header-more="">
                       {locale.actions}
                       <ChevronDown className="size-4" />
                     </Button>
                   ) : (
-                    <Button icon={<Ellipsis />} aria-label={locale.more} />
+                    <Button icon={<Ellipsis />} aria-label={locale.more} data-document-header-more="" />
                   )}
                 </Dropdown>
               )}
@@ -307,13 +399,34 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
             {meta.map((m, i) => (
               <div key={m.key ?? i} {...slot('meta-item', 'min-w-0')}>
                 <dt {...slot('meta-label', 'text-xs text-ink/65 dark:text-ink-dark/65')}>{m.label}</dt>
-                <dd {...slot('meta-value', 'truncate font-medium')}>{m.value}</dd>
+                <dd {...slot('meta-value', 'font-medium [overflow-wrap:anywhere]')}>{m.value}</dd>
               </div>
             ))}
           </dl>
         )}
         {children && <div {...slot('body', 'mt-3')}>{children}</div>}
       </header>
+      <Modal
+        id={confirmId}
+        open={!!pending}
+        width={440}
+        title={confirmDef.title ?? (isText(pendingLabel) ? locale.confirmTitle(String(pendingLabel), isText(number) ? String(number) : '') : pendingLabel)}
+        onCancel={closeConfirm}
+        maskClosable={false}
+        footer={
+          <>
+            <Button data-confirm-cancel="" disabled={running} onClick={closeConfirm}>
+              {confirmDef.cancelText ?? locale.confirmCancel}
+            </Button>
+            <Button type="primary" danger={pending?.danger} loading={running} onClick={okConfirm}>
+              {confirmDef.okText ?? pendingLabel}
+            </Button>
+          </>
+        }
+        destroyOnHidden
+      >
+        {confirmDef.content ?? locale.confirmContent}
+      </Modal>
     </>
   );
 }

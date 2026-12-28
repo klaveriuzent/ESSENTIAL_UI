@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react';
-import { ChartFrame, ChartTooltip, DataTable, fieldMeta, inkOn } from './ChartFrame.tsx';
+import { useEffect, useMemo, useState } from 'react';
+import { ChartFrame, ChartTooltip, DataTable, Legend, fieldMeta, legendPosition, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
+import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import { treemapLayout, treemapValue } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
 import type { TreemapNode, TreemapTile } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
-import { colorAt, formatNumber, textWidth, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { colorAt, textWidth, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { formatLocaleNumber } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
+import { labelInk, paletteSize, percentText } from '@klaveriuzent/essential-ui-core/Chart/chartPie.js';
 import type { ChartCommonProps, ChartPartName } from './ChartFrame.tsx';
 import type { KeyboardEvent, ReactNode } from 'react';
 
@@ -12,19 +15,48 @@ export type { TreemapNode };
 /** Parts of a Treemap chart (classNames / styles keys; data-slot="chart-<part>"). */
 export type TreemapPart = ChartPartName;
 
-export interface TreemapProps extends Omit<ChartCommonProps, 'legend'> {
+export interface TreemapProps extends ChartCommonProps {
   /**
    * The items: { name, value } each, or groups { name, children: [...] } whose tiles hold their
-   * children's. A single root { name, children } is accepted too.
+   * children's. A single root { name, children } is accepted too. Deeper levels are summed into their
+   * group; Enter (or a click) opens a group to show them.
    */
   data?: readonly TreemapNode[] | TreemapNode;
   /** Name and value text inside tiles that are big enough. @default true */
   label?: boolean;
   /** Chart height (px); the width follows the container. @default 320 */
   height?: number;
+  /** Group legend (shown when the data has groups); click an item to hide a group. false hides it. @default { position: 'top' } */
+  legend?: ChartCommonProps['legend'];
+  /** Texts: ariaLabel, value, item, groupItem, subtotal, all, levels */
+  locale?: { ariaLabel?: string; value?: string; item?: string; groupItem?: string; subtotal?: string; all?: string; levels?: string };
 }
 
-const percentText = (p: number): string => `${Math.round(p * 1000) / 10}%`;
+const DEFAULT_LOCALE = {
+  ariaLabel: 'Treemap',
+  value: 'Value',
+  item: 'Item',
+  groupItem: 'Group / Item',
+  subtotal: 'subtotal',
+  all: 'All',
+  levels: 'Treemap levels',
+};
+
+// tile keys: the names on the path, joined with a character that does not occur in names
+const SEP = '\u001f';
+
+/** Nodes at the opened path; stops at the deepest group that still exists (data may change). */
+function nodesAt(root: readonly TreemapNode[], path: readonly string[]): { nodes: readonly TreemapNode[]; path: string[] } {
+  let nodes = root;
+  const found: string[] = [];
+  for (const name of path) {
+    const next = nodes.find((n) => n.name === name && n.children?.length);
+    if (!next) break;
+    nodes = next.children!;
+    found.push(name);
+  }
+  return { nodes, path: found };
+}
 
 /**
  * Treemap: parts of a whole as rectangles whose areas follow the values, optionally in groups, e.g.
@@ -37,30 +69,73 @@ export default function Treemap(props: TreemapProps): ReactNode {
     label = true,
     height = 320,
     color,
+    legend,
     meta,
     loading = false,
+    locale: localeProp,
     className,
     style,
     classNames,
     styles,
-    'aria-label': ariaLabel = 'Treemap',
+    'aria-label': ariaLabelProp,
     ...rest // id, data-* reach the root element
   } = useComponentProps('Treemap', props);
-  const nodes = useMemo<readonly TreemapNode[]>(() => (!data ? [] : Array.isArray(data) ? data : (data as TreemapNode).children ?? [data as TreemapNode]), [data]);
-  const total = useMemo(() => nodes.reduce((s, n) => s + treemapValue(n), 0), [nodes]);
-  // tiles are keyed by their path ("Group/Item"); the leaves in data order, for the arrow keys
+  const locale = useComponentLocale('Treemap', DEFAULT_LOCALE, localeProp);
+  const { numberLocale } = useFormatLocale();
+  const ariaLabel = ariaLabelProp ?? locale.ariaLabel;
+  const root = useMemo<readonly TreemapNode[]>(() => (!data ? [] : Array.isArray(data) ? data : (data as TreemapNode).children ?? [data as TreemapNode]), [data]);
+  const total = useMemo(() => root.reduce((s, n) => s + treemapValue(n), 0), [root]);
+  // opened group (drill-down), then the nodes drawn at that level
+  const [openPath, setOpenPath] = useState<string[]>([]);
+  const { nodes: level, path } = useMemo(() => nodesAt(root, openPath), [root, openPath]);
+  const [hidden, toggle] = useHidden();
+  const drawn = useMemo(() => level.map((n, g) => ({ n, g })).filter(({ n }) => !hidden.has(n.name)), [level, hidden]);
+  const grouped = level.some((n) => n.children?.length);
+  // tiles are keyed by their path; the leaves in data order, for the arrow keys
   const [active, setActive] = useState<string | null>(null);
   const leaves = useMemo(() => {
     const out: string[] = [];
-    for (const n of nodes) {
+    for (const { n } of drawn) {
       if (treemapValue(n) <= 0) continue;
       const kids = n.children?.filter((c) => treemapValue(c) > 0) ?? [];
-      if (kids.length) for (const c of kids) out.push(`${n.name}/${c.name}`);
+      if (kids.length) for (const c of kids) out.push(`${n.name}${SEP}${c.name}`);
       else out.push(n.name);
     }
     return out;
-  }, [nodes]);
+  }, [drawn]);
+
+  const groups = level.filter((n) => treemapValue(n) > 0).length;
+  const tooMany = groups > paletteSize(color);
+  useEffect(() => {
+    if (tooMany) console.warn(`Treemap: more groups than colors (${paletteSize(color)}); groups repeat colors. Use the legend or fewer groups.`);
+  }, [tooMany, color]);
+
+  const open = (name: string) => {
+    const node = level.find((n) => n.name === name);
+    if (!node?.children?.length) return;
+    setOpenPath([...path, name]);
+    setActive(null);
+  };
+  const up = (depth = path.length - 1) => {
+    if (!path.length) return;
+    setOpenPath(path.slice(0, Math.max(0, depth)));
+    setActive(null);
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === 'Backspace' && path.length) {
+      e.preventDefault();
+      up();
+      return;
+    }
+    if (e.key === 'Enter' && active) {
+      const group = active.split(SEP)[0];
+      if (level.find((n) => n.name === group)?.children?.length) {
+        e.preventDefault();
+        open(group);
+      }
+      return;
+    }
     if (!leaves.length) return;
     const at = active === null ? -1 : leaves.indexOf(active);
     let to: string | null;
@@ -74,32 +149,43 @@ export default function Treemap(props: TreemapProps): ReactNode {
     setActive(to);
   };
 
-  const vm = fieldMeta(meta, 'value', 'Value');
-  const fmt = (v: number): ReactNode => (vm.format ? vm.format(v) : formatNumber(v));
-  const grouped = nodes.some((n) => n.children?.length);
+  const vm = fieldMeta(meta, 'value', locale.value);
+  const fmt = (v: number): ReactNode => (vm.format ? vm.format(v) : formatLocaleNumber(v, numberLocale));
+  const pct = (v: number): string => (total ? percentText(v / total, numberLocale) : '');
+  // color of a tile: its group's place in the current level, so hiding a group does not shift colors
+  const groupColor = (g: number) => colorAt(drawn[g]?.g ?? g, color);
+  const groupIndex = (g: number) => drawn[g]?.g ?? g;
 
   const render = (width: number) => {
-    const tiles = treemapLayout(nodes, width, height, { gap: 2, header: 22 });
-    const t = active !== null ? tiles.find((x) => x.leaf && x.path.join('/') === active) : undefined;
+    const tiles = treemapLayout(
+      drawn.map(({ n }) => n),
+      width,
+      height,
+      { gap: 2, header: 22 }
+    );
+    const t = active !== null ? tiles.find((x) => x.leaf && x.path.join(SEP) === active) : undefined;
     const tip = t
       ? {
           x: t.x + t.w / 2,
           y: t.y + t.h / 2,
-          title: t.path.join(' / '),
-          rows: [{ name: total ? percentText(t.value / total) : '', color: colorAt(t.group, color), value: fmt(t.value) }],
+          title: [...path, ...t.path].join(' / '),
+          rows: [{ name: pct(t.value), color: groupColor(t.group), value: fmt(t.value) }],
         }
       : null;
 
-    const text = (tile: TreemapTile, ink: string) => {
+    const text = (tile: TreemapTile) => {
       if (!label || tile.w < 40 || tile.h < 20) return null;
+      // only a label color that reaches 4.5:1 on the tile; otherwise the tooltip and table carry it
+      const ink = labelInk(groupIndex(tile.group), color);
+      if (!ink) return null;
       const name = truncate(tile.name, tile.w - 12);
-      const value = String(vm.format ? vm.format(tile.value) : formatNumber(tile.value, tile.value >= 10000));
+      const value = String(vm.format ? vm.format(tile.value) : formatLocaleNumber(tile.value, numberLocale, tile.value >= 10000));
       const two = tile.h >= 40 && textWidth(value) <= tile.w - 12;
       return (
-        <text x={tile.x + 6} y={tile.y + 15} className="pointer-events-none text-[12px]" style={{ fill: ink }}>
+        <text x={tile.x + 6} y={tile.y + 15} className={`pointer-events-none text-[12px] ${ink.className ?? ''}`} style={ink.fill ? { fill: ink.fill } : undefined}>
           <tspan className="font-medium">{name}</tspan>
           {two && (
-            <tspan x={tile.x + 6} dy={16} className="tabular-nums" fillOpacity={0.85}>
+            <tspan x={tile.x + 6} dy={16} className="tabular-nums">
               {value}
             </tspan>
           )}
@@ -107,17 +193,17 @@ export default function Treemap(props: TreemapProps): ReactNode {
       );
     };
 
-
     return (
       <>
         <svg width={width} height={height} className="block" aria-hidden="true">
           {tiles.map((tile) => {
-            const fill = colorAt(tile.group, color);
-            const key = tile.path.join('/');
+            const fill = groupColor(tile.group);
+            const key = tile.path.join(SEP);
             const on = key === active;
+            const canOpen = !!drawn[tile.group]?.n.children?.length;
             if (!tile.leaf)
               return (
-                <g key={key}>
+                <g key={key} onClick={() => open(tile.name)} className="cursor-pointer">
                   <rect x={tile.x} y={tile.y} width={tile.w} height={tile.h} rx={3} style={{ fill }} fillOpacity={0.16} />
                   {tile.h > 44 && tile.w > 40 && (
                     <text x={tile.x + 6} y={tile.y + 15} className="pointer-events-none fill-ink text-[12px] font-semibold dark:fill-ink-dark">
@@ -127,19 +213,15 @@ export default function Treemap(props: TreemapProps): ReactNode {
                 </g>
               );
             return (
-              <g key={key} onPointerEnter={() => setActive(key)}>
-                <rect
-                  x={tile.x}
-                  y={tile.y}
-                  width={tile.w}
-                  height={tile.h}
-                  rx={3}
-                  style={{ fill }}
-                  fillOpacity={active === null || on ? 1 : 0.75}
-                  strokeWidth={on ? 2 : 0}
-                  className="stroke-ink transition-[fill-opacity] duration-150 dark:stroke-ink-dark"
-                />
-                {text(tile, inkOn(fill, tile.group, color))}
+              <g
+                key={key}
+                onPointerEnter={() => setActive(key)}
+                onClick={canOpen && tile.depth > 0 ? () => open(tile.path[0]) : undefined}
+                className={canOpen && tile.depth > 0 ? 'cursor-pointer' : undefined}
+              >
+                {/* full color always: the label keeps its contrast; the hovered tile gets an outline */}
+                <rect x={tile.x} y={tile.y} width={tile.w} height={tile.h} rx={3} style={{ fill }} strokeWidth={on ? 2 : 0} className="stroke-ink dark:stroke-ink-dark" />
+                {text(tile)}
               </g>
             );
           })}
@@ -149,11 +231,57 @@ export default function Treemap(props: TreemapProps): ReactNode {
     );
   };
 
+  // table: every item with its full path, and a subtotal row per group (whole data, not the opened level)
   const rows: ReactNode[][] = [];
-  for (const n of nodes) {
-    if (n.children?.length) for (const c of n.children) rows.push([`${n.name} / ${c.name}`, fmt(treemapValue(c)), total ? percentText(treemapValue(c) / total) : '']);
-    else rows.push([n.name, fmt(treemapValue(n)), total ? percentText(treemapValue(n) / total) : '']);
-  }
+  const walk = (list: readonly TreemapNode[], prefix: string[]) => {
+    for (const n of list) {
+      const names = [...prefix, n.name];
+      const v = treemapValue(n);
+      if (n.children?.length) {
+        rows.push([`${names.join(' / ')} (${locale.subtotal})`, fmt(v), pct(v)]);
+        walk(n.children, names);
+      } else rows.push([names.join(' / '), fmt(v), pct(v)]);
+    }
+  };
+  walk(root, []);
+  const anyGroup = root.some((n) => n.children?.length);
+
+  const position = grouped ? legendPosition(legend) : null;
+  const legendNode = position && (
+    <Legend
+      items={level.map((n, g) => ({ name: n.name, color: colorAt(g, color), extra: pct(treemapValue(n)) }))}
+      hidden={hidden}
+      onToggle={toggle}
+      className={position === 'top' ? 'mb-3' : 'mt-3'}
+    />
+  );
+  const crumbs = path.length > 0 && (
+    <nav aria-label={locale.levels} className="mb-2 text-xs">
+      <ol className="flex flex-wrap items-center gap-1">
+        {[locale.all, ...path].map((name, i) => (
+          <li key={i} className="inline-flex items-center gap-1">
+            {i > 0 && <span aria-hidden="true" className="text-ink/70 dark:text-ink-dark/70">/</span>}
+            {i < path.length ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  // keep focus in the chart when this crumb goes away
+                  e.currentTarget.closest('[data-slot="chart"]')?.querySelector<HTMLElement>('[aria-roledescription="chart"]')?.focus();
+                  up(i);
+                }}
+                className="rounded px-1 py-0.5 text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+                {name}
+              </button>
+            ) : (
+              <span aria-current="location" className="px-1 font-medium">
+                {name}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
 
   return (
     <ChartFrame
@@ -165,6 +293,8 @@ export default function Treemap(props: TreemapProps): ReactNode {
       height={height}
       loading={loading}
       empty={!total}
+      header={crumbs || undefined}
+      legend={position && { position, node: legendNode }}
       frameProps={{
         role: 'group',
         'aria-label': ariaLabel,
@@ -176,7 +306,7 @@ export default function Treemap(props: TreemapProps): ReactNode {
         onBlur: () => setActive(null),
         onKeyDown,
       }}
-      table={<DataTable caption={ariaLabel} head={[grouped ? 'Group / Item' : 'Item', vm.name, '%']} rows={rows} />}
+      table={<DataTable caption={ariaLabel} head={[anyGroup ? locale.groupItem : locale.item, vm.name, '%']} rows={rows} />}
     >
       {render}
     </ChartFrame>

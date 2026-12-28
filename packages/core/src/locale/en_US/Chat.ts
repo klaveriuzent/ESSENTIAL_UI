@@ -25,5 +25,13 @@ export default {
   failed: 'Not sent',
   retry: 'Retry',
   empty: 'No messages yet. Say hello.',
+  sendFailed: 'Message not sent. Your text is kept — try sending again.',
+  loadMoreFailed: 'Earlier messages could not be loaded.',
+  loadedMore: (n: number) => (n === 1 ? '1 earlier message loaded' : `${n} earlier messages loaded`),
+  loading: 'Loading messages…',
+  stop: 'Stop generating',
+  hint: 'Enter to send · Shift + Enter for a new line',
+  fileTooLarge: (max: string) => `Too large (max. ${max})`,
+  fileWrongType: 'File type not allowed',
   lang: 'en',
 } satisfies NonNullable<LocalePack['Chat']>;

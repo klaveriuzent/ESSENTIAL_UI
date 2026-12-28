@@ -8,4 +8,7 @@ export default {
   scanned: 'Scanned',
   loading: 'Loading',
   tooLong: 'Text too long for a QR code',
+  expiresIn: (time: string) => `Valid for ${time}`,
+  expiring: 'QR code expires soon',
+  extend: 'Extend',
 } satisfies NonNullable<LocalePack['QRCode']>;

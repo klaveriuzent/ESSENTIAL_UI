@@ -62,7 +62,11 @@ export interface BudgetMeterProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   showLegend?: boolean;
   /** Your own color per bar segment (spent, committed, this request), in the bar and the legend: a theme color ('success', ...) or CSS color */
   colors?: BudgetMeterColors;
-  /** Texts: budget, actual, committed, request, remaining, over, overBy(a), nearLimit, used(p), total */
+  /** Name of the meter for screen readers (e.g. "Budget CC-101-20"); default: the title, else locale.budget */
+  'aria-label'?: string;
+  /** Id of the element that names the meter (wins over title) */
+  'aria-labelledby'?: string;
+  /** Texts: budget, actual, committed, request, remaining, over, overBy(a), nearLimit, used(p), total, overShort, nearShort, ofBudget(a), includesRequest(a), noBudget */
   locale?: ComponentLocaleProp<'BudgetMeter'>;
 }
 
@@ -109,15 +113,25 @@ const DEFAULT_LOCALE: ComponentLocale<'BudgetMeter'> = {
   nearLimit: 'Near the limit',
   used: (pct) => `${pct} used`,
   total: 'Total',
+  overShort: 'Over',
+  nearShort: 'Nearly used up',
+  ofBudget: (amount) => `of ${amount}`,
+  includesRequest: (amount) => `including this request ${amount}`,
+  noBudget: 'No budget set',
 };
 
-// segment looks: solid, lighter, striped; the legend repeats them so color is not the only cue
+// segment looks: dark, medium, striped data color (not a status color); each is at least 3:1 against the track
+// in light and dark mode, and a gap in the surface color separates neighbours. The legend repeats them.
 const SEGMENTS: Record<BudgetSegmentKey, { bar: string; swatch: string; striped?: boolean }> = {
-  actual: { bar: 'bg-primary', swatch: 'bg-primary' },
-  committed: { bar: 'bg-primary/45', swatch: 'bg-primary/45' },
-  request: { bar: 'bg-warning', swatch: 'bg-warning', striped: true },
+  actual: { bar: 'bg-primary-strong dark:bg-primary-light', swatch: 'bg-primary-strong dark:bg-primary-light' },
+  committed: { bar: 'bg-primary dark:bg-blue-200', swatch: 'bg-primary dark:bg-blue-200' },
+  request: { bar: 'bg-violet-600 dark:bg-violet-400', swatch: 'bg-violet-600 dark:bg-violet-400', striped: true },
 };
+// the gap between two segments, so neighbours never rely on their contrast to each other
+const SEPARATOR = 'border-l-2 border-surface dark:border-surface-dark';
 const STRIPES: CSSProperties = { backgroundImage: 'repeating-linear-gradient(135deg, rgba(255,255,255,0.45) 0 3px, transparent 3px 7px)' };
+// thin, faint stripes on "this request": the solid parts keep the segment at 3:1 against the track
+const REQUEST_STRIPES: CSSProperties = { backgroundImage: 'repeating-linear-gradient(135deg, rgba(255,255,255,0.35) 0 2px, transparent 2px 6px)' };
 const THEME = ['primary', 'secondary', 'success', 'danger', 'warning', 'info'];
 /** own segment color (theme name or CSS color) as an inline background, else nothing */
 const colorStyle = (c: string | undefined): CSSProperties | null => (c ? { backgroundColor: THEME.includes(c) ? `var(--color-${c})` : c } : null);
@@ -166,6 +180,8 @@ export default function BudgetMeter(props: BudgetMeterProps) {
   style,
   classNames,
   styles,
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledby,
   ...rest
   } = useComponentProps('BudgetMeter', props);
   const slot = slots('budget-meter', { className, style, classNames, styles });
@@ -176,15 +192,19 @@ export default function BudgetMeter(props: BudgetMeterProps) {
   const small = size === 'small';
   const labelId = useId();
 
-  const stateText = b.state === 'over' ? locale.overBy(format(b.over)) : b.state === 'warning' ? locale.nearLimit : null;
-  const pct = b.budget > 0 ? formatPercent(b.used / b.budget, numberLocale) : '';
-  const summary = `${locale.used(pct)}, ${locale.remaining.toLowerCase()} ${format(Math.max(0, b.remaining))}${stateText ? `, ${stateText}` : ''}`;
+  // without a budget there is nothing to measure against: a note instead of the meter
+  const noBudget = !(b.budget > 0);
+  const stateText = noBudget ? null : b.state === 'over' ? locale.overBy(format(b.over)) : b.state === 'warning' ? locale.nearLimit : null;
+  const pct = noBudget ? '' : formatPercent(b.used / b.budget, numberLocale);
+  const requestText = b.segments[2].value > 0 ? `, ${locale.includesRequest(format(b.segments[2].value))}` : '';
+  const summary = `${locale.used(pct)} ${locale.ofBudget(format(b.budget))}, ${locale.remaining.toLowerCase()} ${format(Math.max(0, b.remaining))}${requestText}${stateText ? `, ${stateText}` : ''}`;
+  const named = ariaLabel !== undefined || ariaLabelledby !== undefined;
 
-  const bar = (
+  const bar = noBudget ? null : (
     <div
       role="meter"
-      aria-labelledby={title ? labelId : undefined}
-      aria-label={title ? undefined : locale.budget}
+      aria-labelledby={ariaLabelledby ?? (!named && title ? labelId : undefined)}
+      aria-label={ariaLabel ?? (!named && !title ? locale.budget : undefined)}
       aria-valuemin={0}
       aria-valuemax={b.budget}
       aria-valuenow={Math.min(b.used, b.budget)}
@@ -196,10 +216,10 @@ export default function BudgetMeter(props: BudgetMeterProps) {
           <span
             key={s.key}
             data-segment={s.key}
-            {...slot('segment', cx('absolute inset-y-0', !colors?.[s.key] && SEGMENTS[s.key].bar), {
+            {...slot('segment', cx('absolute inset-y-0', !colors?.[s.key] && SEGMENTS[s.key].bar, s.start > 0 && SEPARATOR), {
               left: `${s.start}%`,
               width: `${s.width}%`,
-              ...(SEGMENTS[s.key].striped ? STRIPES : null),
+              ...(SEGMENTS[s.key].striped ? REQUEST_STRIPES : null),
               ...colorStyle(colors?.[s.key]),
             })}
           />
@@ -216,15 +236,40 @@ export default function BudgetMeter(props: BudgetMeterProps) {
   );
 
   if (small) {
+    const flag = noBudget ? null : b.state === 'over' ? locale.overShort : b.state === 'warning' ? locale.nearShort : null;
     return (
       <div {...rest} {...slot('root', 'grid min-w-32 gap-1')}>
+        {/* the title is not drawn in a cell (the row shows it), but it still names the meter */}
+        {title && !named && (
+          <span id={labelId} className="sr-only">
+            {locale.budget} {title}
+          </span>
+        )}
         <div {...slot('header', 'flex items-baseline justify-between gap-2 text-xs')}>
-          <span className={cx('tabular-nums', b.state === 'over' ? 'font-medium text-danger dark:text-danger-light' : 'text-ink/70 dark:text-ink-dark/70')}>
-            {format(b.used)} / {format(b.budget)}
-          </span>
-          <span className={cx('tabular-nums', b.state === 'over' ? 'text-danger dark:text-danger-light' : b.state === 'warning' ? 'text-amber-700 dark:text-warning' : 'text-ink/65 dark:text-ink-dark/65')}>
-            {pct}
-          </span>
+          {noBudget ? (
+            <span className="text-ink/65 dark:text-ink-dark/65">{locale.noBudget}</span>
+          ) : (
+            <>
+              <span className={cx('tabular-nums', b.state === 'over' ? 'font-medium text-danger dark:text-danger-light' : 'text-ink/70 dark:text-ink-dark/70')}>
+                {format(b.used)} / {format(b.budget)}
+              </span>
+              <span
+                {...slot(
+                  'alert',
+                  cx('inline-flex items-center gap-1 tabular-nums', b.state === 'over' ? 'font-medium text-danger dark:text-danger-light' : b.state === 'warning' ? 'font-medium text-amber-700 dark:text-warning' : 'text-ink/65 dark:text-ink-dark/65')
+                )}
+              >
+                {/* over and nearly used up read without color: an icon and a short word before the percentage */}
+                {flag && (
+                  <>
+                    <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                    {flag} ·
+                  </>
+                )}{' '}
+                {pct}
+              </span>
+            </>
+          )}
         </div>
         {bar}
       </div>
@@ -251,11 +296,12 @@ export default function BudgetMeter(props: BudgetMeterProps) {
           </div>
           <div {...slot('total', 'text-right')}>
             <div className="text-xs text-ink/65 dark:text-ink-dark/65">{locale.budget}</div>
-            <div className="font-semibold tabular-nums">{format(b.budget)}</div>
+            <div className="font-semibold tabular-nums">{noBudget ? '—' : format(b.budget)}</div>
           </div>
         </div>
       )}
       {bar}
+      {noBudget && <div className="text-sm text-ink/65 dark:text-ink-dark/65">{locale.noBudget}</div>}
       {stateText && (
         <div
           {...slot('alert', cx('flex items-center gap-1.5 text-sm font-medium', b.state === 'over' ? 'text-danger dark:text-danger-light' : 'text-amber-700 dark:text-warning'))}
@@ -270,18 +316,18 @@ export default function BudgetMeter(props: BudgetMeterProps) {
             <div key={key} {...slot('legend-item', 'min-w-0')}>
               <dt className="flex items-center gap-1.5 text-xs text-ink/65 dark:text-ink-dark/65">
                 <span
-                  {...slot('swatch', cx('size-2.5 shrink-0 rounded-sm', !colors?.[key] && SEGMENTS[key].swatch), SEGMENTS[key].striped || colors?.[key] ? { ...(SEGMENTS[key].striped ? STRIPES : null), ...colorStyle(colors?.[key]) } : undefined)}
+                  {...slot('swatch', cx('size-2.5 shrink-0 rounded-sm', !colors?.[key] && SEGMENTS[key].swatch), SEGMENTS[key].striped || colors?.[key] ? { ...(SEGMENTS[key].striped ? REQUEST_STRIPES : null), ...colorStyle(colors?.[key]) } : undefined)}
                   aria-hidden="true"
                 />
                 {locale[key]}
               </dt>
               <dd {...slot('value', 'tabular-nums')}>
                 {format(value)}
-                {b.budget > 0 && <span className="ml-1 text-xs text-ink/65 dark:text-ink-dark/65">{formatPercent(value / b.budget, numberLocale)}</span>}
+                {!noBudget && <span className="ml-1 text-xs text-ink/65 dark:text-ink-dark/65">{formatPercent(value / b.budget, numberLocale)}</span>}
               </dd>
             </div>
           ))}
-          <div {...slot('legend-item', 'min-w-0')}>
+          {!noBudget && <div {...slot('legend-item', 'min-w-0')}>
             <dt className="flex items-center gap-1.5 text-xs text-ink/65 dark:text-ink-dark/65">
               {b.state === 'over' ? (
                 <span className="size-2.5 shrink-0 rounded-sm bg-danger/80" style={STRIPES} aria-hidden="true" />
@@ -293,7 +339,7 @@ export default function BudgetMeter(props: BudgetMeterProps) {
             <dd {...slot('value', cx('font-medium tabular-nums', b.state === 'over' && 'text-danger dark:text-danger-light'))}>
               {b.state === 'over' ? `−${format(b.over)}` : format(b.remaining)}
             </dd>
-          </div>
+          </div>}
         </dl>
       )}
     </div>

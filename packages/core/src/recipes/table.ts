@@ -53,6 +53,18 @@ export const TABLE_PARTS = {
   /** the up / down chevrons next to a sortable title */
   sorterIcons: 'flex flex-col text-ink/65 dark:text-ink-dark/65',
   empty: 'border-b border-line px-4 py-6 dark:border-line-dark',
+  /** picture of the "nothing matches the filters" state: a magnifier in a soft grey tile (the Empty look) */
+  noResultsImage:
+    'flex size-9 items-center justify-center rounded-xl bg-black/5 text-ink/65 dark:bg-white/10 dark:text-ink-dark/65 [:where(&)_svg]:size-[18px]',
+  /** the "could not load" state: icon tile, title, reason, reload button */
+  error: 'flex flex-col items-center gap-2 text-center',
+  errorImage: 'flex size-9 items-center justify-center rounded-xl bg-danger/10 text-danger dark:bg-danger/15 dark:text-danger-light [:where(&)_svg]:size-[18px]',
+  errorTitle: 'font-medium text-ink dark:text-ink-dark',
+  errorText: 'max-w-md text-ink/65 dark:text-ink-dark/65',
+  /** a grey bar in a placeholder (skeleton) cell while the first data loads */
+  skeletonBar: 'block h-3 rounded bg-black/[0.07] motion-safe:animate-pulse dark:bg-white/10',
+  /** text only for screen readers */
+  srOnly: 'sr-only',
   loading: 'absolute inset-0 z-20 flex items-center justify-center bg-surface/60 dark:bg-surface-dark/60',
   pagination: 'py-3',
   groupRow: 'bg-page/70 dark:bg-white/[0.03]',
@@ -71,6 +83,17 @@ export const TABLE_PARTS = {
   filterReset:
     'cursor-pointer rounded px-2 py-1 text-primary dark:text-primary-light hover:bg-primary/10 disabled:cursor-default disabled:text-ink/30 disabled:hover:bg-transparent dark:disabled:text-ink-dark/30',
   filterConfirm: 'cursor-pointer rounded bg-primary px-3 py-1 text-white hover:bg-primary/90',
+  /** the row of active filters above the table: count, removable tags, "Clear all filters" */
+  filterTags: 'mb-2 flex flex-wrap items-center gap-2 text-sm',
+  filterTagsCount: 'text-ink/65 dark:text-ink-dark/65',
+  filterTag:
+    'inline-flex max-w-full items-center rounded-md border border-line bg-page text-xs text-ink dark:border-line-dark dark:bg-page-dark dark:text-ink-dark',
+  filterTagText: 'truncate py-1 pr-1 pl-2',
+  /** the remove button fills the tag's height, so the whole right end is the click / hover area */
+  filterTagRemove:
+    'inline-flex w-6 shrink-0 cursor-pointer items-center justify-center self-stretch rounded-r-md text-ink/65 hover:bg-black/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark [:where(&)_svg]:size-3',
+  filterTagsClear:
+    'cursor-pointer rounded px-1.5 py-1 text-xs text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light',
   headerText: 'font-semibold whitespace-nowrap',
   headerLook:
     'text-xs tracking-wide text-ink/65 uppercase shadow-[inset_0_-1px_0_rgb(0_0_0/0.12)] dark:text-ink-dark/65 dark:shadow-[inset_0_-1px_0_rgb(255_255_255/0.15)]',
@@ -205,7 +228,8 @@ export const tableRowClass = ({ selected = false, stripe = false, clickable = fa
     'group/row',
     // one base value of --row-ov per row (two would compete in the stylesheet), hover on top
     selected ? ROW_SELECTED : cx(stripe ? ROW_STRIPE : ROW_BASE, ROW_HOVER),
-    clickable && 'cursor-pointer'
+    // a clickable row takes the keyboard focus (Enter / Space click it, arrows move between rows)
+    clickable && 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary'
   );
 
 /**

@@ -148,7 +148,11 @@ export const EuiSelect = euiComponent('EuiSelect', 'eui-select', SelectElement, 
 export const EuiDatePicker = euiComponent('EuiDatePicker', 'eui-date-picker', DatePickerElement, { models: [choiceModel] });
 export const EuiRangePicker = euiComponent('EuiRangePicker', 'eui-range-picker', RangePickerElement, { models: [choiceModel] });
 export const EuiTable = euiComponent('EuiTable', 'eui-table', TableElement, {
-  models: [{ prop: 'selectedRowKeys', element: 'selectedRowKeys', event: 'selection-change', read: (d) => d?.selectedRowKeys, tsType: '(string | number)[]' }],
+  models: [
+    { prop: 'selectedRowKeys', element: 'selectedRowKeys', event: 'selection-change', read: (d) => d?.selectedRowKeys, tsType: '(string | number)[]' },
+    // v-model:columnWidths keeps the user's column widths (e.g. saved per user)
+    { prop: 'columnWidths', element: 'columnWidths', event: 'column-widths-change', read: (d) => d?.columnWidths, tsType: 'Record<string, number>' },
+  ],
   // v-model:selectedRowKeys drives rowSelection.selectedRowKeys
   mapProps: ({ selectedRowKeys, ...rest }) =>
     selectedRowKeys === undefined ? rest : { ...rest, rowSelection: { ...((rest.rowSelection as Record<string, unknown> | undefined) ?? {}), selectedRowKeys } },
@@ -226,6 +230,8 @@ export const EuiForm = euiComponent('EuiForm', 'eui-form', FormElement, {
     setFieldValue: '(name: string, value: unknown) => void',
     resetFields: '(names?: string[]) => void',
     submit: '() => Promise<void>',
+    isFieldTouched: '(name: string) => boolean',
+    isFieldsTouched: '(names?: string[], allTouched?: boolean) => boolean',
     scrollToField: '(name?: string) => void',
   },
 });

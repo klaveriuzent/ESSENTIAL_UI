@@ -12,36 +12,45 @@
  *
  * <eui-form>
  *   Renders a <form novalidate> around its content (a <div> when it sits inside another form, e.g.
- *   a Blazor EditForm). A submit validates every named item, then fires `finish` (detail { values })
- *   or `finish-failed` (detail { values, errorFields }); a reset puts the starting values back.
+ *   a Blazor EditForm). A submit validates every named item, then fires `finish` (detail { values,
+ *   waitUntil(promise) }) or `finish-failed` (detail { values, errorFields }); a reset puts the starting
+ *   values back. A finish listener that calls detail.waitUntil(saveRequest) keeps the form busy until the
+ *   promise settles: another submit is ignored, the submit <eui-button> shows its loading and the form
+ *   has aria-busy. A failed submit shows an error summary above the fields (links to each field) and
+ *   moves focus to it (error-summary="false": focus goes to the first field with an error).
  *   Props: layout ('horizontal' (default) | 'vertical' | 'inline'), label-col / wrapper-col (JSON
  *   { "span": 6 } out of 24, horizontal), label-width (number = px, or a CSS length; replaces
  *   label-col), label-align ('left' | 'right'), colon, required-mark (true | false | 'optional', or a
  *   function (label, { required }) => Node | string as a property), size / disabled / variant (handed
  *   to every field inside, under the field's own props), initial-values (JSON), values (JSON or
  *   property: replaces the values it names), name (field ids become "<name>_<field>"),
- *   validate-trigger (default for the items), scroll-to-first-error, item-class-names / item-styles
- *   (for every item inside), locale (validation texts).
+ *   validate-trigger (default for the items), scroll-to-first-error, error-summary (default true),
+ *   required-hint (the line "Fields marked * are required"; default true except inline), dirty-guard
+ *   (warn before leaving the page with unsaved changes), item-class-names / item-styles (for every
+ *   item inside), locale (validation texts). Native fields inside follow `disabled` too.
  *   Events: finish, finish-failed, values-change (detail { changedValues, allValues }).
  *   Methods: validate(names?) (resolves with the values, rejects with { values, errorFields }; also
  *   validateFields), validateField(name), getFieldsValue(), getFieldValue(name), getFieldError(name),
  *   setFieldsValue(values), setFieldValue(name, value), resetFields(names?), submit(),
- *   scrollToField(name?) (default: the first field with errors; scroll-to-first-error does it after a
- *   failed submit). Part: root (data-slot="form"). Preset key: 'Form'.
+ *   isFieldTouched(name), isFieldsTouched(names?, allTouched?), scrollToField(name?) (default: the
+ *   first field with errors). Property `submitting` (read only). Part: root (data-slot="form").
+ *   Preset key: 'Form'.
  *
  * <eui-form-item>
  *   The field is the first <eui-*> field (eui-input, eui-select, eui-date-picker, eui-checkbox,
  *   eui-switch, eui-input-number, eui-radio-group, ...) or native input / select / textarea inside.
  *   With `name` the item reads its value from the field's change events, writes values from the form
- *   back into it, and validates it (on change by default, see validate-trigger). Errors show under the
- *   field; the field gets status="error" (aria-invalid) and aria-describedby pointing at them, and the
- *   label is tied to it (for / aria-labelledby).
+ *   back into it, and validates it: by default when the user leaves a field they changed, and while
+ *   they type only an error already shown is checked again (see validate-trigger). The help text and
+ *   errors show under the field; the field gets status="error" (aria-invalid), aria-required and
+ *   aria-describedby pointing at them, and the label is tied to it (for / aria-labelledby).
  *   Props: name, label (or slot="label"), rules (JSON or property: [{ required, type: 'email' | 'url' |
  *   'number', min, max, len, pattern, whitespace, message, validator }]; `pattern` may be a string,
  *   `validator` and rule functions only as a property), required (shows the * without a rule), help,
  *   extra (or slot="extra"), validate-status ('success' | 'warning' | 'error' | 'validating'),
  *   has-feedback (a status icon after the field), tooltip (a ? after the label with this hint),
- *   validate-trigger ('change' | 'blur' | JSON list | 'submit' (only on submit)), errors (JSON list:
+ *   validate-trigger ('change' | 'blur' | JSON list | 'submit' (only on submit)), message-label (the
+ *   field's name in messages when the label is not plain text), errors (JSON list:
  *   messages from elsewhere, e.g. server validation), label-col / wrapper-col / label-width /
  *   required-mark (over the form's), no-style (only the field, no label or spacing),
  *   get-value-from-event (property: (event) => value).
@@ -50,9 +59,11 @@
  */
 import { formFeedbackClass, formHelpClass, formItemLook, formRootClass, FORM_PARTS } from '@klaveriuzent/essential-ui-core/recipes/form.js';
 import type { FormItemStatus, FormLayout } from '@klaveriuzent/essential-ui-core/recipes/form.js';
-import { runRules } from '@klaveriuzent/essential-ui-core/Form/rules.js';
+import { formShouldValidate, runRules } from '@klaveriuzent/essential-ui-core/Form/rules.js';
 import type { FormRule, RuleMessages } from '@klaveriuzent/essential-ui-core/Form/rules.js';
 import { mergeProps } from '@klaveriuzent/essential-ui-core/slots.js';
+import { alertBoxLook, alertIconLook, alertSetup } from '@klaveriuzent/essential-ui-core/recipes/alert.js';
+import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { CircleAlert, CircleCheck, CircleHelp, CircleX, Loader2 } from '@klaveriuzent/essential-ui-core/icons.js';
 import formTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Form.js';
 import { EuiElement } from './base.ts';
@@ -83,6 +94,11 @@ export interface FormErrorField {
 /** detail of the finish event */
 export interface FormFinishDetail {
   values: FormValues;
+  /**
+   * Call it during the event with the save request: the form stays busy (submit ignored, submit button
+   * loading, aria-busy) until the promise settles.
+   */
+  waitUntil(promise: PromiseLike<unknown>): void;
 }
 
 /** detail of the finish-failed event (also what validate() rejects with) */
@@ -103,7 +119,10 @@ export type FormRequiredMark = boolean | 'optional' | ((label: string, info: { r
 /** A column of the 24-column grid ({ span: 6 } = a quarter), or the span alone. */
 export type FormColumn = { span?: number } | number;
 
-/** When an item validates: on change, on blur, both, or only on submit ('submit', false or []). */
+/**
+ * When an item validates: on change, on blur, both, or only on submit ('submit', false or []). Unset:
+ * on leaving a changed field; while typing only an error already shown is checked again.
+ */
 export type FormValidateTrigger = 'change' | 'blur' | 'submit' | false | ('change' | 'blur')[];
 
 const FORM = 'eui-form';
@@ -131,7 +150,9 @@ const propsOf = (el: Element): PropDefs => (upgraded(el) ? ((el.constructor as P
 const span = (col: FormColumn | undefined): number | undefined => (typeof col === 'number' ? col : col?.span);
 /** label-width from an attribute: plain digits are pixels */
 const width = (v: string | number | undefined | null): string | number | undefined => (v === undefined || v === null || v === '' ? undefined : typeof v === 'string' && /^\d+(\.\d+)?$/.test(v) ? Number(v) : v);
-const triggers = (t: unknown): string[] => (t === false || t === 'submit' || t === '' ? [] : Array.isArray(t) ? t.map(String) : typeof t === 'string' ? [t] : ['change']);
+const ERROR_SETUP = alertSetup({ type: 'error', showIcon: true });
+// roles (and native fields) aria-required is allowed on
+const REQUIRABLE = 'input:not([type=radio]),select,textarea,[role=combobox],[role=textbox],[role=listbox],[role=radiogroup],[role=spinbutton],[role=checkbox],[role=switch]';
 const toRule = (r: FormItemRuleItem): FormRule | ((form: { getFieldValue: (name: string) => unknown }) => FormRule) => {
   const fix = (x: FormItemRule): FormRule => (typeof x.pattern === 'string' ? { ...x, pattern: new RegExp(x.pattern) } : (x as FormRule));
   return typeof r === 'function' ? (form) => fix(r(form)) : fix(r);
@@ -177,6 +198,9 @@ export class EuiForm extends EuiElement {
     name: { type: 'string' },
     validateTrigger: { type: 'json', attribute: 'validate-trigger', tsType: "import('./form.js').FormValidateTrigger" },
     scrollToFirstError: { type: 'boolean', attribute: 'scroll-to-first-error', default: false },
+    errorSummary: { type: 'boolean', attribute: 'error-summary', default: true },
+    requiredHint: { type: 'boolean', attribute: 'required-hint' },
+    dirtyGuard: { type: 'boolean', attribute: 'dirty-guard', default: false },
     itemClassNames: { type: 'json', attribute: 'item-class-names', tsType: 'Record<string, string>' },
     itemStyles: { type: 'json', attribute: 'item-styles', tsType: 'Record<string, Record<string, string | number>>' },
     locale: { type: 'json', tsType: "Partial<import('./form.js').FormTexts>" },
@@ -197,13 +221,41 @@ export class EuiForm extends EuiElement {
   declare name: string | undefined;
   declare validateTrigger: FormValidateTrigger | undefined;
   declare scrollToFirstError: boolean;
+  declare errorSummary: boolean;
+  declare requiredHint: boolean | undefined;
+  declare dirtyGuard: boolean;
   declare itemClassNames: Record<string, string> | undefined;
   declare itemStyles: Record<string, Record<string, string | number>> | undefined;
   declare locale: Partial<FormTexts> | undefined;
 
   // Internal state (made on first use)
   declare _ready: boolean;
-  declare _store: { values: FormValues; initial: FormValues; errors: Record<string, string[]>; runs: Record<string, number>; validating: Set<string>; validated: Set<string> } | undefined;
+  declare _store:
+    | {
+        values: FormValues;
+        initial: FormValues;
+        errors: Record<string, string[]>;
+        runs: Record<string, number>;
+        validating: Set<string>;
+        validated: Set<string>;
+        /** fields the user changed */
+        touched: Set<string>;
+        /** changed since the start, the last reset or the last successful submit */
+        dirty: boolean;
+        /** show the error summary (after a failed submit, until the errors are fixed or a reset) */
+        summary: boolean;
+      }
+    | undefined;
+  /** a submit is running (validation or the finish promises): another one is ignored */
+  declare _busy: boolean;
+  declare _submitting: boolean;
+  /** submit buttons the form set to loading */
+  declare _loading: Set<HTMLElement & { loading?: boolean }>;
+  declare _summaryBox: HTMLDivElement | undefined;
+  declare _summaryTitle: HTMLDivElement;
+  declare _summaryList: HTMLUListElement;
+  declare _hint: HTMLParagraphElement | undefined;
+  declare _unload: ((e: BeforeUnloadEvent) => void) | undefined;
   /** name -> the item of that field */
   declare _fields: Map<string, EuiFormItem>;
   declare _seenValues: unknown;
@@ -216,7 +268,7 @@ export class EuiForm extends EuiElement {
     if (!this._store) {
       const initial = this.prop('initialValues');
       const start = initial && typeof initial === 'object' ? { ...initial } : {};
-      this._store = { values: { ...start }, initial: start, errors: {}, runs: {}, validating: new Set(), validated: new Set() };
+      this._store = { values: { ...start }, initial: start, errors: {}, runs: {}, validating: new Set(), validated: new Set(), touched: new Set(), dirty: false, summary: false };
       this._fields ??= new Map();
     }
     return this._store;
@@ -284,6 +336,108 @@ export class EuiForm extends EuiElement {
       for (const el of live) if (el !== this && this.contains(el)) el.requestUpdate?.();
     }
     for (const item of this._items()) item.requestUpdate();
+    this._renderTop();
+    // leaving the page with unsaved changes asks first
+    if (p.dirtyGuard && !this._unload && typeof window !== 'undefined') {
+      this._unload = (e) => {
+        if (!this._s().dirty || this._submitting) return;
+        e.preventDefault();
+        e.returnValue = '';
+      };
+      window.addEventListener('beforeunload', this._unload);
+    } else if (!p.dirtyGuard && this._unload) this._dropUnload();
+  }
+
+  override disconnected(): void {
+    this._dropUnload();
+  }
+
+  _dropUnload(): void {
+    if (this._unload) window.removeEventListener('beforeunload', this._unload);
+    this._unload = undefined;
+  }
+
+  /** Whether the form is waiting for its finish promises. */
+  get submitting(): boolean {
+    return !!this._submitting;
+  }
+
+  /** The error summary and the required hint at the top of the form (before the content). */
+  _renderTop(): void {
+    const root = this._root;
+    if (!root) return;
+    const s = this._s();
+    const texts = this.texts('Form', this.prop('locale')) as unknown as typeof formTexts;
+    const failed = this.prop('errorSummary') && s.summary ? this._errorItems() : [];
+    if (failed.length) {
+      if (!this._summaryBox) {
+        const box = alertBoxLook(ERROR_SETUP);
+        this._summaryTitle = h('div', { className: 'font-medium' });
+        this._summaryList = h('ul', { className: FORM_PARTS.summaryList });
+        const icon = h('span', { className: alertIconLook(ERROR_SETUP) }, [svgIcon(CircleX, { size: 16 })]);
+        this._summaryBox = this.mark(
+          h('div', { className: cx(box.className, 'mb-5 outline-none focus-visible:ring-2 focus-visible:ring-danger'), style: box.style, attrs: { tabindex: '-1', role: 'group', 'data-slot': 'form-error-summary' } }, [
+            icon,
+            h('div', { className: 'min-w-0 flex-1' }, [this._summaryTitle, this._summaryList]),
+          ])
+        );
+      }
+      const titleId = `${this._idPrefix()}-error-summary-title`;
+      this._summaryTitle.id = titleId;
+      this._summaryBox.setAttribute('aria-labelledby', titleId);
+      this._summaryTitle.textContent = texts.summary(failed.length);
+      this._summaryList.replaceChildren(
+        ...failed.map(({ name, item }) => {
+          const a = h('a', { className: FORM_PARTS.summaryLink, attrs: { href: `#${item._controlId()}` }, text: s.errors[name][0] });
+          a.addEventListener('click', (e) => {
+            e.preventDefault();
+            this.scrollToField(name);
+          });
+          return h('li', {}, [a]);
+        })
+      );
+    }
+    const required = this.prop('requiredMark') === true && (this.prop('requiredHint') ?? this.prop('layout') !== 'inline') && this._items().some((i) => i._isRequired());
+    if (required) {
+      this._hint ??= this.mark(h('p', { className: FORM_PARTS.requiredHint, attrs: { 'data-slot': 'form-required-hint' } }));
+      this._hint.textContent = texts.requiredHint;
+    }
+    const top = [failed.length ? this._summaryBox : null, required ? this._hint : null];
+    for (const n of [this._summaryBox, this._hint]) if (n && !top.includes(n) && n.parentNode === root) n.remove();
+    let ref: ChildNode | null = root.firstChild;
+    for (const n of top) {
+      if (!n) continue;
+      if (ref !== n) root.insertBefore(n, ref);
+      ref = n.nextSibling;
+    }
+  }
+
+  /** Items with errors, in page order. */
+  _errorItems(): { name: string; item: EuiFormItem }[] {
+    const s = this._s();
+    const out: { name: string; item: EuiFormItem }[] = [];
+    for (const item of this._items()) {
+      const n = item.prop('name');
+      if (n !== undefined && (s.errors[n]?.length ?? 0) > 0 && !out.some((x) => x.name === n)) out.push({ name: n, item });
+    }
+    return out;
+  }
+
+  /** Busy while the finish promises run: aria-busy on the form, the submit buttons loading. */
+  _setSubmitting(on: boolean): void {
+    this._submitting = on;
+    if (this._root) setAttrs(this._root, { 'aria-busy': on ? 'true' : null });
+    this._loading ??= new Set();
+    if (on) {
+      for (const b of this.querySelectorAll<HTMLElement & { loading?: boolean; htmlType?: string }>('eui-button')) {
+        if (b.closest(FORM) !== this || b.htmlType !== 'submit' || b.loading) continue;
+        b.loading = true;
+        this._loading.add(b);
+      }
+    } else {
+      for (const b of this._loading) b.loading = false;
+      this._loading.clear();
+    }
   }
 
   // ---------- fields (called by the items)
@@ -311,8 +465,10 @@ export class EuiForm extends EuiElement {
     const s = this._s();
     if (same(s.values[name], value)) return;
     s.values = { ...s.values, [name]: value };
+    s.touched.add(name);
+    s.dirty = true;
     this.emit('values-change', { changedValues: { [name]: value }, allValues: this.getFieldsValue() } satisfies FormValuesChangeDetail);
-    if (item._hasRules() && item._triggers().includes(trigger)) void this.validateField(name);
+    if (item._hasRules() && formShouldValidate(item._trigger(), trigger === 'blur' ? 'blur' : 'change', { touched: true, hasErrors: (s.errors[name]?.length ?? 0) > 0 })) void this.validateField(name);
   }
 
   // ---------- public methods
@@ -330,6 +486,19 @@ export class EuiForm extends EuiElement {
   /** Error messages of one field ([] when it is valid). */
   getFieldError(name: string): string[] {
     return this._s().errors[name] ?? [];
+  }
+
+  /** Whether the user changed this field. */
+  isFieldTouched(name: string): boolean {
+    return this._s().touched.has(name);
+  }
+
+  /** Whether the user changed any of the fields (all, or `names`); allTouched: every one of them. */
+  isFieldsTouched(names?: string[], allTouched = false): boolean {
+    const s = this._s();
+    if (!names && !allTouched) return s.touched.size > 0;
+    const list = names ?? [...this._fields.keys()];
+    return allTouched ? list.length > 0 && list.every((n) => s.touched.has(n)) : list.some((n) => s.touched.has(n));
   }
 
   /** Sets one value; the field shows it (no values-change event, as in React). */
@@ -355,15 +524,21 @@ export class EuiForm extends EuiElement {
       delete errors[n];
       s.validating.delete(n);
       s.validated.delete(n);
+      s.touched.delete(n);
       s.runs[n] = (s.runs[n] ?? 0) + 1; // a validation still running must not bring errors back
     }
     s.values = values;
     s.errors = errors;
+    if (!names) {
+      s.dirty = false;
+      s.summary = false;
+    }
     for (const n of list) {
       const item = this._fields.get(n);
       item?._apply(values[n]);
       item?.requestUpdate();
     }
+    this._renderTop();
   }
 
   /** Validates one field; resolves with its error messages. */
@@ -379,7 +554,10 @@ export class EuiForm extends EuiElement {
       s.errors = { ...s.errors, [name]: errors };
       s.validating.delete(name);
       s.validated.add(name);
+      // every error fixed: the summary has done its job
+      if (s.summary && !Object.values(s.errors).some((e) => e.length)) s.summary = false;
       this._fields.get(name)?.requestUpdate();
+      if (s.summary || this._summaryBox?.isConnected) this._renderTop();
     }
     return errors;
   }
@@ -398,15 +576,45 @@ export class EuiForm extends EuiElement {
     return this.validate(names);
   }
 
-  /** Validates, then fires finish or finish-failed. */
+  /** Validates, then fires finish or finish-failed (a second submit while the first runs is ignored). */
   async submit(): Promise<void> {
+    if (this._busy) return;
+    this._busy = true;
+    const s = this._s();
     try {
-      const values = await this.validate();
-      this.emit('finish', { values } satisfies FormFinishDetail);
-    } catch (err) {
-      if (!err || typeof err !== 'object' || !Array.isArray((err as Partial<FormFinishFailedDetail>).errorFields)) throw err;
-      this.emit('finish-failed', err as FormFinishFailedDetail);
-      if (this.prop('scrollToFirstError')) this.scrollToField();
+      let values: FormValues;
+      try {
+        values = await this.validate();
+      } catch (err) {
+        if (!err || typeof err !== 'object' || !Array.isArray((err as Partial<FormFinishFailedDetail>).errorFields)) throw err;
+        s.summary = true;
+        this._renderTop();
+        this.emit('finish-failed', err as FormFinishFailedDetail);
+        // focus moves once: to the summary, or (without it) to the first field with an error
+        if (this.prop('errorSummary') && this._summaryBox?.isConnected) {
+          this._summaryBox.focus();
+          this._summaryBox.scrollIntoView?.({ block: 'nearest' });
+        } else this.scrollToField();
+        return;
+      }
+      s.summary = false;
+      this._renderTop();
+      const waits: PromiseLike<unknown>[] = [];
+      this.emit('finish', { values, waitUntil: (p: PromiseLike<unknown>) => void waits.push(p) } satisfies FormFinishDetail);
+      if (waits.length) {
+        this._setSubmitting(true);
+        try {
+          await Promise.all(waits);
+        } catch {
+          // the save failed: the app shows why (its own promise); the values and the unsaved state stay
+          return;
+        } finally {
+          this._setSubmitting(false);
+        }
+      }
+      s.dirty = false;
+    } finally {
+      this._busy = false;
     }
   }
 
@@ -422,6 +630,8 @@ export class EuiForm extends EuiElement {
     item._focusField();
   }
 }
+
+const FOCUSABLE = 'input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 /** The texts of Form (validation messages, "optional"). */
 export type FormTexts = (typeof EuiForm)['defaultTexts']['Form'];
@@ -441,6 +651,7 @@ export class EuiFormItem extends EuiElement {
     hasFeedback: { type: 'boolean', attribute: 'has-feedback', default: false },
     tooltip: { type: 'string' },
     validateTrigger: { type: 'json', attribute: 'validate-trigger', tsType: "import('./form.js').FormValidateTrigger" },
+    messageLabel: { type: 'string', attribute: 'message-label' },
     errors: { type: 'json', tsType: 'string[]' },
     labelCol: { type: 'json', attribute: 'label-col', tsType: "import('./form.js').FormColumn" },
     wrapperCol: { type: 'json', attribute: 'wrapper-col', tsType: "import('./form.js').FormColumn" },
@@ -460,6 +671,7 @@ export class EuiFormItem extends EuiElement {
   declare hasFeedback: boolean;
   declare tooltip: string | undefined;
   declare validateTrigger: FormValidateTrigger | undefined;
+  declare messageLabel: string | undefined;
   declare errors: string[] | undefined;
   declare labelCol: FormColumn | undefined;
   declare wrapperCol: FormColumn | undefined;
@@ -475,8 +687,12 @@ export class EuiFormItem extends EuiElement {
   /** what the item set on its field, so it can take it back: status, describedby, id, labelledby */
   declare _given: Record<string, unknown>;
   /** native fields / inner controls: the aria attributes they had before */
-  declare _nativeAria: WeakMap<Element, { invalid: string | null; describedby: string | null }>;
+  declare _nativeAria: WeakMap<Element, { invalid: string | null; describedby: string | null; required: string | null }>;
+  /** native fields the form's `disabled` switched off (switched on again when it goes) */
+  declare _formDisabled: Set<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>;
   declare _listening: boolean;
+  /** required at the last render (the form shows its "* required" line while some item is) */
+  declare _wasRequired: boolean;
   // made on the first render
   declare _root: HTMLDivElement | undefined;
   declare _labelCol: HTMLDivElement;
@@ -511,7 +727,10 @@ export class EuiFormItem extends EuiElement {
   override disconnected(): void {
     const b = this._bound;
     if (b?.form && b.name !== undefined) b.form._detach(b.name, this);
+    // a required item went: the form's "* required" line may go too
+    if (b?.form && this._wasRequired) b.form._renderTop();
     this._bound = undefined;
+    this._wasRequired = false;
   }
 
   /** The form around the item (once it is upgraded). */
@@ -541,12 +760,24 @@ export class EuiFormItem extends EuiElement {
     return this._rules().length > 0;
   }
 
-  _triggers(): string[] {
-    return triggers(this.prop('validateTrigger') ?? this._form()?.prop('validateTrigger'));
+  /** The item's validate-trigger, else the form's (undefined: the default timing). */
+  _trigger(): unknown {
+    return this.prop('validateTrigger') ?? this._form()?.prop('validateTrigger');
+  }
+
+  _isRequired(): boolean {
+    return !!(this.prop('required') ?? this._rules().some((r) => typeof r === 'object' && r.required));
+  }
+
+  /** The id of the item's field (the label's for), for the summary links. */
+  _controlId(): string {
+    return this._label?.getAttribute('for') ?? '';
   }
 
   /** The label as text, for the validation messages. */
   _labelText(): string | undefined {
+    const own = this.prop('messageLabel');
+    if (own) return own;
     const label = this.prop('label');
     if (label !== undefined) return label;
     return this.hasSlotted('label') ? (this._labelBox?.textContent ?? undefined) : undefined;
@@ -604,15 +835,20 @@ export class EuiFormItem extends EuiElement {
   _onBlur(e: Event): void {
     const name = this.prop('name');
     const form = this._form();
-    if (name === undefined || !form || !this._triggers().includes('blur') || !this._hasRules()) return;
+    if (name === undefined || !form || !this._hasRules()) return;
     // focus moving inside the field (a picker's popup, an inner button) is no blur yet
     const next = (e as FocusEvent).relatedTarget as Node | null;
     if (next && this.contains(next)) return;
-    void form.validateField(name);
+    const s = form._s();
+    if (formShouldValidate(this._trigger(), 'blur', { touched: s.touched.has(name), hasErrors: (s.errors[name]?.length ?? 0) > 0 })) void form.validateField(name);
   }
 
   _focusField(): void {
-    (this._field() as HTMLElement | null)?.focus?.();
+    const field = this._field() as HTMLElement | null;
+    if (!field) return;
+    // an <eui-*> field: its inner control when the host itself takes no focus
+    const target = field.matches(FOCUSABLE) || field.tabIndex >= 0 || !isEui(field) ? field : (field.querySelector<HTMLElement>(FOCUSABLE) ?? field);
+    target.focus?.();
   }
 
   _build(): void {
@@ -631,7 +867,7 @@ export class EuiFormItem extends EuiElement {
     this._content = h('div', { className: 'contents' });
     this._feedback = h('span', { className: 'contents' });
     this._control = h('div', {}, [this._content]);
-    this._help = h('div', { attrs: { role: 'alert' } });
+    this._help = h('div');
     this._extraNode = this.mark(document.createTextNode(''));
     this._extra = h('div');
     this._wrapper = h('div', {}, [this._control]);
@@ -659,7 +895,7 @@ export class EuiFormItem extends EuiElement {
       if (key in this._given && target[key] === this._given[key]) target[key] = undefined;
       delete this._given[key];
     }
-    this._aria(field, null, null);
+    this._aria(field, null, null, false);
   }
 
   /** Sets one prop of an <eui-*> field, or takes it back (undefined) when the item set it. */
@@ -678,18 +914,45 @@ export class EuiFormItem extends EuiElement {
   }
 
   /** aria-invalid / aria-describedby on an element the item cannot reach through props (native, inner control). */
-  // invalid null: the field sets aria-invalid itself (its status prop), so it is left alone
-  _aria(el: Element, invalid: boolean | null, describedby: string | null): void {
+  // invalid null / describedby undefined: the field sets that attribute itself (its status / describedby prop), so it is left alone
+  _aria(el: Element, invalid: boolean | null, describedby: string | null | undefined, required = false): void {
     let before = this._nativeAria.get(el);
+    const req = required && el.matches(REQUIRABLE);
     if (!before) {
-      if (!invalid && !describedby) return;
-      before = { invalid: el.getAttribute('aria-invalid'), describedby: el.getAttribute('aria-describedby') };
+      if (!invalid && !describedby && !req) return;
+      before = { invalid: el.getAttribute('aria-invalid'), describedby: el.getAttribute('aria-describedby'), required: el.getAttribute('aria-required') };
       this._nativeAria.set(el, before);
     }
-    const ids = [before.describedby, describedby].filter(Boolean).join(' ');
-    setAttrs(el, { 'aria-describedby': ids || null });
+    if (describedby !== undefined) setAttrs(el, { 'aria-describedby': [before.describedby, describedby].filter(Boolean).join(' ') || null });
+    setAttrs(el, { 'aria-required': req ? 'true' : before.required });
     if (invalid !== null) setAttrs(el, { 'aria-invalid': invalid ? 'true' : before.invalid });
-    if (!invalid && !describedby) this._nativeAria.delete(el);
+    if (!invalid && !describedby && !req) this._nativeAria.delete(el);
+  }
+
+  /** Native fields of this item (not those inside a nested element). */
+  _natives(): (HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[] {
+    // the content box may not be in the item yet (first render): a field with no host above it is ours too
+    const box = this._content ?? this;
+    return [...box.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(NATIVE)].filter((el) => {
+      const host = el.parentElement?.closest('[data-eui-host]');
+      return !host || host === this;
+    });
+  }
+
+  /** The form's `disabled` reaches native fields too (eui fields read it as a preset). */
+  _followDisabled(disabled: boolean): void {
+    this._formDisabled ??= new Set();
+    const now = disabled ? this._natives() : [];
+    for (const el of now) {
+      if (el.disabled) continue;
+      el.disabled = true;
+      this._formDisabled.add(el);
+    }
+    for (const el of [...this._formDisabled]) {
+      if (now.includes(el)) continue;
+      el.disabled = false;
+      this._formDisabled.delete(el);
+    }
   }
 
   /** The control inside an <eui-*> field that takes aria attributes the field has no prop for. */
@@ -728,8 +991,18 @@ export class EuiFormItem extends EuiElement {
     const validated = name !== undefined && !!store?.validated.has(name);
     const status: FormItemStatus | undefined =
       p.validateStatus || (validating ? 'validating' : errors.length ? 'error' : p.hasFeedback && validated ? 'success' : undefined);
-    const messages = p.help !== undefined ? [p.help] : errors;
+    // the help text first, then the errors (all of them describe the field)
+    const hasHelp = p.help !== undefined && p.help !== null && p.help !== '';
+    const messages = hasHelp ? [p.help as string, ...errors] : errors;
     const helpId = `${id}_help`;
+    const extraId = `${id}_extra`;
+    const hasExtra = !p.noStyle && (this.hasSlotted('extra') || !!p.extra);
+    const required = this._isRequired();
+    if (form && !!this._wasRequired !== required) {
+      this._wasRequired = required;
+      form._renderTop();
+    }
+    this._followDisabled(!!fp?.disabled);
     const labelText = this._labelBox;
     const hasLabel = !p.noStyle && (p.label !== undefined || this.hasSlotted('label'));
     const labelId = hasLabel ? `${id}-label` : undefined;
@@ -753,7 +1026,7 @@ export class EuiFormItem extends EuiElement {
         }
       }
       const fieldStatus = status === 'error' || status === 'warning' ? status : undefined;
-      const describe = messages.length ? helpId : null;
+      const describe = [!p.noStyle && messages.length ? helpId : null, hasExtra ? extraId : null].filter(Boolean).join(' ') || null;
       if (eui && 'status' in props) this._give(field, 'status', fieldStatus);
       if (eui && 'describedby' in props) {
         const ownDescribed = field.getAttribute('aria-describedby');
@@ -763,15 +1036,17 @@ export class EuiFormItem extends EuiElement {
         const named = field.hasAttribute('aria-labelledby') || field.hasAttribute('aria-label');
         this._give(field, 'labelledby', labelId && !named ? labelId : undefined);
       }
-      if (!eui) this._aria(field, status === 'error', describe);
-      else if (!('status' in props) || !('describedby' in props)) {
-        // fields without those props (select, pickers, groups, switch): on their inner control, after they render
+      if (!eui) {
+        // a radio list: aria-required has no place on one radio
+        this._aria(field, status === 'error', describe, required);
+      } else {
+        // aria-required (and, for fields without those props, aria-invalid / describedby) on the inner control, after it renders
         const invalid = !('status' in props) ? status === 'error' : null;
-        const desc = !('describedby' in props) ? describe : null;
+        const desc = !('describedby' in props) ? describe : undefined;
         const el = field as EuiElement;
         void el.updateComplete.then(() => {
           const inner = this._innerControl(el);
-          if (inner) this._aria(inner, invalid, desc);
+          if (inner) this._aria(inner, invalid, desc, required);
         });
       }
     }
@@ -796,7 +1071,6 @@ export class EuiFormItem extends EuiElement {
     this.applyPart(root, part('root', look.root));
 
     // label: text (or slot="label"), colon, required mark / optional, tooltip
-    const required = p.required ?? this._rules().some((r) => typeof r === 'object' && r.required);
     const mark = p.requiredMark ?? fp?.requiredMark ?? true;
     if (!this.hasSlotted('label')) {
       this._labelNode.data = p.label ?? '';
@@ -842,16 +1116,18 @@ export class EuiFormItem extends EuiElement {
     }
     place(this._control, [this._content, showFeedback && this._feedback], [this._content, this._feedback]);
 
+    // no live region per field: the error is read with the field (aria-describedby), the summary is announced once
     this.applyPart(this._help, part('help', formHelpClass(status)));
-    setAttrs(this._help, { id: messages.length ? helpId : null, role: 'alert' });
+    setAttrs(this._help, { id: messages.length ? helpId : null, role: null });
     const lines = this._help.children;
     while (lines.length > messages.length) lines[lines.length - 1].remove();
     messages.forEach((m, i) => {
-      const line = lines[i] ?? this._help.appendChild(h('div'));
+      const line = (lines[i] as HTMLElement | undefined) ?? this._help.appendChild(h('div'));
       if (line.textContent !== m) line.textContent = m;
+      line.className = hasHelp && i === 0 && errors.length > 0 ? FORM_PARTS.helpLine : '';
     });
 
-    const hasExtra = this.hasSlotted('extra') || !!p.extra;
+    setAttrs(this._extra, { id: hasExtra ? extraId : null });
     if (!this.hasSlotted('extra') && p.extra) {
       this._extraNode.data = p.extra;
       if (this._extraNode.parentNode !== this._extra) this._extra.append(this._extraNode);

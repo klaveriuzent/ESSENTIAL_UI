@@ -8,11 +8,15 @@ import Radio from '../Radio/Radio.tsx';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import { slots as partSlots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import {
+  addDays,
   buildSlots,
   busySlots,
+  clipRange,
+  conflictsOf,
   dayKey,
   eventsIn,
   firstFreeSlot,
+  formatTime,
   maxColumns,
   mergeBusy,
   moveCell,
@@ -22,7 +26,6 @@ import {
   slotRange,
   startOfDay,
   stepDate,
-  timeKey,
   toDate,
   toLocalISO,
   visibleDays,
@@ -55,6 +58,18 @@ const DEFAULT_LOCALE = {
     confirmed: 'Confirmed',
     cancelled: 'Cancelled',
   },
+  loading: 'Loading schedule…',
+  loadFailed: 'The schedule could not be loaded.',
+  retry: 'Try again',
+  conflict: (names: string) => `Conflicts with ${names}`,
+  conflictShort: 'Conflict',
+  noEvents: 'No bookings in this period.',
+  noEventsHint: 'Pick a free slot to make a booking.',
+  noBookings: 'No bookings',
+  unavailable: 'not available',
+  noFreeSlot: 'no free slot',
+  firstFree: (time: string) => `first free slot ${time}`,
+  book: (time: string) => `Book ${time}`,
 };
 
 // Full class strings so Tailwind finds them; the same names as Calendar's event colors.
@@ -80,6 +95,11 @@ const HEAD_WEEK = 44;
 const GROUP_H = 28;
 const ROW_MIN = 56;
 const COL = 'var(--sch-col)';
+/** Narrower than this (px) the schedule shows as a list per resource. */
+const AGENDA_WIDTH = 640;
+// heights in rem so rows grow with the text size; widths never shrink below their px value
+const rem = (px: number) => `${px / 16}rem`;
+const grow = (px: number) => `max(${px}px, ${px / 16}rem)`;
 
 /** Colors of an event: theme class, or an inline style for a CSS color. */
 function eventLook(color: string | undefined): { className: string | undefined; style?: CSSProperties } {
@@ -94,7 +114,7 @@ function eventLook(color: string | undefined): { className: string | undefined; 
 /** Day view (hours across) or week view (days across). */
 export type SchedulerViewName = 'day' | 'week';
 
-/** Booking status: 'tentative' / 'pending' get a dashed border, 'cancelled' is struck through. */
+/** Booking status: written in the booking; 'tentative' gets a dashed border, 'pending' a dotted one, 'cancelled' is struck through. */
 export type SchedulerEventStatus = 'tentative' | 'pending' | 'confirmed' | 'cancelled';
 
 /** A schedule row: a meeting room, vehicle, piece of equipment, person. */
@@ -122,7 +142,7 @@ export interface SchedulerEvent {
   title: string;
   /** primary, success, warning, danger, info, default, or a CSS color. @default 'primary' */
   color?: string;
-  /** 'tentative' / 'pending' get a dashed border, 'cancelled' is struck through */
+  /** Written in the booking; 'tentative' gets a dashed border, 'pending' a dotted one, 'cancelled' is struck through and never clashes */
   status?: SchedulerEventStatus | (string & {});
 }
 
@@ -157,7 +177,23 @@ export interface SchedulerEventInfo<R extends SchedulerResource = SchedulerResou
 export type SchedulerLocale = ComponentLocaleProp<'Scheduler'>;
 
 /** Parts of a Scheduler (data-slot="scheduler-<part>"). */
-export type SchedulerPart = 'root' | 'toolbar' | 'title' | 'body' | 'header' | 'header-cell' | 'group' | 'row' | 'resource' | 'slot' | 'event' | 'now' | 'empty';
+export type SchedulerPart =
+  | 'root'
+  | 'toolbar'
+  | 'title'
+  | 'body'
+  | 'header'
+  | 'header-cell'
+  | 'group'
+  | 'row'
+  | 'resource'
+  | 'slot'
+  | 'event'
+  | 'now'
+  | 'empty'
+  | 'state'
+  | 'notice'
+  | 'agenda';
 
 export interface SchedulerProps<E extends SchedulerEvent = SchedulerEvent, R extends SchedulerResource = SchedulerResource>
   extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'className' | 'style'>,
@@ -198,6 +234,16 @@ export interface SchedulerProps<E extends SchedulerEvent = SchedulerEvent, R ext
   selectable?: boolean;
   /** Slots that cannot be booked, e.g. past ones: ({ end }) => end <= now */
   slotDisabled?: (slot: SchedulerSlotInfo) => boolean;
+  /** Why a disabled slot cannot be booked: read out with the slot, shown as its tooltip and when it is clicked. @default locale.unavailable */
+  slotDisabledReason?: (slot: SchedulerSlotInfo) => string | undefined;
+  /** Bookings are loading: placeholders in the grid, booking is paused, the toolbar still works */
+  loading?: boolean;
+  /** Loading failed: true (default text) or own text in place of the grid, with "Try again" when onRetry is given */
+  error?: boolean | ReactNode;
+  /** With error: the "Try again" button calls it */
+  onRetry?: () => void;
+  /** Narrower than 640 px (phones, 200 % zoom) the schedule shows as a list per resource. @default true */
+  responsive?: boolean;
   /** Custom booking content; the full name for screen readers is still built automatically */
   eventRender?: { bivarianceHack(event: NormalizedEvent<E>, info: SchedulerEventInfo<R>): ReactNode }['bivarianceHack'];
   /** Own content of a resource's row header (e.g. a vehicle photo, room capacity) */
@@ -216,13 +262,13 @@ export interface SchedulerProps<E extends SchedulerEvent = SchedulerEvent, R ext
   slotWidth?: number;
   /** Minimum width of a day column in the week view, px; narrower = horizontal scroll. @default 150 */
   dayWidth?: number;
-  /** Height of one booking lane in the day view (px). @default 44 */
+  /** Height of one booking lane in the day view (px at the default text size; grows with the text). @default 44 */
   laneHeight?: number;
   /** Width of the name column (px); at most 34vw on narrow screens. @default 200 */
   resourceWidth?: number;
   /** Maximum height; taller = scrolls with sticky column headings */
   height?: number | string;
-  /** Texts: today, day, week, view, prevDay, nextDay, prevWeek, nextWeek, resource, free, busy, events(n), noResources, status { tentative, pending, confirmed, cancelled }, lang */
+  /** Texts: today, day, week, view, prevDay, nextDay, prevWeek, nextWeek, resource, free, busy, events(n), noResources, status { tentative, pending, confirmed, cancelled }, loading, loadFailed, retry, conflict(names), conflictShort, noEvents, noEventsHint, noBookings, unavailable, noFreeSlot, firstFree(time), book(time), lang */
   locale?: SchedulerLocale;
   /** Grid name for screen readers (default the title) */
   'aria-label'?: string;
@@ -248,6 +294,9 @@ type EventItem<E extends SchedulerEvent> = { event: NormalizedEvent<E> } & Clipp
  * @param {(slot: { resource, start, end, date }) => void} onSlotClick   start / end: 'YYYY-MM-DDTHH:mm'
  * @param {(event) => void} onEventClick
  * @param {(slot) => boolean} slotDisabled
+ * @param {(slot) => string} slotDisabledReason   why a disabled slot cannot be booked
+ * @param {boolean} loading / error / onRetry   loading placeholders; a failure with "Try again"
+ * @param {boolean} responsive   narrower than 640 px: a list per resource (default true)
  * @param {(event, info) => ReactNode} eventRender
  * @param {(resource) => ReactNode} resourceRender   own content of a resource's row header
  * @param {(slot: { resource, start, end, date, view, disabled }) => string} slotClassName   extra classes per
@@ -277,6 +326,11 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
   onEventClick,
   selectable = true,
   slotDisabled,
+  slotDisabledReason,
+  loading = false,
+  error,
+  onRetry,
+  responsive = true,
   eventRender,
   resourceRender,
   slotClassName,
@@ -305,8 +359,11 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
   const [innerDate, setInnerDate] = useState(() => dayKey(toDate(defaultDate) ?? new Date()));
   const dateIn = dateProp != null ? toDate(dateProp) : null;
   const date = dateIn ? dayKey(dateIn) : innerDate;
+  // why the last clicked slot could not be booked (read out and shown under the schedule)
+  const [notice, setNotice] = useState<string | null>(null);
   const changeDate = (d: Date) => {
     const k = dayKey(d);
+    setNotice(null);
     if (dateProp == null) setInnerDate(k);
     onDateChange?.(k);
   };
@@ -324,6 +381,7 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
   const days = useMemo(() => visibleDays(date, view, { weekStartsOn, weekDays }), [date, view, weekStartsOn, weekDays]);
   const slots = useMemo(() => buildSlots(startHour, endHour, slotMinutes), [startHour, endHour, slotMinutes]);
   const list = useMemo(() => normalizeEvents(events), [events]);
+  const conflicts = useMemo(() => conflictsOf(list), [list]);
   const totalMin = slots.length * slotMinutes;
 
   // resources in group order, with a header row per group
@@ -349,19 +407,28 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
   }, [resources]);
   const resourceRows = rows.filter((r): r is Extract<Row<R>, { type: 'resource' }> => r.type === 'resource');
 
-  const fmt = (d: Date, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale.lang ?? lang ?? 'en-US', opts).format(d);
+  const dateLang = locale.lang ?? lang ?? 'en-US';
+  const fmt = (d: Date, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(dateLang, opts).format(d);
   const longDay = (d: Date) => fmt(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const shortDay = (d: Date) => fmt(d, { weekday: 'long', day: 'numeric', month: 'short' });
+  // clock time in the habit of the language ('09.00' in Indonesian); callbacks keep 'HH:mm'
+  const hm = (d: Date) => formatTime(d, dateLang);
+  const slotLabels = slots.map((s) => hm(new Date(2000, 0, 1, 0, s.minutes)));
   const timeLabel = (s: Date, e: Date) => {
     const sameDay = dayKey(s) === dayKey(e) || (e.getTime() - startOfDay(e).getTime() === 0 && e.getTime() - s.getTime() <= 864e5);
-    return sameDay ? `${timeKey(s)}–${timeKey(e)}` : `${fmt(s, { day: 'numeric', month: 'short' })} ${timeKey(s)} – ${fmt(e, { day: 'numeric', month: 'short' })} ${timeKey(e)}`;
+    return sameDay ? `${hm(s)}–${hm(e)}` : `${fmt(s, { day: 'numeric', month: 'short' })} ${hm(s)} – ${fmt(e, { day: 'numeric', month: 'short' })} ${hm(e)}`;
   };
   const resourceTitle = (key: string | number) => resources.find((r) => r.key === key)?.title ?? key;
   // status names by status; an app locale may leave some out, and an own status has none
   const statusNames: Partial<Record<string, string>> = locale.status;
-  const eventLabel = (e: NormalizedEvent<E>) => {
-    const status = e.status ? (statusNames?.[e.status] ?? e.status) : null;
-    return [e.title, resourceTitle(e.resource), `${fmt(e._s, { weekday: 'long', day: 'numeric', month: 'long' })} ${timeLabel(e._s, e._e)}`, status].filter(Boolean).join(', ');
+  const statusName = (e: NormalizedEvent<E>) => (e.status ? (statusNames?.[e.status] ?? e.status) : null);
+  // 'Conflicts with X, Y' for a booking that overlaps others of its resource
+  const conflictText = (e: NormalizedEvent<E>) => {
+    const with_ = conflicts.get(e);
+    return with_?.length ? locale.conflict(with_.map((o) => o.title).join(', ')) : null;
   };
+  const eventLabel = (e: NormalizedEvent<E>) =>
+    [e.title, resourceTitle(e.resource), `${fmt(e._s, { weekday: 'long', day: 'numeric', month: 'long' })} ${timeLabel(e._s, e._e)}`, statusName(e), conflictText(e)].filter(Boolean).join(', ');
   const slotInfo = (resource: string | number, s: Date, e: Date): SchedulerSlotInfo => ({
     resource,
     start: toLocalISO(s),
@@ -369,6 +436,8 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
     date: dayKey(s),
   });
   const isDisabled = (resource: string | number, s: Date, e: Date) => !!slotDisabled?.(slotInfo(resource, s, e));
+  const disabledReason = (resource: string | number, s: Date, e: Date) => slotDisabledReason?.(slotInfo(resource, s, e)) || locale.unavailable;
+  const failed = !loading && error !== undefined && error !== null && error !== false;
 
   // ---- keyboard: one tab stop in the grid, arrows move (rows = resources, columns = slots or days)
   const cols = view === 'week' ? days.length : slots.length;
@@ -378,6 +447,31 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
   const drag = useRef<{ resource: string | number; row: number; from: number; to: number } | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const stateRef = useRef<HTMLDivElement>(null);
+  // the focus was inside the schedule body (a removed cell does not report a blur)
+  const focusInBody = useRef(false);
+  const [width, setWidth] = useState(0);
+
+  // the root's width picks the grid or the list (0 = not measured yet: the grid)
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return undefined;
+    setWidth(Math.floor(el.getBoundingClientRect().width));
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // loading failed while the focus was in the grid: move it to "Try again" (or the message) so it is not lost
+  useLayoutEffect(() => {
+    if (!failed || !focusInBody.current) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !scrollRef.current?.contains(active)) return;
+    const target = stateRef.current?.querySelector<HTMLElement>('button') ?? stateRef.current;
+    target?.focus();
+  }, [failed]);
   const cur: [number, number] = [Math.min(cursor[0], Math.max(0, resourceRows.length - 1)), Math.min(cursor[1], Math.max(0, cols - 1))];
 
   useEffect(() => {
@@ -416,7 +510,12 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
       if (!d || d.from === d.to) return;
       const [s, e] = slotRange(days[0], d.from, d.to, startHour, slotMinutes);
       setSel(null);
-      if (!isDisabled(d.resource, s, e)) onSlotClick?.(slotInfo(d.resource, s, e));
+      if (loading) return;
+      if (isDisabled(d.resource, s, e)) setNotice(disabledReason(d.resource, s, e));
+      else {
+        setNotice(null);
+        onSlotClick?.(slotInfo(d.resource, s, e));
+      }
     };
     window.addEventListener('pointerup', up);
     return () => window.removeEventListener('pointerup', up);
@@ -424,17 +523,22 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
 
   const activate = (row: number, col: number) => {
     const r = resourceRows[row]?.resource;
-    if (!r) return;
+    if (!r || loading) return;
     if (view === 'week') {
       const day = days[col];
       const pick = freeSlotOf(r.key, day);
+      setNotice(pick ? null : locale.noFreeSlot);
       if (pick) onSlotClick?.(slotInfo(r.key, pick[0], pick[1]));
       return;
     }
     const range = sel && sel.row === row ? [sel.from, sel.to] : [col, col];
     const [s, e] = slotRange(days[0], range[0], range[1], startHour, slotMinutes);
-    if (isDisabled(r.key, s, e)) return;
+    if (isDisabled(r.key, s, e)) {
+      setNotice(disabledReason(r.key, s, e));
+      return;
+    }
     setSel(null);
+    setNotice(null);
     onSlotClick?.(slotInfo(r.key, s, e));
   };
 
@@ -503,6 +607,7 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
                 const next = e.target.value as SchedulerViewName;
                 setView(next);
                 setSel(null);
+                setNotice(null);
                 onViewChange?.(next);
               }}
               options={views.map((v) => ({ label: locale[v] ?? v, value: v }))}
@@ -557,7 +662,7 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
       className="grid"
       style={{
         gridTemplateColumns: `${COL} 1fr`,
-        height: view === 'day' ? GROUP_H : undefined,
+        height: view === 'day' ? rem(GROUP_H) : undefined,
       }}
     >
       <div role="rowheader" aria-colspan={cols + 1} {...groupProps}>
@@ -570,14 +675,19 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
     const e = item.event;
     const custom = eventRender?.(e, info);
     if (custom != null) return custom;
+    const status = e.status && e.status !== 'confirmed' ? statusName(e) : null;
     return (
       <>
         <span className="block truncate font-semibold tabular-nums">
           {item.clippedStart ? '‹ ' : ''}
           {timeLabel(e._s, e._e)}
           {item.clippedEnd ? ' ›' : ''}
+          {status && <span className="font-normal"> · {status}</span>}
         </span>
-        <span className="block truncate">{e.title}</span>
+        <span className="block truncate">
+          {conflicts.has(e) && <span className="font-semibold text-danger-strong dark:text-danger-light">{locale.conflictShort} · </span>}
+          {e.title}
+        </span>
       </>
     );
   };
@@ -604,7 +714,9 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
         className={tw(cx(
           'overflow-hidden border-l-[3px] px-1.5 py-1 text-left text-xs leading-tight outline-none',
           look.className,
-          e.status === 'tentative' || e.status === 'pending' ? 'border-y border-r border-dashed' : '',
+          e.status === 'tentative' && 'border-y border-r border-dashed',
+          e.status === 'pending' && 'border-y border-r border-dotted',
+          conflicts.has(e) && 'ring-1 ring-danger ring-inset',
           e.status === 'cancelled' && 'line-through',
           onEventClick &&
             'cursor-pointer hover:brightness-95 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 dark:hover:brightness-125 dark:focus-visible:ring-offset-surface-dark',
@@ -656,9 +768,18 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
   const renderDay = () => {
     const template = `${COL} repeat(${slots.length}, minmax(0, 1fr))`;
     return (
-      <div className="relative" style={{ minWidth: `calc(${COL} + ${slots.length * slotWidth}px)` }}>
-        <div ref={gridRef} role="grid" aria-label={gridLabel} aria-rowcount={resourceRows.length + 1} aria-colcount={slots.length + 1} onKeyDown={onGridKey} onBlur={() => setKeyboard(false)}>
-          <div role="row" {...headerProps} style={{ gridTemplateColumns: template, height: HEAD_DAY, ...headerProps.style }}>
+      <div className="relative" style={{ minWidth: `calc(${COL} + ${slots.length} * ${grow(slotWidth)})` }}>
+        <div
+          ref={gridRef}
+          role="grid"
+          aria-label={gridLabel}
+          aria-busy={loading || undefined}
+          aria-rowcount={resourceRows.length + 1}
+          aria-colcount={slots.length + 1}
+          onKeyDown={onGridKey}
+          onBlur={() => setKeyboard(false)}
+        >
+          <div role="row" {...headerProps} style={{ gridTemplateColumns: template, height: rem(HEAD_DAY), ...headerProps.style }}>
             <div role="columnheader" data-col-head="" {...cornerProps}>
               {locale.resource}
             </div>
@@ -666,12 +787,12 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
               <div
                 key={s.index}
                 role="columnheader"
-                aria-label={s.label}
+                aria-label={slotLabels[s.index]}
                 data-slot="scheduler-header-cell"
                 className={tw(cx('relative flex items-center text-xs text-ink/65 tabular-nums dark:text-ink-dark/65', s.hourStart && s.index > 0 && 'border-l border-line dark:border-line-dark'), headerCellUser)}
                 style={headerCellStyle}
               >
-                {s.hourStart || slotMinutes >= 60 ? <span className="pl-1">{s.label}</span> : null}
+                {s.hourStart || slotMinutes >= 60 ? <span className="pl-1">{slotLabels[s.index]}</span> : null}
               </div>
             ))}
           </div>
@@ -679,7 +800,7 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
             if (row.type === 'group') return groupRow(row.name, `g-${row.name}`);
             const r = row.resource;
             return (
-              <div key={r.key} role="row" {...rowProps} style={{ gridTemplateColumns: template, height: row.h, ...rowProps.style }}>
+              <div key={r.key} role="row" {...rowProps} style={{ gridTemplateColumns: template, height: rem(row.h), ...rowProps.style }}>
                 {resourceHead(r)}
                 {slots.map((s) => {
                   const [a, b] = slotRange(day, s.index, s.index, startHour, slotMinutes);
@@ -688,6 +809,8 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
                   const focused = cur[0] === row.index && cur[1] === s.index;
                   const inSel = sel && sel.row === row.index && s.index >= Math.min(sel.from, sel.to) && s.index <= Math.max(sel.from, sel.to);
                   const busyTitles = row.busy.has(s.index) ? row.parts.filter((p) => p.start < b && p.end > a).map((p) => p.event.title) : [];
+                  const reason = disabled ? disabledReason(r.key, a, b) : null;
+                  const state = busyTitles.length ? `${locale.busy}: ${busyTitles.join(', ')}` : locale.free;
                   return (
                     <div
                       key={s.index}
@@ -696,9 +819,10 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
                       tabIndex={focused ? 0 : -1}
                       aria-disabled={disabled || undefined}
                       aria-selected={inSel ? true : undefined}
-                      aria-label={`${r.title}, ${timeKey(a)}–${timeKey(b)}, ${busyTitles.length ? `${locale.busy}: ${busyTitles.join(', ')}` : locale.free}`}
+                      aria-label={[shortDay(a), `${hm(a)}–${hm(b)}`, r.title, state, reason].filter(Boolean).join(', ')}
+                      title={reason ?? undefined}
                       onPointerDown={(ev) => {
-                        if (!selectable || disabled || ev.button !== 0 || ev.pointerType !== 'mouse') return;
+                        if (!selectable || disabled || loading || ev.button !== 0 || ev.pointerType !== 'mouse') return;
                         drag.current = {
                           resource: r.key,
                           row: row.index,
@@ -716,8 +840,11 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
                       onClick={() => {
                         setCursor([row.index, s.index]);
                         setKeyboard(false);
-                        if (!disabled) {
+                        if (loading) return;
+                        if (disabled) setNotice(reason);
+                        else {
                           setSel(null);
+                          setNotice(null);
                           onSlotClick?.(slotInfo(r.key, a, b));
                         }
                       }}
@@ -741,10 +868,21 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
         </div>
 
         {/* events on top of the slots; the sticky resource column (z-10) covers them when scrolled */}
-        <div className="pointer-events-none absolute right-0 bottom-0 z-[5]" style={{ left: COL, top: HEAD_DAY }}>
+        <div className="pointer-events-none absolute right-0 bottom-0 z-[5]" style={{ left: COL, top: rem(HEAD_DAY) }}>
           {dayRows.map((row) =>
-            row.type === 'resource'
-              ? row.laid.map((item) => {
+            row.type !== 'resource'
+              ? null
+              : loading
+                ? (
+                    <div
+                      key={row.resource.key}
+                      aria-hidden="true"
+                      data-state="loading"
+                      className="absolute animate-pulse rounded-md bg-black/[0.07] dark:bg-white/10"
+                      style={{ left: `${8 + ((row.index * 23) % 40)}%`, width: '28%', top: rem(row.top + 8), height: rem(row.h - 16) }}
+                    />
+                  )
+                : row.laid.map((item) => {
                   const left = share(item.start, winStart, totalMin);
                   const width = Math.max(share(item.end, winStart, totalMin) - left, 0.004);
                   const inner = row.h - 8;
@@ -761,12 +899,11 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
                     {
                       left: `calc(${left * 100}% + 2px)`,
                       width: `calc(${width * 100}% - 4px)`,
-                      top: row.top + 4 + item.col * h,
-                      height: h - 3,
+                      top: rem(row.top + 4 + item.col * h),
+                      height: rem(h - 3),
                     },
                   );
-                })
-              : null,
+                }),
           )}
           {nowShare >= 0 && nowShare <= 1 && (
             <div aria-hidden="true" {...part('now', 'absolute top-0 bottom-0 w-0.5 -translate-x-px bg-danger', { left: `${nowShare * 100}%` })}>
@@ -782,9 +919,18 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
   const renderWeek = () => {
     const template = `${COL} repeat(${days.length}, minmax(0, 1fr))`;
     return (
-      <div style={{ minWidth: `calc(${COL} + ${days.length * dayWidth}px)` }}>
-        <div ref={gridRef} role="grid" aria-label={gridLabel} aria-rowcount={resourceRows.length + 1} aria-colcount={days.length + 1} onKeyDown={onGridKey} onBlur={() => setKeyboard(false)}>
-          <div role="row" {...headerProps} style={{ gridTemplateColumns: template, height: HEAD_WEEK, ...headerProps.style }}>
+      <div style={{ minWidth: `calc(${COL} + ${days.length} * ${grow(dayWidth)})` }}>
+        <div
+          ref={gridRef}
+          role="grid"
+          aria-label={gridLabel}
+          aria-busy={loading || undefined}
+          aria-rowcount={resourceRows.length + 1}
+          aria-colcount={days.length + 1}
+          onKeyDown={onGridKey}
+          onBlur={() => setKeyboard(false)}
+        >
+          <div role="row" {...headerProps} style={{ gridTemplateColumns: template, minHeight: rem(HEAD_WEEK), ...headerProps.style }}>
             <div role="columnheader" data-col-head="" {...cornerProps}>
               {locale.resource}
             </div>
@@ -827,6 +973,7 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
                   const focused = cur[0] === row.index && cur[1] === col;
                   const isToday = dayKey(d) === todayKey;
                   const nowAt = isToday && now ? share(now, ws, totalMin) : -1;
+                  const booking = pick ? locale.firstFree(`${hm(pick[0])}–${hm(pick[1])}`) : locale.noFreeSlot;
                   return (
                     <div
                       key={col}
@@ -834,10 +981,13 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
                       data-cell={`${row.index}-${col}`}
                       tabIndex={focused ? 0 : -1}
                       aria-disabled={!pick || undefined}
-                      aria-label={`${r.title}, ${longDay(d)}, ${items.length ? locale.events(items.length) : locale.free}`}
+                      aria-label={`${r.title}, ${longDay(d)}, ${loading ? locale.loading : `${items.length ? locale.events(items.length) : locale.free}, ${booking}`}`}
+                      title={pick ? undefined : locale.noFreeSlot}
                       onClick={() => {
                         setCursor([row.index, col]);
                         setKeyboard(false);
+                        if (loading) return;
+                        setNotice(pick ? null : locale.noFreeSlot);
                         if (pick) onSlotClick?.(slotInfo(r.key, pick[0], pick[1]));
                       }}
                       data-slot="scheduler-slot"
@@ -853,7 +1003,7 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
                     >
                       {/* busy strip of the working hours */}
                       <div aria-hidden="true" className="relative h-1.5 shrink-0 overflow-hidden rounded-full bg-success/25 dark:bg-success/30">
-                        {strip.map((p, i) => {
+                        {!loading && strip.map((p, i) => {
                           const l = share(p.start, ws, totalMin);
                           return (
                             <span
@@ -868,7 +1018,8 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
                         })}
                         {nowAt > 0 && nowAt < 1 && <span className="absolute inset-y-0 w-0.5 bg-danger" style={{ left: `${nowAt * 100}%` }} />}
                       </div>
-                      {items.map((item) =>
+                      {loading && <div aria-hidden="true" data-state="loading" className="h-8 animate-pulse rounded bg-black/[0.07] dark:bg-white/10" />}
+                      {!loading && items.map((item) =>
                         eventEl(
                           item,
                           {
@@ -891,18 +1042,155 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
     );
   };
 
-  const rootStyle: CSSVarStyle = { '--sch-col': `min(${resourceWidth}px, 34vw)` };
+  // ---- list per resource on narrow screens: full times, titles, status and clashes, no sideways scroll
+  const renderAgenda = () => (
+    <div {...part('agenda', 'divide-y divide-line dark:divide-line-dark')} aria-busy={loading || undefined}>
+      {rows.map((row) => {
+        if (row.type === 'group')
+          return (
+            <h4 key={`g-${row.name}`} {...groupProps}>
+              {row.name}
+            </h4>
+          );
+        const r = row.resource;
+        return (
+          <section key={r.key} aria-label={r.title} className="px-3 py-2">
+            <div className="text-sm font-semibold">{resourceRender ? resourceRender(r) : r.title}</div>
+            {!resourceRender && r.description && <div className="text-xs text-ink/65 dark:text-ink-dark/65">{r.description}</div>}
+            {days.map((d) => {
+              const from = startOfDay(d);
+              const items = loading ? [] : eventsIn(list, r.key, from, addDays(from, 1));
+              const pick = loading ? null : freeSlotOf(r.key, d);
+              return (
+                <div key={dayKey(d)} className="mt-2">
+                  {view === 'week' && <div className="text-xs font-medium text-ink/65 dark:text-ink-dark/65">{longDay(d)}</div>}
+                  {loading ? (
+                    <div aria-hidden="true" data-state="loading" className="mt-1 h-10 animate-pulse rounded bg-black/[0.07] dark:bg-white/10" />
+                  ) : items.length ? (
+                    <ul className="mt-1 flex flex-col gap-1">
+                      {items.map((item) => {
+                        const e = item.event;
+                        const Tag = onEventClick ? 'button' : 'div';
+                        const look = eventLook(e.color);
+                        const status = statusName(e);
+                        const clash = conflictText(e);
+                        return (
+                          <li key={e.key ?? `${e.resource}-${e._s.getTime()}-${e.title}`}>
+                            <Tag
+                              type={onEventClick ? 'button' : undefined}
+                              data-slot="scheduler-event"
+                              onClick={onEventClick && (() => onEventClick(e))}
+                              className={tw(
+                                cx(
+                                  'block w-full rounded border-l-[3px] px-2 py-1.5 text-left text-sm leading-snug outline-none',
+                                  look.className,
+                                  e.status === 'tentative' && 'border-y border-r border-dashed',
+                                  e.status === 'pending' && 'border-y border-r border-dotted',
+                                  onEventClick && 'cursor-pointer focus-visible:ring-2 focus-visible:ring-primary',
+                                ),
+                                eventUser,
+                              )}
+                              style={{ ...look.style, ...eventStyle }}
+                            >
+                              <span className="block font-semibold tabular-nums">
+                                {timeLabel(e._s, e._e)}
+                                {status && <span className="font-normal"> · {status}</span>}
+                              </span>
+                              <span className={cx('block break-words', e.status === 'cancelled' && 'line-through')}>{e.title}</span>
+                              {clash && <span className="block text-xs font-semibold text-danger-strong dark:text-danger-light">{clash}</span>}
+                            </Tag>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-xs text-ink/65 dark:text-ink-dark/65">{locale.noBookings}</p>
+                  )}
+                  {onSlotClick && !loading && (
+                    pick ? (
+                      <Button
+                        size="small"
+                        className="mt-1"
+                        onClick={() => {
+                          setNotice(null);
+                          onSlotClick(slotInfo(r.key, pick[0], pick[1]));
+                        }}
+                      >
+                        {locale.book(`${hm(pick[0])}–${hm(pick[1])}`)}
+                      </Button>
+                    ) : (
+                      <p className="mt-1 text-xs text-ink/65 dark:text-ink-dark/65">{locale.noFreeSlot}</p>
+                    )
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        );
+      })}
+    </div>
+  );
+
+  const narrow = responsive && width > 0 && width < AGENDA_WIDTH;
+  // nothing booked in the shown period (among the shown resources)
+  const periodFrom = startOfDay(days[0]);
+  const periodTo = addDays(days[days.length - 1], 1);
+  const shown = new Set<unknown>(resources.map((r) => r.key));
+  const anyInPeriod = list.some((e) => shown.has(e.resource) && clipRange(e._s, e._e, periodFrom, periodTo));
+  const emptyCls = 'px-3 py-6 text-center text-sm text-ink/65 dark:text-ink-dark/65';
+  const live = loading ? locale.loading : notice;
+
+  const rootStyle: CSSVarStyle = { '--sch-col': `min(max(${resourceWidth}px, ${resourceWidth / 16}rem), 34vw)` };
   return (
     <div
+      ref={rootRef}
       {...rest}
       {...part('root', 'overflow-hidden rounded-lg border border-line bg-surface text-ink dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark', rootStyle)}
     >
       {bar}
-      <div ref={scrollRef} {...part('body', 'relative overflow-auto', { maxHeight: height })}>
-        {view === 'week' ? renderWeek() : renderDay()}
+      <div
+        ref={scrollRef}
+        onFocus={() => {
+          focusInBody.current = true;
+        }}
+        onBlur={(e) => {
+          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) focusInBody.current = false;
+        }}
+        {...part('body', 'relative overflow-auto', { maxHeight: height })}
+      >
+        {failed ? (
+          <div ref={stateRef} tabIndex={-1} role="alert" data-state="error" {...part('state', 'flex flex-col items-start gap-3 px-4 py-6 text-sm outline-none')}>
+            <p className="font-medium text-danger-strong dark:text-danger-light">{error === true ? locale.loadFailed : error}</p>
+            {onRetry && (
+              <Button size="small" onClick={onRetry}>
+                {locale.retry}
+              </Button>
+            )}
+          </div>
+        ) : loading && resourceRows.length === 0 ? (
+          <div aria-hidden="true" data-state="loading" {...part('state', 'flex flex-col gap-2 p-3')}>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-12 animate-pulse rounded bg-black/[0.07] dark:bg-white/10" />
+            ))}
+          </div>
+        ) : narrow ? (
+          renderAgenda()
+        ) : view === 'week' ? (
+          renderWeek()
+        ) : (
+          renderDay()
+        )}
       </div>
-      {resourceRows.length === 0 && <p {...part('empty', 'px-3 py-6 text-center text-sm text-ink/65 dark:text-ink-dark/65')}>{locale.noResources}</p>}
-
+      {!failed && !loading && resourceRows.length === 0 && <p {...part('empty', emptyCls)}>{locale.noResources}</p>}
+      {!failed && !loading && resourceRows.length > 0 && !anyInPeriod && (
+        <p {...part('empty', emptyCls)}>
+          {locale.noEvents}
+          {onSlotClick ? ` ${locale.noEventsHint}` : ''}
+        </p>
+      )}
+      <div role="status" {...part('notice', live ? 'border-t border-line px-3 py-2 text-xs text-ink/65 dark:border-line-dark dark:text-ink-dark/65' : 'sr-only')}>
+        {live}
+      </div>
     </div>
   );
 }

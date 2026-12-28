@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from '../ConfigProvider/portal.tsx';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import { computePosition } from '@klaveriuzent/essential-ui-core/floating.js';
 import { useEscapeLayer } from '../../lib/overlay.ts';
-import { innerInput } from '../Form/context.ts';
+import { FormItemContext, innerInput } from '../Form/context.ts';
+import { describedBy } from '@klaveriuzent/essential-ui-core/Input/count.js';
 import type { CSSProperties, ChangeEvent, InputHTMLAttributes, KeyboardEvent, ReactNode, RefObject } from 'react';
 import type { Slot } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocale } from '../ConfigProvider/context.ts';
@@ -53,6 +54,10 @@ interface TimeInputProps {
   renderExtraFooter?: () => ReactNode;
   /** extra props for the native <input> */
   inputProps?: InputHTMLAttributes<HTMLInputElement>;
+  /** told when a typed time cannot be used (the message) and when that is over (null); the caller shows it */
+  onError?: (message: string | null) => void;
+  /** id of the element the caller shows the message in (linked with aria-describedby while there is one) */
+  errorId?: string;
 }
 
 /** One popup column: its items are the hours / minutes / seconds / periods. */
@@ -85,8 +90,11 @@ export default function TimeInput({
   slot,
   renderExtraFooter,
   inputProps = {},
+  onError,
+  errorId,
 }: TimeInputProps) {
-  const { onKeyDown: onKeyDownProp, onBlur: onBlurProp, ...rest } = inputProps;
+  const { onKeyDown: onKeyDownProp, onBlur: onBlurProp, 'aria-describedby': ownDescribedBy, 'aria-invalid': ownInvalid, ...rest } = inputProps;
+  const item = useContext(FormItemContext);
   const fmt = useMemo(() => ({ showSeconds, use12Hours, am: texts.am, pm: texts.pm }), [showSeconds, use12Hours, texts.am, texts.pm]);
   const steps = { hourStep, minuteStep, secondStep, showSeconds };
   const valueSec = parseValue(value ?? '');
@@ -95,6 +103,9 @@ export default function TimeInput({
   const [open, setOpen] = useState(false);
   useEscapeLayer(open);
   const [text, setText] = useState(shown);
+  const [error, setError] = useState<string | null>(null); // a typed time that cannot be used
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
   const [draft, setDraft] = useState<number | null>(null); // seconds picked in the popup (not committed yet)
   const [col, setCol] = useState(0); // column the arrow keys move in
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -106,7 +117,13 @@ export default function TimeInput({
   const uid = useId();
   const panelId = `${uid}-panel`;
 
-  useEffect(() => setText(shown), [shown]);
+  useEffect(() => {
+    setText(shown);
+    setError(null);
+  }, [shown]);
+  useEffect(() => onErrorRef.current?.(error), [error]);
+  // the caller's message goes away with the field
+  useEffect(() => () => onErrorRef.current?.(null), []);
 
   // the rules and columns; filter / disabledTime are read fresh on every render
   const allowed = makeAllowed({ min, max, disabledTime, filter });
@@ -120,6 +137,16 @@ export default function TimeInput({
   const fromText = (t: string): number | null => {
     const sec = snapTime(parseTime(t, fmt), steps);
     return okTime(sec) ? sec : null;
+  };
+  /** What is wrong with a typed text that fromText() refused: not a time, before min / after max, or blocked. */
+  const problem = (t: string): string => {
+    const sec = parseTime(t, fmt);
+    if (sec === null) return texts.invalid(t.trim());
+    const minSec = parseValue(min ?? '');
+    const maxSec = parseValue(max ?? '');
+    if (minSec !== null && sec < minSec) return texts.minTime(formatTime(minSec, fmt));
+    if (maxSec !== null && sec > maxSec) return texts.maxTime(formatTime(maxSec, fmt));
+    return texts.unavailable(formatTime(sec, fmt));
   };
   const base = () => {
     if (okTime(valueSec)) return valueSec;
@@ -210,18 +237,20 @@ export default function TimeInput({
     const next = toValue(sec, showSeconds);
     if (next !== (value ?? null)) onCommit(next);
     setText(formatTime(sec, fmt));
+    setError(null);
   };
 
-  /** Keep what was typed when it is a valid, allowed time; otherwise go back to the current value. */
+  /** Keep what was typed when it is a valid, allowed time; otherwise keep the text and say what is wrong. */
   const applyText = () => {
     if (text.trim() === '') {
       if (value) onCommit(null);
       setText('');
+      setError(null);
     } else if (text !== shown) {
       const sec = fromText(text);
       if (sec !== null) commitSec(sec);
-      else setText(shown);
-    }
+      else setError(problem(text));
+    } else setError(null);
   };
   const applyRef = useRef(applyText);
   applyRef.current = applyText;
@@ -284,6 +313,7 @@ export default function TimeInput({
   const onText = (e: ChangeEvent<HTMLInputElement>) => {
     const t = e.target.value;
     setText(t);
+    setError(null);
     const sec = fromText(t);
     if (sec !== null) setDraft(sec);
     if (!open && !readOnly) openPanel();
@@ -304,6 +334,17 @@ export default function TimeInput({
       const from = activeIndex < 0 ? 0 : activeIndex;
       const j = nextEnabled(items.length, from, e.key === 'ArrowUp' ? -1 : 1, (i) => items[i].off);
       choose(items[j].off ? null : items[j].to());
+    } else if (e.key === 'Home' || e.key === 'End' || e.key === 'PageUp' || e.key === 'PageDown') {
+      // Home / End: first / last item of the column; PageUp / PageDown: 5 items (no wrapping)
+      e.preventDefault();
+      const items = columns[activeCol].items;
+      const from = activeIndex < 0 ? 0 : activeIndex;
+      const back = e.key === 'Home' || e.key === 'PageUp';
+      const target = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : Math.max(0, Math.min(items.length - 1, from + (back ? -5 : 5)));
+      // the nearest enabled item from the target, inward
+      let j = target;
+      while (j >= 0 && j < items.length && items[j].off) j += back ? 1 : -1;
+      if (j >= 0 && j < items.length) choose(items[j].to());
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       setCol(Math.max(0, Math.min(columns.length - 1, activeCol + (e.key === 'ArrowLeft' ? -1 : 1))));
@@ -312,6 +353,9 @@ export default function TimeInput({
       if (text.trim() === '') {
         if (value) onCommit(null);
         setOpen(false);
+      } else if (text !== formatTime(cursor, fmt) && text !== shown && fromText(text) === null) {
+        // a typed text that is not an allowed time: keep it and say why
+        setError(problem(text));
       } else {
         const typed = text !== formatTime(cursor, fmt) ? fromText(text) : null;
         confirm(typed ?? cursor);
@@ -319,6 +363,7 @@ export default function TimeInput({
     } else if (e.key === 'Escape') {
       setOpen(false);
       setText(shown);
+      setError(null);
     } else if (e.key === 'Tab') {
       finish();
     }
@@ -351,6 +396,8 @@ export default function TimeInput({
         aria-haspopup="dialog"
         aria-controls={open ? panelId : undefined}
         aria-activedescendant={open && activeIndex >= 0 ? optionId(activeCol, activeIndex) : undefined}
+        aria-invalid={ownInvalid || !!error || undefined}
+        aria-describedby={describedBy(ownDescribedBy, item.describedBy, error && errorId)}
         {...rest}
         onChange={onText}
         onClick={openPanel}
@@ -408,7 +455,7 @@ export default function TimeInput({
                           choose(it.to());
                         }}
                         {...cellClass(
-                          'flex h-7 items-center justify-center rounded tabular-nums',
+                          'flex h-7 items-center justify-center rounded tabular-nums [@media(pointer:coarse)]:h-10',
                           it.off
                             ? 'cursor-not-allowed text-ink/25 dark:text-ink-dark/25'
                             : it.on && picked

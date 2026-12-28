@@ -12,4 +12,9 @@ export default {
   nearLimit: 'Near the limit',
   used: (pct) => `${pct} used`,
   total: 'Total',
+  overShort: 'Over',
+  nearShort: 'Nearly used up',
+  ofBudget: (amount) => `of ${amount}`,
+  includesRequest: (amount) => `including this request ${amount}`,
+  noBudget: 'No budget set',
 } satisfies NonNullable<LocalePack['BudgetMeter']>;

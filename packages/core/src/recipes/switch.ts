@@ -15,24 +15,50 @@ export interface SwitchLookOptions {
 
 /** Classes of the inner parts that do not depend on the state. */
 export const SWITCH_PARTS = {
-  /** the check on the knob when on (default size only) */
+  /** the check on the knob when on */
   check: 'size-3 text-primary',
+  /** the check on the small knob */
+  checkSmall: 'size-2 text-primary',
+  /** text only screen readers read (the current side's name next to the loading spinner) */
+  srOnly: 'sr-only',
   /** segmented: the spinner on the current side while loading */
   segmentedSpinner: 'size-3 animate-spin',
 };
 
+/**
+ * Focus ring: the full primary color with a gap, so it stands out (3:1) against the surface and against the
+ * primary track of a switch that is on, in light and dark mode.
+ */
+const FOCUS_RING =
+  'focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none dark:focus-visible:ring-primary-light dark:focus-visible:ring-offset-surface-dark';
+
+/** Not usable: native disabled, or aria-disabled (loading, or disabled with a reason; it keeps focus). */
+const BLOCKED = 'disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
+
+/** The small size: an invisible box around it makes the click area at least 24 x 24 px without changing its look. */
+const SMALL_TARGET = "before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']";
+
+/**
+ * Track of a switch that is off: 4.6:1 against the light surface (white text and white knob on it too);
+ * in dark mode 4.4:1 against the dark surface, white knob 3.6:1, and the text turns black (5.7:1).
+ */
+const TRACK_OFF = 'bg-secondary dark:bg-line-field-dark';
+
 /** Root of the pill switch (the button, which is also the track). */
 export const switchRootClass = ({ checked = false, small = false }: SwitchLookOptions = {}): string =>
   cx(
-    'relative inline-flex shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
-    small ? 'h-4 min-w-7' : 'h-6 min-w-11',
-    checked ? 'bg-primary' : 'bg-black/20 dark:bg-white/25'
+    'relative inline-flex shrink-0 cursor-pointer items-center rounded-full transition-colors motion-reduce:transition-none',
+    FOCUS_RING,
+    BLOCKED,
+    small ? cx('h-4 min-w-7', SMALL_TARGET) : 'h-6 min-w-11',
+    checked ? 'bg-primary' : TRACK_OFF
   );
 
 /** The text inside the pill (checkedChildren / unCheckedChildren); it leaves room for the knob. */
 export const switchLabelClass = ({ checked = false, small = false }: SwitchLookOptions = {}): string =>
   cx(
-    'block truncate text-xs text-white transition-[padding]',
+    'block truncate text-xs transition-[padding] motion-reduce:transition-none',
+    checked ? 'text-white' : 'text-white dark:text-black',
     small ? 'leading-4' : 'leading-6',
     checked ? (small ? 'pr-5 pl-1.5' : 'pr-8 pl-2.5') : small ? 'pr-1.5 pl-5' : 'pr-2.5 pl-8'
   );
@@ -40,7 +66,7 @@ export const switchLabelClass = ({ checked = false, small = false }: SwitchLookO
 /** The knob. */
 export const switchThumbClass = ({ checked = false, small = false }: SwitchLookOptions = {}): string =>
   cx(
-    'absolute top-0.5 flex items-center justify-center rounded-full bg-white shadow transition-all',
+    'absolute top-0.5 flex items-center justify-center rounded-full bg-white shadow transition-all motion-reduce:transition-none',
     small ? 'size-3' : 'size-5',
     checked ? (small ? 'left-[calc(100%-14px)]' : 'left-[calc(100%-22px)]') : 'left-0.5'
   );
@@ -48,12 +74,16 @@ export const switchThumbClass = ({ checked = false, small = false }: SwitchLookO
 /** The spinner on the knob while loading. */
 export const switchSpinnerClass = (small = false): string => cx('animate-spin text-primary', small ? 'size-2.5' : 'size-3');
 
-/** Root of the segmented switch. */
+/** Root of the segmented switch (default size; small: switchSegmentedRootClass). */
 export const SWITCH_SEGMENTED_ROOT = cx(
   'relative isolate inline-flex shrink-0 cursor-pointer rounded-md border border-line bg-surface p-0.5 text-xs font-medium select-none dark:border-line-dark dark:bg-surface-dark',
-  'focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
-  'enabled:hover:border-primary/50'
+  FOCUS_RING,
+  BLOCKED,
+  'enabled:not-aria-disabled:hover:border-primary/50'
 );
+
+/** Root of the segmented switch; the small one gets a click area of at least 24 px high. */
+export const switchSegmentedRootClass = ({ small = false }: { small?: boolean } = {}): string => (small ? cx(SWITCH_SEGMENTED_ROOT, SMALL_TARGET) : SWITCH_SEGMENTED_ROOT);
 
 /**
  * With a sliding thumb the chosen side still gets its own background, but only once the thumb has
@@ -72,6 +102,7 @@ export const switchOptionClass = ({ active = false, small = false, thumbReady = 
   cx(
     'flex items-center justify-center gap-1 rounded',
     thumbReady ? (active ? SETTLE_IN : SETTLE_OUT) : 'transition-colors duration-200',
+    'motion-reduce:transition-none',
     small ? 'min-w-6 px-1.5 py-px' : 'min-w-8 px-2 py-1',
     active ? 'bg-primary text-white' : 'text-ink/65 dark:text-ink-dark/65'
   );

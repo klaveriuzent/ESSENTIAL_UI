@@ -1,9 +1,14 @@
 import { useContext, useId, useMemo, useState } from 'react';
-import { ChartFrame, ChartParts, ChartTooltip, DataTable, Legend, PlotClip, fieldMeta, legendPosition, useHidden } from './ChartFrame.tsx';
+import { useComponentLocale } from '../ConfigProvider/context.ts';
+import { ChartFrame, ChartParts, ChartTooltip, DataTable, PlotClip, fieldMeta, legendPosition, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { scaleOf, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
 import { bubbleRadius, nearestPoint } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
 import { colorAt, extent, formatNumber, textWidth, toNumber } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { markerPath, markerShape, overlapCount } from '@klaveriuzent/essential-ui-core/Chart/chartMarks.js';
+import { MarkLegend } from './seriesMarks.tsx';
+import type { MarkerShape } from '@klaveriuzent/essential-ui-core/Chart/chartMarks.js';
+import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { ChartAxisRange, ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { KeyboardEvent, ReactNode } from 'react';
 
@@ -31,9 +36,19 @@ export interface ScatterProps<T extends object = Record<string, unknown>> extend
   yAxis?: ChartAxisRange;
   /** Dashed lines splitting the plot into four quadrants, e.g. at the averages */
   quadrant?: { x?: number; y?: number };
+  /** Axis titles from meta alias (or the field name): x below the plot, y above it. Put the unit in the alias, e.g. 'Harga (Rp juta)'. @default true */
+  axisTitle?: boolean;
+  /** With 2+ series, each series also gets its own marker shape (legend too), so series stay apart without color. @default true */
+  patterns?: boolean;
   /** Chart height (px); the width follows the container. @default 320 */
   height?: number;
+  /** Texts: morePoints */
+  locale?: ComponentLocaleProp<'Scatter'>;
 }
+
+const DEFAULT_LOCALE = {
+  morePoints: (count: number) => `+${count} more ${count === 1 ? 'point' : 'points'} here`,
+};
 
 interface Pt {
   row: number;
@@ -60,6 +75,8 @@ export default function Scatter<T extends object = Record<string, unknown>>(prop
     xAxis,
     yAxis,
     quadrant,
+    axisTitle = true,
+    patterns = true,
     height = 320,
     color,
     legend,
@@ -69,11 +86,13 @@ export default function Scatter<T extends object = Record<string, unknown>>(prop
     style,
     classNames,
     styles,
+    locale: localeProp,
     'aria-label': ariaLabel = 'Scatter chart',
     ...rest // id, data-* reach the root element
   } = useComponentProps('Scatter', props);
   const [hidden, toggle] = useHidden();
   const [active, setActive] = useState<number | null>(null);
+  const t = useComponentLocale('Scatter', DEFAULT_LOCALE, localeProp);
   const clipId = `chart-clip${useId().replace(/[^\w-]/g, '')}`;
 
   const { points, names } = useMemo(() => {
@@ -99,8 +118,10 @@ export default function Scatter<T extends object = Record<string, unknown>>(prop
   const fy = (v: number): ReactNode => (ym.format ? ym.format(v) : formatNumber(v));
   const fs = (v: number): ReactNode => (sm.format ? sm.format(v) : formatNumber(v));
 
-  const all = names.map((name, i) => ({ name: colorField ? name : ym.name, color: colorAt(i, color) }));
+  const marked = patterns && names.length > 1;
+  const all = names.map((name, i) => ({ name: colorField ? name : ym.name, color: colorAt(i, color), shape: (marked ? markerShape(i) : 'circle') as MarkerShape }));
   const colorOf = (series: string) => all[names.indexOf(series)]?.color ?? colorAt(0, color);
+  const shapeOf = (series: string): MarkerShape => all[names.indexOf(series)]?.shape ?? 'circle';
   const visible = points.filter((p) => !hidden.has(colorField ? p.series : ym.name));
   // the axes keep their range when a series is hidden, so the other points do not jump
   const ax = valueAxis(points.map((p) => p.x), { zero: false, ...xAxis });
@@ -126,7 +147,9 @@ export default function Scatter<T extends object = Record<string, unknown>>(prop
   };
 
   const position = colorField && all.length > 1 ? legendPosition(legend) : null;
-  const legendNode = position && <Legend items={all} hidden={hidden} onToggle={toggle} className={position === 'top' ? 'mb-3' : 'mt-3'} />;
+  const legendNode = position && (
+    <MarkLegend items={all.map((s) => ({ ...s, shape: marked ? s.shape : 'circle' }))} line={false} hidden={hidden} onToggle={toggle} className={position === 'top' ? 'mb-3' : 'mt-3'} />
+  );
 
   const render = (width: number) => {
     const compactY = Math.max(...ay.ticks.map(Math.abs)) >= 10000;
@@ -135,8 +158,9 @@ export default function Scatter<T extends object = Record<string, unknown>>(prop
     const xText = (v: number) => (xm.format ? String(xm.format(v)) : formatNumber(v, compactX));
     const left = Math.ceil(Math.max(...ay.ticks.map((t) => textWidth(yText(t))))) + 12;
     const right = 16;
-    const top = 12;
-    const bottom = 28;
+    // axis titles: y above the plot (left aligned, so it fits a narrow screen), x centred below the tick labels
+    const top = axisTitle ? 30 : 12;
+    const bottom = axisTitle ? 46 : 28;
     const plotW = Math.max(0, width - left - right);
     const plotH = Math.max(0, height - top - bottom);
     const px = scaleOf(ax, left, left + plotW);
@@ -147,11 +171,14 @@ export default function Scatter<T extends object = Record<string, unknown>>(prop
     const every = Math.max(1, Math.ceil((ax.ticks.length * widest) / Math.max(1, plotW)));
 
     const p = active !== null && active < visible.length ? visible[active] : null;
+    // points drawn on top of each other: the tooltip says how many more sit there
+    const more = p ? overlapCount(xy, active!, 3) : 0;
+    const tipTitle = [p?.label || (colorField ? p?.series : ''), more ? t.morePoints(more) : ''].filter(Boolean).join(' · ');
     const tip = p
       ? {
           x: xy[active!].x,
           y: xy[active!].y,
-          title: p.label || (colorField ? p.series : undefined),
+          title: tipTitle || undefined,
           rows: [
             { name: xm.name, color: colorOf(p.series), value: fx(p.x) },
             { name: ym.name, color: colorOf(p.series), value: fy(p.y) },
@@ -189,6 +216,10 @@ export default function Scatter<T extends object = Record<string, unknown>>(prop
             xText={xText}
             yText={yText}
             every={every}
+            xTitle={axisTitle ? xm.name : undefined}
+            yTitle={axisTitle ? ym.name : undefined}
+            width={width}
+            height={height}
           />
           {quadrant && (
             <g aria-hidden="true" className="stroke-ink/40 dark:stroke-ink-dark/40" strokeDasharray="4 4" strokeWidth={1}>
@@ -203,13 +234,13 @@ export default function Scatter<T extends object = Record<string, unknown>>(prop
               const c = colorOf(q.series);
               const on = i === active;
               return (
-                <circle
+                <path
                   key={q.row}
-                  cx={xy[i].x}
-                  cy={xy[i].y}
-                  r={radius(q) + (on ? 2 : 0)}
+                  d={markerPath(shapeOf(q.series), xy[i].x, xy[i].y, radius(q) + (on ? 2 : 0))}
+                  data-shape={shapeOf(q.series)}
+                  data-r={radius(q) + (on ? 2 : 0)}
                   style={{ fill: c, stroke: on ? undefined : c }}
-                  fillOpacity={sizeField ? 0.55 : 0.8}
+                  fillOpacity={sizeField ? 0.5 : 0.6}
                   strokeWidth={on ? 2 : 1}
                   className={on ? 'stroke-surface dark:stroke-surface-dark' : undefined}
                 />
@@ -276,6 +307,10 @@ function ChartAxesXY({
   xText,
   yText,
   every,
+  xTitle,
+  yTitle,
+  width,
+  height,
 }: {
   xTicks: number[];
   yTicks: number[];
@@ -288,6 +323,10 @@ function ChartAxesXY({
   xText: (v: number) => string;
   yText: (v: number) => string;
   every: number;
+  xTitle?: string;
+  yTitle?: string;
+  width: number;
+  height: number;
 }) {
   const slot = useContext(ChartParts);
   const grid = 'stroke-line dark:stroke-line-dark';
@@ -312,6 +351,16 @@ function ChartAxesXY({
           )}
         </g>
       ))}
+      {yTitle && (
+        <text x={0} y={12} data-axis-title="y" className="fill-ink/75 font-medium dark:fill-ink-dark/75">
+          {yTitle}
+        </text>
+      )}
+      {xTitle && (
+        <text x={Math.min(width - 4, Math.max(4, left + plotW / 2))} y={height - 6} textAnchor="middle" data-axis-title="x" className="fill-ink/75 font-medium dark:fill-ink-dark/75">
+          {xTitle}
+        </text>
+      )}
     </g>
   );
 }

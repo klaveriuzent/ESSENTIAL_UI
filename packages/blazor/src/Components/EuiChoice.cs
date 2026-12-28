@@ -14,6 +14,12 @@ public sealed record ChoiceOption(string Value, string Label)
     /// <summary>Cannot be chosen.</summary>
     public bool Disabled { get; init; }
 
+    /// <summary>Short text under the label (read with the option).</summary>
+    public string? Description { get; init; }
+
+    /// <summary>Why the option is disabled: shown under the label while it is disabled.</summary>
+    public string? DisabledReason { get; init; }
+
     /// <summary>The options as the JSON the elements read.</summary>
     internal static JsonArray ToJson(IEnumerable<ChoiceOption> options)
     {
@@ -22,6 +28,8 @@ public sealed record ChoiceOption(string Value, string Label)
         {
             var node = new JsonObject { ["label"] = o.Label, ["value"] = o.Value };
             if (o.Disabled) node["disabled"] = true;
+            if (!string.IsNullOrEmpty(o.Description)) node["description"] = o.Description;
+            if (!string.IsNullOrEmpty(o.DisabledReason)) node["disabledReason"] = o.DisabledReason;
             list.Add((JsonNode)node);
         }
         return list;
@@ -139,6 +147,12 @@ public sealed class EuiCheckbox : EuiCheckedBase
     /// <summary>Validation status.</summary>
     [Parameter] public FieldStatus? Status { get; set; }
 
+    /// <summary>Short text under the label, linked with <c>aria-describedby</c>.</summary>
+    [Parameter] public string? Description { get; set; }
+
+    /// <summary>Why the checkbox is disabled: shown under the label while it is disabled.</summary>
+    [Parameter] public string? DisabledReason { get; set; }
+
     /// <inheritdoc />
     protected override void AddAttributes(EuiAttributes a)
     {
@@ -146,6 +160,8 @@ public sealed class EuiCheckbox : EuiCheckedBase
         a.Add("indeterminate", Indeterminate);
         a.Add("required", Required);
         a.Add("status", Validation.Invalid ? FieldStatus.Error : Status);
+        a.Add("description", Description);
+        a.Add("disabled-reason", DisabledReason);
     }
 }
 
@@ -155,11 +171,23 @@ public abstract class EuiRadioBase : EuiCheckedBase
     /// <summary>Required (native validation).</summary>
     [Parameter] public bool Required { get; set; }
 
+    /// <summary>Validation status (inside a group it follows the group).</summary>
+    [Parameter] public FieldStatus? Status { get; set; }
+
+    /// <summary>Short text under the label, linked with <c>aria-describedby</c> (button look: a tooltip).</summary>
+    [Parameter] public string? Description { get; set; }
+
+    /// <summary>Why the radio is disabled: shown under the label while it is disabled (button look: a tooltip).</summary>
+    [Parameter] public string? DisabledReason { get; set; }
+
     /// <inheritdoc />
     protected override void AddAttributes(EuiAttributes a)
     {
         AddCheckedAttributes(a);
         a.Add("required", Required);
+        a.Add("status", Validation.Invalid ? FieldStatus.Error : Status);
+        a.Add("description", Description);
+        a.Add("disabled-reason", DisabledReason);
     }
 }
 
@@ -205,8 +233,11 @@ public sealed class EuiSwitch : EuiCheckedBase
     /// <summary>Size. Default: <see cref="SwitchSize.Default"/>.</summary>
     [Parameter] public SwitchSize? Size { get; set; }
 
-    /// <summary>Shows a spinner; not clickable.</summary>
+    /// <summary>Shows a spinner; the switch keeps focus but does not change (aria-disabled).</summary>
     [Parameter] public bool Loading { get; set; }
+
+    /// <summary>With <c>Disabled</c>: why. The switch stays focusable (aria-disabled) and screen readers read the reason.</summary>
+    [Parameter] public string? DisabledReason { get; set; }
 
     /// <summary>Text inside when on (segmented: the right label).</summary>
     [Parameter] public string? CheckedChildren { get; set; }
@@ -232,6 +263,7 @@ public sealed class EuiSwitch : EuiCheckedBase
         AddCheckedAttributes(a);
         a.Add("size", Size);
         a.Add("loading", Loading);
+        a.Add("disabled-reason", DisabledReason);
         a.Add("checked-children", CheckedChildren);
         a.Add("un-checked-children", UnCheckedChildren);
         a.Add("variant", Variant);
@@ -298,8 +330,11 @@ public sealed class EuiCheckboxGroup : EuiComponentBase, IDisposable
     /// <summary>Id of the element that names the group.</summary>
     [Parameter] public string? AriaLabelledBy { get; set; }
 
-    /// <summary>Validation status: <see cref="FieldStatus.Error"/> marks every checkbox invalid. Inside an <c>EditForm</c> a field with validation messages shows it.</summary>
+    /// <summary>Validation status: <see cref="FieldStatus.Error"/> marks the group and every checkbox invalid. Inside an <c>EditForm</c> a field with validation messages shows it.</summary>
     [Parameter] public FieldStatus? Status { get; set; }
+
+    /// <summary>Ids of the elements that describe the group (e.g. its error text).</summary>
+    [Parameter] public string? AriaDescribedBy { get; set; }
 
     /// <inheritdoc />
     protected override IEnumerable<string> OwnEvents => ["euichange"];
@@ -324,6 +359,7 @@ public sealed class EuiCheckboxGroup : EuiComponentBase, IDisposable
         a.Add("status", _validation.Invalid ? FieldStatus.Error : Status);
         a.Add("aria-label", AriaLabel);
         a.Add("aria-labelledby", AriaLabelledBy);
+        a.Add("aria-describedby", AriaDescribedBy);
         if (ValueChanged.HasDelegate) AddHandler(a, "euichange", HandleChange);
     }
 
@@ -392,6 +428,12 @@ public sealed class EuiRadioGroup : EuiComponentBase, IDisposable
     /// <summary>Id of the element that names the group.</summary>
     [Parameter] public string? AriaLabelledBy { get; set; }
 
+    /// <summary>Ids of the elements that describe the group (e.g. its error text).</summary>
+    [Parameter] public string? AriaDescribedBy { get; set; }
+
+    /// <summary>Validation status: <see cref="FieldStatus.Error"/> marks the group and every radio invalid. Inside an <c>EditForm</c> a field with validation messages shows it.</summary>
+    [Parameter] public FieldStatus? Status { get; set; }
+
     /// <inheritdoc />
     protected override IEnumerable<string> OwnEvents => ["euichange"];
 
@@ -416,8 +458,10 @@ public sealed class EuiRadioGroup : EuiComponentBase, IDisposable
         a.Add("size", Size);
         a.Add("disabled", Disabled);
         a.Add("name", Name);
+        a.Add("status", _validation.Invalid ? FieldStatus.Error : Status);
         a.Add("aria-label", AriaLabel);
         a.Add("aria-labelledby", AriaLabelledBy);
+        a.Add("aria-describedby", AriaDescribedBy);
         if (ValueChanged.HasDelegate) AddHandler(a, "euichange", HandleChange);
     }
 

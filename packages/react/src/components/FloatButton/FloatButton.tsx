@@ -5,7 +5,8 @@ import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useEscapeLayer } from '../../lib/overlay.ts';
 import Badge from '../Badge/Badge.tsx';
 import Tooltip from '../Tooltip/Tooltip.tsx';
-import { GROUP_DIRECTION, GROUP_HIDDEN_SHIFT, scrollAt } from '@klaveriuzent/essential-ui-core/FloatButton/floatButtonUtils.js';
+import { GROUP_DIRECTION, GROUP_HIDDEN_SHIFT, floatButtonColors, floatButtonName, scrollAt, warnFloatButtonName } from '@klaveriuzent/essential-ui-core/FloatButton/floatButtonUtils.js';
+import { safeUrl } from '@klaveriuzent/essential-ui-core/url.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -40,7 +41,10 @@ export interface FloatButtonProps extends FloatButtonElementAttributes, PartProp
   icon?: ReactNode;
   /** Small text under the icon (best with shape="square") */
   description?: ReactNode;
-  /** Hint on hover */
+  /**
+   * Hint on hover. Text here (or in description, or aria-label) is also the button's name for screen
+   * readers; without any of them a warning shows in development.
+   */
   tooltip?: ReactNode;
   /** Look. @default 'default' */
   type?: FloatButtonType;
@@ -56,8 +60,10 @@ export interface FloatButtonProps extends FloatButtonElementAttributes, PartProp
   onClick?: (e: MouseEvent<HTMLButtonElement | HTMLAnchorElement>) => void;
   /** fixed: pinned to the window; absolute: inside a relative parent. Place it with style (right / bottom / left / top). @default 'fixed' (right 24, bottom 48) */
   position?: FloatButtonPosition;
-  /** Background: a theme color name or any CSS color (white icon) */
+  /** Background: a theme color name or any CSS color; the icon turns dark on light colors (info, warning, light hex) */
   color?: FloatButtonThemeColor | (string & {});
+  /** Texts: newTab (added to the name of a link with target="_blank") */
+  locale?: ComponentLocaleProp<'FloatButton'>;
 }
 
 export interface FloatButtonGroupProps extends Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'style' | 'children'>, PartProps<FloatButtonGroupPart> {
@@ -85,7 +91,7 @@ export interface FloatButtonGroupProps extends Omit<HTMLAttributes<HTMLDivElemen
   badge?: Omit<BadgeProps, 'children'>;
   /** Same as FloatButton; style places the group. @default 'fixed' */
   position?: FloatButtonPosition;
-  /** Texts: open, close */
+  /** Texts: open, close, newTab */
   locale?: ComponentLocaleProp<'FloatButton'>;
   /** The FloatButtons of the group */
   children?: ReactNode;
@@ -98,7 +104,7 @@ export interface FloatButtonBackTopProps extends Omit<FloatButtonProps, 'target'
   target?: () => HTMLElement;
   /** Smooth scroll time (ms); instant when the user prefers reduced motion. @default 450 */
   duration?: number;
-  /** Texts: backTop */
+  /** Texts: backTop, newTab */
   locale?: ComponentLocaleProp<'FloatButton'>;
 }
 
@@ -119,14 +125,11 @@ const DEFAULT_LOCALE = {
   backTop: 'Back to top',
   open: 'Open actions',
   close: 'Close actions',
+  newTab: '(opens in a new tab)',
 };
 
 /** Set by FloatButton.Group: its buttons are not positioned on their own and share shape / type. */
 const GroupContext = createContext<GroupValue | null>(null);
-
-const THEME: string[] = ['primary', 'secondary', 'success', 'info', 'warning', 'danger'];
-/** A theme color name or any CSS color. */
-const colorVar = (c: string) => (THEME.includes(c) ? `var(--color-${c})` : c);
 
 const prefersReducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -152,7 +155,8 @@ const positionStyle = (style: CSSProperties = {}): CSSProperties => ({
  * @param {string} href / target            renders a link
  * @param {'fixed'|'absolute'} position     fixed to the window (default) or absolute in a positioned
  *                                          parent; move it with style (right / bottom)
- * @param {string} color                    background: a theme color name or any CSS color (white icon)
+ * @param {string} color                    background: a theme color name or any CSS color (white icon, dark on
+ *                                          info / warning / light hex colors)
  * @param {object} classNames / styles      class / style per part: root (the button), icon, description, badge
  *                                          (parts carry data-slot="float-button-<part>"; the badge keeps its own)
  *                                          style places the standalone button (right / bottom); in a group it styles the button
@@ -176,9 +180,11 @@ export default function FloatButton(props: FloatButtonProps) {
   classNames,
   styles,
   'aria-label': ariaLabel,
+  locale: localeProp,
   ...rest
   } = useComponentProps('FloatButton', props);
   const { FileText } = useIcons(ICONS);
+  const locale = useComponentLocale('FloatButton', DEFAULT_LOCALE, localeProp);
   const group = useContext(GroupContext);
   // standalone: style places the fixed wrapper; in a group it goes on the button itself
   const slot = slots('float-button', { className, style: group ? style : undefined, classNames, styles });
@@ -186,18 +192,25 @@ export default function FloatButton(props: FloatButtonProps) {
   const type = typeProp ?? group?.type ?? 'default';
   const square = shape === 'square';
   const joined = group?.joined;
-  const label = ariaLabel ?? (typeof tooltip === 'string' ? tooltip : typeof description === 'string' ? description : undefined);
+  const newTab = !!href && target === '_blank';
+  const label = floatButtonName({ ariaLabel, tooltip, description, newTab, newTabText: locale.newTab });
+  const named = !!label || !!rest['aria-labelledby'];
+  // no name: screen readers would say only "button" (told once, in development)
+  useEffect(() => {
+    if (!named) warnFloatButtonName();
+  }, [named]);
+  const colors = color ? floatButtonColors(color) : undefined;
   const iconNode = icon ?? (description && square ? null : <FileText />);
 
   const root = slot(
     'root',
     cx(
     'relative flex cursor-pointer flex-col items-center justify-center gap-0.5 transition-[background-color,box-shadow,color] outline-none select-none',
-    'focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface dark:focus-visible:ring-offset-surface-dark',
+    'focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface dark:focus-visible:ring-primary-light dark:focus-visible:ring-offset-surface-dark',
     '[&_svg]:size-[18px] [&_svg]:shrink-0',
     square ? 'min-h-10 w-10 rounded-lg px-1 py-1.5' : 'size-10 rounded-full',
     color
-      ? 'text-white hover:brightness-110'
+      ? 'hover:brightness-110'
       : type === 'primary'
       ? 'bg-primary text-white hover:bg-primary/90'
       : 'bg-surface text-ink/80 hover:bg-page hover:text-ink dark:bg-surface-dark dark:text-ink-dark/85 dark:hover:bg-white/10 dark:hover:text-ink-dark',
@@ -207,18 +220,19 @@ export default function FloatButton(props: FloatButtonProps) {
         ? 'shadow-lg shadow-primary/30'
         : 'shadow-lg ring-1 ring-black/5 dark:ring-white/10'
     ),
-    color ? { background: colorVar(color) } : undefined
+    colors
   );
 
   const content = (
     <>
       {iconNode && <span {...slot('icon', 'flex shrink-0')}>{iconNode}</span>}
-      {description && <span {...slot('description', cx('max-w-full truncate leading-tight', square ? 'text-[10px]' : 'text-[9px]'))}>{description}</span>}
+      {/* 12px at least and never cut off: a longer text wraps (the square button grows taller) */}
+      {description && <span {...slot('description', 'max-w-full text-center text-xs leading-tight break-words [overflow-wrap:anywhere]')}>{description}</span>}
     </>
   );
 
   let node = href ? (
-    <a href={href} target={target} rel={target === '_blank' ? 'noreferrer' : undefined} aria-label={label} onClick={onClick} {...root} {...(rest as AnchorHTMLAttributes<HTMLAnchorElement>)}>
+    <a href={safeUrl(href)} target={target} rel={target === '_blank' ? 'noopener noreferrer' : undefined} aria-label={label} onClick={onClick} {...root} {...(rest as AnchorHTMLAttributes<HTMLAnchorElement>)}>
       {content}
     </a>
   ) : (
@@ -231,7 +245,9 @@ export default function FloatButton(props: FloatButtonProps) {
   // is its own stacking layer, and a later button would otherwise paint over the overhang); it cannot
   // rise above anything outside, since every FloatButton / Group is a layer of its own (z-[99])
   if (badge) node = <Badge {...badge} className={cx('z-[1]', badge.className, slot.cls('badge'))} style={slot.sty('badge', badge.style)}>{node}</Badge>;
-  if (tooltip) {
+  // an empty tooltip ('') keeps the wrapper without a hint, so the button is not remounted (and keeps focus)
+  // when its hint comes and goes
+  if (tooltip !== undefined && tooltip !== null && tooltip !== false) {
     node = (
       <Tooltip title={tooltip} placement={group?.tooltipPlacement ?? 'left'}>
         {node}
@@ -293,16 +309,22 @@ function Group(props: FloatButtonGroupProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // when hover (or focus) last opened the list: a click that follows at once keeps it open
+  const hoverOpenAt = useRef(0);
   const set = (v: boolean) => {
     if (openProp === undefined) setInner(v);
     if (v !== open) onOpenChange?.(v);
   };
+  const openByHover = () => {
+    if (!open) hoverOpenAt.current = Date.now();
+    set(true);
+  };
 
   useEscapeLayer(!!trigger && open, () => set(false));
 
-  // a click outside closes a click-triggered group
+  // a click (or tap) outside closes an open group; a hover group opened by a tap needs it too
   useEffect(() => {
-    if (trigger !== 'click' || !open) return undefined;
+    if (!trigger || !open) return undefined;
     const onDown = (e: PointerEvent) => {
       if (!rootRef.current?.contains(e.target as Node | null)) set(false);
     };
@@ -349,24 +371,36 @@ function Group(props: FloatButtonGroupProps) {
       {...rest}
       ref={rootRef}
       {...slot('root', cx(positionClass(position), 'flex items-center gap-3', GROUP_DIRECTION[placement] ?? GROUP_DIRECTION.top), positionStyle(style))}
+      // hover follows the mouse (and pen) only: on a touch screen the pointer "leaves" right after a tap,
+      // which would close the group at once, so there a tap on the main button opens and closes it
       onPointerEnter={
         hover
-          ? () => {
+          ? (e) => {
+              if (e.pointerType === 'touch') return;
               clearTimeout(leaveTimer.current);
-              set(true);
+              openByHover();
             }
           : undefined
       }
-      onPointerLeave={hover ? () => (leaveTimer.current = setTimeout(() => set(false), 150)) : undefined}
-      onFocus={hover ? () => set(true) : undefined}
+      onPointerLeave={
+        hover
+          ? (e) => {
+              if (e.pointerType === 'touch') return;
+              clearTimeout(leaveTimer.current);
+              leaveTimer.current = setTimeout(() => set(false), 150);
+            }
+          : undefined
+      }
+      onFocus={hover ? openByHover : undefined}
       onBlur={hover ? (e) => !e.currentTarget.contains(e.relatedTarget) && set(false) : undefined}
     >
       <GroupContext.Provider value={{ shape, type: 'default', joined: false, tooltipPlacement }}>
         <FloatButton
           icon={open ? (closeIcon ?? <X />) : (icon ?? <Plus />)}
           description={description}
-          tooltip={open ? undefined : tooltip}
-          badge={open ? undefined : badge}
+          // open: no hint and no badge, but the same wrappers, so the main button keeps focus
+          tooltip={open && tooltip !== undefined ? '' : tooltip}
+          badge={open && badge ? { ...badge, count: 0, dot: false, showZero: false } : badge}
           type={type}
           className={slot.cls('trigger')}
           style={slot.sty('trigger')}
@@ -375,7 +409,13 @@ function Group(props: FloatButtonGroupProps) {
           aria-label={ariaLabel ?? (typeof tooltip === 'string' ? tooltip : open ? locale.close : locale.open)}
           aria-expanded={open}
           aria-controls={menuId}
-          onClick={() => set(hover ? true : !open)}
+          // a click opens and closes the list, with either trigger
+          onClick={() => {
+            clearTimeout(leaveTimer.current);
+            // the click right after hover / focus opened it (moving onto it, or a tap) is not a second toggle
+            if (hover && open && Date.now() - hoverOpenAt.current < 600) return;
+            set(!open);
+          }}
         />
       </GroupContext.Provider>
       <div
@@ -428,6 +468,16 @@ function BackTop(props: FloatButtonBackTopProps) {
 
   const toTop = (e: MouseEvent<HTMLButtonElement | HTMLAnchorElement>) => {
     const el: HTMLElement | Window = target?.() ?? window;
+    // the button hides (inert) once at the top, so focus would drop to <body>: when it had focus, it
+    // moves to the start of the content instead (the scrolled element, or <main>)
+    const active = document.activeElement;
+    if (active && e.currentTarget.contains(active)) {
+      const to = el === window ? document.querySelector<HTMLElement>('main, [role="main"]') : (el as HTMLElement);
+      if (to) {
+        if (to.tabIndex < 0 && !to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
+        to.focus({ preventScroll: true });
+      }
+    }
     const from = el === window ? window.scrollY : (el as HTMLElement).scrollTop;
     const scrollTo = (y: number) => (el === window ? window.scrollTo(0, y) : ((el as HTMLElement).scrollTop = y));
     cancelAnimationFrame(frame.current);

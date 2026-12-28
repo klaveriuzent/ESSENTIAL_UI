@@ -12,15 +12,19 @@
  * a function (dot, { index, status, title, description }) -> Node), type ('bar': each step a segment of
  * one progress bar with a "Step N" caption, the default when horizontal; 'numbered' (or 'default'):
  * circles joined by lines, the default when vertical, narrow or with dots), step-label (the bar caption:
- * a text where {n} is the number, or as a property a function n -> string | Node; default "Step {n}"),
- * initial (number of the first step - 1), responsive (default true: vertical below 532px wide), percent
- * (0-100: progress of the current step, a ring around its circle or the bar's fill), clickable.
+ * a text where {n} is the number, or as a property a function n -> string | Node; default the locale's
+ * stepLabel, "Step {n}"), initial (number of the first step - 1), responsive (default true: vertical below
+ * 532px wide), percent (0-100: progress of the current step, a ring around its circle or the bar's fill),
+ * clickable, locale (JSON: { stepLabel ("Langkah {n}"), finish, process, wait, error }: the bar caption
+ * and the status words read after each title by screen readers).
  *
  * Events: change { current }: a step was clicked (clickable steps only; not the current or disabled
  * ones). Cancelable: when no listener cancels it the element moves there itself; frameworks that bind
  * `current` cancel it and set `current`. A new `current` (attribute or property) moves it there.
  * Keyboard: clickable steps are buttons (Tab, Enter, Space); the arrow keys, Home and End move between them.
- * The current step has aria-current="step".
+ * A disabled step is a disabled button. The current step has aria-current="step". Each step's status is
+ * also in words (screen readers); a failed step differs from a finished one without color too (a cross in
+ * the bar caption, a diamond dot).
  *
  * Parts (data-slot="steps-<part>", classNames / styles keys): root, item, icon, title, subtitle,
  * description, connector, bar, bar-fill, label, progress.
@@ -54,6 +58,7 @@ import {
 import type { StepMoveTiming, StepStatus } from '@klaveriuzent/essential-ui-core/recipes/steps.js';
 import { Check, X } from '@klaveriuzent/essential-ui-core/icons.js';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
+import stepsTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Steps.js';
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, setStyle, svgIcon } from './dom.ts';
@@ -87,6 +92,17 @@ export interface StepsDotInfo {
   description: string | Node | undefined;
 }
 
+/** The Steps texts (locale prop). */
+export interface StepsLocale {
+  /** the bar caption: a text where {n} is the number, or (from JavaScript) a function */
+  stepLabel?: string | ((n: number) => string);
+  /** status words read after each title */
+  finish?: string;
+  process?: string;
+  wait?: string;
+  error?: string;
+}
+
 /** detail of the change event */
 export interface StepsChangeDetail {
   current: number;
@@ -98,6 +114,7 @@ const KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
 export class EuiSteps extends EuiElement {
   static override part = 'steps';
   static override preset = 'Steps';
+  static override defaultTexts = { Steps: stepsTexts };
   static override events = {
     change: "import('./steps.js').StepsChangeDetail",
   } satisfies EventDefs;
@@ -115,6 +132,7 @@ export class EuiSteps extends EuiElement {
     responsive: { type: 'boolean', default: true },
     percent: { type: 'number' },
     clickable: { type: 'boolean', default: false },
+    locale: { type: 'json', tsType: "import('./steps.js').StepsLocale" },
   } satisfies PropDefs;
 
   // Props (accessors made by define(); see button.ts)
@@ -131,6 +149,7 @@ export class EuiSteps extends EuiElement {
   declare responsive: boolean;
   declare percent: number | undefined;
   declare clickable: boolean;
+  declare locale: StepsLocale | undefined;
 
   // Internal state
   declare _root: HTMLDivElement | undefined;
@@ -184,6 +203,8 @@ export class EuiSteps extends EuiElement {
     const initial = Number(p.initial) || 0;
     const percent = typeof p.percent === 'number' && Number.isFinite(p.percent) ? Math.min(100, Math.max(0, p.percent)) : undefined;
     const statusOf = (i: number) => stepStatusOf(items[i]?.status, i, current, status);
+    const t = this.texts('Steps', p.locale as Record<string, unknown> | undefined) as Record<string, unknown>;
+    const stepLabel = p.stepLabel !== undefined && p.stepLabel !== '' ? p.stepLabel : (t.stepLabel as EuiSteps['stepLabel']);
     // focus stays on the step it was on when the steps are drawn again
     const focused = root.contains(document.activeElement) ? [...root.children].findIndex((c) => c.contains(document.activeElement)) : -1;
 
@@ -192,9 +213,12 @@ export class EuiSteps extends EuiElement {
       const st = statusOf(i);
       const last = i === items.length - 1;
       const clickable = !!p.clickable && !item.disabled && i !== current;
+      // a disabled step of clickable steps is a disabled button; the current one and plain steps are boxes
       const action = clickable
         ? h('button', { attrs: { type: 'button' }, on: { click: () => this._go(i) } })
-        : h('div', { attrs: { 'aria-disabled': item.disabled ? 'true' : null } });
+        : p.clickable && item.disabled
+          ? h('button', { attrs: { type: 'button', disabled: true } })
+          : h('div');
       action.className = stepActionClass({ clickable, disabled: !!item.disabled, bar: type === 'bar' });
       const ring = i === current && percent !== undefined ? percent : undefined;
 
@@ -215,6 +239,7 @@ export class EuiSteps extends EuiElement {
         return el;
       };
       const srPercent = ring !== undefined ? h('span', { className: 'sr-only', text: `${ring}%` }) : null;
+      const srStatus = h('span', { className: STEPS_PARTS.status, text: String(t[st] ?? st) });
 
       if (type === 'bar') {
         const track = h('span');
@@ -224,9 +249,9 @@ export class EuiSteps extends EuiElement {
         if (ring !== undefined && st === 'process') fillPart.style = { ...fillPart.style, width: `${ring}%` };
         this.applyPart(fill, fillPart);
         track.append(fill);
-        const label = h('span', {}, [this._label(p.stepLabel, i + 1 + initial)]);
+        const label = h('span', {}, [st === 'error' ? svgIcon(X, { className: STEPS_PARTS.barErrorIcon }) : null, this._label(stepLabel, i + 1 + initial)]);
         this.applyPart(label, part('label', stepBarLabelClass(st)));
-        action.replaceChildren(...[track, label, title(stepBarTitleClass(st, small), false), description(false), srPercent].filter((n): n is HTMLSpanElement => !!n));
+        action.replaceChildren(...[track, label, title(stepBarTitleClass(st, small), false), srStatus, description(false), srPercent].filter((n): n is HTMLSpanElement => !!n));
       } else {
         const icon = h('span', {}, [this._mark(item, i, st, small, dot, initial, ring)]);
         this.applyPart(icon, part('icon', cx(stepIconBoxClass(small), ring !== undefined && 'relative')));
@@ -241,18 +266,18 @@ export class EuiSteps extends EuiElement {
         if (vertical) {
           body = h('span', { className: STEPS_PARTS.verticalBody }, [
             h('span', { className: STEPS_PARTS.verticalRail }, [icon, !last && connector('vertical', done)]),
-            h('span', { className: stepVerticalTextClass(last) }, [title(stepTitleClass(st, small)), description(false), srPercent]),
+            h('span', { className: stepVerticalTextClass(last) }, [title(stepTitleClass(st, small)), srStatus, description(false), srPercent]),
           ]);
         } else if (below) {
           body = h('span', { className: STEPS_PARTS.belowBody }, [
             h('span', { className: STEPS_PARTS.belowRail }, [i > 0 && connector('before', statusOf(i - 1) === 'finish'), icon, !last && connector('after', done)]),
-            h('span', { className: STEPS_PARTS.belowText }, [title(stepTitleClass(st, small)), description(true), srPercent]),
+            h('span', { className: STEPS_PARTS.belowText }, [title(stepTitleClass(st, small)), srStatus, description(true), srPercent]),
           ]);
         } else {
           body = h('span', { className: STEPS_PARTS.rowBody }, [
             icon,
             h('span', { className: STEPS_PARTS.rowText }, [
-              h('span', { className: STEPS_PARTS.rowTitleLine }, [h('span', { className: STEPS_PARTS.rowTitle }, [title(stepTitleClass(st, small))]), !last && connector('row', done)]),
+              h('span', { className: STEPS_PARTS.rowTitleLine }, [h('span', { className: STEPS_PARTS.rowTitle }, [title(stepTitleClass(st, small)), srStatus]), !last && connector('row', done)]),
               description(false),
               srPercent,
             ]),
@@ -273,7 +298,7 @@ export class EuiSteps extends EuiElement {
     root.replaceChildren(...kids);
     playSteps(before, kids, (i) => stepMoveTiming(from, current, i));
     if (focused >= 0 && kids[focused]) {
-      const target = kids[focused].querySelector('button') ?? kids[focused];
+      const target = kids[focused].querySelector('button:not(:disabled)') ?? kids[focused];
       if (target === kids[focused]) setAttrs(target, { tabindex: '-1' });
       (target as HTMLElement).focus();
     }
@@ -316,7 +341,7 @@ export class EuiSteps extends EuiElement {
   /** Arrow keys, Home and End move between the clickable steps. */
   _key(e: KeyboardEvent): void {
     if (!KEYS.includes(e.key) || !this._root) return;
-    const buttons = [...this._root.querySelectorAll<HTMLButtonElement>(':scope > [role="listitem"] > button')];
+    const buttons = [...this._root.querySelectorAll<HTMLButtonElement>(':scope > [role="listitem"] > button:not(:disabled)')];
     if (!buttons.length) return;
     const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (at < 0 && e.key !== 'Home' && e.key !== 'End') return;

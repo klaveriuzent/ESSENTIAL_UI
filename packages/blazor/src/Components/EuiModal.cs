@@ -91,6 +91,12 @@ public sealed class EuiModal : EuiComponentBase
     /// <summary>Esc cancels (default true).</summary>
     [Parameter] public bool? Keyboard { get; set; }
 
+    /// <summary>
+    /// The content holds unsaved changes (e.g. an edited form): a click on the mask does nothing, and
+    /// Cancel, × and Esc first ask "Discard changes?"; <see cref="OnCancel"/> runs only when the user discards.
+    /// </summary>
+    [Parameter] public bool Dirty { get; set; }
+
     /// <summary>Takes the content out of the page while closed.</summary>
     [Parameter] public bool DestroyOnHidden { get; set; }
 
@@ -168,6 +174,7 @@ public sealed class EuiModal : EuiComponentBase
         a.AddState("mask", Mask);
         a.AddState("mask-closable", MaskClosable);
         a.AddState("keyboard", Keyboard);
+        a.Add("dirty", Dirty);
         a.Add("destroy-on-hidden", DestroyOnHidden);
         a.AddJson("ok-button-props", OkButtonProps?.ToJson());
         a.AddJson("cancel-button-props", CancelButtonProps?.ToJson());

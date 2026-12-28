@@ -7,13 +7,13 @@
  * Two versions of the same view on top of each other (a map, aerial photo or video before and after),
  * with a divider to slide between them. Both layers keep the same size and position.
  * Props: value (controlled, percent 0-100), default-value (default 50), layout (horizontal | vertical),
- * trigger (drag | hover), step (arrow keys, default 1), handle (round handle with arrows; default off = only the line), before-label, after-label, height (JSON: number =
+ * trigger (drag: drag the line, or tap / click the area to move it there | hover), step (arrow keys, default 1), handle (round handle with arrows; default off = only the line), before-label, after-label, height (JSON: number =
  * px, or a CSS length), locale.
  * Slots: before, after. Parts: root, before, after, divider, handle, label (data-slot="compare", ...).
  * Events: change ({ value }).
  */
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '@klaveriuzent/essential-ui-core/icons.js';
-import { compareClip, compareKey, comparePercent, pointerPercent } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
+import { compareClip, compareIsTap, compareKey, compareName, comparePercent, compareTapIgnored, compareValueText, pointerPercent } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
 import type { CompareLayout } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
 import { COMPARE_AFTER, COMPARE_BEFORE, COMPARE_ROOT, compareDividerClass, compareHandleClass, compareLabelClass, compareLabelHidden, compareMotion } from '@klaveriuzent/essential-ui-core/recipes/compare.js';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
@@ -69,6 +69,8 @@ export class EuiCompare extends EuiElement {
   declare _handle: HTMLDivElement;
   declare _current: number | undefined;
   declare _dragging: boolean;
+  /** where a press on the area started: released close by, it is a tap that moves the divider there */
+  declare _press: { id: number; x: number; y: number } | null;
   /** what the handle's icons were drawn for: the layout, or 'none' */
   declare _icons: string | undefined;
 
@@ -98,7 +100,23 @@ export class EuiCompare extends EuiElement {
   override render(p: ElementProps<typeof EuiCompare>): void {
     if (!this._root) {
       this._dragging = false;
-      this._root = h('div', { on: { pointermove: (e) => this.prop('trigger') === 'hover' && this._fromPointer(e as PointerEvent) } });
+      this._press = null;
+      this._root = h('div', {
+        on: {
+          pointermove: (e) => this.prop('trigger') === 'hover' && this._fromPointer(e as PointerEvent),
+          pointerdown: (ev) => {
+            const e = ev as PointerEvent;
+            this._press = e.button === 0 && !compareTapIgnored(e.target, this._root ?? null) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+          },
+          pointerup: (ev) => {
+            const e = ev as PointerEvent;
+            const p = this._press;
+            this._press = null;
+            if (p && p.id === e.pointerId && compareIsTap(p.x, p.y, e.clientX, e.clientY)) this._fromPointer(e);
+          },
+          pointercancel: () => (this._press = null),
+        },
+      });
       this._after = this.mark(h('div'));
       this._before = this.mark(h('div'));
       this._labelBefore = this.mark(h('span', { attrs: { 'aria-hidden': 'true' } }));
@@ -125,7 +143,7 @@ export class EuiCompare extends EuiElement {
             pointercancel: stop,
             keydown: (ev) => {
               const e = ev as KeyboardEvent;
-              const next = compareKey(e.key, this._value, Number(this.prop('step')) || 1);
+              const next = compareKey(e.key, this._value, Number(this.prop('step')) || 1, this._layout);
               if (next === null) return;
               e.preventDefault();
               this._move(next);
@@ -141,7 +159,7 @@ export class EuiCompare extends EuiElement {
     const root = this._root;
     this.own(root);
     const part = this.parts(p);
-    const texts = this.texts('Compare', p.locale) as { label: string };
+    const texts = this.texts('Compare', p.locale) as { label: string; before?: string; after?: string };
     const layout = this._layout;
     const vertical = layout === 'vertical';
     const value = this._value;
@@ -156,10 +174,10 @@ export class EuiCompare extends EuiElement {
     this.applyPart(this._divider, part('divider', cx(compareDividerClass(layout), motion), vertical ? { top: pos } : { left: pos }));
     this.applyPart(this._handle, part('handle', compareHandleClass(layout, this._dragging, !!p.handle)));
     setAttrs(this._handle, {
-      'aria-label': texts.label,
+      'aria-label': compareName(texts.label, p.beforeLabel, p.afterLabel),
       'aria-orientation': layout,
       'aria-valuenow': String(Math.round(value)),
-      'aria-valuetext': `${Math.round(value)}%`,
+      'aria-valuetext': compareValueText(value, p.beforeLabel, p.afterLabel, texts),
     });
     const icons = p.handle ? layout : 'none';
     if (this._icons !== icons) {

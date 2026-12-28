@@ -1,22 +1,24 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CircleX, Eye, EyeOff, Loader2, Search as SearchIcon } from '../../lib/icons.tsx';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { CircleAlert, CircleX, Eye, EyeOff, Loader2, Search as SearchIcon, TriangleAlert } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { fakeEvent, innerInput, useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
-import { INPUT_PARTS, autoSizeHeight, inputAddon, inputBox, inputGroup, searchButton, textareaLook } from '@klaveriuzent/essential-ui-core/recipes/input.js';
+import { INPUT_PARTS, autoSizeHeight, inputAddon, inputBox, inputGroup, inputStatusIcon, searchButton, textareaLook } from '@klaveriuzent/essential-ui-core/recipes/input.js';
+import { COUNT_ANNOUNCE_DELAY, charCount, countNearLimit, describedBy, showStatusIcon } from '@klaveriuzent/essential-ui-core/Input/count.js';
+import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import InputOTP from '../InputOTP/InputOTP.tsx';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
-import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
+import type { ComponentLocale, ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { ComponentSize, FieldChangeEvent, FieldStatus, FieldVariant } from '../Form/context.ts';
 export type { FieldChangeEvent };
 import type { ChangeEvent, InputHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode, Ref, SyntheticEvent, TextareaHTMLAttributes } from 'react';
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { CircleX, Eye, EyeOff, Loader2, Search: SearchIcon };
+const ICONS = { CircleAlert, CircleX, Eye, EyeOff, Loader2, Search: SearchIcon, TriangleAlert };
 
 /** Parts of an Input (classNames / styles keys; data-slot="input-<part>"). */
-export type InputPart = 'root' | 'box' | 'input' | 'prefix' | 'suffix' | 'clear' | 'count' | 'addon-before' | 'addon-after';
+export type InputPart = 'root' | 'box' | 'input' | 'prefix' | 'suffix' | 'clear' | 'count' | 'status' | 'addon-before' | 'addon-after';
 
 /** What Input's onChange receives: the native event, or { target: { value, name } } from the clear button. */
 export type InputChangeEvent = ChangeEvent<HTMLInputElement> | FieldChangeEvent<string>;
@@ -63,7 +65,44 @@ export interface InputProps
   ref?: Ref<HTMLInputElement>;
 }
 
-const DEFAULT_LOCALE = { clear: 'Clear', search: 'Search', showPassword: 'Show password', hidePassword: 'Hide password' };
+const DEFAULT_LOCALE = {
+  clear: 'Clear',
+  search: 'Search',
+  searching: 'Searching…',
+  showPassword: 'Show password',
+  hidePassword: 'Hide password',
+  error: 'Error',
+  warning: 'Warning',
+  count: (n: number, max?: number) => (max ? `${n} of ${max} characters` : `${n} ${n === 1 ? 'character' : 'characters'}`),
+  remaining: (n: number) => (n <= 0 ? 'Character limit reached' : `${n} ${n === 1 ? 'character' : 'characters'} left`),
+};
+type InputTexts = ComponentLocale<'Input'>;
+
+/**
+ * Screen reader text for a character count: the characters left, announced (politely) once typing
+ * pauses near maxLength. Only changes after the first render count, so a prefilled field stays quiet.
+ * With showCount the count is near the limit; without it, only reaching the limit (maxLength cuts
+ * the typing off without a word otherwise).
+ */
+function useCountAnnouncement(text: string, count: number, maxLength: number | undefined, showCount: boolean, locale: InputTexts): string {
+  const [message, setMessage] = useState('');
+  const seen = useRef(text);
+  const remaining = useRef(locale.remaining);
+  remaining.current = locale.remaining;
+  useEffect(() => {
+    if (seen.current === text) return undefined;
+    seen.current = text;
+    const max = maxLength && maxLength > 0 ? maxLength : 0;
+    const due = max > 0 && (showCount ? countNearLimit(count, max) : count >= max);
+    if (!due) {
+      setMessage('');
+      return undefined;
+    }
+    const timer = setTimeout(() => setMessage(remaining.current(max - count)), COUNT_ANNOUNCE_DELAY);
+    return () => clearTimeout(timer);
+  }, [text, count, maxLength, showCount]);
+  return message;
+}
 
 /**
  * Text input.
@@ -102,9 +141,10 @@ export default function Input(props: InputProps) {
     style,
     classNames,
     styles,
+    'aria-describedby': ariaDescribedBy,
     ...rest // reaches the native <input>
   } = useComponentProps('Input', props);
-  const { CircleX } = useIcons(ICONS);
+  const { CircleAlert, CircleX, TriangleAlert } = useIcons(ICONS);
   const locale = useComponentLocale('Input', DEFAULT_LOCALE, localeProp);
   const preset = useFieldPreset('Input');
   const { size, disabled, status, id, variant } = useFieldProps({ size: props.size, disabled: props.disabled, status: statusProp, id: idProp, variant: props.variant, preset });
@@ -112,6 +152,14 @@ export default function Input(props: InputProps) {
   const text = value ?? '';
   const slot = slots('input', { className, style, classNames, styles });
   const hasAddon = !!(addonBefore || addonAfter);
+  const baseId = useId();
+  const countId = `${baseId}-count`;
+  const statusId = `${baseId}-status`;
+  const count = charCount(text, maxLength);
+  const announcement = useCountAnnouncement(text, count, maxLength, showCount, locale);
+  // a status set on the field itself (not a Form.Item's) with no linked message: an icon and a word
+  // for screen readers, so the status is not told by color alone
+  const statusIcon = showStatusIcon(status, statusProp == null || !!ariaDescribedBy);
 
   const change = (e: ChangeEvent<HTMLInputElement>) => {
     setValue(e.target.value);
@@ -139,24 +187,44 @@ export default function Input(props: InputProps) {
         disabled={disabled}
         maxLength={maxLength}
         aria-invalid={status === 'error' || undefined}
+        aria-describedby={describedBy(ariaDescribedBy, showCount && countId, statusIcon && statusId)}
         onChange={change}
         onKeyDown={(e) => {
           // not the Enter that confirms a word of an input method (Japanese, Chinese, ...)
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) onPressEnter?.(e);
           onKeyDown?.(e);
         }}
-        {...slot('input', innerInput)}
+        {...slot('input', cx(innerInput, type === 'search' && INPUT_PARTS.searchInput))}
         {...rest}
       />
-      {allowClear && text !== '' && !disabled && (
+      {/* no clear button on a read-only field: it would change what cannot be edited */}
+      {allowClear && text !== '' && !disabled && !rest.readOnly && (
         <button type="button" aria-label={locale.clear} onClick={clear} {...slot('clear', INPUT_PARTS.clear)}>
           {(typeof allowClear === 'object' && allowClear.clearIcon) || <CircleX />}
         </button>
       )}
       {showCount && (
-        <span {...slot('count', INPUT_PARTS.count)}>
-          {String(text).length}
+        <span {...slot('count', INPUT_PARTS.count)} aria-hidden="true">
+          {count}
           {maxLength ? ` / ${maxLength}` : ''}
+        </span>
+      )}
+      {showCount && (
+        <span id={countId} className={INPUT_PARTS.srOnly}>
+          {locale.count(count, maxLength)}
+        </span>
+      )}
+      {maxLength ? (
+        <span role="status" className={INPUT_PARTS.srOnly}>
+          {announcement}
+        </span>
+      ) : null}
+      {statusIcon && (
+        <span {...slot('status', inputStatusIcon(status))}>
+          {status === 'warning' ? <TriangleAlert aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
+          <span id={statusId} className={INPUT_PARTS.srOnly}>
+            {status === 'warning' ? locale.warning : locale.error}
+          </span>
         </span>
       )}
       {suffix && <span {...slot('suffix', INPUT_PARTS.icon)}>{suffix}</span>}
@@ -235,7 +303,7 @@ function Password(props: InputPasswordProps) {
  * Preset key: <ConfigProvider components={{ 'Input.TextArea': {...} }}>.
  */
 /** Parts of a TextArea (data-slot="textarea-<part>"). */
-export type TextAreaPart = 'root' | 'textarea' | 'count';
+export type TextAreaPart = 'root' | 'textarea' | 'count' | 'status';
 
 export interface TextAreaProps
   extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'defaultValue' | 'onChange' | 'className' | 'style' | 'disabled'>,
@@ -253,6 +321,8 @@ export interface TextAreaProps
   autoSize?: boolean | { minRows?: number; maxRows?: number };
   /** Show the character count. @default false */
   showCount?: boolean;
+  /** Texts read by screen readers (count, status) */
+  locale?: ComponentLocaleProp<'Input'>;
 }
 
 /** @deprecated The earlier name of TextAreaProps. */
@@ -276,8 +346,12 @@ function TextArea(props: TextAreaProps) {
     style,
     classNames,
     styles,
+    locale: localeProp,
+    'aria-describedby': ariaDescribedBy,
     ...rest // reaches the native <textarea>
   } = useComponentProps('Input.TextArea', props);
+  const { CircleAlert, TriangleAlert } = useIcons(ICONS);
+  const locale = useComponentLocale('Input', DEFAULT_LOCALE, localeProp);
   const preset = useFieldPreset('Input.TextArea');
   const { size, disabled, status, id, variant } = useFieldProps({ size: props.size, disabled: props.disabled, status: statusProp, id: idProp, variant: props.variant, preset });
   const [value, setValue] = useControlled(valueProp, defaultValue);
@@ -287,6 +361,12 @@ function TextArea(props: TextAreaProps) {
   const minRows = rowLimits?.minRows;
   const maxRows = rowLimits?.maxRows;
   const slot = slots('textarea', { className, style, classNames, styles });
+  const baseId = useId();
+  const countId = `${baseId}-count`;
+  const statusId = `${baseId}-status`;
+  const count = charCount(text, maxLength);
+  const announcement = useCountAnnouncement(text, count, maxLength, showCount, locale);
+  const statusIcon = showStatusIcon(status, statusProp == null || !!ariaDescribedBy);
 
   // Height = content height, capped at maxRows (then it scrolls). minRows works through rows=.
   const resize = useCallback(() => {
@@ -325,19 +405,38 @@ function TextArea(props: TextAreaProps) {
         disabled={disabled}
         maxLength={maxLength}
         aria-invalid={status === 'error' || undefined}
+        aria-describedby={describedBy(ariaDescribedBy, showCount && countId, statusIcon && statusId)}
         onChange={(e) => {
           setValue(e.target.value);
           onChange?.(e);
         }}
-        {...slot('textarea', textareaLook({ size, status, disabled, variant, autoSize: !!autoSize }))}
+        {...slot('textarea', textareaLook({ size, status, disabled, variant, autoSize: !!autoSize, statusIcon }))}
         {...rest}
       />
+      {statusIcon && (
+        <span {...slot('status', inputStatusIcon(status, true))}>
+          {status === 'warning' ? <TriangleAlert aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
+          <span id={statusId} className={INPUT_PARTS.srOnly}>
+            {status === 'warning' ? locale.warning : locale.error}
+          </span>
+        </span>
+      )}
       {showCount && (
-        <div {...slot('count', INPUT_PARTS.textareaCount)}>
-          {String(text).length}
+        <div {...slot('count', INPUT_PARTS.textareaCount)} aria-hidden="true">
+          {count}
           {maxLength ? ` / ${maxLength}` : ''}
         </div>
       )}
+      {showCount && (
+        <span id={countId} className={INPUT_PARTS.srOnly}>
+          {locale.count(count, maxLength)}
+        </span>
+      )}
+      {maxLength ? (
+        <span role="status" className={INPUT_PARTS.srOnly}>
+          {announcement}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -352,7 +451,7 @@ export interface InputSearchProps extends Omit<InputProps, 'classNames' | 'style
   onSearch?: (value: string, event: SyntheticEvent) => void;
   /** true or custom content: a primary button after the box instead of the icon. @default false */
   enterButton?: boolean | ReactNode;
-  /** Spinner on the search button. @default false */
+  /** Spinner on the search button; while it shows, Enter and the button do not search again. @default false */
   loading?: boolean;
 }
 
@@ -363,12 +462,19 @@ function Search(props: InputSearchProps) {
   const preset = useFieldPreset('Input', 'Input.Search');
   const { size, disabled, variant } = useFieldProps({ size: props.size, disabled: props.disabled, variant: props.variant, preset });
   const [value, setValue] = useControlled(inputProps.value, inputProps.defaultValue ?? '');
-  const search = (e: SyntheticEvent) => onSearch?.(value ?? '', e);
+  // a search still running is not started again (Enter held down, a double click)
+  const search = (e: SyntheticEvent) => {
+    if (!loading) onSearch?.(value ?? '', e);
+  };
   const icon = loading ? <Loader2 className={INPUT_PARTS.spinner} /> : <SearchIcon />;
+  // an icon-only button is named by the locale; one with its own content is named by that content
+  const iconLabel = loading ? locale.searching : locale.search;
   const slot = slots('input', { classNames, styles });
 
   return (
     <Input
+      type="search"
+      enterKeyHint="search"
       {...inputProps}
       locale={localeProp}
       classNames={classNames}
@@ -384,7 +490,7 @@ function Search(props: InputSearchProps) {
       onPressEnter={search}
       suffix={
         !enterButton && (
-          <button type="button" aria-label={locale.search} disabled={disabled} onClick={search} {...slot('search', INPUT_PARTS.searchIcon)}>
+          <button type="button" aria-label={iconLabel} aria-busy={loading || undefined} disabled={disabled} onClick={search} {...slot('search', INPUT_PARTS.searchIcon)}>
             {icon}
           </button>
         )
@@ -393,6 +499,8 @@ function Search(props: InputSearchProps) {
         enterButton && (
           <button
             type="button"
+            aria-label={enterButton === true ? iconLabel : undefined}
+            aria-busy={loading || undefined}
             disabled={disabled}
             onClick={search}
             {...slot('search', searchButton({ disabled, size }))}

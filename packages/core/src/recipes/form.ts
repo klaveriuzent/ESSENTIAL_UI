@@ -29,6 +29,16 @@ export const FORM_PARTS = {
   extra: 'mt-1 text-sm text-ink/65 dark:text-ink-dark/65',
   /** the question mark after the label that shows the item's tooltip */
   tooltip: 'ml-1 inline-flex size-4 cursor-help items-center align-[-2px] text-ink/45 hover:text-ink/85 dark:text-ink-dark/45 dark:hover:text-ink-dark/85',
+  /** a help line shown together with error lines: stays neutral */
+  helpLine: 'text-ink/65 dark:text-ink-dark/65',
+  /** "Fields marked * are required" at the top of the form */
+  requiredHint: 'mb-4 text-sm text-ink/65 dark:text-ink-dark/65',
+  /** the list of links in the error summary */
+  summaryList: 'mt-1 list-disc space-y-0.5 pl-5',
+  /** one link of the error summary */
+  summaryLink: 'underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current',
+  /** the notice after a reset (with Undo) */
+  notice: 'mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink/85 dark:text-ink-dark/85',
 };
 
 /** Root of a Form: inline lays the items out in a wrapping row. */

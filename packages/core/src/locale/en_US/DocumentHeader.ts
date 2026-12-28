@@ -5,4 +5,7 @@ export default {
   back: 'Back',
   more: 'More',
   actions: 'Actions',
+  confirmTitle: (action, number) => `${action}${number ? ` ${number}` : ''}?`,
+  confirmContent: 'This cannot be undone.',
+  confirmCancel: 'Go back',
 } satisfies NonNullable<LocalePack['DocumentHeader']>;

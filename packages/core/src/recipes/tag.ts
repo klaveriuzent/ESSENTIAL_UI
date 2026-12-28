@@ -59,7 +59,9 @@ const base = 'inline-flex h-[22px] max-w-full items-center text-xs leading-5 whi
 export const TAG_PARTS = {
   icon: 'inline-flex shrink-0 items-center',
   label: 'min-w-0 truncate',
-  close: '-me-0.5 flex cursor-pointer items-center opacity-60 transition-opacity hover:opacity-100',
+  // the × stays 12 px, but an invisible box around it makes the click area 24 x 24 px
+  close:
+    'relative -me-0.5 flex cursor-pointer items-center rounded-sm outline-none transition-colors after:absolute after:-inset-1.5 after:content-[""] hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-primary dark:hover:bg-white/15',
 };
 
 export interface TagLookOptions {
@@ -115,7 +117,7 @@ export function checkableTagLook({ checked = false, shape = 'default' }: { check
     base,
     shape === 'round' ? 'rounded-full' : 'rounded-sm',
     'gap-1 px-[7px]',
-    'cursor-pointer border border-transparent transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+    'cursor-pointer border border-transparent transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-surface dark:focus-visible:ring-offset-surface-dark',
     checked ? 'bg-primary text-white' : 'text-ink/85 hover:text-primary dark:hover:text-primary-light dark:text-ink-dark/85'
   );
 }

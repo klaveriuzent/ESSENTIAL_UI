@@ -4,8 +4,9 @@ using Microsoft.JSInterop;
 namespace EssentialUI.Blazor;
 
 /// <summary>
-/// Short messages at the top of the page that close by themselves (the Web Components' <c>message</c>
-/// functions). Registered by <see cref="EuiServiceCollectionExtensions.AddEssentialUI"/>; inject it:
+/// Short messages at the top of the page (the Web Components' <c>message</c> functions): they close by
+/// themselves after a reading time and hold while pointed at or focused; errors stay until closed. Each
+/// has a close button, Escape inside it closes it and F8 moves focus to the newest one. Registered by <see cref="EuiServiceCollectionExtensions.AddEssentialUI"/>; inject it:
 /// <code>
 /// @inject IEuiMessages Messages
 /// async Task Save()
@@ -36,7 +37,10 @@ public sealed record MessageOptions
 {
     /// <summary>The text.</summary>
     public string? Content { get; init; }
-    /// <summary>Seconds before it closes; 0 keeps it open until closed. Default: 3.</summary>
+    /// <summary>
+    /// Seconds before it closes; 0 keeps it open until closed. Default: long enough to read the text
+    /// (at least 10); an error stays until closed.
+    /// </summary>
     public double? Duration { get; init; }
     /// <summary>A message with the same key is updated in place (e.g. "Saving..." becomes "Saved").</summary>
     public string? Key { get; init; }

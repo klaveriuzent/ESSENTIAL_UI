@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { Children, isValidElement, useState } from 'react';
+import { announce } from '@klaveriuzent/essential-ui-core/Button/a11y.js';
+import { focusAfterRemove } from '@klaveriuzent/essential-ui-core/Tag/remove.js';
 import { X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { TAG_PARTS, checkableTagLook, tagDotLook, tagLook } from '@klaveriuzent/essential-ui-core/recipes/tag.js';
@@ -33,7 +35,10 @@ export interface TagProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'classNa
   closable?: boolean;
   /** Icon of the close button (setting it also shows the button) */
   closeIcon?: ReactNode;
-  /** On close; e.preventDefault() cancels it */
+  /**
+   * On close; e.preventDefault() cancels it. Otherwise focus moves to the next (or previous) tag and screen
+   * readers hear "<text> removed"
+   */
   onClose?: (e: MouseEvent<HTMLButtonElement>) => void;
   /** Corner shape; round = fully rounded ends, like a pill. @default 'default' */
   shape?: 'default' | 'round';
@@ -54,6 +59,14 @@ export interface TagCheckableTagProps extends Omit<HTMLAttributes<HTMLSpanElemen
   children?: ReactNode;
 }
 
+/** The plain text inside a tag's children (nested elements included), for the close button's name. */
+function textOf(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return Children.toArray(node.props.children).map(textOf).join('');
+  return '';
+}
+
 // built-in icons; a ConfigProvider `icons` map may replace them
 const ICONS = { X };
 
@@ -71,13 +84,15 @@ const ICONS = { X };
  * @param {boolean} bordered      older prop (true = outlined, false = filled); variant wins when both are given
  * @param {boolean} closable      show a × button
  * @param {React.ReactNode} closeIcon
- * @param {(e) => void} onClose   call e.preventDefault() to keep the tag visible
+ * @param {(e) => void} onClose   call e.preventDefault() to keep the tag visible; otherwise focus moves to the next
+ *                                (or previous) tag and "<text> removed" is announced
+ * @param {object} locale         texts: remove(text) (the × button, "Remove Urgent"), close (when the tag has no text), removed(text)
  * @param {'default'|'round'} shape  round = pill-shaped corners
  * @param {object} classNames / styles   class / style per part: root, dot, icon, label, close
  *                                       (parts carry data-slot="tag-<part>")
  * Defaults for every Tag can come from <ConfigProvider components={{ Tag: {...} }}>.
  */
-const DEFAULT_LOCALE = { close: 'Close' };
+const DEFAULT_LOCALE = { close: 'Remove', remove: (tag: string) => `Remove ${tag}`, removed: (tag: string) => `${tag} removed` };
 
 export default function Tag(props: TagProps) {
   const {
@@ -105,10 +120,16 @@ export default function Tag(props: TagProps) {
 
   const look = tagLook({ color, variant: variantProp, bordered, shape });
   const variant = look.variant;
+  const text = textOf(children).trim();
   const close = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
+    const root = e.currentTarget.parentElement;
     onClose?.(e);
-    if (!e.defaultPrevented) setVisible(false);
+    if (e.defaultPrevented) return;
+    // before the tag goes: focus to the next / previous tag (never lost to the page), then say what went
+    focusAfterRemove(root);
+    if (text) announce(locale.removed(text), root);
+    setVisible(false);
   };
   const dot = variant === 'dot' ? tagDotLook(color) : null;
 
@@ -119,7 +140,7 @@ export default function Tag(props: TagProps) {
       {icon && <span {...slot('icon', TAG_PARTS.icon)}>{icon}</span>}
       {children !== undefined && children !== null && <span {...slot('label', TAG_PARTS.label)}>{children}</span>}
       {(closable || closeIcon) && (
-        <button type="button" aria-label={locale.close} onClick={close} {...slot('close', TAG_PARTS.close)}>
+        <button type="button" aria-label={!text ? locale.close : localeProp?.close && !localeProp.remove ? `${locale.close} ${text}` : locale.remove(text)} onClick={close} {...slot('close', TAG_PARTS.close)}>
           {closeIcon ?? <X />}
         </button>
       )}

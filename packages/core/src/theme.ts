@@ -25,6 +25,8 @@ export const THEME_VARS = {
   sidebarDark: '--color-sidebar-dark',
   line: '--color-line',
   lineDark: '--color-line-dark',
+  lineField: '--color-line-field',
+  lineFieldDark: '--color-line-field-dark',
   ink: '--color-ink',
   inkDark: '--color-ink-dark',
   fontFamily: '--font-sans',

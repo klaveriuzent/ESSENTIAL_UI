@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import AmountInWords from '../AmountInWords/AmountInWords.tsx';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
@@ -56,7 +57,11 @@ export interface TaxSummaryProps extends Omit<HTMLAttributes<HTMLDivElement>, 'c
   inWords?: boolean | 'total' | 'payable';
   /** AmountInWords props for the words line (lang, currency, suffix, ...) */
   wordsProps?: Partial<ComponentProps<typeof AmountInWords>>;
-  /** Texts: subtotal, discount, net, dpp, ppn, total, pph, payable, inWords, inclusiveNote */
+  /** Show how the amounts were worked out under the list: the rounding rule and the PPN formula. @default false */
+  showMethod?: boolean;
+  /** Announce the final amount (amount payable, or total) to screen readers about half a second after it changes. @default true */
+  announce?: boolean;
+  /** Texts: subtotal, discount, net, dpp, ppn, total, pph, payable, inWords, inclusiveNote, deducted, dppTitle, ppnTitle, pphTitle, discountClamped, invalidPph, roundingNote */
   locale?: ComponentLocaleProp<'TaxSummary'>;
   /** Draw the content of one row yourself; the tax math stays the same. info holds the built-in label and formatted amount */
   rowRender?: (row: TaxRow, info: TaxSummaryRowInfo) => ReactNode;
@@ -73,7 +78,17 @@ const DEFAULT_LOCALE = {
   payable: 'Amount payable',
   inWords: 'In words',
   inclusiveNote: 'Prices include VAT',
+  deducted: 'minus',
+  dppTitle: '',
+  ppnTitle: 'Value added tax',
+  pphTitle: 'Income tax withheld',
+  discountClamped: 'Discount limited to the subtotal',
+  invalidPph: (type: string) => `Unknown withholding type "${type}"; row skipped`,
+  roundingNote: (mode: 'round' | 'floor' | 'ceil', precision: number) =>
+    `${mode === 'floor' ? 'Rounded down' : mode === 'ceil' ? 'Rounded up' : 'Rounded'} to ${precision ? `${precision} decimal places` : 'whole units'}`,
 };
+
+const ANNOUNCE_DELAY = 500;
 
 /**
  * Invoice totals with Indonesian taxes, right-aligned: subtotal, discount, DPP, PPN, total, PPh
@@ -95,6 +110,10 @@ const DEFAULT_LOCALE = {
  * @param {string} currency                 prefix of money values, default ConfigProvider currencySymbol or "Rp"
  * @param {boolean|'total'|'payable'} inWords  add the amount in words; true = payable (or total without PPh)
  * @param {object} wordsProps               AmountInWords props (lang, currency, suffix, capitalize, ...)
+ * @param {boolean} showMethod             show the rounding rule and the PPN formula under the list
+ * @param {boolean} announce                announce the final amount to screen readers after it changes (default true)
+ * One rounding mode applies to every amount, the discount included. Deducted rows (discount, PPh) show a real
+ * minus sign and a hidden word for screen readers; abbreviations (DPP, PPN, PPh) carry their full name as a title.
  * @param {(row, info) => ReactNode} rowRender   own content of a row; row: { key, type, value, rate?, strong?, negative? },
  *                                          info: { label, amount } (the built-in texts)
  * @param {object} locale                   override texts
@@ -120,6 +139,8 @@ export default function TaxSummary(props: TaxSummaryProps) {
   inWords = false,
   wordsProps,
   rowRender,
+  showMethod = false,
+  announce = true,
   locale: localeProp,
   className,
   style,
@@ -154,6 +175,56 @@ export default function TaxSummary(props: TaxSummaryProps) {
     }
   };
 
+  // the token of a label that is an abbreviation, with its full name
+  const abbrOf = (row: TaxRow): [string, string] | null => {
+    if (row.type === 'dpp') return [locale.dpp, locale.dppTitle];
+    if (row.type === 'ppn') return [locale.ppn, locale.ppnTitle];
+    if (row.type === 'pph') return [row.label ? (row.label.startsWith('PPh') ? 'PPh' : '') : locale.pph, locale.pphTitle];
+    return null;
+  };
+  const labelNode = (row: TaxRow, label: string): ReactNode => {
+    const [token, title] = abbrOf(row) ?? ['', ''];
+    if (!token || !title || title === token || !label.startsWith(token)) return label;
+    return (
+      <>
+        <abbr title={title}>{token}</abbr>
+        {label.slice(token.length)}
+      </>
+    );
+  };
+
+  // polite announcement of the final amount, only after it changed and settled (not on first render)
+  const finalKey = sum.pphLines?.length ? 'payable' : 'total';
+  const finalValue = sum[finalKey];
+  const finalText = `${locale[finalKey]} ${money(finalValue)}`;
+  const announced = useRef(finalValue);
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (!announce) {
+      announced.current = finalValue;
+      return undefined;
+    }
+    if (announced.current === finalValue) return undefined;
+    const timer = setTimeout(() => {
+      announced.current = finalValue;
+      setMessage(finalText);
+    }, ANNOUNCE_DELAY);
+    return () => clearTimeout(timer);
+  }, [announce, finalValue, finalText]);
+
+  const isInclusive = value ? Boolean(value.inclusive) : inclusive;
+  const ppnRow = sum.rows.find((r) => r.type === 'ppn');
+  const dppRow = sum.rows.find((r) => r.type === 'dpp');
+  const method = showMethod
+    ? [
+        locale.roundingNote(sum.rounding ?? rounding, sum.precision ?? precision),
+        ppnRow && `${locale.ppn} ${pct(ppnRow.rate ?? 0)} \u00d7 ${locale.dpp}${dppRow?.label ? ` ${dppRow.label}` : ''}`,
+      ]
+        .filter(Boolean)
+        .join(' \u00b7 ')
+    : '';
+  const noteCls = 'mt-1 text-right text-xs text-ink/65 dark:text-ink-dark/65';
+
   const wordsKey = inWords === true ? (sum.pphLines?.length ? 'payable' : 'total') : inWords || null;
 
   return (
@@ -165,22 +236,47 @@ export default function TaxSummary(props: TaxSummaryProps) {
             const base = cx('flex items-baseline justify-between gap-4 py-1', isTotal && 'mt-1 border-t border-line pt-2 dark:border-line-dark', row.strong && 'font-semibold');
             const rowProps = isTotal ? slot('total', slot.cls('row', base), slot.sty('row')) : slot('row', base);
             const label = labelOf(row);
-            const amount = row.negative ? `- ${money(row.value)}` : money(row.value);
+            const amount = row.negative ? `\u2212${money(row.value)}` : money(row.value);
             return (
               <div key={row.key} data-type={row.type} {...rowProps}>
                 {rowRender ? (
                   rowRender(row, { label, amount })
                 ) : (
                   <>
-                    <dt {...slot('label', cx(!row.strong && 'text-ink/65 dark:text-ink-dark/65'))}>{label}</dt>
-                    <dd {...slot('value', cx('tabular-nums', row.strong && 'text-base'))}>{amount}</dd>
+                    <dt {...slot('label', cx(!row.strong && 'text-ink/65 dark:text-ink-dark/65'))}>{labelNode(row, label)}</dt>
+                    <dd {...slot('value', cx('tabular-nums', row.strong && 'text-base'))}>
+                      {row.negative ? (
+                        <>
+                          <span className="sr-only">{locale.deducted} </span>
+                          <span aria-hidden="true">{'\u2212'}</span>
+                          {money(row.value)}
+                        </>
+                      ) : (
+                        amount
+                      )}
+                    </dd>
                   </>
                 )}
               </div>
             );
           })}
         </dl>
-        {inclusive && !value && <p {...slot('note', 'mt-1 text-right text-xs text-ink/65 dark:text-ink-dark/65')}>{locale.inclusiveNote}</p>}
+        {isInclusive && <p {...slot('note', noteCls)}>{locale.inclusiveNote}</p>}
+        {sum.discountClamped && (
+          <p data-type="discount-clamped" {...slot('note', noteCls)}>
+            {locale.discountClamped}
+          </p>
+        )}
+        {sum.invalidPph?.map((type) => (
+          <p key={type} data-type="error" {...slot('note', 'mt-1 text-right text-xs text-danger dark:text-danger-light')}>
+            {locale.invalidPph(type)}
+          </p>
+        ))}
+        {method && (
+          <p data-type="method" {...slot('note', noteCls)}>
+            {method}
+          </p>
+        )}
         {wordsKey && (
           <AmountInWords
             value={sum[wordsKey]}
@@ -191,6 +287,9 @@ export default function TaxSummary(props: TaxSummaryProps) {
             style={slot.sty('words', wordsProps?.style)}
           />
         )}
+      </div>
+      <div className="sr-only" aria-live="polite" aria-atomic="true" data-slot="tax-summary-status">
+        {message}
       </div>
     </div>
   );

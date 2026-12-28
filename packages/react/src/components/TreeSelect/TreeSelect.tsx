@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from '../ConfigProvider/portal.tsx';
-import { ChevronDown, CircleX, Search, X } from '../../lib/icons.tsx';
+import { ChevronDown, CircleX, Loader2, Search, X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useEscapeLayer } from '../../lib/overlay.ts';
 import { FIELD_SIZES, fieldBox, nameProps, useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
 import Tree from '../Tree/Tree.tsx';
-import { conductCheck, indexTree, parentKeys, summarizeChecked, textOfTitle, toggleCheck } from '@klaveriuzent/essential-ui-core/Tree/treeUtils.js';
+import { conductCheck, indexTree, parentKeys, searchTree, summarizeChecked, textOfTitle, toggleCheck } from '@klaveriuzent/essential-ui-core/Tree/treeUtils.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -74,7 +74,7 @@ export interface TreeSelectProps<N extends TreeSelectDataNode = TreeSelectDataNo
   variant?: FieldVariant;
   /** Same as Select; can be set once on Form. @default false */
   disabled?: boolean;
-  /** Texts: empty, clear, remove(label), more(n) */
+  /** Texts: empty, clear, remove(label), more(n), moreLabel(n, labels), removed(label), cleared, results(n), loading, error, retry */
   locale?: ComponentLocaleProp<'TreeSelect'>;
   /** Content of each tree row title */
   treeTitleRender?: { bivarianceHack(node: N): ReactNode }['bivarianceHack'];
@@ -86,6 +86,14 @@ export interface TreeSelectProps<N extends TreeSelectDataNode = TreeSelectDataNo
   popupClassName?: string;
   /** Same as styles.popup */
   popupStyle?: CSSProperties;
+  /** The tree data is loading: a spinner in the field and "Loading…" in the dropdown. @default false */
+  loading?: boolean;
+  /** Loading the tree data failed: true shows the locale text, a node shows itself (in the dropdown, instead of the tree) */
+  error?: boolean | ReactNode;
+  /** Adds a "Retry" button to the error message */
+  onRetry?: () => void;
+  /** Loads the children of a node with isLeaf: false when it opens (same as Tree's loadData) */
+  loadData?: { bivarianceHack(node: N): Promise<unknown> | void }['bivarianceHack'];
   /** Field name for screen readers */
   'aria-label'?: string;
 }
@@ -100,9 +108,21 @@ interface PopupPos {
 }
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { ChevronDown, CircleX, Search, X };
+const ICONS = { ChevronDown, CircleX, Loader2, Search, X };
 
-const DEFAULT_LOCALE: ComponentLocale<'TreeSelect'> = { empty: 'No data', clear: 'Clear', remove: (label) => `Remove ${label}`, more: (n) => `+${n}` };
+const DEFAULT_LOCALE: ComponentLocale<'TreeSelect'> = {
+  empty: 'No data',
+  clear: 'Clear',
+  remove: (label) => `Remove ${label}`,
+  more: (n) => `+${n}`,
+  moreLabel: (n, labels) => `${n} more: ${labels}. Show all`,
+  removed: (label) => `${label} removed`,
+  cleared: 'Selection cleared',
+  results: (n) => (n === 0 ? 'No results' : n === 1 ? '1 result' : `${n} results`),
+  loading: 'Loading…',
+  error: 'The data could not be loaded.',
+  retry: 'Retry',
+};
 
 /**
  * A field whose dropdown is a tree: pick a cost center, an organization unit or a material category.
@@ -127,6 +147,10 @@ const DEFAULT_LOCALE: ComponentLocale<'TreeSelect'> = { empty: 'No data', clear:
  * @param {ReactNode} notFoundContent  shown when the tree (or the search) has no nodes
  * @param {(menu: ReactNode) => ReactNode} popupRender   wrap the tree, e.g. to add a footer
  * @param {string} popupClassName / {object} popupStyle   same as classNames.popup / styles.popup
+ * @param {boolean} loading            spinner in the field, "Loading…" in the dropdown
+ * @param {boolean|ReactNode} error    failed to load: a message in the dropdown (true = the locale text)
+ * @param {() => void} onRetry         adds a "Retry" button to the error message
+ * @param {(node) => Promise} loadData  loads the children of a node with isLeaf: false when it opens
  * @param {object} classNames / styles   class / style per part: root, tag, more, value, placeholder, search, arrow,
  *                                       clear, popup, tree (parts carry data-slot="tree-select-<part>")
  * Other props (data-*, ...) reach the outer element. Defaults for every TreeSelect can come from
@@ -157,6 +181,10 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
     popupRender,
     popupClassName,
     popupStyle,
+    loading = false,
+    error,
+    onRetry,
+    loadData,
     locale: localeProp,
     size: _size, // resolved below, so a preset size sits under the Form size
     status: statusProp,
@@ -177,7 +205,7 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
     classNames: popupClassName ? { ...classNames, popup: cx(popupClassName, classNames?.popup) } : classNames,
     styles: popupStyle ? { ...styles, popup: { ...popupStyle, ...styles?.popup } } : styles,
   });
-  const { ChevronDown, CircleX, Search, X } = useIcons(ICONS);
+  const { ChevronDown, CircleX, Loader2, Search, X } = useIcons(ICONS);
   const locale = useComponentLocale('TreeSelect', DEFAULT_LOCALE, localeProp);
   const multiple = multipleProp || treeCheckable;
   const searchable = showSearch || multiple;
@@ -196,16 +224,27 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
   useEscapeLayer(open);
   const [search, setSearch] = useState('');
   const [pos, setPos] = useState<PopupPos | null>(null);
+  // "+n" pressed: every tag is shown
+  const [showAll, setShowAll] = useState(false);
+  // text for the polite live region (search results, removed tags, loading)
+  const [announce, setAnnounce] = useState('');
   const triggerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
+  const clearRef = useRef<HTMLButtonElement>(null);
+  // a tag button that disappeared (removed, or "+n" expanded): the index of the tag to focus after the render
+  const focusTagAt = useRef<number | null>(null);
+  // focus is moved back to the field by the component: do not open the dropdown for that focus
+  const returning = useRef(false);
   const treeId = useId();
+  const popupId = useId();
   const s = FIELD_SIZES[size];
 
   const labelOf = (k: TreeKey): ReactNode => {
     const node = index.byKey.get(k)?.node;
     return node ? (node.label ?? node.title) : String(k);
   };
+  const textOf = (k: TreeKey) => textOfTitle(labelOf(k));
 
   const place = useCallback(() => {
     const r = triggerRef.current?.getBoundingClientRect();
@@ -255,13 +294,51 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
     onChange?.(next, multiple ? (next as TreeKey[]).map(labelOf) : next === undefined ? undefined : labelOf(next as TreeKey));
   };
 
-  const focusField = () => (searchable ? inputRef.current : triggerRef.current)?.focus();
+  // back to the field without opening the dropdown again
+  const focusField = () => {
+    const el = searchable ? inputRef.current : triggerRef.current;
+    if (!el || el === document.activeElement) return;
+    returning.current = true;
+    el.focus();
+    returning.current = false;
+  };
+
+  // after a tag button disappeared: focus the tag now at that place (or the one before it), else the field
+  useEffect(() => {
+    const i = focusTagAt.current;
+    if (i === null) return;
+    focusTagAt.current = null;
+    const buttons = triggerRef.current?.querySelectorAll<HTMLButtonElement>('[data-tag-remove]');
+    const next = buttons?.length ? buttons[Math.min(i, buttons.length - 1)] : undefined;
+    if (next) next.focus();
+    else focusField();
+  });
+
+  // the number of matches, told to screen readers a moment after typing stops
+  const query = search.trim();
+  const resultCount = useMemo(() => {
+    if (!query) return null;
+    const test = filterTreeNode ? (node: N) => filterTreeNode(search, node) : (node: N) => textOfTitle(node.title).toLowerCase().includes(query.toLowerCase());
+    return searchTree(index, test).matched.size;
+  }, [index, query, search, filterTreeNode]);
+  const resultsText = resultCount === null ? null : locale.results(resultCount);
+  useEffect(() => {
+    if (!open || resultsText === null || loading || error) return undefined;
+    const t = setTimeout(() => setAnnounce(resultsText), 400);
+    return () => clearTimeout(t);
+  }, [open, resultsText, loading, error]);
+  // loading / failure while the dropdown is open
+  const errorText = error === true ? locale.error : typeof error === 'string' ? error : null;
+  useEffect(() => {
+    if (!open) return;
+    if (loading) setAnnounce(locale.loading);
+    else if (errorText) setAnnounce(errorText);
+  }, [open, loading, errorText, locale.loading]);
 
   const onTreeSelect = (keys: TreeKey[], { node }: { node: N }) => {
-    if (multiple) {
-      emit(keys);
-      setSearch('');
-    } else {
+    // multiple keeps the search text, so several matches can be picked in a row
+    if (multiple) emit(keys);
+    else {
       // picking the chosen node again keeps it (a single field is cleared with allowClear)
       emit(keys.length ? keys[0] : node.key);
       close();
@@ -269,17 +346,17 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
     }
   };
 
-  const onTreeCheck = (keys: TreeKey[]) => {
-    emit(summarizeChecked(index, new Set(keys), showCheckedStrategy));
-    setSearch('');
-  };
+  const onTreeCheck = (keys: TreeKey[]) => emit(summarizeChecked(index, new Set(keys), showCheckedStrategy));
 
-  const remove = (k: TreeKey, e?: { stopPropagation(): void }) => {
+  const remove = (k: TreeKey, e?: { stopPropagation(): void }, refocus = false) => {
     e?.stopPropagation();
+    const at = shownTags.indexOf(k);
     if (treeCheckable) {
       const next = toggleCheck(index, fullChecked, k, false);
       emit(summarizeChecked(index, next.checked, showCheckedStrategy));
     } else emit(chosen.filter((x) => x !== k));
+    setAnnounce(locale.removed(textOf(k)));
+    if (refocus) focusTagAt.current = Math.max(0, at);
   };
 
   const clear = (e: ReactMouseEvent<HTMLButtonElement>) => {
@@ -289,41 +366,72 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
       setValue(null);
       onChange?.(undefined, undefined);
     }
+    setAnnounce(locale.cleared);
+    // the button goes away: keep the focus on the field
+    focusField();
   };
 
-  const focusTree = () => popupRef.current?.querySelector<HTMLElement>('[role="tree"]')?.focus();
+  // the tree, or the Retry button when loading failed
+  const focusPopup = () => (popupRef.current?.querySelector<HTMLElement>('[role="tree"]') ?? popupRef.current?.querySelector<HTMLElement>('[data-retry]'))?.focus();
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
+    // keys on the tag, "+n" and clear buttons belong to those buttons (Enter / Space press them)
+    if (e.target !== e.currentTarget && e.target !== inputRef.current) return;
     if (!open && ['ArrowDown', 'Enter', ' '].includes(e.key) && !(e.key === ' ' && searchable)) {
       e.preventDefault();
       openList();
-      requestAnimationFrame(focusTree);
+      requestAnimationFrame(focusPopup);
       return;
     }
     if (open && e.key === 'ArrowDown') {
       e.preventDefault();
-      focusTree();
+      focusPopup();
     } else if (open && (e.key === 'Escape' || e.key === 'Tab')) close();
     else if (e.key === 'Backspace' && multiple && !search && chosen.length) remove(chosen.at(-1)!, e);
   };
 
-  // keys typed in the tree that belong to the field
-  const onTreeKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+  // keys typed in the dropdown that belong to the field
+  const onPopupKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       close();
       focusField();
-    } else if (e.key === 'Tab') close();
+    } else if (e.key === 'Tab') {
+      // the dropdown sits at the end of the page: leave it from the field, so Tab goes on after the field
+      // and Shift+Tab lands on the field itself
+      close();
+      if (e.shiftKey) {
+        e.preventDefault();
+        focusField();
+      } else if (clearRef.current) clearRef.current.focus();
+      else focusField();
+    } else if (searchable && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // typing in the tree goes on in the search field
+      e.preventDefault();
+      setSearch((t) => t + e.key);
+      focusField();
+    }
   };
 
   const hasValue = chosen.length > 0;
-  const shownTags = maxTagCount != null ? chosen.slice(0, maxTagCount) : chosen;
-  const hiddenCount = chosen.length - shownTags.length;
+  const shownTags = maxTagCount != null && !showAll ? chosen.slice(0, maxTagCount) : chosen;
+  const hiddenTags = chosen.slice(shownTags.length);
+  const hiddenNames = hiddenTags.map(textOf).join(', ');
   const matcher = filterTreeNode ? (node: N) => filterTreeNode(search, node) : (node: N) => textOfTitle(node.title).toLowerCase().includes(search.trim().toLowerCase());
+  const showClear = allowClear && hasValue && !disabled;
+  const shown = open && !!pos;
 
-  // the combobox role and its state sit on the div, or on the search input when there is one
-  const combo = { role: 'combobox', 'aria-expanded': open, 'aria-controls': treeId, 'aria-haspopup': 'tree', 'aria-invalid': status === 'error' || undefined } as const;
+  // the combobox role and its state sit on the div, or on the search input when there is one;
+  // aria-controls (the dropdown holding the tree) only while that dropdown is in the page
+  const combo = {
+    role: 'combobox',
+    'aria-expanded': open,
+    'aria-controls': shown ? popupId : undefined,
+    'aria-haspopup': 'tree',
+    'aria-invalid': status === 'error' || undefined,
+    'aria-busy': loading || undefined,
+  } as const;
 
   const tree = (
     <Tree
@@ -346,10 +454,40 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
       checkable={treeCheckable}
       checkedKeys={fullChecked}
       onCheck={onTreeCheck}
-      onKeyDown={onTreeKeyDown}
-      locale={{ empty: notFoundContent ?? locale.empty }}
+      onKeyDown={onPopupKeyDown}
+      loadData={loadData}
+      announceResults={false}
+      locale={{ empty: notFoundContent ?? locale.empty, noMatch: () => notFoundContent ?? locale.empty }}
       aria-label={ariaLabel}
+      aria-labelledby={ariaLabel ? undefined : (ariaLabelledby ?? labelId)}
     />
+  );
+
+  const body = loading ? (
+    <div className="flex items-center justify-center gap-2 px-3 py-4 text-ink/65 dark:text-ink-dark/65">
+      <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+      {locale.loading}
+    </div>
+  ) : error ? (
+    <div className="grid justify-items-center gap-2 px-3 py-4 text-center">
+      <span className="text-danger dark:text-danger-light">{error === true ? locale.error : error}</span>
+      {onRetry && (
+        <button
+          type="button"
+          data-retry
+          onClick={() => {
+            focusField();
+            onRetry();
+          }}
+          onKeyDown={onPopupKeyDown}
+          className="min-h-8 cursor-pointer rounded-md border border-line px-3 text-sm hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:border-line-dark dark:hover:bg-white/10"
+        >
+          {locale.retry}
+        </button>
+      )}
+    </div>
+  ) : (
+    tree
   );
 
   return (
@@ -360,10 +498,16 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
         {...(searchable ? {} : { id, tabIndex: disabled ? -1 : 0, ...combo, ...nameProps(ariaLabel, ariaLabelledby, labelId), 'aria-disabled': disabled || undefined })}
         onClick={() => (open && !searchable ? close() : (openList(), inputRef.current?.focus()))}
         onKeyDown={onKeyDown}
+        onBlur={(e) => {
+          // focus left the field for somewhere other than the dropdown (e.g. Tab from a tag button)
+          const to = e.relatedTarget as Node | null;
+          if (open && to && !triggerRef.current?.contains(to) && !popupRef.current?.contains(to)) close();
+        }}
         {...slot(
           'root',
           cx(
-            'group/field relative flex w-full cursor-pointer items-center gap-1 pr-8 outline-none',
+            'group/field relative flex w-full cursor-pointer items-center gap-1 outline-none',
+            showClear ? 'pr-14' : 'pr-8',
             multiple ? 'min-h-8 flex-wrap py-0.5 pl-1' : cx(s.h, s.pl),
             s.text,
             fieldBox({ status, disabled, variant, active: open, rounded: 'rounded-md' }),
@@ -373,27 +517,56 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
       >
         {multiple &&
           shownTags.map((k) => (
-            <span key={String(k)} {...slot('tag', 'flex h-6 max-w-full items-center gap-1 rounded bg-black/5 pr-1 pl-2 text-sm dark:bg-white/10')}>
-              <span className="truncate">{labelOf(k)}</span>
+            <span key={String(k)} {...slot('tag', 'flex h-6 max-w-full items-center gap-0.5 rounded bg-black/5 pl-2 text-sm dark:bg-white/10')}>
+              <span className={cx('truncate', disabled && 'pr-2')} title={textOf(k)}>
+                {labelOf(k)}
+              </span>
               {!disabled && (
                 <button
                   type="button"
-                  aria-label={locale.remove(textOfTitle(labelOf(k)))}
-                  onClick={(e) => remove(k, e)}
-                  className="cursor-pointer text-ink/65 hover:text-ink dark:text-ink-dark/65 dark:hover:text-ink-dark"
+                  data-tag-remove
+                  aria-label={locale.remove(textOf(k))}
+                  onClick={(e) => remove(k, e, true)}
+                  className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-ink/65 hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark"
                 >
-                  <X className="size-3" />
+                  <X className="size-3.5" />
                 </button>
               )}
             </span>
           ))}
-        {multiple && hiddenCount > 0 && (
-          <span {...slot('more', 'flex h-6 items-center rounded bg-black/5 px-2 text-sm text-ink/65 dark:bg-white/10 dark:text-ink-dark/65')}>{locale.more(hiddenCount)}</span>
-        )}
+        {multiple &&
+          hiddenTags.length > 0 &&
+          (disabled ? (
+            <span title={hiddenNames} {...slot('more', 'flex h-6 items-center rounded bg-black/5 px-2 text-sm text-ink/65 dark:bg-white/10 dark:text-ink-dark/65')}>
+              <span aria-hidden="true">{locale.more(hiddenTags.length)}</span>
+              <span className="sr-only">{locale.moreLabel(hiddenTags.length, hiddenNames)}</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              title={hiddenNames}
+              aria-label={locale.moreLabel(hiddenTags.length, hiddenNames)}
+              onClick={(e) => {
+                e.stopPropagation();
+                focusTagAt.current = shownTags.length;
+                setShowAll(true);
+              }}
+              {...slot(
+                'more',
+                'flex h-6 min-w-6 cursor-pointer items-center justify-center rounded bg-black/5 px-2 text-sm text-ink/65 hover:bg-black/10 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:bg-white/10 dark:text-ink-dark/65 dark:hover:bg-white/15 dark:hover:text-ink-dark'
+              )}
+            >
+              {locale.more(hiddenTags.length)}
+            </button>
+          ))}
 
         {searchable ? (
           <span className={cx('relative flex min-w-[4ch] flex-1 items-center', multiple && 'pl-1')}>
-            {!multiple && !search && hasValue && <span {...slot('value', 'pointer-events-none absolute inset-0 truncate leading-6')}>{labelOf(chosen[0])}</span>}
+            {!multiple && !search && hasValue && (
+              <span title={textOf(chosen[0])} {...slot('value', 'pointer-events-none absolute inset-0 truncate leading-6')}>
+                {labelOf(chosen[0])}
+              </span>
+            )}
             {!search && !hasValue && placeholder && (
               <span {...slot('placeholder', 'pointer-events-none absolute inset-0 truncate leading-6 text-ink/65 dark:text-ink-dark/65')}>{placeholder}</span>
             )}
@@ -410,40 +583,47 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
                 setSearch(e.target.value);
                 if (!open) openList();
               }}
-              onFocus={() => !open && openList()}
+              onFocus={() => !returning.current && !open && openList()}
               {...slot('search', 'h-6 w-full min-w-0 bg-transparent outline-none')}
             />
           </span>
         ) : hasValue ? (
-          <span {...slot('value', 'flex-1 truncate')}>{labelOf(chosen[0])}</span>
+          <span title={textOf(chosen[0])} {...slot('value', 'flex-1 truncate')}>
+            {labelOf(chosen[0])}
+          </span>
         ) : (
           <span {...slot('placeholder', 'flex-1 truncate text-ink/65 dark:text-ink-dark/65')}>{placeholder}</span>
         )}
 
         <span {...slot('arrow', 'pointer-events-none absolute top-1/2 right-2.5 flex -translate-y-1/2 text-ink/65 dark:text-ink-dark/65 [&_svg]:size-4')}>
-          {open && searchable ? <Search /> : <ChevronDown className={cx('transition-transform', open && 'rotate-180')} />}
+          {loading ? <Loader2 className="animate-spin" /> : open && searchable ? <Search /> : <ChevronDown className={cx('transition-transform', open && 'rotate-180')} />}
         </span>
-        {allowClear && hasValue && !disabled && (
+        {showClear && (
           <button
+            ref={clearRef}
             type="button"
             aria-label={locale.clear}
             onClick={clear}
             {...slot(
               'clear',
-              'absolute top-1/2 right-2.5 flex -translate-y-1/2 cursor-pointer bg-surface text-ink/65 opacity-0 group-hover/field:opacity-100 hover:text-ink/70 focus-visible:opacity-100 dark:bg-surface-dark dark:text-ink-dark/65 dark:hover:text-ink-dark/70 [@media(hover:none)]:opacity-100 [&_svg]:size-4'
+              'absolute top-1/2 right-7 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-ink/65 hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-4'
             )}
           >
             <CircleX />
           </button>
         )}
       </div>
+      <span role="status" aria-live="polite" className="sr-only">
+        {announce}
+      </span>
 
-      {open &&
-        pos &&
+      {shown &&
         createPortal(
           <div
             data-popup
+            id={popupId}
             ref={popupRef}
+            aria-busy={loading || undefined}
             // keep focus in the search field while clicking in the tree
             onMouseDown={(e) => searchable && e.preventDefault()}
             {...slot(
@@ -452,7 +632,7 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
               { position: 'fixed', left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom }
             )}
           >
-            {popupRender ? popupRender(tree) : tree}
+            {popupRender ? popupRender(body) : body}
           </div>,
           document.body
         )}

@@ -1,8 +1,10 @@
-import { useId, useRef } from 'react';
+import { isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, CircleCheck, CircleX, X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
+import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
+import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { HTMLAttributes, ReactNode } from 'react';
 
@@ -16,8 +18,8 @@ export type ProgressStatus = 'normal' | 'active' | 'success' | 'exception';
 export type ProgressGradient = { from: string; to: string } | { [stop: `${number}%`]: string };
 
 export interface ProgressProps extends Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'style' | 'children'>, PartProps<ProgressPart> {
-  /** Percentage 0-100. @default 0 */
-  percent?: number;
+  /** Percentage 0-100; null = the amount is unknown (a sliding segment and "Loading…", no aria-valuenow). @default 0 */
+  percent?: number | null;
   /** Shape. @default 'line' */
   type?: 'line' | 'circle' | 'dashboard';
   /** bold: thicker bar / ring, a bold percentage colored by status; classic: thinner, with ✓ / ✕ icons. @default 'bold' */
@@ -46,22 +48,46 @@ export interface ProgressProps extends Omit<HTMLAttributes<HTMLDivElement>, 'cla
   gapDegree?: number;
   /** Bar only: type 'inner' puts the percentage inside the filled part; align start / center / end. @default { type: 'outer', align: 'end' } */
   percentPosition?: { type?: 'inner' | 'outer'; align?: 'start' | 'center' | 'end' };
-  /** Name for screen readers, e.g. what is measured */
+  /** Name for screen readers, e.g. what is measured. Without it and without aria-labelledby the built-in "Progress" is used */
   'aria-label'?: string;
+  /** Text read by screen readers instead of the number (aria-valuetext). By default the shown text plus the status, e.g. "70%, Failed" */
+  valueText?: string | ((percent: number, successPercent: number) => string);
+  /** Announce progress politely to screen readers: 25 / 50 / 75 %, and "Done" or "Failed" once. @default false */
+  announce?: boolean;
+  /** Texts: label, done, failed, loading */
+  locale?: ComponentLocaleProp<'Progress'>;
 }
+
+const DEFAULT_LOCALE = { label: 'Progress', done: 'Done', failed: 'Failed', loading: 'Loading…' };
 
 // built-in icons; a ConfigProvider `icons` map may replace them
 const ICONS = { Check, CircleCheck, CircleX, X };
 
+// --fg-* switch to the lighter shade in dark mode, so the bar keeps 3:1 against its track there too
 const STATUS_COLOR: Record<ProgressStatus, string> = {
-  normal: 'var(--color-primary)',
-  active: 'var(--color-primary)',
-  success: 'var(--color-success)',
-  exception: 'var(--color-danger)',
+  normal: 'var(--fg-primary)',
+  active: 'var(--fg-primary)',
+  success: 'var(--fg-success)',
+  exception: 'var(--fg-danger)',
 };
 const TRAIL = 'color-mix(in srgb, currentColor 10%, transparent)';
 
 const clamp = (n: unknown): number => Math.max(0, Math.min(100, Number(n) || 0));
+
+/** The number to show: below 100 it is rounded down (99.6 is not "100"), one decimal at most. */
+const shownPercent = (v: number): number => (v >= 100 ? 100 : Math.floor(v * 10 + 1e-9) / 10);
+
+/** Plain text of a rendered node (for aria-valuetext of a custom format); elements without text count as a space. */
+function textOf(node: ReactNode): string {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join('');
+  if (isValidElement(node)) {
+    const children = (node.props as { children?: ReactNode }).children;
+    return children == null ? ' ' : textOf(children);
+  }
+  return '';
+}
 
 // steps: blocks fill (or empty) one after another, in the direction of the change; the whole run
 // takes at most BLOCKS_MAX_MS, each block at most BLOCK_MS
@@ -128,6 +154,10 @@ export default function Progress(props: ProgressProps) {
   percentPosition,
   variant = 'bold',
   strokeWidth: strokeWidthProp,
+  valueText,
+  announce = false,
+  locale: localeProp,
+  'aria-label': ariaLabel,
   className,
   style,
   classNames,
@@ -138,9 +168,35 @@ export default function Progress(props: ProgressProps) {
   const { Check, CircleCheck, CircleX, X } = useIcons(ICONS);
   const classic = variant === 'classic';
   const gradientId = useId();
-  const value = clamp(percent);
-  const successPercent = success ? clamp(success.percent) : 0;
+  const locale = useComponentLocale('Progress', DEFAULT_LOCALE, localeProp);
+  const { numberLocale } = useFormatLocale();
+  const numberFormat = useMemo(() => new Intl.NumberFormat(numberLocale || 'en-US', { maximumFractionDigits: 1 }), [numberLocale]);
+  const indeterminate = percent === null;
+  const value = indeterminate ? 0 : clamp(percent);
+  const successPercent = success && !indeterminate ? clamp(success.percent) : 0;
   const status: ProgressStatus = statusProp ?? (value >= 100 ? 'success' : 'normal');
+  const shown = shownPercent(value);
+  const pctText = `${numberFormat.format(shown)}%`;
+  // a name is always there: the built-in "Progress" unless the app names it
+  const name = ariaLabel ?? (rest['aria-labelledby'] ? undefined : locale.label);
+  const formatted = format && !indeterminate ? format(value, successPercent) : null;
+  const statusWord = status === 'exception' ? locale.failed : status === 'success' ? locale.done : '';
+  // what screen readers read: the same text as shown (also a custom format) plus the status
+  const ariaValueText = indeterminate
+    ? locale.loading
+    : valueText != null
+      ? typeof valueText === 'function'
+        ? valueText(value, successPercent)
+        : valueText
+      : [(format ? textOf(formatted).replace(/\s+/g, ' ').trim() : '') || pctText, statusWord].filter(Boolean).join(', ');
+  const a11y = {
+    role: 'progressbar',
+    'aria-valuenow': indeterminate ? undefined : shown,
+    'aria-valuemin': 0,
+    'aria-valuemax': 100,
+    'aria-valuetext': ariaValueText,
+    'aria-label': name,
+  } as const;
   const solid = typeof strokeColor === 'string' ? strokeColor : STATUS_COLOR[status];
   const stops = gradientStops(strokeColor);
   const successColor = success?.strokeColor ?? 'var(--color-success)';
@@ -153,47 +209,94 @@ export default function Progress(props: ProgressProps) {
   const move = useRef({ from: filled, to: filled });
   if (move.current.to !== filled) move.current = { from: move.current.to, to: filled };
 
+  // announce: 25 / 50 / 75 % once each per run, "Done" / "Failed" when the status turns to it
+  const [said, setSaid] = useState('');
+  const heard = useRef<{ step: number; max: number; status: ProgressStatus; indeterminate: boolean } | null>(null);
+  useEffect(() => {
+    if (!announce) return;
+    const step = indeterminate ? 0 : Math.floor(value / 25) * 25;
+    const prev = heard.current;
+    const max = !prev || value === 0 ? step : Math.max(prev.max, step);
+    heard.current = { step, max, status, indeterminate };
+    if (!prev) return; // nothing on first render
+    let msg = '';
+    if (status === 'exception' && prev.status !== 'exception') msg = locale.failed;
+    else if (status === 'success' && prev.status !== 'success') msg = locale.done;
+    else if (!indeterminate && status !== 'exception' && status !== 'success' && step > prev.max && step > 0 && step < 100) msg = `${numberFormat.format(step)}%`;
+    if (msg) setSaid(name ? `${name}, ${msg}` : msg);
+  }, [announce, value, status, indeterminate, locale, numberFormat, name]);
+  const liveRegion = announce ? (
+    <span className="sr-only" role="status">
+      {said}
+    </span>
+  ) : null;
+
+  // inner text: put inside the fill only when it really fits (measured in px; percent rule before the first measure)
+  const inner = type === 'line' && percentPosition?.type === 'inner' && !steps && showInfo && !indeterminate;
+  const railRef = useRef<HTMLDivElement>(null);
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const [railW, setRailW] = useState(0);
+  const [labelW, setLabelW] = useState(0);
+  useEffect(() => {
+    const el = railRef.current;
+    if (!inner || !el) return;
+    const measure = () => setRailW(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [inner]);
+  useLayoutEffect(() => {
+    const w = inner && labelRef.current ? labelRef.current.offsetWidth : 0;
+    if (w && w !== labelW) setLabelW(w);
+    // the label's text changes with the shown text and status (ariaValueText follows both)
+  }, [inner, ariaValueText, classic, size, labelW]);
+
   const tone = status === 'success' ? 'text-success dark:text-success-light' : status === 'exception' ? 'text-danger dark:text-danger-light' : 'text-ink dark:text-ink-dark';
+  // bold look: a small ✓ / ✕ next to the number, so the status does not rely on color alone
+  const mark = status === 'exception' ? <X className="size-[0.9em] shrink-0" strokeWidth={3} /> : status === 'success' ? <Check className="size-[0.9em] shrink-0" strokeWidth={3} /> : null;
   const info =
     showInfo &&
-    (format ? (
-      format(value, successPercent)
+    (indeterminate ? (
+      <span className={classic ? undefined : 'font-medium'}>{locale.loading}</span>
+    ) : format ? (
+      formatted
     ) : !classic ? (
-      // bold look: always the number, colored by status (no status icons)
-      <span className={cx('font-semibold tabular-nums', tone)}>
-        {Math.round(value)}
-        <span className="text-[0.75em] font-medium">%</span>
+      <span className={cx('inline-flex items-center gap-0.5 font-semibold tabular-nums', tone)}>
+        {mark}
+        <span>
+          {numberFormat.format(shown)}
+          <span className="text-[0.75em] font-medium">%</span>
+        </span>
       </span>
     ) : status === 'exception' ? (
       type === 'line' ? <CircleX style={iconStyle} className="text-danger dark:text-danger-light" /> : <X style={iconStyle} className="text-danger dark:text-danger-light" />
     ) : status === 'success' ? (
       type === 'line' ? <CircleCheck style={iconStyle} className="text-success dark:text-success-light" /> : <Check style={iconStyle} className="text-success dark:text-success-light" />
     ) : (
-      `${Math.round(value)}%`
+      pctText
     ));
 
   // ---- line --------------------------------------------------------------
   if (type === 'line') {
-    const inner = percentPosition?.type === 'inner' && !steps && showInfo;
     const align = percentPosition?.align ?? 'end';
     const baseHeight = strokeWidthProp !== undefined && strokeWidthProp > 0 ? strokeWidthProp : typeof size === 'number' ? size : Array.isArray(size) ? size[1] : size === 'small' ? 6 : classic ? 8 : 10;
     // inner text needs room: at least 14px (small) / 18px tall
     const height = inner ? Math.max(baseHeight, size === 'small' ? 14 : 18) : baseHeight;
     // too little fill for the text: show it just after the fill instead
-    const roomInside = value >= (size === 'small' ? 14 : 10);
+    const roomInside = railW && labelW ? (railW * value) / 100 >= labelW + 12 : value >= (size === 'small' ? 14 : 10);
     const width = Array.isArray(size) ? size[0] : undefined;
     const fill = stops ? `linear-gradient(to right, ${stops.map(([p, c]) => `${c} ${p}%`).join(', ')})` : solid;
 
     return (
+      <>
       <div
-        role="progressbar"
-        aria-valuenow={Math.round(value)}
-        aria-valuemin={0}
-        aria-valuemax={100}
+        {...a11y}
         {...rest}
         {...slot('root', cx('flex items-center gap-2', size === 'small' ? 'text-xs' : 'text-sm'), width ? { width } : undefined)}
       >
-        {steps ? (
+        {steps && !indeterminate ? (
           <div {...slot('rail', 'flex min-w-8 flex-1 gap-0.5')}>
             {Array.from({ length: steps }, (_, i) => {
               const on = (i + 1) / steps <= value / 100 + 1e-9;
@@ -211,54 +314,65 @@ export default function Progress(props: ProgressProps) {
             })}
           </div>
         ) : (
-          <div {...slot('rail', cx('relative min-w-8 flex-1 overflow-hidden', round && 'rounded-full'), { height, background: trailColor ?? TRAIL })}>
+          <div ref={railRef} {...slot('rail', cx('relative min-w-8 flex-1 overflow-hidden', round && 'rounded-full'), { height, background: trailColor ?? TRAIL })}>
             <div
               {...slot(
                 'track',
                 cx(
                   'h-full transition-[width] duration-300',
                   round && 'rounded-full',
-                  status === 'active' && 'progress-active',
+                  status === 'active' && !indeterminate && 'progress-active',
+                  indeterminate && 'progress-indeterminate',
                   inner && 'flex items-center',
                   inner && { start: 'justify-start', center: 'justify-center', end: 'justify-end' }[align]
                 ),
-                { width: `${value}%`, background: fill }
+                { width: indeterminate ? '40%' : `${value}%`, background: fill }
               )}
             >
               {inner && roomInside && (
                 // on the fill the colored status icons would vanish (green on green), so the inner label
-                // uses plain white icons / the number
-                <span {...slot('text', 'flex items-center px-1.5 text-[11px] leading-none font-medium whitespace-nowrap text-white tabular-nums')}>
-                  {format
-                    ? info
-                    : !classic
-                      ? `${Math.round(value)}%`
-                      : status === 'success'
-                        ? <Check className="size-3" strokeWidth={3} />
-                        : status === 'exception'
-                          ? <X className="size-3" strokeWidth={3} />
-                          : info}
+                // uses plain icons / the number: white on the fill, dark on the lighter dark-mode fill
+                <span {...slot('text', 'flex items-center px-1.5 text-[11px] leading-none font-medium whitespace-nowrap text-white tabular-nums dark:text-ink')}>
+                  <span ref={labelRef} className="inline-flex items-center gap-0.5">
+                    {format ? (
+                      info
+                    ) : !classic ? (
+                      <>
+                        {mark}
+                        {pctText}
+                      </>
+                    ) : status === 'success' ? (
+                      <Check className="size-3" strokeWidth={3} />
+                    ) : status === 'exception' ? (
+                      <X className="size-3" strokeWidth={3} />
+                    ) : (
+                      info
+                    )}
+                  </span>
                 </span>
               )}
             </div>
             {inner && !roomInside && (
               <span {...slot('text', 'absolute inset-y-0 flex items-center pl-1.5 text-[11px] leading-none font-medium text-ink/70 tabular-nums transition-[left] duration-300 dark:text-ink-dark/70', { left: `${value}%` })}>
-                {info}
+                <span ref={labelRef} className="inline-flex items-center">
+                  {info}
+                </span>
               </span>
             )}
-            {success && (
+            {success && !indeterminate && (
               <div {...slot('success', cx('absolute inset-y-0 left-0 transition-[width] duration-300', round && 'rounded-full'), { width: `${successPercent}%`, background: successColor })} />
             )}
           </div>
         )}
         {/* In a narrow place (e.g. a slim table column) the bar keeps at least 32px and the text gives
-            way: it shrinks first and is clipped, instead of the bar disappearing. */}
+            way: it shrinks first and is clipped, instead of the bar disappearing; it keeps about 4
+            characters so the number stays readable when zoomed. */}
         {info && !inner && (
           <span
             {...slot(
               'text',
               cx(
-                'flex min-w-0 shrink-[999] items-center overflow-hidden whitespace-nowrap',
+                'flex min-w-[4ch] shrink-[999] items-center overflow-hidden whitespace-nowrap',
                 classic && 'text-ink/70 dark:text-ink-dark/70',
                 align === 'start' && percentPosition?.type !== 'inner' && percentPosition && '-order-1'
               )
@@ -268,6 +382,8 @@ export default function Progress(props: ProgressProps) {
           </span>
         )}
       </div>
+      {liveRegion}
+      </>
     );
   }
 
@@ -298,14 +414,14 @@ export default function Progress(props: ProgressProps) {
   );
 
   return (
+    <>
     <div
-      role="progressbar"
-      aria-valuenow={Math.round(value)}
-      aria-valuemin={0}
-      aria-valuemax={100}
+      {...a11y}
       {...rest}
       {...slot('root', 'relative inline-flex items-center justify-center', { width: diameter, height: diameter })}
     >
+      {/* unknown amount: a quarter arc that turns (still with reduced motion) */}
+      <div className={cx('absolute inset-0', indeterminate && 'motion-safe:animate-spin')}>
       <svg viewBox="0 0 100 100" className="absolute inset-0 size-full" style={{ transform: `rotate(${rotate}deg)` }}>
         {stops && (
           <defs>
@@ -328,14 +444,17 @@ export default function Progress(props: ProgressProps) {
           strokeLinecap={dashboard ? strokeLinecap : 'butt'}
           strokeDasharray={`${track} ${circumference}`}
         />
-        {arc(value, stops ? `url(#${gradientId})` : solid, 'main')}
-        {success && arc(successPercent, successColor, 'success')}
+        {arc(indeterminate ? 25 : value, stops ? `url(#${gradientId})` : solid, 'main')}
+        {success && !indeterminate && arc(successPercent, successColor, 'success')}
       </svg>
+      </div>
       {info && (
         <span {...slot('text', 'relative flex items-center justify-center text-center text-ink dark:text-ink-dark', { fontSize: Math.max(12, diameter * 0.16) })}>
           {info}
         </span>
       )}
     </div>
+    {liveRegion}
+    </>
   );
 }

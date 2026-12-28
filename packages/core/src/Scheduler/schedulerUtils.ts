@@ -279,3 +279,55 @@ export function moveCell([row, col]: [number, number], key: string, rows: number
       return null;
   }
 }
+
+const timeFormats = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Clock time of a date in the habit of a language, 24-hour: '09.00' for 'id-ID', '09:00' for 'en-US'.
+ * For display only; callbacks keep 'YYYY-MM-DDTHH:mm' (toLocalISO). An unknown language falls back to the default one.
+ */
+export function formatTime(d: Date, lang?: string): string {
+  const k = lang ?? '';
+  let f = timeFormats.get(k);
+  if (!f) {
+    const opts: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+    try {
+      f = new Intl.DateTimeFormat(lang || undefined, opts);
+    } catch {
+      f = new Intl.DateTimeFormat(undefined, opts);
+    }
+    timeFormats.set(k, f);
+  }
+  return f.format(d);
+}
+
+/**
+ * Bookings that overlap another booking of the same resource: a Map from each such event to the events it
+ * clashes with. Cancelled events never clash; events that only touch (end = next start) do not either.
+ */
+export function conflictsOf<E extends SchedulerEventBase & { status?: unknown }>(events: readonly NormalizedEvent<E>[]): Map<NormalizedEvent<E>, NormalizedEvent<E>[]> {
+  const byResource = new Map<unknown, NormalizedEvent<E>[]>();
+  for (const e of events) {
+    if (e.status === 'cancelled') continue;
+    const group = byResource.get(e.resource);
+    if (group) group.push(e);
+    else byResource.set(e.resource, [e]);
+  }
+  const out = new Map<NormalizedEvent<E>, NormalizedEvent<E>[]>();
+  const add = (a: NormalizedEvent<E>, b: NormalizedEvent<E>) => {
+    const list = out.get(a);
+    if (list) list.push(b);
+    else out.set(a, [b]);
+  };
+  for (const group of byResource.values()) {
+    const sorted = [...group].sort((a, b) => a._s.getTime() - b._s.getTime());
+    for (let i = 0; i < sorted.length; i++) {
+      for (let j = i + 1; j < sorted.length && sorted[j]._s < sorted[i]._e; j++) {
+        if (sorted[j]._s.getTime() === sorted[j]._e.getTime()) continue; // a zero-length marker clashes with nothing
+        add(sorted[i], sorted[j]);
+        add(sorted[j], sorted[i]);
+      }
+    }
+  }
+  return out;
+}

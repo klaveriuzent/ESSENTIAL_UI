@@ -5,6 +5,7 @@ export default {
   plan: 'Plan',
   actual: 'Actual',
   today: 'Today',
+  dataUntil: (period: string) => `Data to ${period}`,
   gap: 'Gap',
   ahead: (gap: string) => `Ahead by ${gap}`,
   behind: (gap: string) => `Behind by ${gap}`,

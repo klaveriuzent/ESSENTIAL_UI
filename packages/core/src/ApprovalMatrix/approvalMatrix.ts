@@ -340,3 +340,26 @@ export function appendBand(bands: readonly ApprovalBand[], { firstLimit = 1_000_
   rows.push({ key: newKey('band'), from, to: null, steps: [] });
   return rows;
 }
+
+/**
+ * True when every band starts at or above the band before it (bands without a lower limit are skipped).
+ */
+export function bandsInOrder(bands: readonly { from: number | null }[]): boolean {
+  let last: number | null = null;
+  for (const b of bands) {
+    if (b.from === null) continue;
+    if (last !== null && b.from < last) return false;
+    last = b.from;
+  }
+  return true;
+}
+
+/**
+ * The bands sorted by their lower limit (stable; bands without one go last); returns a new array.
+ */
+export function sortBands<T extends { from: number | null }>(bands: readonly T[]): T[] {
+  return bands
+    .map((b, i) => [b, i] as const)
+    .sort(([a, i], [b, j]) => (a.from === null ? (b.from === null ? i - j : 1) : b.from === null ? -1 : a.from - b.from || i - j))
+    .map(([b]) => b);
+}

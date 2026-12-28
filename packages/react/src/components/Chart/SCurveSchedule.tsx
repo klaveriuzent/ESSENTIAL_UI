@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { baselineCumulative, deviationLevel, milestoneReach, scheduleEarnedValue, scheduleForecast, scheduleLayout, scheduleXlsxSheet, shiftScheduleDate, updateScheduleItem } from '@klaveriuzent/essential-ui-core/Chart/sCurveSchedule.js';
 import type {
   DeviationAlert,
@@ -238,6 +238,18 @@ export interface SCurveScheduleProps extends Omit<HTMLAttributes<HTMLDivElement>
    * @default { position: 'top' }
    */
   summary?: boolean | ScheduleSummaryOptions;
+  /**
+   * The schedule is loading: before the first data a table-shaped placeholder (as tall as maxHeight, else
+   * about eight rows), with data the table stays, dimmed. Read out politely.
+   * @default false
+   */
+  loading?: boolean;
+  /** Loading failed: true shows the default message, a node shows that message, in place of the schedule. */
+  error?: boolean | ReactNode;
+  /** With error: a "Reload" button that calls this. */
+  onRetry?: () => void;
+  /** What shows without work items. @default a line that there are no work items yet and how to add them */
+  empty?: ReactNode;
   /** Texts. */
   locale?: Partial<typeof DEFAULT_LOCALE>;
 }
@@ -294,6 +306,17 @@ const DEFAULT_LOCALE = {
   zoomOut: 'Zoom out',
   zoomReset: (percent: string) => `Zoom ${percent}, reset to 100%`,
   zoomFit: 'Fit the timeline to the width',
+  endBeforeStart: 'The end period is before the start period',
+  progressBelow: (min: string) => `At least ${min}% (the progress of the period before)`,
+  progressAbove: (max: string) => `At most ${max}% (the progress of a later period)`,
+  changed: 'Change saved',
+  undone: 'Change undone',
+  undo: 'Undo',
+  loading: 'Loading the schedule…',
+  loadFailed: 'The schedule could not be loaded.',
+  retry: 'Reload',
+  empty: 'No work items yet',
+  emptyHint: 'Add work items with a weight and a start and end date to build the schedule.',
 };
 
 const ICONS_SIZE = 14;
@@ -463,6 +486,10 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     defaultHiddenCurves,
     onHiddenCurvesChange,
     summary = true,
+    loading = false,
+    error,
+    onRetry,
+    empty,
     locale: localeProp,
     className,
     style,
@@ -487,10 +514,33 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   };
   const shown = useMemo(() => (drag ? updateScheduleItem(data, drag.key, (it) => moveItem(it, drag.mode, drag.delta)) : data), [data, drag]); // eslint-disable-line react-hooks/exhaustive-deps
   const layout = useMemo(() => scheduleLayout(shown, { start, end, step, holidays, actual }), [shown, start, end, step, holidays, actual]);
-  const commit = (next: ScheduleItem[]) => {
+  // undo: the items before each change (the last 20), and the notice after a change or an undo
+  const [undoStack, setUndoStack] = useState<(readonly ScheduleItem[])[]>([]);
+  const [notice, setNotice] = useState<'changed' | 'undone' | null>(null);
+  const noticeRef = useRef<HTMLSpanElement>(null);
+  const refocus = useRef(false);
+  const commit = (next: ScheduleItem[], record = true) => {
+    if (record) {
+      setUndoStack((st) => [...st.slice(-19), data]);
+      setNotice('changed');
+    }
     setEdited(next);
     onItemsChange?.(next);
   };
+  const undo = (fromButton = false) => {
+    const prev = undoStack[undoStack.length - 1];
+    if (!prev) return;
+    // the Undo button goes away with the last step: the focus moves to the notice, not to the page
+    refocus.current = fromButton && undoStack.length === 1;
+    setUndoStack((st) => st.slice(0, -1));
+    setNotice('undone');
+    commit(prev.slice(), false);
+  };
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    noticeRef.current?.focus();
+  }, [undoStack]);
   const [editing, setEditing] = useState<{ key: string; period: number } | null>(null);
   const itemOf = (key: string): ScheduleItem | null => {
     const walk = (list: readonly ScheduleItem[], path: string): ScheduleItem | null => {
@@ -534,8 +584,14 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   const fmt = (v: number | null | undefined) => (v === null || v === undefined ? '' : nf.format(v));
   const withValue = layout.totalValue !== null;
   const money = (v: number | null) => (v === null ? '' : valueFormatter ? valueFormatter(v) : new Intl.NumberFormat(numberLocale ?? 'en-US').format(v));
-  const dateText = (iso: string, opts: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(lang ?? 'en-US', { timeZone: 'UTC', ...opts }).format(new Date(`${iso}T00:00:00Z`));
+  // date formats are made once per language and options (a big schedule formats hundreds of dates per render)
+  const dateFormats = useMemo(() => new Map<string, Intl.DateTimeFormat>(), [lang]); // eslint-disable-line react-hooks/exhaustive-deps -- a new cache per language
+  const dateText = (iso: string, opts: Intl.DateTimeFormatOptions) => {
+    const key = JSON.stringify(opts);
+    let f = dateFormats.get(key);
+    if (!f) dateFormats.set(key, (f = new Intl.DateTimeFormat(lang ?? 'en-US', { timeZone: 'UTC', ...opts })));
+    return f.format(new Date(`${iso}T00:00:00Z`));
+  };
 
   // the fixed columns on the left
   const leads = [
@@ -700,6 +756,9 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     return () => ro.disconnect();
   }, [fit, leadWidth, colW]);
 
+  const uid = useId();
+  const weightWarnId = `${uid}-weight`;
+  const tipId = `${uid}-tip`;
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const colRefs = useRef<(HTMLTableCellElement | null)[]>([]);
   const [geo, setGeo] = useState<Geometry | null>(null);
@@ -711,6 +770,24 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     if (index === null) return setHover(null);
     const box = scrollRef.current;
     if (hover?.index !== index) setHover({ index, scrollTop: box?.scrollTop ?? 0, viewRight: box ? box.scrollLeft + box.clientWidth : Infinity });
+  };
+  // the keyboard way to the tooltip: one tab stop in the period numbers, arrows move between them
+  const [focusPeriod, setFocusPeriod] = useState(0);
+  const [keyTip, setKeyTip] = useState(false);
+  const showTipAt = (index: number) => {
+    const box = scrollRef.current;
+    setFocusPeriod(index);
+    setKeyTip(true);
+    setHover({ index, scrollTop: box?.scrollTop ?? 0, viewRight: box ? box.scrollLeft + box.clientWidth : Infinity });
+  };
+  const periodKeyDown = (e: React.KeyboardEvent<HTMLTableCellElement>, index: number) => {
+    const last = periods.length - 1;
+    const next =
+      e.key === 'ArrowRight' ? Math.min(last, index + 1) : e.key === 'ArrowLeft' ? Math.max(0, index - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? last : e.key === 'Escape' ? -2 : -1;
+    if (next === -1) return;
+    e.preventDefault();
+    if (next === -2) return setHover(null);
+    colRefs.current[next]?.focus();
   };
   useLayoutEffect(() => {
     const table = tableRef.current;
@@ -758,6 +835,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   }, [periods, rows, curve, visibleKey, colW]);
 
   const scaleMax = Math.max(100, layout.totalWeight);
+  const weightOff = rows.length > 0 && Math.abs(layout.totalWeight - 100) > 10 ** -precision / 2;
   const hasActual = layout.actualCumulative.some((v) => v !== null);
   const level = (gap: number | null, plan: number) => (deviationAlert === false ? null : deviationLevel(gap, plan, deviationAlert));
   const status = (() => {
@@ -829,6 +907,8 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     const l = level(r.progress - r.planProgress, r.planProgress);
     return l === 'critical' || l === 'warning' ? 'text-danger-strong dark:text-danger-light' : r.progress > r.planProgress + 1e-9 ? 'text-success-strong dark:text-success-light' : '';
   };
+  // a deviation in words: "3.2% late" / "1.1% early" (on track: the number alone)
+  const gapWords = (gap: number) => (gap < -1e-9 ? locale.late(`${fmt(-gap)}%`) : gap > 1e-9 ? locale.early(`${fmt(gap)}%`) : `${fmt(gap)}%`);
   const delayText = (f: ScheduleForecast) => {
     const amount = Math.abs(f.delay);
     if (amount < 0.05) return '';
@@ -837,7 +917,8 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   };
 
   const drawing = (() => {
-    if (!curve || !geo || !periods.length) return null;
+    // the columns are measured after a render: until then (e.g. more periods after an undo) no curve
+    if (!curve || !geo || !periods.length || geo.cols.length !== periods.length) return null;
     const { cols, top, bottom } = geo;
     const y = (v: number) => bottom - ((bottom - top) * v) / scaleMax;
     const path = (values: readonly (number | null)[]) => {
@@ -943,7 +1024,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
           <rect x={cols[hover.index][0]} y={top} width={cols[hover.index][1] - cols[hover.index][0]} height={bottom - top} className={SCHEDULE_HOVER_BAND} />
         )}
         {marks}
-        {before.length > 0 && showCurve('baseline') && <path d={path(before)} fill="none" stroke={BASELINE_COLOR} strokeWidth={1.5} strokeLinejoin="round" />}
+        {before.length > 0 && showCurve('baseline') && <path d={path(before)} fill="none" stroke={BASELINE_COLOR} strokeWidth={1.5} strokeDasharray="2 3" strokeLinejoin="round" />}
         {showCurve('plan') && <path d={path(layout.planCumulative)} fill="none" stroke={PLAN_COLOR} strokeWidth={2} strokeLinejoin="round" />}
         {hasActual && showCurve('actual') && (
           <>
@@ -1042,12 +1123,13 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
       ...(showCurve('plan') ? [{ name: locale.plan, value: `${fmt(layout.planCumulative[i])}%`, color: PLAN_COLOR }] : []),
       ...(before.length && showCurve('baseline') ? [{ name: locale.baseline, value: `${fmt(before[i])}%`, color: BASELINE_COLOR }] : []),
       ...(layout.actualCumulative[i] !== null && showCurve('actual') ? [{ name: locale.actual, value: `${fmt(layout.actualCumulative[i])}%`, color: ACTUAL_COLOR }] : []),
-      ...(gap !== null ? [{ name: lvl && lvl !== 'ok' ? `${locale.deviation} · ${locale.level[lvl]}` : locale.deviation, value: `${gap > 0 ? '+' : ''}${fmt(gap)}%`, tone: scheduleLevelClass(lvl) }] : []),
+      ...(gap !== null ? [{ name: lvl && lvl !== 'ok' ? `${locale.deviation} · ${locale.level[lvl]}` : locale.deviation, value: gapWords(gap), tone: scheduleLevelClass(lvl) }] : []),
       ...(ahead && showCurve('forecast') && i >= ahead.elapsed && ahead.values[i] !== null ? [{ name: locale.forecast, value: `${fmt(ahead.values[i])}%`, color: ACTUAL_COLOR }] : []),
     ];
     return (
       <div
         role="presentation"
+        id={tipId}
         {...slot('tooltip', SCHEDULE_TIP, {
           left: flip ? left - 8 : right + 8,
           top: hover.scrollTop + geo.top + 8,
@@ -1080,7 +1162,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     // the summary as plain lines under the table
     const notes = [
       status &&
-        `${locale.actual} ${fmt(status.actual)}% · ${locale.plan} ${fmt(status.plan)}% (${status.gap > 0 ? '+' : ''}${fmt(status.gap)}%)${
+        `${locale.actual} ${fmt(status.actual)}% · ${locale.plan} ${fmt(status.plan)}% (${gapWords(status.gap)})${
           status.level && status.level !== 'ok' ? ` · ${locale.level[status.level]}` : ''
         }`,
       ahead && `${locale.finish(day(ahead.finishDate))}${delayText(ahead) ? ` (${delayText(ahead)})` : ''}`,
@@ -1137,7 +1219,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   );
   const lastLead = leads.length;
 
-  const footRows: { key: string; label: string; values: readonly (number | null)[]; tone?: (v: number, i: number) => string }[] = [
+  const footRows: { key: string; label: string; values: readonly (number | null)[]; tone?: (v: number, i: number) => string; words?: boolean }[] = [
     { key: 'pp', label: locale.planPerPeriod, values: layout.planPerPeriod },
     { key: 'pc', label: locale.planCumulative, values: layout.planCumulative },
     ...(before.length ? [{ key: 'bc', label: locale.baselineCumulative, values: before }] : []),
@@ -1149,6 +1231,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
             key: 'dv',
             label: locale.deviation,
             values: layout.deviation,
+            words: true,
             // the level colors the cell; without one, behind is red and ahead green
             tone: (v: number, i: number) =>
               scheduleLevelClass(level(v, layout.planCumulative[i])) ||
@@ -1158,9 +1241,9 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
       : []),
   ];
 
-  const swatch = (color: string, dashed = false, off = false) => (
+  const swatch = (color: string, dashed: boolean | string = false, off = false) => (
     <svg width="18" height="6" aria-hidden="true" className={off ? 'opacity-40' : undefined}>
-      <line x1="0" x2="18" y1="3" y2="3" stroke={color} strokeWidth="2.5" strokeDasharray={dashed ? '4 3' : undefined} />
+      <line x1="0" x2="18" y1="3" y2="3" stroke={color} strokeWidth="2.5" strokeDasharray={typeof dashed === 'string' ? dashed : dashed ? '4 3' : undefined} />
     </svg>
   );
 
@@ -1179,8 +1262,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
         <b>{fmt(status.plan)}%</b>
         <span className={status.gap < -1e-9 ? 'text-danger-strong dark:text-danger-light' : status.gap > 1e-9 ? 'text-success-strong dark:text-success-light' : ''}>
           {' '}
-          ({status.gap > 0 ? '+' : ''}
-          {fmt(status.gap)}%)
+          ({gapWords(status.gap)})
         </span>
       </>
     );
@@ -1230,10 +1312,10 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   })();
 
   // the legend: one entry per curve drawn; with interactive (the default) each entry hides / shows its curve
-  const curveEntries: { key: ScheduleCurve; label: string; color: string; dashed?: boolean }[] = curve
+  const curveEntries: { key: ScheduleCurve; label: string; color: string; dashed?: boolean | string }[] = curve
     ? [
         { key: 'plan', label: locale.plan, color: PLAN_COLOR },
-        ...(before.length > 0 ? [{ key: 'baseline' as const, label: locale.baseline, color: BASELINE_COLOR }] : []),
+        ...(before.length > 0 ? [{ key: 'baseline' as const, label: locale.baseline, color: BASELINE_COLOR, dashed: '2 3' }] : []),
         ...(hasActual ? [{ key: 'actual' as const, label: locale.actual, color: ACTUAL_COLOR }] : []),
         ...(ahead ? [{ key: 'forecast' as const, label: locale.forecast, color: ACTUAL_COLOR, dashed: true }] : []),
       ]
@@ -1276,21 +1358,106 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     );
   })();
 
+  // loading, failed or empty: one block in place of the schedule
+  const failed = !loading && error !== undefined && error !== null && error !== false;
+  const stateBlock = (() => {
+    if (failed) {
+      return (
+        <div {...slot('state', 'flex flex-col items-start gap-3 rounded-lg border border-line px-4 py-6 text-sm dark:border-line-dark')} data-state="error">
+          <p className="font-medium text-danger-strong dark:text-danger-light">{error === true ? locale.loadFailed : error}</p>
+          {onRetry && (
+            <Button size="small" onClick={onRetry}>
+              {locale.retry}
+            </Button>
+          )}
+        </div>
+      );
+    }
+    if (loading && !rows.length) {
+      // a table-shaped placeholder as tall as the schedule will be (maxHeight, else about eight rows)
+      return (
+        <div
+          aria-hidden="true"
+          data-state="loading"
+          {...slot('state', 'overflow-hidden rounded-lg border border-line dark:border-line-dark', { height: maxHeight ?? 340 })}
+        >
+          <div className="h-[76px] border-b border-line bg-neutral-100 dark:border-line-dark dark:bg-neutral-800" />
+          {Array.from({ length: 8 }, (_, i) => (
+            <div key={i} className="flex h-[33px] items-center gap-3 border-b border-line px-3 dark:border-line-dark">
+              <span className="h-3 w-48 animate-pulse rounded bg-black/10 motion-reduce:animate-none dark:bg-white/10" />
+              <span className="h-3 animate-pulse rounded bg-primary/15 motion-reduce:animate-none" style={{ marginInlineStart: 40 + ((i * 37) % 160), width: 60 + ((i * 53) % 120) }} />
+            </div>
+          ))}
+        </div>
+      );
+    }
+    if (!loading && !rows.length) {
+      return (
+        <div {...slot('state', 'rounded-lg border border-dashed border-line px-4 py-8 text-center text-sm dark:border-line-dark')} data-state="empty">
+          {empty ?? (
+            <>
+              <p className="font-medium">{locale.empty}</p>
+              <p className="mt-1 text-ink/65 dark:text-ink-dark/65">{locale.emptyHint}</p>
+            </>
+          )}
+        </div>
+      );
+    }
+    return null;
+  })();
+  // read out politely, the focus stays: loading, a failure, a change and its undo
+  const live = loading ? locale.loading : failed ? (typeof error === 'string' ? error : locale.loadFailed) : notice ? locale[notice] : '';
+
   return (
     <div
       {...rest}
+      aria-busy={loading || undefined}
+      onKeyDown={(e) => {
+        rest.onKeyDown?.(e);
+        if (e.defaultPrevented || editing || !undoStack.length) return;
+        if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
+        // a text field keeps its own undo
+        const t = e.target as HTMLElement;
+        if (t.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+        e.preventDefault();
+        undo();
+      }}
       {...slot(
         'root',
         cx(SCHEDULE_ROOT, legendPlace === 'overlay' && legendBlock && 'relative'),
         legendPlace === 'overlay' && overlayBox ? ({ '--schedule-bar-x': `${overlayBox.barX}px`, '--schedule-bar-y': `${overlayBox.barY}px` } as CSSProperties) : undefined,
       )}
     >
+      <span role="status" className="sr-only">
+        {live}
+      </span>
+      {stateBlock ? (
+        <>
+          {title && (
+            <div {...slot('bar', SCHEDULE_BAR)}>
+              <div className={SCHEDULE_TITLE}>{title}</div>
+            </div>
+          )}
+          {stateBlock}
+        </>
+      ) : (
+        <>
       <div {...slot('bar', SCHEDULE_BAR)}>
         {title ? <div className={SCHEDULE_TITLE}>{title}</div> : <span className="me-auto" />}
         {summaryAt === 'top' && summaryBlock}
+        {notice && (
+          <span ref={noticeRef} tabIndex={-1} className="order-last inline-flex basis-full items-center gap-2 text-xs text-ink/75 outline-none print:hidden dark:text-ink-dark/75">
+            {locale[notice]}
+            {undoStack.length > 0 && (
+              <Button size="small" type="link" className="h-auto p-0 text-xs" onClick={() => undo(true)} aria-keyshortcuts="Control+Z">
+                {locale.undo}
+              </Button>
+            )}
+          </span>
+        )}
         {editable && <span className="order-last basis-full text-xs text-ink/65 print:hidden dark:text-ink-dark/65">{locale.editHint}</span>}
-        {rows.length > 0 && Math.abs(layout.totalWeight - 100) > 10 ** -precision / 2 && (
-          <span role="status" className="order-last basis-full text-xs font-medium text-danger-strong dark:text-danger-light">
+        {weightOff && (
+          <span id={weightWarnId} role="status" className="order-last basis-full text-xs font-medium text-danger-strong dark:text-danger-light">
             ⚠ {locale.weightTotal(fmt(layout.totalWeight))}
           </span>
         )}
@@ -1341,7 +1508,16 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
             <thead {...slot('head', SCHEDULE_HEAD)}>
               <tr>
                 {leads.map((c, i) => (
-                  <th key={c.key} scope="col" rowSpan={3} className={scheduleHeadClass(true)} style={leadStyle(i)}>
+                  <th
+                    key={c.key}
+                    scope="col"
+                    rowSpan={3}
+                    className={cx(scheduleHeadClass(true), c.key === 'weight' && weightOff && 'text-danger-strong dark:text-danger-light')}
+                    style={leadStyle(i)}
+                    title={c.key === 'weight' && weightOff ? locale.weightTotal(fmt(layout.totalWeight)) : undefined}
+                    aria-describedby={c.key === 'weight' && weightOff ? weightWarnId : undefined}
+                  >
+                    {c.key === 'weight' && weightOff && <span aria-hidden="true">⚠ </span>}
                     {c.label}
                     {c.key === 'duration' && <div className="font-normal opacity-70">({locale.durationUnit[step]})</div>}
                   </th>
@@ -1384,8 +1560,17 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
                       colRefs.current[i] = el;
                     }}
                     scope="col"
+                    data-period={p.index}
                     aria-label={locale.period(p.index + 1)}
-                    className={scheduleHeadClass(false)}
+                    tabIndex={i === Math.min(focusPeriod, periods.length - 1) ? 0 : -1}
+                    aria-describedby={keyTip && hover?.index === i ? tipId : undefined}
+                    onFocus={() => showTipAt(i)}
+                    onBlur={() => {
+                      setKeyTip(false);
+                      setHover(null);
+                    }}
+                    onKeyDown={(e) => periodKeyDown(e, i)}
+                    className={cx(scheduleHeadClass(false), 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary')}
                     style={periodStyle}
                   >
                     {p.index + 1}
@@ -1396,6 +1581,8 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
             <tbody ref={bodyRef}>
               {visible.map((r) => {
                 const closed = r.group && !expanded.has(r.key);
+                // the draggable run of the row, found once (not per cell)
+                const rowRun = editable && !r.group ? planRun(r) : null;
                 return (
                   <tr key={r.key} {...slot('row', '')}>
                     <td className={scheduleLeadClass({ group: r.group, align: 'center' })} style={leadStyle(0)}>
@@ -1464,7 +1651,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
                       const v = visibleCells ? r.cells[p.index] : null;
                       const done = visibleCells ? r.actualCells[p.index] : null;
                       const editHere = editable && !r.group;
-                      const run = editHere ? planRun(r) : null;
+                      const run = editHere ? rowRun : null;
                       const planned = v !== null && v !== undefined && v !== 0;
                       return (
                         <td
@@ -1505,7 +1692,12 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
                   {periods.map((p) => {
                     const v = f.values[p.index];
                     return (
-                      <td key={p.index} data-period={p.index} className={`${schedulePeriodClass({ foot: true })} px-0.5 py-1 ${v !== null && f.tone ? f.tone(v, p.index) : ''}${detail ? ' overflow-hidden whitespace-nowrap' : ''}`}>
+                      <td
+                        key={p.index}
+                        data-period={p.index}
+                        title={f.words && v !== null ? gapWords(v) : undefined}
+                        className={`${schedulePeriodClass({ foot: true })} px-0.5 py-1 ${v !== null && f.tone ? f.tone(v, p.index) : ''}${detail ? ' overflow-hidden whitespace-nowrap' : ''}`}
+                      >
                         {cellText(fmt(v))}
                       </td>
                     );
@@ -1517,6 +1709,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
           </table>
           {drawing}
           {tip}
+          {loading && <div aria-hidden="true" data-state="loading" className="absolute inset-0 z-[16] cursor-wait bg-surface/60 dark:bg-surface-dark/60" />}
           {editing && editingItem && (
             <ScheduleEditor
               item={editingItem}
@@ -1527,6 +1720,8 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
                 `${step === 'week' ? locale.period(p.index + 1) : dateText(p.start, { month: 'long', year: 'numeric' })} · ${dateText(p.start, { day: 'numeric', month: 'short' })}`
               }
               texts={locale}
+              otherWeight={layout.totalWeight - (rows.find((r) => r.key === editing.key)?.weight ?? 0)}
+              format={(v) => fmtPct(v)}
               onSave={(next) => {
                 const key = editing.key;
                 setEditing(null);
@@ -1540,6 +1735,8 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
       {legendPlace === 'overlay' && legendBlock}
       {legendPlace === 'bottom' && legendBlock}
       {summaryAt === 'bottom' && summaryBlock}
+        </>
+      )}
     </div>
   );
 }

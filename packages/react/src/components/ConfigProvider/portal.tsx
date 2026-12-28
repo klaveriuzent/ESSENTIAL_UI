@@ -17,7 +17,13 @@ function ThemeScope({ children }: { children: ReactNode }) {
   );
 }
 
-/** Drop-in for react-dom's createPortal that keeps the ConfigProvider theme. */
+/**
+ * Drop-in for react-dom's createPortal that keeps the ConfigProvider theme. While an element is in full
+ * screen, a popup aimed at <body> goes into that element instead: the browser shows only the full-screen
+ * element, so a popup on <body> would stay hidden behind it.
+ */
 export function createPortal(node: ReactNode, container: Element | DocumentFragment, key?: string | null): ReactPortal {
-  return reactCreatePortal(<ThemeScope>{node}</ThemeScope>, container, key);
+  const doc = typeof document === 'undefined' ? null : document;
+  const full = doc && container === doc.body ? doc.fullscreenElement : null;
+  return reactCreatePortal(<ThemeScope>{node}</ThemeScope>, full ?? container, key);
 }

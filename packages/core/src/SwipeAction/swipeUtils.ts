@@ -33,6 +33,18 @@ export interface FullSwipe {
   right?: boolean;
 }
 
+/**
+ * Which sides a long swipe runs on. Not set (undefined): every side except one whose outer action is
+ * 'danger', so a destructive action never runs from a swipe that went a little too far. true / false /
+ * 'left' / 'right' set it as given.
+ * @param outer  color of the outer action of each side
+ */
+export function resolveFullSwipe(fullSwipe: boolean | SwipeSide | undefined, outer: { left?: string; right?: string } = {}): FullSwipe {
+  if (fullSwipe === undefined) return { left: outer.left !== 'danger', right: outer.right !== 'danger' };
+  if (fullSwipe === true) return { left: true, right: true };
+  return fullSwipe ? { [fullSwipe]: true } : {};
+}
+
 /** Where a released swipe settles (see settle). */
 export type SwipeSettle = { type: 'close' } | { type: 'open'; side: SwipeSide } | { type: 'trigger'; side: SwipeSide };
 

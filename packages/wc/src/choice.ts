@@ -3,6 +3,7 @@
  * group around a member, the options of a group, and the members' look inside a group.
  */
 import { tw } from '@klaveriuzent/essential-ui-core/tw.js';
+import { CHOICE_PARTS } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
 import type { EuiElement, HostProps, PartClassNames, PartStyles } from './base.ts';
 
 /** A value of a checkbox or radio inside a group: text, or a number from the options. */
@@ -16,6 +17,10 @@ export interface ChoiceOption {
   value: ChoiceValue;
   /** disables this option */
   disabled?: boolean;
+  /** short text under the label */
+  description?: string;
+  /** why the option is disabled: shown under the label while it is disabled */
+  disabledReason?: string;
 }
 
 /** An option given as a plain value or as { label, value, disabled }. */
@@ -61,3 +66,36 @@ export function withItemLook<P extends HostProps>(p: P, group: ChoiceGroupHost |
 
 /** True when two group values are the same (a number option equals its text). */
 export const sameValue = (a: unknown, b: unknown): boolean => a !== undefined && a !== null && b !== undefined && b !== null && String(a) === String(b);
+
+let descriptions = 0;
+
+/**
+ * The description under a checkbox / radio label (description and, while disabled, the reason). It is
+ * aria-hidden so the label's name leaves it out; the input points at it with aria-describedby.
+ */
+export const choiceDescription = {
+  /** A new, empty description element with its own id. */
+  make(): HTMLSpanElement {
+    const el = document.createElement('span');
+    el.id = `eui-choice-desc-${++descriptions}`;
+    el.setAttribute('aria-hidden', 'true');
+    el.className = CHOICE_PARTS.description;
+    return el;
+  },
+  /** Fills `el` with the lines that are set; true when there is any. */
+  fill(el: HTMLElement, ...lines: (string | null | undefined)[]): boolean {
+    const set = lines.filter((l): l is string => typeof l === 'string' && l !== '');
+    const now = [...el.children].map((c) => c.textContent);
+    if (now.length !== set.length || now.some((t, i) => t !== set[i])) {
+      el.replaceChildren(
+        ...set.map((t) => {
+          const line = document.createElement('span');
+          line.className = 'block';
+          line.textContent = t;
+          return line;
+        })
+      );
+    }
+    return set.length > 0;
+  },
+};

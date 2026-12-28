@@ -7,9 +7,11 @@
  *   <eui-dropdown-button menu='[...]' type="primary">Approve</eui-dropdown-button>
  *
  * menu (JSON attribute or property): a list of items { key, label, icon (built-in icon name), extra
- * (small text on the right), danger, disabled, children (a submenu) }, { type: 'divider' } and
+ * (small text on the right), danger, disabled, disabledReason (why a disabled item cannot be picked:
+ * small text under it, aria-describedby), children (a submenu) }, { type: 'divider' } and
  * { type: 'group', label, children }; { items: [...] } works too. Empty entries (null / false) are skipped.
- * Props: trigger ('hover' (default) | 'click' | 'contextMenu', or a JSON list of them), placement
+ * Props: trigger ('hover' (default; prefer click for actions, hover is hard on touch screens) | 'click' |
+ * 'contextMenu', or a JSON list of them), placement
  * (bottomLeft (default), bottom, bottomRight, topLeft, top, topRight; flips when it does not fit), arrow,
  * open (controlled: when given, it alone decides), disabled, selectable (the picked item stays
  * highlighted), multiple (several highlighted items; picking one again removes it), selected-keys
@@ -20,12 +22,13 @@
  *
  * Keyboard (menu pattern): ArrowDown / Enter / Space on the trigger open the menu and focus the first
  * item; ArrowUp / ArrowDown / Home / End move, typing jumps to the next item starting with those
- * letters, Enter / Space pick, ArrowRight opens a submenu and ArrowLeft closes it, Esc closes and
- * puts focus back on the trigger, Tab closes. The trigger (its first focusable part) carries
+ * letters, Enter / Space pick, ArrowRight opens a submenu and ArrowLeft / Esc close it (one level), Esc
+ * on the top level closes and puts focus back on the trigger, Tab closes. A long menu without
+ * submenus scrolls; the pointer crossing other items on its way into a submenu does not switch it at once. The trigger (its first focusable part) carries
  * aria-haspopup / aria-expanded / aria-controls; the menu is role="menu" with role="menuitem" items
  * (menuitemcheckbox with aria-checked when selectable).
  * Parts (data-slot="dropdown-<part>"): root (the box around the trigger), popup, arrow, menu, item,
- * label, extra, divider, group, group-title. The popup renders into <body> (data-popup) with the theme
+ * label, extra, divider, group, group-title, disabled-reason. The popup renders into <body> (data-popup) with the theme
  * of the surrounding <eui-config-provider>; Esc and outside clicks inside a modal close only the menu.
  *
  * <eui-dropdown-button>: a split button, the main action (its content; a normal click event) with an
@@ -70,6 +73,8 @@ export interface DropdownMenuItem {
   extra?: string;
   danger?: boolean;
   disabled?: boolean;
+  /** why a disabled item cannot be picked (text, or a node when set as a property) */
+  disabledReason?: string | Node;
   children?: DropdownMenuEntry[];
   type?: undefined;
 }
@@ -108,6 +113,8 @@ const KEYS_TYPE = '(string | number)[]';
 const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
 // the items of one menu level, also those inside a group, not those of a submenu
 const LEVEL = ':scope > li > [data-key]:not([aria-disabled]), :scope > li > ul > li > [data-key]:not([aria-disabled])';
+// the pointer moving across other items on its way into an open submenu does not switch it at once
+const SUBMENU_DELAY = 150;
 
 /** The props <eui-dropdown> and <eui-dropdown-button> share. */
 const MENU_PROPS = {
@@ -133,6 +140,9 @@ const MENU_EVENTS = {
 /** Keys from attributes may arrive as numbers ("1" is JSON); compare as text too. */
 const same = (a: unknown, b: unknown): boolean => a === b || (a != null && b != null && String(a) === String(b));
 const asNode = (c: unknown): Node => (c instanceof Node ? c : document.createTextNode(c == null ? '' : String(c)));
+/** A list with a submenu somewhere on its level (also inside a group): it must not scroll. */
+const hasSubmenu = (entries: DropdownMenuEntry[]): boolean =>
+  entries.some((e) => e && (e.type === 'group' ? (e.children ?? []).some((c) => !!c && (c.children ?? []).some(Boolean)) : e.type !== 'divider' && (e.children ?? []).some(Boolean)));
 
 /** What the popup knows about each item button. */
 interface ItemInfo {
@@ -181,6 +191,8 @@ export class EuiDropdown extends EuiElement {
   /** typeahead: the typed letters and when they expire */
   declare _typed: string;
   declare _typedTimer: ReturnType<typeof setTimeout> | undefined;
+  /** a submenu switch waiting for the pointer to settle */
+  declare _subTimer: ReturnType<typeof setTimeout> | undefined;
   // made on the first render
   declare _wrap: HTMLSpanElement | undefined;
   declare _popup: HTMLDivElement;
@@ -240,6 +252,8 @@ export class EuiDropdown extends EuiElement {
 
   override disconnected(): void {
     clearTimeout(this._timer);
+    clearTimeout(this._subTimer);
+    clearTimeout(this._typedTimer);
     this._inner = false;
     this._close();
   }
@@ -299,8 +313,10 @@ export class EuiDropdown extends EuiElement {
         mouseenter: () => has('hover') && clearTimeout(this._timer),
         mouseleave: () => has('hover') && this._later(false, 150),
         mouseover: (e) => {
+          // any move inside the popup cancels a pending submenu switch (e.g. the pointer reached the open submenu)
+          clearTimeout(this._subTimer);
           const btn = (e.target as Element).closest?.('[data-key]');
-          if (btn) this._hoverItem(btn);
+          if (btn) this._hoverItem(btn, true);
         },
         click: (e) => this._clickItem(e),
         keydown: (e) => this._onKey(e),
@@ -326,12 +342,17 @@ export class EuiDropdown extends EuiElement {
   /** A menu level: its items, dividers and groups; submenus are built hidden inside their item. */
   _list(entries: DropdownMenuEntry[], path: DropdownKey[], part: ReturnType<EuiElement['parts']>, p: DropdownProps, keys: DropdownKey[]): HTMLUListElement {
     const ul = h('ul', { attrs: { role: 'menu' } });
-    this.applyPart(ul, part('menu', path.length ? dropdownSubmenuClass(false) : DROPDOWN_PARTS.menu));
+    // a level with submenus must not scroll: that would cut off the submenus next to it
+    const scroll = !hasSubmenu(entries);
+    if (scroll) ul.dataset.scroll = '1';
+    this.applyPart(ul, part('menu', path.length ? dropdownSubmenuClass(false, scroll) : cx(DROPDOWN_PARTS.menu, scroll && DROPDOWN_PARTS.menuScroll)));
     const entry = (item: DropdownMenuItem): HTMLLIElement => {
       const kids = (item.children ?? []).filter(Boolean);
       const sub = kids.length ? this._list(kids, [...path, item.key], part, p, keys) : null;
       const selectable = p.selectable || p.multiple;
       const active = selectable && keys.some((k) => same(k, item.key));
+      const reason = item.disabled && item.disabledReason != null && item.disabledReason !== '' ? item.disabledReason : null;
+      const reasonId = reason != null ? `${this._id}-r${++uid}` : null;
       const btn = h(
         'button',
         {
@@ -341,6 +362,7 @@ export class EuiDropdown extends EuiElement {
             role: selectable && !sub ? 'menuitemcheckbox' : 'menuitem',
             'aria-checked': selectable && !sub ? String(active) : null,
             'aria-disabled': item.disabled ? 'true' : null,
+            'aria-describedby': reasonId,
             'aria-haspopup': sub ? 'menu' : null,
             'aria-expanded': sub ? 'false' : null,
             'data-key': String(item.key),
@@ -356,9 +378,14 @@ export class EuiDropdown extends EuiElement {
       this.applyPart(btn, part('item', dropdownItemClass(item.danger, active, item.disabled)));
       this.applyPart(btn.children[item.icon ? 1 : 0] as HTMLElement, part('label', DROPDOWN_PARTS.label));
       if (item.extra) this.applyPart(btn.children[item.icon ? 2 : 1] as HTMLElement, part('extra', DROPDOWN_PARTS.extra));
+      let reasonEl: HTMLSpanElement | null = null;
+      if (reason != null && reasonId) {
+        reasonEl = h('span', { attrs: { id: reasonId } }, [asNode(reason)]);
+        this.applyPart(reasonEl, part('disabled-reason', cx(DROPDOWN_PARTS.disabledReason, item.icon && DROPDOWN_PARTS.disabledReasonIndent)));
+      }
       if (sub) sub.hidden = true;
       this._infos.set(btn, { item, path, sub });
-      return h('li', { className: sub ? DROPDOWN_PARTS.entry : undefined, attrs: { role: 'presentation' } }, [btn, sub]);
+      return h('li', { className: sub ? DROPDOWN_PARTS.entry : undefined, attrs: { role: 'presentation' } }, [btn, reasonEl, sub]);
     };
     for (const e of entries) {
       if (!e) continue;
@@ -367,9 +394,10 @@ export class EuiDropdown extends EuiElement {
         this.applyPart(li, part('divider', DROPDOWN_PARTS.divider));
         ul.append(li);
       } else if (e.type === 'group') {
-        const title = h('div', {}, [asNode(e.label)]);
+        const titleId = e.label != null && e.label !== '' ? `${this._id}-g${++uid}` : null;
+        const title = h('div', { attrs: { id: titleId } }, [asNode(e.label)]);
         this.applyPart(title, part('group-title', DROPDOWN_PARTS.groupTitle));
-        const group = h('ul', { attrs: { role: 'group' } }, (e.children ?? []).filter((c): c is DropdownMenuItem => !!c).map(entry));
+        const group = h('ul', { attrs: { role: 'group', 'aria-labelledby': titleId } }, (e.children ?? []).filter((c): c is DropdownMenuItem => !!c).map(entry));
         const li = h('li', { attrs: { role: 'presentation' } }, [title, group]);
         this.applyPart(li, part('group'));
         ul.append(li);
@@ -407,6 +435,7 @@ export class EuiDropdown extends EuiElement {
 
   _close(): void {
     this._focusFirst = false;
+    clearTimeout(this._subTimer);
     const popup = this._popup;
     if (!popup?.parentNode) return;
     // focus was in the menu (a pick, Esc): give it back to the trigger
@@ -449,13 +478,23 @@ export class EuiDropdown extends EuiElement {
 
   // ---------- the menu
 
-  /** Shows the submenu of `btn` (if any) and hides the other submenus of its level. */
-  _hoverItem(btn: Element): void {
+  /**
+   * Shows the submenu of `btn` (if any) and hides the other submenus of its level. From the pointer
+   * (`delay`), while another submenu of the level is open, this waits a moment, so a slanted move
+   * into that submenu across other items does not switch it.
+   */
+  _hoverItem(btn: Element, delay = false): void {
     const info = this._infos.get(btn);
     if (!info) return;
     const level = btn.closest('[role=menu]');
-    for (const [other, o] of this._infos) if (o.sub && other !== btn && other.closest('[role=menu]') === level) this._toggleSub(other, o, false);
-    if (info.sub && !info.item.disabled) this._toggleSub(btn, info, true);
+    const run = () => {
+      for (const [other, o] of this._infos) if (o.sub && other !== btn && other.closest('[role=menu]') === level) this._toggleSub(other, o, false);
+      if (info.sub && !info.item.disabled) this._toggleSub(btn, info, true);
+    };
+    const otherOpen = [...this._infos].some(([other, o]) => o.sub && !o.sub.hidden && other !== btn && other.closest('[role=menu]') === level);
+    clearTimeout(this._subTimer);
+    if (delay && otherOpen) this._subTimer = setTimeout(run, SUBMENU_DELAY);
+    else run();
   }
 
   _toggleSub(btn: Element, info: ItemInfo, show: boolean): void {
@@ -469,11 +508,12 @@ export class EuiDropdown extends EuiElement {
     }
     // a submenu that would leave the screen opens to the left, and moves up when it is too low
     const part = this._part(this.props as DropdownProps);
-    this.applyPart(sub, part('menu', dropdownSubmenuClass(false)));
+    const scroll = sub.dataset.scroll === '1';
+    this.applyPart(sub, part('menu', dropdownSubmenuClass(false, scroll)));
     const r = sub.getBoundingClientRect();
     const left = r.right > window.innerWidth - 8 && r.left - r.width - 8 > 0;
     const top = Math.min(0, window.innerHeight - 8 - r.bottom);
-    if (left || top) this.applyPart(sub, part('menu', dropdownSubmenuClass(left), top ? { top } : undefined));
+    if (left || top) this.applyPart(sub, part('menu', dropdownSubmenuClass(left, scroll), top ? { top } : undefined));
   }
 
   _clickItem(e: MouseEvent): void {
@@ -523,8 +563,10 @@ export class EuiDropdown extends EuiElement {
       e.preventDefault();
       this._hoverItem(btn);
       (info.sub.querySelector(LEVEL) as HTMLElement | null)?.focus();
-    } else if (e.key === 'ArrowLeft' && info?.path.length) {
+    } else if ((e.key === 'ArrowLeft' || e.key === 'Escape') && info?.path.length) {
+      // close this submenu only (one level); Esc must not reach the layer that closes the whole menu
       e.preventDefault();
+      e.stopPropagation();
       const parent = level.parentElement?.firstElementChild as HTMLElement | null;
       const parentInfo = parent && this._infos.get(parent);
       if (parent && parentInfo) this._toggleSub(parent, parentInfo, false);

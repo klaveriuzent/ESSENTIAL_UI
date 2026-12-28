@@ -5,17 +5,20 @@ import { CircleAlert, CircleCheck, CircleX, Info, X } from '../../lib/icons.tsx'
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { CONFIRM_ICONS, CONFIRM_WIDTH, MODAL_CLOSE_ICON, MODAL_DURATION, MODAL_Z_INDEX, confirmLook, modalLook } from '@klaveriuzent/essential-ui-core/recipes/modal.js';
 import { useEntered, useOverlay, usePresence } from '../../lib/overlay.ts';
+import { dirtyCloseAction, failureText, focusElement, focusFirstField } from '@klaveriuzent/essential-ui-core/Modal/dialog.js';
+import type { ModalCancelTrigger } from '@klaveriuzent/essential-ui-core/Modal/dialog.js';
+import { getDetachedModalLocale } from './detached.ts';
 import Button from '../Button/Button.tsx';
 import { ConfigContext, useComponentLocale } from '../ConfigProvider/context.ts';
 import { getDetachedIcons, useIcons } from '../ConfigProvider/icons.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
-import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
+import type { ComponentLocaleProp, ConfigValue } from '../ConfigProvider/context.ts';
 import type { ButtonProps, ButtonType } from '../Button/Button.tsx';
 import type { ConfirmType } from '@klaveriuzent/essential-ui-core/recipes/modal.js';
 import type { ComponentType, CSSProperties, HTMLAttributes, MouseEvent, ReactElement, ReactNode } from 'react';
 
-export type { ConfirmType };
+export type { ConfirmType, ModalCancelTrigger };
 
 /** Look of a Modal: sectioned (title row with a line under it, buttons in a grey footer band) or classic (one plain panel). */
 export type ModalVariant = 'sectioned' | 'classic';
@@ -44,8 +47,8 @@ export interface ModalProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'
   title?: ReactNode;
   /** OK button clicked */
   onOk?: (e: MouseEvent<HTMLButtonElement | HTMLAnchorElement>) => void;
-  /** Cancel, ×, outside click, or Esc */
-  onCancel?: (e: ModalCancelEvent) => void;
+  /** Cancel, ×, outside click, or Esc; `trigger` says which one ('cancel' | 'close' | 'mask' | 'escape') */
+  onCancel?: (e: ModalCancelEvent, trigger: ModalCancelTrigger) => void;
   /** OK button text. @default 'OK' */
   okText?: ReactNode;
   /** Cancel button text. @default 'Cancel' */
@@ -68,6 +71,19 @@ export interface ModalProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'
   maskClosable?: boolean;
   /** Esc closes it. @default true */
   keyboard?: boolean;
+  /**
+   * The content holds unsaved changes (e.g. an edited form): a click outside does not close it, and
+   * Cancel, × and Esc first ask "Discard changes?"; onCancel runs only when the person discards. @default false
+   */
+  dirty?: boolean;
+  /**
+   * Where focus goes when it opens: 'auto' the first field of the content (an autofocus field keeps it;
+   * a select or date picker as the first field leaves focus on the dialog), 'panel' the dialog itself,
+   * or a function that returns the element. @default 'auto'
+   */
+  initialFocus?: 'auto' | 'panel' | (() => HTMLElement | null | undefined);
+  /** Below the sm breakpoint (phones, 200% zoom) the panel fills the screen, with the header and footer kept in view. @default true */
+  fullScreenOnMobile?: boolean;
   /** Unmount content when closed (destroyOnClose works too). @default false */
   destroyOnHidden?: boolean;
   /** Old name of destroyOnHidden */
@@ -147,7 +163,7 @@ interface FooterValue {
   okButtonProps: ButtonProps | undefined;
   cancelButtonProps: ButtonProps | undefined;
   onOk: ModalProps['onOk'];
-  onCancel: ModalProps['onCancel'];
+  onCancel: (e: MouseEvent<HTMLElement>) => void;
   okText: ReactNode;
   cancelText: ReactNode;
 }
@@ -155,7 +171,17 @@ interface FooterValue {
 // built-in icons; a ConfigProvider `icons` map may replace them
 const ICONS = { CircleAlert, CircleCheck, CircleX, Info, X };
 
-const DEFAULT_LOCALE = { okText: 'OK', cancelText: 'Cancel', close: 'Close' };
+const DEFAULT_LOCALE = {
+  okText: 'OK',
+  cancelText: 'Cancel',
+  close: 'Close',
+  discardTitle: 'Discard changes?',
+  discardContent: 'The changes you made will be lost.',
+  discardOk: 'Discard changes',
+  discardCancel: 'Keep editing',
+  failed: 'Something went wrong. Please try again.',
+  busy: 'Still working. Please wait.',
+};
 
 // The default OK / Cancel buttons, handed to a footer render function as components. They read the
 // modal's current button props from this context, so they keep the same identity between renders.
@@ -183,7 +209,8 @@ function CancelBtn() {
  * @param {boolean} open
  * @param {React.ReactNode} title
  * @param {(e) => void} onOk               OK button
- * @param {(e) => void} onCancel           Cancel button, the × button, the mask, and Esc
+ * @param {(e, trigger) => void} onCancel  Cancel button, the × button, the mask, and Esc
+ *                                         (trigger: 'cancel' | 'close' | 'mask' | 'escape')
  * @param {React.ReactNode} okText
  * @param {React.ReactNode} cancelText
  * @param {'primary'|'default'|'dashed'|'text'|'link'} okType
@@ -197,6 +224,11 @@ function CancelBtn() {
  * @param {React.ReactNode|false} closeIcon   replaces the × icon; false / null hides the button
  * @param {boolean} maskClosable           clicking outside closes
  * @param {boolean} keyboard               Esc closes
+ * @param {boolean} dirty                  unsaved changes: a click outside does nothing, Cancel / × / Esc
+ *                                         ask "Discard changes?" before onCancel runs
+ * @param {'auto'|'panel'|Function} initialFocus   focus on open: the first field (auto), the panel,
+ *                                         or the element a function returns
+ * @param {boolean} fullScreenOnMobile     fills the screen below the sm breakpoint (default true)
  * @param {boolean} destroyOnHidden        unmount the content when closed (destroyOnClose also works)
  * @param {object} okButtonProps / cancelButtonProps   extra Button props
  * @param {() => void} afterClose          after the close animation
@@ -227,6 +259,9 @@ function Modal(props: ModalProps) {
   closeIcon,
   maskClosable = true,
   keyboard = true,
+  dirty = false,
+  initialFocus = 'auto',
+  fullScreenOnMobile = true,
   destroyOnHidden,
   destroyOnClose,
   okButtonProps,
@@ -251,10 +286,53 @@ function Modal(props: ModalProps) {
   // opening: hidden look on the first frame, then rise in, so the animation plays
   const entered = useEntered(open);
   const panelRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const discardId = useId();
   const everOpened = useRef(false);
   const prevMounted = useRef(mounted);
-  useOverlay(open, { onEscape: onCancel, keyboard, panelRef });
+  // "Discard changes?" shown, and the close request it waits for
+  const [asking, setAsking] = useState(false);
+  const pendingCancel = useRef<{ e: ModalCancelEvent; trigger: ModalCancelTrigger } | null>(null);
+  const discarded = useRef<{ e: ModalCancelEvent; trigger: ModalCancelTrigger } | null>(null);
+
+  // every close request without OK: with unsaved changes a mask click does nothing and the rest ask first
+  const requestCancel = (e: ModalCancelEvent, trigger: ModalCancelTrigger) => {
+    const action = dirtyCloseAction(dirty, trigger);
+    if (action === 'ignore') return;
+    if (action === 'ask') {
+      if (asking) return;
+      pendingCancel.current = { e, trigger };
+      setAsking(true);
+      return;
+    }
+    onCancel?.(e, trigger);
+  };
+  useOverlay(open, { onEscape: (e) => requestCancel(e, 'escape'), keyboard, panelRef });
+
+  // focus on open, after useOverlay has put it on the panel
+  const initialFocusRef = useRef(initialFocus);
+  initialFocusRef.current = initialFocus;
+  useEffect(() => {
+    if (!open) return;
+    const target = initialFocusRef.current;
+    if (target === 'panel') return;
+    if (typeof target === 'function') focusElement(target());
+    else focusFirstField(bodyRef.current);
+  }, [open]);
+
+  // the question closed with "Discard changes": onCancel runs now, once the question has let go of
+  // the focus, so focus goes back to the opener and not into the closing dialog
+  useEffect(() => {
+    if (asking || !discarded.current) return;
+    const { e, trigger } = discarded.current;
+    discarded.current = null;
+    onCancel?.(e, trigger);
+  }, [asking]); // eslint-disable-line react-hooks/exhaustive-deps
+  // closed from outside while asking: the question goes too
+  useEffect(() => {
+    if (!open && asking) setAsking(false);
+  }, [open, asking]);
 
   // afterClose fires once the close animation has finished.
   useEffect(() => {
@@ -268,7 +346,7 @@ function Modal(props: ModalProps) {
   if ((!mounted && !keepAlive) || typeof document === 'undefined') return null; // server render: portal needs document.body
 
   const showClose = closable && closeIcon !== false && closeIcon !== null;
-  const footerValue: FooterValue = { okType, confirmLoading, okButtonProps, cancelButtonProps, onOk, onCancel, okText, cancelText };
+  const footerValue: FooterValue = { okType, confirmLoading, okButtonProps, cancelButtonProps, onOk, onCancel: (e) => requestCancel(e, 'cancel'), okText, cancelText };
   const defaultFooter = (
     <>
       <CancelBtn />
@@ -277,7 +355,7 @@ function Modal(props: ModalProps) {
   );
   const footerNode = typeof footer === 'function' ? footer(defaultFooter, { OkBtn, CancelBtn }) : footer === undefined ? defaultFooter : footer;
   const noFooter = footerNode === null || footerNode === false;
-  const look = modalLook({ visible: entered, centered, variant, hasTitle: !!title, showClose, noFooter, width });
+  const look = modalLook({ visible: entered, centered, variant, hasTitle: !!title, showClose, noFooter, width, fullScreenOnMobile });
 
   const panel = (
     <div
@@ -293,7 +371,7 @@ function Modal(props: ModalProps) {
         <button
           type="button"
           aria-label={locale.close}
-          onClick={onCancel}
+          onClick={(e) => requestCancel(e, 'close')}
           {...slot('close', look.close)}
         >
           {closeIcon === undefined || closeIcon === true ? <X className={MODAL_CLOSE_ICON} /> : closeIcon}
@@ -306,7 +384,7 @@ function Modal(props: ModalProps) {
           </div>
         </div>
       )}
-      <div {...slot('body', look.body)}>
+      <div ref={bodyRef} {...slot('body', look.body)}>
         {children}
       </div>
       {!noFooter && (
@@ -318,7 +396,15 @@ function Modal(props: ModalProps) {
   );
 
   return createPortal(
-    <div className={cx(!mounted && 'hidden')} style={{ position: 'fixed', inset: 0, zIndex }}>
+    // closing (animating out) or closed: out of the accessibility tree and not focusable, even when
+    // no CSS is loaded (the hidden attribute, not only the class)
+    <div
+      className={cx(!mounted && 'hidden')}
+      hidden={!mounted || undefined}
+      inert={!open || undefined}
+      aria-hidden={!open || undefined}
+      style={{ position: 'fixed', inset: 0, zIndex }}
+    >
       <div
         aria-hidden="true"
         {...slot('mask', look.mask)}
@@ -328,11 +414,41 @@ function Modal(props: ModalProps) {
         onMouseDown={(e) => {
           // a press on the wrapper's own scrollbar is not a click on the mask
           const onScrollbar = e.nativeEvent.offsetX >= e.currentTarget.clientWidth;
-          if (maskClosable && e.target === e.currentTarget && !onScrollbar) onCancel?.(e);
+          if (maskClosable && e.target === e.currentTarget && !onScrollbar) requestCancel(e, 'mask');
         }}
       >
         {modalRender ? modalRender(panel) : panel}
       </div>
+      {(dirty || asking) && (
+        <Modal
+          open={open && asking}
+          role="alertdialog"
+          title={locale.discardTitle}
+          width={CONFIRM_WIDTH}
+          closable={false}
+          maskClosable={false}
+          fullScreenOnMobile={false}
+          zIndex={zIndex + 1}
+          id={discardId}
+          // the safe choice first: "Keep editing" (the first footer button)
+          initialFocus={() => document.getElementById(discardId)?.querySelector<HTMLElement>('[data-slot="modal-footer"] button')}
+          okText={locale.discardOk}
+          cancelText={locale.discardCancel}
+          okButtonProps={{ danger: true }}
+          onOk={() => {
+            discarded.current = pendingCancel.current;
+            pendingCancel.current = null;
+            setAsking(false);
+          }}
+          onCancel={() => {
+            pendingCancel.current = null;
+            setAsking(false);
+          }}
+          locale={localeProp}
+        >
+          {locale.discardContent}
+        </Modal>
+      )}
     </div>,
     document.body
   );
@@ -342,33 +458,68 @@ function Modal(props: ModalProps) {
 
 function ConfirmDialog({ config, open, close }: { config: ModalFuncConfig & { type: ModalFuncType }; open: boolean; close: () => void }) {
   const [loading, setLoading] = useState(false);
+  // the failure of the last OK (role="alert") and the "still working" hint (role="status")
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const icons = useIcons(ICONS);
-  const { type, title, content, icon, okText = 'OK', cancelText = 'Cancel', okType, okButtonProps, onOk, onCancel, width = CONFIRM_WIDTH, variant } = config;
+  const locale = useComponentLocale('Modal', DEFAULT_LOCALE);
+  const { type, title, content, icon, okText = locale.okText, cancelText = locale.cancelText, okType, okButtonProps, onOk, onCancel, width = CONFIRM_WIDTH, variant } = config;
   const look = confirmLook({ type, variant, hasContent: !!content });
   const withCancel = type === 'confirm' || config.okCancel;
   const TypeIcon = icons[CONFIRM_ICONS[type]];
   const typeIcon = icon ?? (TypeIcon && <TypeIcon />);
+  const titleId = useId();
+  const contentId = useId();
+  const rowRef = useRef<HTMLDivElement>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const dialogEl = () => rowRef.current?.closest<HTMLElement>('[role="alertdialog"]');
 
-  // set at once (state lags a render), so OK pressed again while onOk is pending runs nothing (and Esc waits)
+  // set at once (state lags a render), so OK pressed again while onOk is pending runs nothing
   const busy = useRef(false);
   const ok = async () => {
     if (busy.current) return;
     busy.current = true;
-    const result = onOk?.() as PromiseLike<unknown> | undefined;
+    setError(null);
+    let result: PromiseLike<unknown> | undefined;
+    try {
+      result = onOk?.() as PromiseLike<unknown> | undefined;
+    } catch (err) {
+      busy.current = false;
+      setError(failureText(err, locale.failed));
+      return;
+    }
     if (result && typeof result.then === 'function') {
       setLoading(true);
       try {
         await result;
+        if (alive.current) setNotice(null);
         close();
-      } catch {
+      } catch (err) {
         busy.current = false;
-        setLoading(false); // a rejected promise keeps the dialog open
+        if (!alive.current) return;
+        // a rejected promise keeps the dialog open and says why, inside the dialog
+        setLoading(false);
+        setNotice(null);
+        setError(failureText(err, locale.failed));
+        const dialog = dialogEl();
+        if (dialog && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
       }
     } else {
       close();
     }
   };
+  // Cancel and Esc never run onOk; while onOk is pending they say so instead of closing
   const cancel = () => {
+    if (busy.current) {
+      setNotice(locale.busy);
+      return;
+    }
     onCancel?.();
     close();
   };
@@ -376,9 +527,15 @@ function ConfirmDialog({ config, open, close }: { config: ModalFuncConfig & { ty
   return (
     <Modal
       open={open}
+      role="alertdialog"
+      aria-labelledby={title ? titleId : undefined}
+      aria-describedby={content ? contentId : undefined}
       width={width}
       closable={false}
       maskClosable={false}
+      fullScreenOnMobile={false}
+      // the safe choice first: Cancel when there is one, else OK
+      initialFocus={() => dialogEl()?.querySelector<HTMLElement>('[data-slot="modal-footer"] button')}
       footer={
         <>
           {withCancel && <Button onClick={cancel}>{cancelText}</Button>}
@@ -387,10 +544,7 @@ function ConfirmDialog({ config, open, close }: { config: ModalFuncConfig & { ty
           </Button>
         </>
       }
-      // Esc only closes (as Cancel; never runs onOk), and waits while onOk is pending
-      onCancel={() => {
-        if (!busy.current) cancel();
-      }}
+      onCancel={cancel}
       afterClose={config.afterClose}
       variant={variant}
       className={config.className}
@@ -399,18 +553,36 @@ function ConfirmDialog({ config, open, close }: { config: ModalFuncConfig & { ty
       styles={config.styles}
       destroyOnHidden
     >
-      <div className={look.row}>
+      <div ref={rowRef} className={look.row}>
         <span aria-hidden={look.iconHidden ? 'true' : undefined} className={look.icon}>
           {typeIcon}
         </span>
         <div className={look.text}>
-          {title && <div className={look.title}>{title}</div>}
-          <div className={look.content}>{content}</div>
+          {title && (
+            <div id={titleId} className={look.title}>
+              {title}
+            </div>
+          )}
+          <div id={contentId} className={look.content}>
+            {content}
+          </div>
+          <div role="alert" className={look.error}>
+            {error}
+          </div>
+          <div role="status" className={look.notice}>
+            {notice}
+          </div>
         </div>
       </div>
     </Modal>
   );
 }
+
+// the Modal texts a ConfigProvider handed over, as a locale the detached root reads
+const detachedLocale = (): ConfigValue['locale'] => {
+  const texts = getDetachedModalLocale();
+  return texts ? ({ Modal: texts } as ConfigValue['locale']) : undefined;
+};
 
 /** Opens a dialog without JSX. Returns { destroy, update }. */
 function openStatic(type: ModalFuncType, config: ModalFuncConfig): ModalRef {
@@ -423,7 +595,7 @@ function openStatic(type: ModalFuncType, config: ModalFuncConfig): ModalRef {
   const render = () =>
     root.render(
       // its own root, outside any ConfigProvider: carry the app's icon replacements over
-      <ConfigContext.Provider value={{ icons: getDetachedIcons() ?? undefined }}>
+      <ConfigContext.Provider value={{ icons: getDetachedIcons() ?? undefined, locale: detachedLocale() }}>
         <ConfirmDialog config={{ ...current, afterClose: cleanup }} open={open} close={close} />
       </ConfigContext.Provider>
     );

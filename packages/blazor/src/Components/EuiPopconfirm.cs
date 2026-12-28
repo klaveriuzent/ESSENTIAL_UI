@@ -16,8 +16,11 @@ namespace EssentialUI.Blazor;
 /// }
 /// </code>
 /// <see cref="OnConfirm"/> runs on OK with the OK button loading; the bubble closes when it completes
-/// (an exception keeps it open). <see cref="OnCancel"/> runs on Cancel and Esc. Focus moves to the OK
-/// button on opening and back to the wrapped element on closing. Like any parameter, a one-way
+/// (an exception keeps it open and shows the locale's "try again" text, role="alert"; OK can be pressed
+/// again). While it runs, Esc and a press outside do not close the bubble. <see cref="OnCancel"/> runs on
+/// Cancel, Esc and a press outside. Focus moves to the Cancel button on opening (so Enter never runs the
+/// action by accident) and back to the wrapped element on closing. Name the action in
+/// <see cref="OkText"/> ("Delete PO-0001"). Like any parameter, a one-way
 /// <see cref="Open"/> acts only when its value changes.
 /// Parts: root (the bubble), arrow, body, icon, title, description, buttons.
 /// </summary>
@@ -38,7 +41,7 @@ public sealed class EuiPopconfirm : EuiComponentBase
     /// <summary>Any description content (rendered as <c>&lt;span slot="description"&gt;</c>).</summary>
     [Parameter] public RenderFragment? DescriptionContent { get; set; }
 
-    /// <summary>Text of the OK button. Default: from the locale.</summary>
+    /// <summary>Text of the OK button; name the action, e.g. "Delete PO-0001". Default: from the locale.</summary>
     [Parameter] public string? OkText { get; set; }
 
     /// <summary>Text of the Cancel button. Default: from the locale.</summary>
@@ -86,7 +89,7 @@ public sealed class EuiPopconfirm : EuiComponentBase
     /// <summary>OK was pressed. The OK button spins until the task completes, then the bubble closes; an exception keeps it open.</summary>
     [Parameter] public Func<Task>? OnConfirm { get; set; }
 
-    /// <summary>Cancel or Esc (the bubble closes).</summary>
+    /// <summary>Cancel, Esc or a press outside (the bubble closes).</summary>
     [Parameter] public EventCallback OnCancel { get; set; }
 
     // the Open value of the last parameter set: only a change of it opens or closes the element
@@ -95,6 +98,8 @@ public sealed class EuiPopconfirm : EuiComponentBase
     private bool _open;
     // OnConfirm is running
     private bool _loading;
+    // the last OnConfirm threw: the bubble shows the "try again" text
+    private bool _failed;
 
     // the element follows this component's state when the app takes part (OK work, or @bind-Open)
     private bool Controlled => OnConfirm is not null || OpenChanged.HasDelegate;
@@ -131,6 +136,7 @@ public sealed class EuiPopconfirm : EuiComponentBase
         a.AddState("arrow", Arrow);
         a.Add("disabled", Disabled);
         a.AddJson("locale", Locale);
+        if (_failed) a.AddRaw("error", "true");
         if (Controlled) a.AddState("open", _open);
         else a.Add("open", Open);
         if (Controlled) AddHandler(a, "euiopenchange", HandleOpenChange);
@@ -143,6 +149,7 @@ public sealed class EuiPopconfirm : EuiComponentBase
     {
         if (EuiDetail.Bool(e.Detail, "open") is not bool v) return Task.CompletedTask;
         _open = v;
+        if (v) _failed = false;
         return v != Open ? OpenChanged.InvokeAsync(v) : Task.CompletedTask;
     }
 
@@ -150,11 +157,18 @@ public sealed class EuiPopconfirm : EuiComponentBase
     {
         if (OnConfirm is null || _loading) return;
         _loading = true;
+        _failed = false;
         StateHasChanged();
         try
         {
             await OnConfirm();
             _open = false;
+        }
+        catch (Exception)
+        {
+            // the bubble stays open and says so; OK can be pressed again
+            _failed = true;
+            return;
         }
         finally
         {

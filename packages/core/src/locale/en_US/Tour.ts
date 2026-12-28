@@ -6,5 +6,7 @@ export default {
   previous: 'Previous',
   finish: 'Finish',
   close: 'Close',
-  counter: (i: number, n: number) => `${i} / ${n}`,
+  skip: 'Skip',
+  label: 'Tour',
+  counter: (i: number, n: number) => `Step ${i} of ${n}`,
 } satisfies NonNullable<LocalePack['Tour']>;

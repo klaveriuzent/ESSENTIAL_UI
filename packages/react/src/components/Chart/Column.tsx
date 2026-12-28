@@ -1,8 +1,8 @@
 import { useId, useMemo, useState } from 'react';
-import { Axes, ChartFrame, ChartTooltip, DataTable, Legend, PlotClip, cartesianLayout, fieldMeta, keyboardProps, legendPosition, useHidden } from './ChartFrame.tsx';
+import { Axes, ChartFrame, ChartPattern, ChartTooltip, DataTable, Legend, PlotClip, cartesianLayout, fieldMeta, keyboardProps, legendPosition, useChartLocale, useChartNumber, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { clampTo, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
-import { barPath, colorAt, formatNumber, groupSeries, stackSegments, textWidth } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { barPath, colorAt, groupSeries, stackSegments, textWidth } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartBarAxisRange, ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ReactElement, ReactNode } from 'react';
 
@@ -27,6 +27,8 @@ export interface ColumnChartProps<T extends object = Record<string, unknown>> ex
   label?: boolean;
   /** Maximum column width (px). @default 24 */
   maxColumnWidth?: number;
+  /** Fill each series with its own hatch pattern (also in the legend), so series differ without color. @default false */
+  pattern?: boolean;
   /** Value axis range. The axis always keeps 0: min / max can only widen it; values past a set max are clipped at the edge of the plot */
   yAxis?: ChartBarAxisRange;
   /** Chart height (px); the width follows the container. @default 300 */
@@ -69,26 +71,30 @@ export default function Column<T extends object = Record<string, unknown>>(props
   meta,
   yAxis,
   maxColumnWidth = 24,
+  pattern = false,
   loading = false,
   className,
   style,
   classNames,
   styles,
-  'aria-label': ariaLabel = 'Column chart',
+  'aria-label': ariaLabelProp,
   ...rest // id, data-* reach the root element
   } = useComponentProps('Column', props);
   const field = colorField ?? seriesField;
   const { categories, series } = useMemo(() => groupSeries(data, xField, yField, field), [data, xField, yField, field]);
-  const [hidden, toggle] = useHidden();
+  const [hidden, toggle, showAll] = useHidden();
+  const locale = useChartLocale();
+  const num = useChartNumber();
+  const ariaLabel = ariaLabelProp ?? locale.column;
   const [active, setActive] = useState<number | null>(null);
   const [pointerY, setPointerY] = useState<number | null>(null);
 
   const y = fieldMeta(meta, yField);
   const x = fieldMeta(meta, xField);
-  const fmt = (v: number): ReactNode => (y.format ? y.format(v) : formatNumber(v));
+  const fmt = (v: number): ReactNode => (y.format ? y.format(v) : num.format(v));
   const xLabel = (c: string): string => (x.format ? String(x.format(c)) : c);
 
-  const all = series.map((s, i) => ({ ...s, name: field ? s.name : y.name, color: colorAt(i, color) }));
+  const all = series.map((s, i) => ({ ...s, name: field ? s.name : y.name, color: colorAt(i, color), pattern: pattern ? i : undefined }));
   const visible = all.filter((s) => !hidden.has(s.name));
   const stacked = stack ? stackSegments(visible.map((s) => s.values)) : null;
   const plotted = stacked ? stacked.flat().flatMap((seg) => (seg ? [seg.lo, seg.hi] : [])) : visible.flatMap((s) => s.values);
@@ -96,13 +102,29 @@ export default function Column<T extends object = Record<string, unknown>>(props
   const clipId = `chart-clip${useId().replace(/[^\w-]/g, '')}`;
   const totals = categories.map((_, i) => visible.reduce((sum, s) => sum + (s.values[i] ?? 0), 0));
 
+  // one sentence for screen readers: highest and lowest category (total of the visible series)
+  const plain = (v: number): string => {
+    const t = fmt(v);
+    return typeof t === 'string' || typeof t === 'number' ? String(t) : num.format(v);
+  };
+  let autoSummary: string | undefined;
+  if (categories.length > 1 && visible.length) {
+    let hi = 0;
+    let lo = 0;
+    totals.forEach((t, i) => {
+      if (t > totals[hi]) hi = i;
+      if (t < totals[lo]) lo = i;
+    });
+    autoSummary = locale.summary(`${xLabel(categories[hi])} (${plain(totals[hi])})`, `${xLabel(categories[lo])} (${plain(totals[lo])})`);
+  }
+
   const position = all.length > 1 ? legendPosition(legend) : null;
   const legendNode = position && (
     <Legend items={all} hidden={hidden} onToggle={toggle} className={position === 'top' ? 'mb-3' : 'mt-3'} />
   );
 
   const draw = (width: number) => {
-    const layout = cartesianLayout({ width, height, axis, categories, format: y.format, xLabel });
+    const layout = cartesianLayout({ width, height, axis, categories, format: y.format, xLabel, locale: num.numberLocale });
     const { left, top, plotH, plotW, y: py } = layout;
     const n = categories.length;
     const band = plotW / n;
@@ -141,7 +163,7 @@ export default function Column<T extends object = Record<string, unknown>>(props
           <path
             key={`${j}-${i}`}
             d={barPath(bx, top0, w, h, radius, negative)}
-            style={{ fill: s.color }}
+            style={{ fill: s.pattern != null ? `url(#${clipId}-p${s.pattern})` : s.color }}
             className={active != null && active !== i ? 'opacity-60 transition-opacity' : 'transition-opacity'}
           />
         );
@@ -183,6 +205,13 @@ export default function Column<T extends object = Record<string, unknown>>(props
           )}
           <Axes layout={layout} categories={categories} xAt={xAt} xLabel={xLabel} />
           <PlotClip id={clipId} width={width} top={top} plotH={plotH} />
+          {pattern && (
+            <defs>
+              {all.map((s) => (
+                <ChartPattern key={s.name} id={`${clipId}-p${s.pattern}`} kind={s.pattern ?? 0} color={s.color} />
+              ))}
+            </defs>
+          )}
           <g clipPath={`url(#${clipId})`}>{bars}</g>
           <g className="text-[12px]">
             {labels.map((l) => (
@@ -219,6 +248,9 @@ export default function Column<T extends object = Record<string, unknown>>(props
       height={height}
       loading={loading}
       empty={!categories.length}
+      allHidden={all.length > 0 && !visible.length}
+      onShowAll={showAll}
+      autoSummary={autoSummary}
       legend={position && { position, node: legendNode }}
       frameProps={{
         role: 'group',

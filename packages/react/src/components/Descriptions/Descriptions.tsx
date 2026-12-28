@@ -1,7 +1,10 @@
-import { Fragment } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { pickResponsive, useBreakpoint } from '../../lib/breakpoints.ts';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
+import { MIN_CELL_SIDE, MIN_CELL_STACKED, STACK_BELOW, fitColumns, isEmptyValue, toRows } from '@klaveriuzent/essential-ui-core/Descriptions/descriptions.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
+import { useComponentLocale } from '../ConfigProvider/context.ts';
+import type { ComponentLocale, ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { PartClassNames, PartProps, PartStyles } from '../ConfigProvider/componentProps.ts';
 import type { Responsive } from '../../lib/breakpoints.ts';
 import type { CSSProperties, HTMLAttributes, Key, ReactNode } from 'react';
@@ -55,6 +58,16 @@ export interface DescriptionsProps extends Omit<HTMLAttributes<HTMLDivElement>, 
   contentStyle?: CSSProperties;
   /** Fixed label width in the horizontal layout, e.g. 160 or "30%" */
   labelWidth?: number | string;
+  /** Heading level of the title (h1-h6). @default 3 */
+  titleLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+  /** Data is still loading: placeholder bars in the shape of the list, "Loading" for screen readers. @default false */
+  loading?: boolean;
+  /** Name of the list / table (when there is no title, or to replace it) */
+  'aria-label'?: string;
+  /** Id of the element that names the list / table. @default the title's id */
+  'aria-labelledby'?: string;
+  /** Texts (empty, emptyList, loading); defaults from ConfigProvider locale */
+  locale?: ComponentLocaleProp<'Descriptions'>;
 }
 
 /** An item placed in a row: its span is a number of columns. */
@@ -62,36 +75,42 @@ type PlacedItem = Omit<DescriptionsItem, 'span'> & { span: number };
 
 const DEFAULT_COLUMN = { xxl: 4, xl: 3, lg: 3, md: 3, sm: 2, xs: 1 };
 
-/** Number of columns for the current window width; `column` may be a number or { xs, sm, md, lg, xl, xxl }. */
-function useColumns(column: Responsive<number>): number {
-  const screens = useBreakpoint();
-  return pickResponsive(column, screens, 1) ?? 1;
+const DEFAULT_LOCALE = {
+  empty: 'No data',
+  emptyList: 'No details',
+  loading: 'Loading',
+};
+
+// layout effect in the browser (no flash of the wrong column count), plain effect on the server
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+/** Width of the element in px, kept up to date; null on the server and where ResizeObserver is missing. */
+function useBoxWidth(ref: { current: HTMLElement | null }): number | null {
+  const [width, setWidth] = useState<number | null>(null);
+  useIsoLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const set = (w: number) => setWidth(w > 0 ? Math.round(w) : null);
+    set(el.getBoundingClientRect().width);
+    const ro = new ResizeObserver((entries) => set(entries[0]?.contentRect.width ?? 0));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return width;
 }
 
-/** Splits items into rows of `columns` spans; the last item of a row stretches to fill it  */
-function toRows(items: DescriptionsItem[], columns: number): PlacedItem[][] {
-  const rows: PlacedItem[][] = [];
-  let row: PlacedItem[] = [];
-  let used = 0;
-  items.forEach((item, i) => {
-    const want = item.span === 'filled' ? columns - used : Math.min(item.span ?? 1, columns);
-    if (used + want > columns && row.length) {
-      row.at(-1)!.span += columns - used;
-      rows.push(row);
-      row = [];
-      used = 0;
-    }
-    row.push({ ...item, span: item.span === 'filled' ? columns - used : want });
-    used += row.at(-1)!.span;
-    if (used >= columns || i === items.length - 1) {
-      row.at(-1)!.span += columns - used;
-      rows.push(row);
-      row = [];
-      used = 0;
-    }
-  });
-  return rows;
+/** A value, or "–" with a screen reader text when it shows nothing. */
+function shown(value: ReactNode, t: ComponentLocale<'Descriptions'>): ReactNode {
+  if (!isEmptyValue(value)) return value;
+  return (
+    <>
+      <span aria-hidden="true">–</span>
+      <span className="sr-only">{t.empty}</span>
+    </>
+  );
 }
+
+const BAR = 'inline-block max-w-full rounded bg-ink/10 align-middle motion-safe:animate-pulse dark:bg-ink-dark/15';
 
 /** Bordered cell padding per size, split per side so cells can drop one side without class conflicts. */
 const CELL_PAD: Record<'default' | 'middle' | 'small', { x: string; t: string; b: string }> = {
@@ -131,6 +150,12 @@ function itemPart(
  * @param {'default'|'middle'|'small'} size
  * @param {boolean} colon                  ":" after labels (horizontal, not bordered)
  * @param {number|string} labelWidth       fixed label width in the horizontal layout, e.g. 160 or '30%'
+ * @param {1|2|3|4|5|6} titleLevel        heading level of the title (default 3); the title names the list / table
+ * @param {boolean} loading                placeholder bars in the shape of the list while data loads
+ * @param {string} aria-label / aria-labelledby   name of the list / table (instead of the title)
+ * @param {object} locale                  texts: empty (read for a value that shows "–"), emptyList, loading
+ * Plain: a <dl> (dt / dd per item); bordered: a <table> whose value cells point at their own label (headers).
+ * Columns are cut to what fits the box; a bordered box narrower than 480 px puts labels above values.
  * @param {object} labelStyle / contentStyle
  * @param {object} classNames / styles     class / style per part: root, header, title, extra, view, row, item,
  *                                         label, content (data-slot="descriptions-<part>"); row is a bordered
@@ -150,16 +175,46 @@ export default function Descriptions(props: DescriptionsProps) {
     labelWidth,
     labelStyle: labelStyleProp,
     contentStyle,
+    titleLevel = 3,
+    loading = false,
+    locale: localeProp,
+    'aria-label': ariaLabel,
+    'aria-labelledby': ariaLabelledBy,
     className,
     style,
     classNames,
     styles,
-    ...rest // id, aria-*, data-* reach the root element
+    ...rest // id, other aria-*, data-* reach the root element
   } = useComponentProps('Descriptions', props);
+  const t = useComponentLocale('Descriptions', DEFAULT_LOCALE, localeProp);
   const slot = slots('descriptions', { className, style, classNames, styles });
-  const columns = useColumns(column);
-  const rows = toRows(items, columns);
-  const vertical = (layoutProp ?? (bordered ? 'horizontal' : 'vertical')) === 'vertical';
+  const uid = useId();
+  const titleId = `${uid}-title`;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const boxWidth = useBoxWidth(rootRef);
+  const screens = useBreakpoint();
+  // a narrow box (phone, side panel, 200 % zoom) puts bordered labels above their values
+  const stacked = bordered && boxWidth !== null && boxWidth < STACK_BELOW;
+  const vertical = stacked || (layoutProp ?? (bordered ? 'horizontal' : 'vertical')) === 'vertical';
+  // columns per window size, then cut to what fits the box itself
+  const columns = fitColumns(pickResponsive(column, screens, 1) ?? 1, boxWidth, bordered && !vertical ? MIN_CELL_SIDE : MIN_CELL_STACKED);
+  const level = Math.min(6, Math.max(1, Math.round(Number(titleLevel)) || 3));
+  const Heading = `h${level}` as 'h3';
+  // the list / table is named by aria-labelledby, else aria-label, else the title
+  const name = {
+    'aria-label': ariaLabelledBy ? undefined : ariaLabel,
+    'aria-labelledby': ariaLabelledBy ?? (ariaLabel || !title ? undefined : titleId),
+  };
+  // loading: the labels that are known (or placeholders) with bars for values, hidden from screen readers
+  const shownItems: DescriptionsItem[] = loading
+    ? (items.length ? items : Array.from({ length: Math.max(2, columns * 2) }, () => ({}) as DescriptionsItem)).map((item) => ({
+        ...item,
+        label: item.label ?? <span className={cx(BAR, 'h-3 w-16')} />,
+        children: <span className={cx(BAR, 'h-4 w-24')} />,
+      }))
+    : items;
+  const value = (item: DescriptionsItem) => (loading ? item.children : shown(item.children, t));
+  const rows = toRows(shownItems, columns);
   const width = !vertical && labelWidth !== undefined && labelWidth !== null ? labelWidth : undefined;
   const labelStyle = width !== undefined ? { width, minWidth: width, maxWidth: width, ...labelStyleProp } : labelStyleProp;
   const labelText = 'text-ink/65 dark:text-ink-dark/65';
@@ -168,10 +223,35 @@ export default function Descriptions(props: DescriptionsProps) {
 
   const header = (title || extra) && (
     <div {...slot('header', 'mb-4 flex items-center justify-between gap-3')}>
-      <div {...slot('title', 'min-w-0 text-base font-semibold break-words')}>{title}</div>
+      {title ? (
+        <Heading id={titleId} {...slot('title', 'min-w-0 text-base font-semibold break-words')}>
+          {title}
+        </Heading>
+      ) : (
+        <div {...slot('title', 'min-w-0 text-base font-semibold break-words')} />
+      )}
       {extra && <div {...slot('extra', 'shrink-0')}>{extra}</div>}
     </div>
   );
+  const root = (view: ReactNode) => (
+    <div ref={rootRef} {...rest} {...slot('root', 'text-sm text-ink dark:text-ink-dark')}>
+      {header}
+      {loading && (
+        <span role="status" className="sr-only">
+          {t.loading}
+        </span>
+      )}
+      {view}
+    </div>
+  );
+
+  if (!loading && !items.length) {
+    return root(
+      <p data-slot="descriptions-empty" className="text-ink/65 dark:text-ink-dark/65">
+        {t.emptyList}
+      </p>
+    );
+  }
 
   if (!bordered) {
     // plain: label above (or beside) the value in a grid cell; part classes are computed once, not per item
@@ -181,26 +261,28 @@ export default function Descriptions(props: DescriptionsProps) {
     const contentCls = slot.cls('content', cx('min-w-0 break-words', vertical && 'font-medium'));
     const labelSty = slot.sty('label', labelStyle);
     const contentSty = slot.sty('content', contentStyle);
-    return (
-      <div {...rest} {...slot('root', 'text-sm text-ink dark:text-ink-dark')}>
-        {header}
-        <div {...slot('view', 'grid gap-x-6', { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` })}>
-          {rows.flat().map((item, i) => (
+    return root(
+      <dl
+        {...name}
+        aria-hidden={loading || undefined}
+        aria-busy={loading || undefined}
+        {...slot('view', 'grid gap-x-6', { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` })}
+      >
+        {rows.flat().map((item, i) => (
             <div
               key={item.key ?? i}
               data-slot="descriptions-item"
               style={{ gridColumn: `span ${item.span}`, ...itemSty, ...item.style }}
               className={item.className ? tw(itemCls, item.className) : itemCls}
             >
-              <span {...itemPart('label', labelCls, labelSty, item)}>
+              <dt {...itemPart('label', labelCls, labelSty, item)}>
                 {item.label}
                 {colon && !vertical && ':'}
-              </span>
-              <span {...itemPart('content', contentCls, contentSty, item)}>{item.children}</span>
+              </dt>
+              <dd {...itemPart('content', contentCls, contentSty, item)}>{value(item)}</dd>
             </div>
           ))}
-        </div>
-      </div>
+      </dl>
     );
   }
 
@@ -213,32 +295,36 @@ export default function Descriptions(props: DescriptionsProps) {
   // leading-5 gives the small label the same line box as the value, so both start on one line
   const labelCls = slot.cls(
     'label',
-    cx(p.x, 'text-left align-top leading-5', capsLabel, vertical ? cx(p.t, 'pb-1') : cx(p.t, p.b, width === undefined && 'w-px sm:whitespace-nowrap'))
+    cx(p.x, 'text-left align-top leading-5', capsLabel, vertical ? cx(p.t, 'pb-1') : cx(p.t, p.b, width === undefined && 'w-px whitespace-nowrap'))
   );
   const contentCls = slot.cls('content', cx(p.x, 'align-top font-medium [overflow-wrap:anywhere]', vertical ? p.b : cx(p.t, p.b)));
   const labelSty = slot.sty('label', labelStyle);
   const contentSty = slot.sty('content', contentStyle);
 
-  return (
-    <div {...rest} {...slot('root', 'text-sm text-ink dark:text-ink-dark')}>
-      {header}
-      <div {...slot('view', 'overflow-hidden rounded-lg border border-line dark:border-line-dark')}>
-        <table className="w-full border-collapse">
+  // each value cell points at its own label (headers), so a row with several pairs never reads another label
+  const labelId = (r: number, i: number) => `${uid}-l${r}-${i}`;
+  return root(
+      <div
+        aria-hidden={loading || undefined}
+        aria-busy={loading || undefined}
+        {...slot('view', 'overflow-x-auto rounded-lg border border-line dark:border-line-dark')}
+      >
+        <table {...name} className="w-full border-collapse">
           <tbody>
             {rows.map((row, r) =>
               vertical ? (
                 <Fragment key={r}>
                   <tr data-slot="descriptions-row" className={rowCls} style={rowSty}>
                     {row.map((item, i) => (
-                      <th key={item.key ?? i} colSpan={item.span} {...itemPart('label', labelCls, labelSty, item)}>
+                      <th key={item.key ?? i} id={labelId(r, i)} scope="col" colSpan={item.span} {...itemPart('label', labelCls, labelSty, item)}>
                         {item.label}
                       </th>
                     ))}
                   </tr>
                   <tr data-slot="descriptions-row" className={valueRowCls} style={rowSty}>
                     {row.map((item, i) => (
-                      <td key={item.key ?? i} colSpan={item.span} {...itemPart('content', contentCls, contentSty, item, item.className, item.style)}>
-                        {item.children}
+                      <td key={item.key ?? i} headers={labelId(r, i)} colSpan={item.span} {...itemPart('content', contentCls, contentSty, item, item.className, item.style)}>
+                        {value(item)}
                       </td>
                     ))}
                   </tr>
@@ -247,9 +333,11 @@ export default function Descriptions(props: DescriptionsProps) {
                 <tr key={r} data-slot="descriptions-row" className={rowCls} style={rowSty}>
                   {row.map((item, i) => (
                     <Fragment key={item.key ?? i}>
-                      <th {...itemPart('label', labelCls, labelSty, item)}>{item.label}</th>
-                      <td colSpan={item.span * 2 - 1} {...itemPart('content', contentCls, contentSty, item, item.className, item.style)}>
-                        {item.children}
+                      <th id={labelId(r, i)} scope={row.length === 1 ? 'row' : undefined} {...itemPart('label', labelCls, labelSty, item)}>
+                        {item.label}
+                      </th>
+                      <td headers={labelId(r, i)} colSpan={item.span * 2 - 1} {...itemPart('content', contentCls, contentSty, item, item.className, item.style)}>
+                        {value(item)}
                       </td>
                     </Fragment>
                   ))}
@@ -259,6 +347,5 @@ export default function Descriptions(props: DescriptionsProps) {
           </tbody>
         </table>
       </div>
-    </div>
   );
 }

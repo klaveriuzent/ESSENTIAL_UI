@@ -34,7 +34,7 @@ export interface WaterfallProps<T extends object = Record<string, unknown>> exte
   typeField?: ChartField<T> | 'type';
   /** CSS colors instead of blue (up) / red (down) / grey (total) */
   color?: WaterfallColors;
-  /** Value above / below each bar when it fits. @default true */
+  /** Value above / below each bar when it fits; a bar without room gets a small ▲ / ▼ instead. @default true */
   label?: boolean;
   /** Maximum bar width (px). @default 40 */
   maxColumnWidth?: number;
@@ -51,6 +51,7 @@ const DEFAULT_LOCALE = {
   decrease: 'Decrease',
   total: 'Total',
   runningTotal: 'Running total',
+  summary: (from: string, to: string, change: string) => `From ${from} to ${to} (${change})`,
 };
 
 // increase / decrease are the two poles of one scale (blue and red), totals are neutral grey
@@ -114,6 +115,11 @@ export default function Waterfall<T extends object = Record<string, unknown>>(pr
   const domain = waterfallDomain(bars);
   const custom: Record<Kind, string | undefined> = { rise: color?.rising, fall: color?.falling, total: color?.total };
   const kindName: Record<Kind, string> = { rise: locale.increase, fall: locale.decrease, total: locale.total };
+  // the text summary: where it starts, where it ends and the change between
+  const first = bars[0];
+  const last = bars[bars.length - 1];
+  const from = first ? (first.kind === 'total' ? first.end : first.start) : 0;
+  const summaryText = first && last ? locale.summary(String(fmt(from)), String(fmt(last.end)), String(signed(last.end - from))) : null;
 
   const draw = (width: number) => {
     const layout = cartesianLayout({ width, height, domain, categories, format: y.format ?? ((v: number) => formatLocaleNumber(v, numberLocale, true)) });
@@ -179,8 +185,16 @@ export default function Waterfall<T extends object = Record<string, unknown>>(pr
             <g className="text-[12px]">
               {bars.map((b, i) => {
                 const text = b.kind === 'total' ? fmt(b.value) : signed(b.value);
-                if (textWidth(text) > band - 2) return null;
                 const below = b.kind === 'fall' || (b.kind === 'total' && b.end < 0);
+                if (textWidth(text) > band - 2) {
+                  // no room for the value: a small triangle tells up from down without the color
+                  if (b.kind === 'total') return null;
+                  const cx0 = xAt(i);
+                  const r = Math.max(2, Math.min(4, band / 2 - 1));
+                  const tipY = below ? py(Math.min(b.start, b.end)) + 3 : py(Math.max(b.start, b.end)) - 3;
+                  const d = below ? `M${cx0 - r},${tipY}L${cx0 + r},${tipY}L${cx0},${tipY + r * 1.5}Z` : `M${cx0 - r},${tipY}L${cx0 + r},${tipY}L${cx0},${tipY - r * 1.5}Z`;
+                  return <path key={i} d={d} data-mark={b.kind} className="fill-ink/70 dark:fill-ink-dark/70" />;
+                }
                 const yy = below ? py(Math.min(b.start, b.end)) + 14 : py(Math.max(b.start, b.end)) - 6;
                 return (
                   <text key={i} x={xAt(i)} y={yy} textAnchor="middle" className={cx('tabular-nums', b.kind === 'total' ? 'fill-ink font-semibold dark:fill-ink-dark' : 'fill-ink/70 dark:fill-ink-dark/70')}>
@@ -214,6 +228,7 @@ export default function Waterfall<T extends object = Record<string, unknown>>(pr
       {kinds.map((k) => (
         <ChartPart as="li" part="legend-item" key={k} className="inline-flex items-center gap-1.5">
           <span aria-hidden="true" className={cx('size-2.5 rounded-sm', !custom[k] && KIND_BG[k])} style={custom[k] ? { background: custom[k] } : undefined} />
+          {k !== 'total' && <span aria-hidden="true">{k === 'rise' ? '▲' : '▼'}</span>}
           {kindName[k]}
         </ChartPart>
       ))}
@@ -233,7 +248,7 @@ export default function Waterfall<T extends object = Record<string, unknown>>(pr
       legend={{ position: 'top', node: legendNode }}
       frameProps={{
         role: 'group',
-        'aria-label': ariaLabel,
+        'aria-label': summaryText ? `${ariaLabel}: ${summaryText}` : ariaLabel,
         'aria-roledescription': 'chart',
         className: 'relative rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
         onPointerLeave: () => {

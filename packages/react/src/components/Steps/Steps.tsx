@@ -27,8 +27,10 @@ import {
 } from '@klaveriuzent/essential-ui-core/recipes/steps.js';
 import type { StepStatus } from '@klaveriuzent/essential-ui-core/recipes/steps.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
+import { useComponentLocale } from '../ConfigProvider/context.ts';
 import type { PartProps, SlotProps } from '../ConfigProvider/componentProps.ts';
-import type { CSSProperties, HTMLAttributes, Key, ReactNode, RefObject } from 'react';
+import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
+import type { CSSProperties, HTMLAttributes, Key, KeyboardEvent, ReactNode, RefObject } from 'react';
 
 /** Parts of Steps (classNames / styles keys; data-slot="steps-<part>"). */
 export type StepsPart = 'root' | 'item' | 'icon' | 'title' | 'subtitle' | 'description' | 'connector' | 'bar' | 'bar-fill' | 'label';
@@ -84,8 +86,10 @@ export interface StepsProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onChan
   progressDot?: boolean | ((dot: ReactNode, info: StepsDotInfo) => ReactNode);
   /** bar: each step is a segment of a progress bar with a "Step N" caption (horizontal only); numbered: numbered circles joined by lines ('default' is an older name for numbered). @default 'bar'; 'numbered' when vertical, narrow, or progressDot */
   type?: 'bar' | 'numbered' | 'default';
-  /** Caption above each title in the bar type. @default (n) => `Step ${n}` */
+  /** Caption above each title in the bar type. @default the locale's stepLabel, (n) => `Step ${n}` */
   stepLabel?: (n: number) => ReactNode;
+  /** This component's texts (bar caption, the status words read by screen readers); can also be set for all of them through ConfigProvider */
+  locale?: ComponentLocaleProp<'Steps'>;
   /** Starting number - 1. @default 0 */
   initial?: number;
   /** Turns vertical below 532px wide. @default true */
@@ -94,6 +98,34 @@ export interface StepsProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onChan
 
 // built-in icons; a ConfigProvider `icons` map may replace them
 const ICONS = { Check, X };
+
+const DEFAULT_LOCALE = {
+  // bar type: the caption above each title
+  stepLabel: (n: number) => `Step ${n}`,
+  // read after each step's title by screen readers
+  finish: 'Finished',
+  process: 'In progress',
+  wait: 'Not started',
+  error: 'Failed',
+};
+
+const ARROW_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+
+/** Arrow keys, Home and End move the focus between the clickable steps (not the current or disabled ones). */
+function onStepsKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+  if (!ARROW_KEYS.includes(e.key)) return;
+  const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > [role="listitem"] > button')];
+  const usable = (b: HTMLButtonElement) => !b.disabled && b.getAttribute('aria-disabled') !== 'true';
+  const at = all.indexOf(document.activeElement as HTMLButtonElement);
+  if (!all.some(usable) || (at < 0 && e.key !== 'Home' && e.key !== 'End')) return;
+  e.preventDefault();
+  let next: HTMLButtonElement | undefined;
+  if (e.key === 'Home') next = all.find(usable);
+  else if (e.key === 'End') next = all.findLast(usable);
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = all.slice(0, at).findLast(usable);
+  else next = all.slice(at + 1).find(usable);
+  next?.focus();
+}
 
 /** Becomes true when the element is narrower than `px` (horizontal steps turn vertical below 532px). */
 function useNarrow(ref: RefObject<HTMLElement | null>, px: number, enabled: boolean): boolean {
@@ -139,7 +171,9 @@ function StepIcon({ status, index, icon, small, dot }: { status: StepStatus; ind
  *                                              progress bar with a small "Step N" caption and the title below
  *                                              it; the current step is half filled. numbered = numbered circles
  *                                              joined by lines (default when vertical, narrow or progressDot)
- * @param {(n) => ReactNode} stepLabel          bar: caption above each title, default n => `Step ${n}`
+ * @param {(n) => ReactNode} stepLabel          bar: caption above each title, default the locale's (n => `Step ${n}`)
+ * @param {object} locale                       texts: stepLabel, and the status words read after each title
+ *                                              (finish, process, wait, error)
  * @param {(current) => void} onChange          makes steps clickable
  * @param {number} initial                      number shown on the first step - 1
  * @param {boolean} responsive                  switch to vertical when narrower than 532px
@@ -158,7 +192,8 @@ export default function Steps(props: StepsProps) {
     size = 'default',
     progressDot = false,
     type: typeProp,
-    stepLabel = (n: number) => `Step ${n}`,
+    stepLabel: stepLabelProp,
+    locale: localeProp,
     onChange,
     initial = 0,
     responsive = true,
@@ -169,6 +204,9 @@ export default function Steps(props: StepsProps) {
     ...rest
   } = useComponentProps('Steps', props);
   const slot = slots('steps', { className, style, classNames, styles });
+  const locale = useComponentLocale('Steps', DEFAULT_LOCALE, localeProp);
+  const stepLabel = stepLabelProp ?? locale.stepLabel;
+  const { X: Cross } = useIcons(ICONS);
   const ref = useRef<HTMLDivElement>(null);
   const narrow = useNarrow(ref, STEPS_NARROW_PX, responsive && direction === 'horizontal');
   const vertical = direction === 'vertical' || narrow;
@@ -187,31 +225,44 @@ export default function Steps(props: StepsProps) {
     return p;
   };
 
+  // Clickable steps are buttons. The current one stays a button too (aria-disabled, out of the Tab order): the same
+  // element keeps its CSS transitions when the current step moves, and keeps focus after a click. A disabled step is a
+  // disabled button. Without onChange the steps are plain boxes.
+  const actionProps = (item: StepItem, i: number, clickable: boolean) =>
+    onChange
+      ? {
+          type: 'button' as const,
+          onClick: clickable ? () => onChange(i) : undefined,
+          tabIndex: clickable ? undefined : -1,
+          disabled: item.disabled || undefined,
+          'aria-disabled': !item.disabled && i === current ? true : undefined,
+        }
+      : {};
+  const statusText = (st: StepStatus) => <span className={STEPS_PARTS.status}>{locale[st]}</span>;
+
   // the bar look is horizontal only: vertical, narrow and dot steps use the numbered look
   const type = typeProp === 'default' ? 'numbered' : (typeProp ?? (vertical || progressDot ? 'numbered' : 'bar'));
 
   if (type === 'bar') {
     return (
-      <div ref={ref} role="list" {...rest} {...slot('root', STEPS_PARTS.barRoot)}>
+      <div ref={ref} role="list" onKeyDown={onChange ? onStepsKeyDown : undefined} {...rest} {...slot('root', STEPS_PARTS.barRoot)}>
         {items.map((item, i) => {
           const st = statusOf(item, i);
-          const clickable = onChange && !item.disabled && i !== current;
-          const Tag = onChange && !item.disabled ? 'button' : 'div';
+          const clickable = !!onChange && !item.disabled && i !== current;
+          const Tag = onChange ? 'button' : 'div';
           return (
             <div key={item.key ?? i} role="listitem" aria-current={i === current ? 'step' : undefined} {...itemSlot(item, i, STEPS_PARTS.barItem)}>
-              <Tag
-                {...(Tag === 'button' ? { type: 'button', onClick: clickable ? () => onChange(i) : undefined, tabIndex: clickable ? undefined : -1 } : {})}
-                aria-disabled={item.disabled || undefined}
-                className={stepActionClass({ clickable: !!clickable, disabled: item.disabled, bar: true })}
-              >
+              <Tag {...actionProps(item, i, clickable)} className={stepActionClass({ clickable, disabled: item.disabled, bar: true })}>
                 <span {...slot('bar', stepBarTrackClass(st, small))}>
                   {/* track + fill: done = full, current = half, error = full red, waiting = empty */}
                   <span {...slot('bar-fill', stepBarFillClass(st))} />
                 </span>
                 <span {...slot('label', stepBarLabelClass(st))}>
+                  {st === 'error' && <Cross aria-hidden="true" className={STEPS_PARTS.barErrorIcon} />}
                   {stepLabel(i + 1 + initial)}
                 </span>
                 <span {...slot('title', stepBarTitleClass(st, small))}>{item.title}</span>
+                {statusText(st)}
                 {item.description && (
                   <span {...slot('description', stepDescriptionClass(st))}>{item.description}</span>
                 )}
@@ -224,15 +275,13 @@ export default function Steps(props: StepsProps) {
   }
 
   return (
-    <div ref={ref} role="list" {...rest} {...slot('root', stepsRootClass(vertical))}>
+    <div ref={ref} role="list" onKeyDown={onChange ? onStepsKeyDown : undefined} {...rest} {...slot('root', stepsRootClass(vertical))}>
       {items.map((item, i) => {
         const st = statusOf(item, i);
         const last = i === items.length - 1;
         const doneLine = statusOf(item, i) === 'finish';
-        const clickable = onChange && !item.disabled && i !== current;
-        // clickable steps stay buttons, the current one too (not clickable, out of the Tab order): the same
-        // element keeps its CSS transitions when the current step moves, and keeps focus after a click
-        const Tag = onChange && !item.disabled ? 'button' : 'div';
+        const clickable = !!onChange && !item.disabled && i !== current;
+        const Tag = onChange ? 'button' : 'div';
         let mark: ReactNode = <StepIcon status={st} index={i + initial} icon={item.icon} small={small} dot={!!progressDot} />;
         if (typeof progressDot === 'function') mark = progressDot(mark, { index: i, status: st, title: item.title, description: item.description });
         const icon = <span {...slot('icon', stepIconBoxClass(small))}>{mark}</span>;
@@ -242,6 +291,7 @@ export default function Steps(props: StepsProps) {
             {item.subTitle && <span {...slot('subtitle', STEPS_PARTS.subtitle)}>{item.subTitle}</span>}
           </span>
         );
+        const status = statusText(st);
         const description = item.description && (
           <span {...slot('description', stepDescriptionClass(st, below))}>
             {item.description}
@@ -257,6 +307,7 @@ export default function Steps(props: StepsProps) {
             </span>
             <span className={stepVerticalTextClass(last)}>
               {title}
+              {status}
               {description}
             </span>
           </span>
@@ -270,6 +321,7 @@ export default function Steps(props: StepsProps) {
             </span>
             <span className={STEPS_PARTS.belowText}>
               {title}
+              {status}
               {description}
             </span>
           </span>
@@ -279,7 +331,10 @@ export default function Steps(props: StepsProps) {
             {icon}
             <span className={STEPS_PARTS.rowText}>
               <span className={STEPS_PARTS.rowTitleLine}>
-                <span className={STEPS_PARTS.rowTitle}>{title}</span>
+                <span className={STEPS_PARTS.rowTitle}>
+                  {title}
+                  {status}
+                </span>
                 {!last && <span {...slot('connector', stepConnectorClass('row', doneLine, small))} />}
               </span>
               {description}
@@ -294,11 +349,7 @@ export default function Steps(props: StepsProps) {
             aria-current={i === current ? 'step' : undefined}
             {...itemSlot(item, i, stepItemClass({ vertical, below, last }))}
           >
-            <Tag
-              {...(Tag === 'button' ? { type: 'button', onClick: clickable ? () => onChange(i) : undefined, tabIndex: clickable ? undefined : -1 } : {})}
-              aria-disabled={item.disabled || undefined}
-              className={stepActionClass({ clickable: !!clickable, disabled: item.disabled })}
-            >
+            <Tag {...actionProps(item, i, clickable)} className={stepActionClass({ clickable, disabled: item.disabled })}>
               {body}
             </Tag>
           </div>

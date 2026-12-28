@@ -21,7 +21,7 @@ export interface SpaceProps extends Omit<HTMLAttributes<HTMLDivElement>, 'classN
   vertical?: boolean;
   /** Item alignment. @default 'center' (horizontal) */
   align?: 'start' | 'end' | 'center' | 'baseline';
-  /** Wrap when full (horizontal). @default false */
+  /** Wrap when full (horizontal), so a row of buttons does not run past a narrow screen. false = one line. @default true */
   wrap?: boolean;
   /** Separator between items (separator also works) */
   split?: ReactNode;
@@ -41,7 +41,7 @@ const toPx = (s: SpaceSize): number => (typeof s === 'number' ? s : (SIZES[s] ??
  * @param {'small'|'middle'|'large'|number|Array} size   gap; [horizontal, vertical] when wrapping. Default 'small' (8px)
  * @param {'horizontal'|'vertical'} direction           `orientation` and `vertical` work too
  * @param {'start'|'end'|'center'|'baseline'} align     default 'center' when horizontal
- * @param {boolean} wrap                                wrap to the next line (horizontal only)
+ * @param {boolean} wrap                                wrap to the next line (horizontal only; default true)
  * @param {React.ReactNode} split                       element between items, e.g. a divider (v6: `separator`)
  * @param {object} classNames / styles                  class / style per part: root, item, split
  *                                                      (parts carry data-slot="space-<part>")
@@ -54,7 +54,7 @@ export default function Space(props: SpaceProps) {
     orientation,
     vertical,
     align,
-    wrap = false,
+    wrap = true,
     split,
     separator,
     className,
@@ -77,7 +77,7 @@ export default function Space(props: SpaceProps) {
   return (
     <div
       {...rest}
-      {...slot('root', cx('inline-flex', isVertical ? 'flex-col' : 'flex-row', wrap && !isVertical && 'flex-wrap', alignment && ALIGN[alignment]), { columnGap: h, rowGap: v })}
+      {...slot('root', cx('inline-flex max-w-full', isVertical ? 'flex-col' : 'flex-row', wrap && !isVertical && 'flex-wrap', alignment && ALIGN[alignment]), { columnGap: h, rowGap: v })}
     >
       {items.map((child, i) => (
         <Fragment key={(isValidElement(child) ? child.key : null) ?? i}>

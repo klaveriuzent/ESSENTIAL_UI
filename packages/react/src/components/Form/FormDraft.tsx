@@ -52,15 +52,23 @@ const DEFAULT_LOCALE = {
   saving: 'Saving draft...',
   saved: (time: string) => `Draft saved ${time}`,
   restored: 'Draft restored',
+  savedShort: 'Draft saved',
+  failed: 'The draft cannot be saved in this browser',
+  discarded: 'Draft discarded.',
+  undo: 'Undo',
+  unsaved: 'Unsaved changes',
 };
 
 type DraftLocale = typeof DEFAULT_LOCALE;
 
 /** The draft state a form shares with Form.DraftStatus. */
 interface DraftState {
-  status: 'idle' | 'pending' | 'saved' | 'restored';
+  /** failed: the storage refused the draft (full, blocked, private mode) */
+  status: 'idle' | 'pending' | 'saved' | 'restored' | 'failed';
   savedAt: number | null;
   locale: DraftLocale;
+  /** the form has unsaved changes (Form dirtyGuard) */
+  unsaved?: boolean;
 }
 const DraftContext = createContext<DraftState | null>(null);
 
@@ -72,8 +80,8 @@ export interface FormDraftApi {
   clear(): void;
   /** The notice to render at the top of the form (or null). */
   notice: ReactNode;
-  /** Wraps the form's children so Form.DraftStatus can read the state. */
-  provide(children: ReactNode): ReactNode;
+  /** Wraps the form's children so Form.DraftStatus can read the state (and whether the form has unsaved changes). */
+  provide(children: ReactNode, extra?: { unsaved?: boolean }): ReactNode;
 }
 
 /**
@@ -86,21 +94,35 @@ export function useFormDraft(
     getValues,
     setValues,
     initialValues,
+    getExclude,
   }: {
     getValues: () => Record<string, unknown>;
     setValues: (v: Record<string, unknown>) => void;
     initialValues: Record<string, unknown>;
+    /** more fields never saved (the form's password fields) */
+    getExclude?: () => string[];
   },
 ): FormDraftApi {
   const config: FormDraftConfig | null = typeof draft === 'string' ? { key: draft } : (draft ?? null);
   const locale = useComponentLocale('FormDraft', DEFAULT_LOCALE);
   const storage = config ? (config.storage ?? defaultDraftStorage()) : null;
   const key = config?.key ?? '';
-  const latest = useRef({ config, setValues, getValues });
-  latest.current = { config, setValues, getValues };
+  const latest = useRef({ config, setValues, getValues, getExclude });
+  latest.current = { config, setValues, getValues, getExclude };
 
   // a saved draft found on mount (and not equal to the starting values)
   const [found, setFound] = useState<FormDraft | null>(null);
+  // the draft just thrown away from the notice, while "Undo" is offered
+  const [discarded, setDiscarded] = useState<FormDraft | null>(null);
+  const undoRef = useRef<HTMLButtonElement>(null);
+  const restoreRef = useRef<HTMLButtonElement>(null);
+  // after Discard / Undo the button pressed goes away: focus moves to the one that takes its place
+  const focusNext = useRef<'undo' | 'restore' | null>(null);
+  useEffect(() => {
+    const target = focusNext.current === 'undo' ? undoRef.current : focusNext.current === 'restore' ? restoreRef.current : null;
+    focusNext.current = null;
+    target?.focus();
+  });
   // "saved 3 minutes ago" keeps up while the notice is open
   const now = useNow(30000, !!found);
   const [state, setState] = useState<Omit<DraftState, 'locale'>>({
@@ -122,11 +144,13 @@ export function useFormDraft(
       setState({ status: 'idle', savedAt: null });
       return;
     }
-    const at = writeDraft(p.storage, c.key, values, { exclude: c.exclude });
+    // password fields are never kept, on top of the fields named in `exclude`
+    const exclude = [...(c.exclude ?? []), ...(latest.current.getExclude?.() ?? [])];
+    const at = writeDraft(p.storage, c.key, values, { exclude });
     if (at !== null) {
       setState({ status: 'saved', savedAt: at });
       c.onSave?.(at);
-    } else setState((s) => ({ ...s, status: 'idle' }));
+    } else setState((s) => ({ ...s, status: 'failed' })); // full or blocked storage: say so instead of failing silently
   };
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -174,6 +198,7 @@ export function useFormDraft(
       if (!config) return;
       // typing while the notice is still open means starting fresh: the old draft makes way
       if (found) setFound(null);
+      if (discarded) setDiscarded(null);
       setState((s) => ({ ...s, status: 'pending' }));
       clearTimeout(timer.current);
       pending.current = { config, storage };
@@ -185,11 +210,36 @@ export function useFormDraft(
       pending.current = null;
       clearDraft(storage, config.key);
       setFound(null);
+      setDiscarded(null);
       setState({ status: 'idle', savedAt: null });
     },
     // drawn with the Alert and Button looks, without those components: a Form stays small without drafts
-    notice: found ? (
-      <div role="alert" className={cx(NOTICE.box.className, 'mb-5')} style={NOTICE.box.style}>
+    // role status: the offer is read politely, it does not interrupt
+    notice: discarded ? (
+      <div role="status" data-slot="form-draft-notice" className={cx(NOTICE.box.className, 'mb-5')} style={NOTICE.box.style}>
+        <span className={alertIconLook(NOTICE.setup)}>
+          <Info aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">{locale.discarded}</div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <button
+            ref={undoRef}
+            type="button"
+            {...NOTICE.secondary}
+            onClick={() => {
+              // put the draft back where it was, with its own time
+              writeDraft(storage, key, discarded.values, { now: discarded.savedAt });
+              focusNext.current = 'restore';
+              setFound(discarded);
+              setDiscarded(null);
+            }}
+          >
+            {locale.undo}
+          </button>
+        </div>
+      </div>
+    ) : found ? (
+      <div role="status" data-slot="form-draft-notice" className={cx(NOTICE.box.className, 'mb-5')} style={NOTICE.box.style}>
         <span className={alertIconLook(NOTICE.setup)}>
           <Info aria-hidden="true" />
         </span>
@@ -199,6 +249,7 @@ export function useFormDraft(
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           <button
+            ref={restoreRef}
             type="button"
             {...NOTICE.primary}
             onClick={() => {
@@ -216,6 +267,8 @@ export function useFormDraft(
             onClick={() => {
               clearDraft(storage, key);
               config?.onDiscard?.();
+              focusNext.current = 'undo';
+              setDiscarded(found);
               setFound(null);
             }}
           >
@@ -224,7 +277,7 @@ export function useFormDraft(
         </div>
       </div>
     ) : null,
-    provide: (children) => <DraftContext.Provider value={{ ...state, locale }}>{children}</DraftContext.Provider>,
+    provide: (children, extra) => <DraftContext.Provider value={{ ...state, locale, unsaved: !!extra?.unsaved }}>{children}</DraftContext.Provider>,
   };
   return api;
 }
@@ -236,8 +289,10 @@ export interface FormDraftStatusProps {
 }
 
 /**
- * A short line about the form's draft: "Saving draft..." while typing, then "Draft saved 10:32".
- * Put it inside a Form that has `draft`, e.g. next to the submit buttons. Renders nothing otherwise.
+ * A short line about the form's draft: "Saving draft..." while typing, then "Draft saved 10:32", or "The draft
+ * cannot be saved in this browser". Put it inside a Form that has `draft`, e.g. next to the submit buttons.
+ * Without a draft it shows "Unsaved changes" when the Form has `dirtyGuard`; otherwise it renders nothing.
+ * Screen readers hear only "Draft saved" (once) and the failure, not every "Saving draft...".
  */
 export function FormDraftStatus(props: FormDraftStatusProps) {
   const { className, style } = useComponentProps('Form.DraftStatus', props);
@@ -248,11 +303,26 @@ export function FormDraftStatus(props: FormDraftStatusProps) {
         minute: '2-digit',
       })
     : '';
-  if (!state || state.status === 'idle') return null;
-  const text = state.status === 'pending' ? state.locale.saving : state.status === 'restored' && !time ? state.locale.restored : state.locale.saved(time);
+  if (!state || (state.status === 'idle' && !state.unsaved)) return null;
+  const t = state.locale;
+  const text =
+    state.status === 'idle'
+      ? t.unsaved
+      : state.status === 'pending'
+        ? t.saving
+        : state.status === 'failed'
+          ? t.failed
+          : state.status === 'restored' && !time
+            ? t.restored
+            : t.saved(time);
+  // only the outcome is announced: "Draft saved", or the failure
+  const spoken = state.status === 'saved' ? t.savedShort : state.status === 'failed' ? t.failed : '';
   return (
-    <span role="status" data-slot="form-draft-status" className={cx('text-xs text-ink/60 dark:text-ink-dark/60', className)} style={style}>
-      {text}
+    <span data-slot="form-draft-status" className={cx('text-xs', state.status === 'failed' ? 'text-danger dark:text-danger-light' : 'text-ink/60 dark:text-ink-dark/60', className)} style={style}>
+      <span aria-hidden={spoken ? true : undefined}>{text}</span>
+      <span role="status" className="sr-only">
+        {spoken}
+      </span>
     </span>
   );
 }

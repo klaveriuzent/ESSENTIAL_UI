@@ -174,3 +174,35 @@ export function describeValue(filter: Filter, field: FilterField, max = 2): stri
   }
   return blank(v) ? '' : fmt(v);
 }
+
+/**
+ * Filters as a short text for the page address (a URL search parameter) or storage: JSON of [field, op, value]
+ * triples. Empty filters give ''. Read it back with parseFilters.
+ */
+export function serializeFilters(filters: Filter[] | null | undefined): string {
+  const list = (filters ?? []).filter((f) => f && typeof f.field === 'string' && typeof f.op === 'string');
+  return list.length ? JSON.stringify(list.map((f) => (f.value === undefined ? [f.field, f.op] : [f.field, f.op, f.value]))) : '';
+}
+
+/**
+ * Filters from a serializeFilters text (e.g. a URL search parameter). A missing, broken or foreign text gives [];
+ * entries without a text field and operator are left out. Pass fields to drop filters on unknown fields.
+ */
+export function parseFilters(text: string | null | undefined, fields?: FilterField[]): Filter[] {
+  if (!text) return [];
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(data)) return [];
+  const known = fields ? new Set(fields.map((f) => f.key)) : null;
+  const out: Filter[] = [];
+  for (const item of data) {
+    if (!Array.isArray(item) || typeof item[0] !== 'string' || typeof item[1] !== 'string' || !item[0] || !item[1]) continue;
+    if (known && !known.has(item[0])) continue;
+    out.push(item.length > 2 ? { field: item[0], op: item[1], value: item[2] } : { field: item[0], op: item[1] });
+  }
+  return out;
+}

@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { ChartFrame, ChartTooltip, DataTable, Legend, fieldMeta, keyboardProps, legendPosition, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
+import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
+import { formatLocaleNumber } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
 import { valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
-import { closedPath, labelPlacement, nearestSpoke, radarLayout, radarRadius, ringPath, spokeAngle, spokePoint } from '@klaveriuzent/essential-ui-core/Chart/chartRadar.js';
+import { closedPath, labelPlacement, nearestSpoke, radarDash, radarLayout, radarRadius, radarRuns, ringPath, spokeAngle, spokePoint } from '@klaveriuzent/essential-ui-core/Chart/chartRadar.js';
 import type { RadarGridShape } from '@klaveriuzent/essential-ui-core/Chart/chartRadar.js';
-import { colorAt, formatNumber, groupSeries, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { colorAt, groupSeries, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartAxisRange, ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ReactNode } from 'react';
 
@@ -30,7 +32,7 @@ export interface RadarProps<T extends object = Record<string, unknown>> extends 
   area?: boolean;
   /** Fill opacity. @default 0.25 */
   areaOpacity?: number;
-  /** Dot on every value (the hovered spoke always shows them). @default false */
+  /** Dot on every value (the hovered spoke always shows them). @default true */
   point?: boolean;
   /** Grid rings: polygons through the spokes, or circles. @default 'polygon' */
   gridShape?: RadarGridShape;
@@ -38,7 +40,14 @@ export interface RadarProps<T extends object = Record<string, unknown>> extends 
   yAxis?: ChartAxisRange;
   /** Chart height (px); the width follows the container. @default 360 */
   height?: number;
+  /** Texts: ariaLabel, noData */
+  locale?: { ariaLabel?: string; noData?: string };
 }
+
+const DEFAULT_LOCALE = {
+  ariaLabel: 'Radar chart',
+  noData: 'No data',
+};
 
 /**
  * Radar (spider) chart: several measures of one or more things side by side, e.g. a vendor scorecard
@@ -56,7 +65,7 @@ export default function Radar<T extends object = Record<string, unknown>>(props:
     smooth = false,
     area = true,
     areaOpacity = 0.25,
-    point = false,
+    point = true,
     gridShape = 'polygon',
     yAxis,
     height = 360,
@@ -64,13 +73,17 @@ export default function Radar<T extends object = Record<string, unknown>>(props:
     legend,
     meta,
     loading = false,
+    locale: localeProp,
     className,
     style,
     classNames,
     styles,
-    'aria-label': ariaLabel = 'Radar chart',
+    'aria-label': ariaLabelProp,
     ...rest // id, data-* reach the root element
   } = useComponentProps('Radar', props);
+  const locale = useComponentLocale('Radar', DEFAULT_LOCALE, localeProp);
+  const { numberLocale } = useFormatLocale();
+  const ariaLabel = ariaLabelProp ?? locale.ariaLabel;
   const field = colorField ?? seriesField;
   const { categories, series } = useMemo(() => groupSeries(data, xField, yField, field), [data, xField, yField, field]);
   const [hidden, toggle] = useHidden();
@@ -79,10 +92,11 @@ export default function Radar<T extends object = Record<string, unknown>>(props:
 
   const y = fieldMeta(meta, yField);
   const x = fieldMeta(meta, xField);
-  const fmt = (v: number): ReactNode => (y.format ? y.format(v) : formatNumber(v));
+  const fmt = (v: number): ReactNode => (y.format ? y.format(v) : formatLocaleNumber(v, numberLocale));
   const xLabel = (c: string): string => (x.format ? String(x.format(c)) : c);
 
-  const all = series.map((s, i) => ({ ...s, name: field ? s.name : y.name, color: colorAt(i, color) }));
+  // each series has its own dash pattern too, so they differ by more than color
+  const all = series.map((s, i) => ({ ...s, name: field ? s.name : y.name, color: colorAt(i, color), dash: radarDash(i) }));
   const visible = all.filter((s) => !hidden.has(s.name));
   const axis = valueAxis(
     visible.flatMap((s) => s.values),
@@ -92,7 +106,19 @@ export default function Radar<T extends object = Record<string, unknown>>(props:
   const n = categories.length;
 
   const position = all.length > 1 ? legendPosition(legend) : null;
-  const legendNode = position && <Legend items={all} shape="rect" hidden={hidden} onToggle={toggle} className={position === 'top' ? 'mb-3 justify-center' : 'mt-3 justify-center'} />;
+  const legendItems = all.map((s) => ({
+    name: s.name,
+    color: s.color,
+    label: (
+      <span className="inline-flex items-center gap-1.5">
+        <svg width="18" height="6" aria-hidden="true" className="shrink-0">
+          <line x1="1" y1="3" x2="17" y2="3" strokeWidth={2.5} strokeDasharray={s.dash} style={{ stroke: s.color }} />
+        </svg>
+        {s.name}
+      </span>
+    ),
+  }));
+  const legendNode = position && <Legend items={legendItems} shape="rect" hidden={hidden} onToggle={toggle} className={position === 'top' ? 'mb-3 justify-center' : 'mt-3 justify-center'} />;
 
   const draw = (width: number) => {
     const { cx, cy, radius, labelWidth } = radarLayout(width, height, categories.map(xLabel));
@@ -105,7 +131,7 @@ export default function Radar<T extends object = Record<string, unknown>>(props:
             x: pointer?.x ?? at(axis.max, active)[0],
             y: pointer?.y ?? at(axis.max, active)[1],
             title: xLabel(categories[active]),
-            rows: visible.filter((s) => s.values[active] != null).map((s) => ({ name: s.name, color: s.color, value: fmt(s.values[active]!) })),
+            rows: visible.map((s) => ({ name: s.name, color: s.color, value: s.values[active] == null ? locale.noData : fmt(s.values[active]!) })),
           }
         : null;
 
@@ -141,8 +167,8 @@ export default function Radar<T extends object = Record<string, unknown>>(props:
             })}
             {axis.ticks.map((t) => (
               // just inside each ring, outlined in the surface color so they stay readable over the shapes
-              <text key={t} x={cx + 4} y={cy - radarRadius(t, axis, radius)} dy="1.1em" paintOrder="stroke" strokeWidth={3} className="fill-ink/60 stroke-surface tabular-nums dark:fill-ink-dark/60 dark:stroke-surface-dark">
-                {y.format ? String(y.format(t)) : formatNumber(t)}
+              <text key={t} x={cx + 4} y={cy - radarRadius(t, axis, radius)} dy="1.1em" paintOrder="stroke" strokeWidth={3} className="fill-ink/70 stroke-surface tabular-nums dark:fill-ink-dark/70 dark:stroke-surface-dark">
+                {y.format ? String(y.format(t)) : formatLocaleNumber(t, numberLocale)}
               </text>
             ))}
             {categories.map((c, i) => {
@@ -154,14 +180,32 @@ export default function Radar<T extends object = Record<string, unknown>>(props:
               );
             })}
           </g>
-          {/* one shape per series; a missing value sits at the center */}
+          {/* one shape per series; a missing value is not drawn at the center: the outline breaks there */}
           {visible.map((s) => {
-            const pts = categories.map((_, i) => at(s.values[i] ?? axis.min, i));
-            const d = closedPath(pts, smooth);
+            const pts = categories.map((_, i) => (s.values[i] == null ? null : at(s.values[i]!, i)));
+            const { runs, closed } = radarRuns(s.values);
+            const present = pts.filter((p): p is [number, number] => p != null);
+            // a CSS variable color only works through style, not the stroke attribute
+            const line = { stroke: s.color, strokeWidth: 2.5, strokeDasharray: s.dash, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
             return (
               <g key={s.name} data-series={s.name}>
-                <path d={d} style={{ fill: area ? s.color : 'none', stroke: s.color }} fillOpacity={area ? areaOpacity : 0} strokeWidth={2} strokeLinejoin="round" />
-                {point && pts.map(([px, py], i) => (s.values[i] == null ? null : <circle key={i} cx={px} cy={py} r={3.5} style={{ fill: s.color }} strokeWidth={1.5} className={dot} />))}
+                {closed ? (
+                  <path d={closedPath(present, smooth)} style={{ ...line, fill: area ? s.color : 'none' }} fillOpacity={area ? areaOpacity : 0} />
+                ) : (
+                  <path d={present.length >= 3 ? closedPath(present) : ''} style={{ fill: area ? s.color : 'none', stroke: 'none' }} fillOpacity={area ? areaOpacity : 0} />
+                )}
+                {!closed && (
+                  <g data-gaps="">
+                    {runs.map((run) =>
+                      run.length > 1 ? (
+                        <path key={run[0]} d={`M${run.map((i) => pts[i]!.join(',')).join('L')}`} style={{ ...line, fill: 'none' }} />
+                      ) : point ? null : (
+                        <circle key={run[0]} cx={pts[run[0]]![0]} cy={pts[run[0]]![1]} r={3.5} style={{ fill: s.color }} strokeWidth={1.5} className={dot} />
+                      )
+                    )}
+                  </g>
+                )}
+                {point && pts.map((p, i) => (p == null ? null : <circle key={i} cx={p[0]} cy={p[1]} r={3.5} style={{ fill: s.color }} strokeWidth={1.5} className={dot} />))}
               </g>
             );
           })}
@@ -207,7 +251,7 @@ export default function Radar<T extends object = Record<string, unknown>>(props:
         <DataTable
           caption={ariaLabel}
           head={[x.name, ...all.map((s) => s.name)]}
-          rows={categories.map((c, i) => [xLabel(c), ...all.map((s) => (s.values[i] == null ? '' : fmt(s.values[i]!)))])}
+          rows={categories.map((c, i) => [xLabel(c), ...all.map((s) => (s.values[i] == null ? locale.noData : fmt(s.values[i]!)))])}
         />
       }
     >

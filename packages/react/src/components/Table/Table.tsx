@@ -1,6 +1,6 @@
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, ChevronUp, Columns3, Download, Filter, Minus, Plus, Printer, X } from '../../lib/icons.tsx';
+import { Check, ChevronDown, ChevronUp, CircleAlert, Columns3, Download, Filter, FilterX, Minus, Plus, Printer, RotateCw, SearchX, X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import ChoiceBox from '../../lib/choiceBox.tsx';
@@ -24,7 +24,10 @@ import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { downloadBytes, writeXlsx } from '@klaveriuzent/essential-ui-core/xlsx/xlsx.js';
 import { averageHeight, buildOffsets, indexAt, visibleRange } from '@klaveriuzent/essential-ui-core/Table/virtualUtils.js';
+import { NO_SCREENS, getScreens, subscribeScreens } from '@klaveriuzent/essential-ui-core/breakpoints.js';
+import type { Breakpoint, Screens } from '@klaveriuzent/essential-ui-core/breakpoints.js';
 import {
+  activeFilterList,
   aggregate,
   columnKey,
   defaultCompare,
@@ -34,7 +37,14 @@ import {
   getValue,
   groupKeyOf,
   groupRows,
+  hasActiveFilters,
   matchesRowFilter,
+  rowLabel,
+  shownOnScreens,
+  skeletonRowCount,
+  skeletonWidth,
+  tableBodyState,
+  tableText,
   titleText,
   toCsv,
   toXlsxSheet,
@@ -85,6 +95,7 @@ export type { TableAlign, TableSize };
 export type TablePart =
   | 'root'
   | 'selection-bar'
+  | 'filter-tags'
   | 'title'
   | 'toolbar'
   | 'container'
@@ -107,6 +118,8 @@ export type TablePart =
   | 'group-row'
   | 'subtotal-row'
   | 'empty'
+  | 'skeleton'
+  | 'error'
   | 'summary'
   | 'footer'
   | 'pagination'
@@ -186,10 +199,14 @@ export interface TableColumn<T extends object = Record<string, unknown>> {
   fixed?: 'left' | 'right' | true;
   /** Input type in filterRow; false turns it off. @default 'text' */
   filterType?: TableFilterType | false;
+  /** Screens the column shows on: e.g. ['md'] shows it from 768 px up, ['lg'] from 992 px up. Columns without it always show. Hidden columns still filter, sort and export */
+  responsive?: Breakpoint[];
 }
 
 /** Paging settings of a Table: any Pagination prop (the Table keeps the total). */
-export interface TablePaginationConfig extends Omit<PaginationProps, 'total'> {
+export interface TablePaginationConfig extends Omit<PaginationProps, 'total' | 'showTotal'> {
+  /** Text next to the pager; false hides it. @default "1–10 of 125" (locale.rangeTotal) */
+  showTotal?: PaginationProps['showTotal'] | false;
   /** Rows per page. @default 10 */
   pageSize?: number;
   /** Current page (controlled) */
@@ -210,8 +227,10 @@ export interface RowSelection<T extends object = Record<string, unknown>> {
   defaultSelectedRowKeys?: Key[];
   /** Called when the selection changes */
   onChange?: { bivarianceHack(selectedRowKeys: Key[], selectedRows: T[]): void }['bivarianceHack'];
-  /** E.g. disable some rows */
-  getCheckboxProps?: { bivarianceHack(record: T): { disabled?: boolean } }['bivarianceHack'];
+  /** E.g. disable some rows; disabledReason says why (a tooltip on the box, read by screen readers too) */
+  getCheckboxProps?: { bivarianceHack(record: T): { disabled?: boolean; disabledReason?: string } }['bivarianceHack'];
+  /** Name of a row in its checkbox label, e.g. record.no gives "Select PO-1042". @default the first column value that is text or a number */
+  getRowLabel?: { bivarianceHack(record: T): string }['bivarianceHack'];
   /** Bulk actions: while rows are selected a SelectionBar shows them with the count, "Select all" and "Clear". */
   actions?: TableSelectionAction<T>[];
   /** Where the selection bar sits: above the table, or floating at the bottom of the screen. @default 'top' */
@@ -310,16 +329,30 @@ export interface TableProps<T extends object = Record<string, unknown>>
   groupRender?: { bivarianceHack(key: unknown, rows: T[]): ReactNode }['bivarianceHack'];
   /** Button to hide / show columns. @default false */
   columnChooser?: boolean;
+  /** Keys of the hidden columns (controlled), e.g. restored from the user's saved settings */
+  hiddenColumns?: string[];
+  /** Hidden columns at the start. @default the columns with hidden: true */
+  defaultHiddenColumns?: string[];
   /** When columns are hidden / shown */
   onHiddenColumnsChange?: (hiddenKeys: string[]) => void;
+  /** Column widths in px by column key (controlled), e.g. restored from the user's saved settings; pair with onColumnWidthsChange */
+  columnWidths?: Record<string, number>;
+  /** Every resized width by column key, after the user resized a column (or reset one by double-click) */
+  onColumnWidthsChange?: (widths: Record<string, number>) => void;
+  /** Active filters as removable tags above the table, with their count and "Clear all filters". @default true */
+  filterTags?: boolean;
   /** Button that downloads every filtered, sorted row. formats: ['csv'] (default), ['xlsx'], or both (a menu). Excel keeps numbers and dates as real numbers and dates, with a bold, frozen header; sheetName names the sheet. separator ';' for CSV in Excel set to Indonesian. @default false */
   exportable?: boolean | TableExportOptions;
   /** Button that prints the same rows as a plain table. @default false */
   printable?: boolean | { title?: string };
   /** filled: a soft grey header band; clean: a header without a fill. Both use small uppercase titles with a firm line under them. @default 'filled' */
   variant?: 'filled' | 'clean';
-  /** Show a loading indicator. @default false */
+  /** Show a loading indicator: placeholder rows while there is no data yet, a spinner over the rows otherwise. @default false */
   loading?: boolean;
+  /** The data could not be loaded: true, or the reason to show (text or element). The body shows the message and a "Reload" button (with onRetry); filters and sorting stay. @default false */
+  error?: boolean | ReactNode;
+  /** Called by the "Reload" button of the error state; without it the button is left out */
+  onRetry?: () => void;
   /** Filter row below the column titles. 'menu' adds an operator menu button to every cell. @default false */
   filterRow?: boolean | 'menu';
   /** Content above the table, e.g. action buttons */
@@ -404,7 +437,7 @@ type BodyItem<T> =
   | { type: 'expanded'; record: T; index: number; key: Key; vkey: string };
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { Check, ChevronDown, ChevronUp, Columns3, Download, Filter, Minus, Plus, Printer, X };
+const ICONS = { Check, ChevronDown, ChevronUp, CircleAlert, Columns3, Download, Filter, FilterX, Minus, Plus, Printer, RotateCw, SearchX, X };
 
 /*
  * Table (dataSource, columns, rowKey, pagination, rowSelection, ...),
@@ -415,8 +448,23 @@ const ICONS = { Check, ChevronDown, ChevronUp, Columns3, Download, Filter, Minus
 
 const DEFAULT_LOCALE: TableTexts = {
   emptyText: 'No data',
+  noResults: 'No rows match the filters',
+  clearFilters: 'Clear filters',
+  loading: 'Loading data',
+  loadError: 'The data could not be loaded',
+  retry: 'Reload',
   filterTitle: 'Filter',
-  filterConfirm: 'OK',
+  filterConfirm: 'Apply',
+  rangeTotal: (from: number, to: number, total: number) => `${from}–${to} of ${total}`,
+  resultCount: (count: number) => (count === 1 ? '1 result' : `${count} results`),
+  activeFilters: (count: number) => (count === 1 ? '1 filter active' : `${count} filters active`),
+  clearAllFilters: 'Clear all filters',
+  removeFilter: (label: string) => `Remove filter ${label}`,
+  filterColumn: (title: string, active: number) => (active ? `Filter ${title} (${active} active)` : `Filter ${title}`),
+  selectRowNamed: (name: string) => `Select ${name}`,
+  sortAscend: 'Click to sort ascending',
+  sortDescend: 'Click to sort descending',
+  sortCancel: 'Click to cancel sorting',
   filterOperator: 'Operator',
   filterReset: 'Reset',
   selectAll: 'Select all rows on this page',
@@ -454,6 +502,10 @@ const DEFAULT_LOCALE: TableTexts = {
     isnotempty: 'Is not empty',
   },
 };
+
+// the screen store is read only while a column has `responsive` (no media queries otherwise)
+const noSubscribe = () => () => {};
+const noScreens = (): Screens => NO_SCREENS;
 
 /** Narrowest a resizable column can be dragged to, unless column.minWidth says otherwise. */
 const MIN_COLUMN_WIDTH = 48;
@@ -611,16 +663,19 @@ function usePopover({ onOpen }: { onOpen?: () => void } = {}) {
 
 const panelClass = TABLE_PARTS.panel;
 
-/** Filter dropdown: checkbox list + Reset / OK. */
+/** Filter dropdown: checkbox list + Reset / Apply. */
 interface FilterDropdownProps {
   column: { filters?: TableColumnFilter[] };
+  /** the column title as text (the button's name: "Filter Status (2 active)") */
+  label: string;
+  columnKey: string;
   value: TableFilterValue[];
   onConfirm: (values: TableFilterValue[]) => void;
   locale: TableTexts;
   slot: Slot<TablePart>;
 }
 
-function FilterDropdown({ column, value, onConfirm, locale, slot }: FilterDropdownProps) {
+function FilterDropdown({ column, label, columnKey, value, onConfirm, locale, slot }: FilterDropdownProps) {
   const { Filter } = useIcons(ICONS);
   const [draft, setDraft] = useState(value);
   const { open, pos, close, toggle, buttonRef, panelRef } = usePopover({ onOpen: () => setDraft(value) });
@@ -633,8 +688,9 @@ function FilterDropdown({ column, value, onConfirm, locale, slot }: FilterDropdo
       <button
         ref={buttonRef}
         type="button"
-        aria-label={locale.filterTitle}
+        aria-label={label ? tableText(locale.filterColumn, label, value.length) : locale.filterTitle}
         aria-expanded={open}
+        data-filter-for={columnKey}
         onClick={toggle}
         {...slot('filter', tableFilterButtonClass(active))}
       >
@@ -745,7 +801,7 @@ function FilterMenuCell({ type, filter, onChange, locale, label }: FilterCellPro
       <button
         ref={buttonRef}
         type="button"
-        aria-label={locale.filterTitle}
+        aria-label={label ? tableText(locale.filterColumn, label, active ? 1 : 0) : locale.filterTitle}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={toggle}
@@ -889,7 +945,9 @@ function ExpandIcon({ expanded, onClick, label }: { expanded: boolean; onClick: 
  * @param {{x?: number|string|true, y?: number|string}} scroll
  * @param {'large'|'middle'|'small'} size
  * @param {boolean} bordered         lines around every cell; always on when a column is resizable
- * @param {boolean} loading
+ * @param {boolean} loading          placeholder rows while there is no data yet, a spinner over the rows otherwise
+ * @param {boolean|ReactNode} error  the data could not be loaded (true or the reason); the body shows it with a Reload button
+ * @param {() => void} onRetry        the Reload button of the error state
  * @param {boolean|'menu'} filterRow  filter row below the header; 'menu' adds an operator menu button per cell
  * @param {(pageData) => ReactNode} title   content above the table
  * @param {(pageData) => ReactNode} footer  content below the table
@@ -928,7 +986,7 @@ function ExpandIcon({ expanded, onClick, label }: { expanded: boolean; onClick: 
  * @param {object} classNames / styles   class / style per part: root, title, toolbar, container, scroll, table,
  *                                    thead, header-row, header-cell, filter-row, filter-cell, sorter, filter,
  *                                    tbody, row, cell, selection, expand, expanded-row, expanded-cell, group-row,
- *                                    subtotal-row, empty, summary, footer, pagination, loading
+ *                                    subtotal-row, empty, skeleton, error, summary, footer, pagination, loading
  *                                    (parts carry data-slot="table-<part>")
  * Column extras: className (header and body cells), onCell(record, index) -> <td> props (className, style,
  * onClick, colSpan / rowSpan; 0 hides the cell), onHeaderCell(column) -> <th> props.
@@ -945,6 +1003,8 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   size = 'large',
   bordered: borderedProp = false,
   loading = false,
+  error = false,
+  onRetry,
   filterRow = false,
   title,
   footer,
@@ -961,7 +1021,12 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   groupBy,
   groupRender,
   columnChooser = false,
+  hiddenColumns,
+  defaultHiddenColumns,
   onHiddenColumnsChange,
+  columnWidths,
+  onColumnWidthsChange,
+  filterTags = true,
   exportable = false,
   printable = false,
   virtual = false,
@@ -976,7 +1041,7 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   } = useComponentProps('Table', props);
   const slot = slots('table', { className, style, classNames, styles });
   // texts: defaults < ConfigProvider locale.Table < locale prop (filterOperators merge per operator)
-  const { ChevronDown, ChevronUp, Columns3, Download, Printer } = useIcons(ICONS);
+  const { ChevronDown, ChevronUp, CircleAlert, Columns3, Download, FilterX, Printer, RotateCw, SearchX, X } = useIcons(ICONS);
   const locale = useComponentLocale('Table', DEFAULT_LOCALE, localeProp);
   const FilterCell = filterRow === 'menu' ? FilterMenuCell : FilterRowCell;
   const pagination = paginationProp === false ? null : { ...paginationProp };
@@ -987,19 +1052,26 @@ export default function Table<T extends object = Record<string, unknown>>(props:
     typeof rowKey === 'function' ? rowKey(record) : (((record as Record<string, unknown>)[rowKey] ?? dataIndex.get(record)) as Key);
 
   const allCols: InnerColumn<T>[] = columns.map((c, i) => ({ ...c, _key: columnKey(c, i) }));
-  // column chooser: hidden columns drop out of the header, body, export and print
-  const [hiddenKeys, setHiddenKeys] = useState(() => allCols.filter((c) => c.hidden).map((c) => c._key));
-  const cols = allCols.filter((c) => !hiddenKeys.includes(c._key));
+  // column chooser: hidden columns drop out of the header, body, filters, export and print
+  const [innerHidden, setInnerHidden] = useState(() => defaultHiddenColumns ?? allCols.filter((c) => c.hidden).map((c) => c._key));
+  const hiddenKeys = hiddenColumns ?? innerHidden;
+  const dataCols = allCols.filter((c) => !hiddenKeys.includes(c._key));
+  // column.responsive: on narrow screens a column only leaves the drawn table (it still filters, sorts and exports)
+  const watchScreens = allCols.some((c) => c.responsive?.length);
+  const screens = useSyncExternalStore(watchScreens ? subscribeScreens : noSubscribe, watchScreens ? getScreens : noScreens, noScreens);
+  const onScreen = dataCols.filter((c) => shownOnScreens(c.responsive, screens));
+  // at least one column stays drawn
+  const cols = onScreen.length || !dataCols.length ? onScreen : dataCols.slice(0, 1);
   // Resizable columns always get the bordered look: the column lines show where to drag.
   const bordered = borderedProp || cols.some((c) => c.resizable ?? !!resizable);
 
   // --- state (uncontrolled, "default*" props seed it) ---
   const [sorter, setSorter] = useState<SortState | null>(() => {
-    const c = cols.find((col) => col.defaultSortOrder);
+    const c = dataCols.find((col) => col.defaultSortOrder);
     return c?.defaultSortOrder ? { columnKey: c._key, order: c.defaultSortOrder } : null;
   });
   const [filters, setFilters] = useState<Record<string, TableFilterValue[]>>(() =>
-    Object.fromEntries(cols.filter((c) => c.defaultFilteredValue).map((c) => [c._key, c.defaultFilteredValue ?? []]))
+    Object.fromEntries(dataCols.filter((c) => c.defaultFilteredValue).map((c) => [c._key, c.defaultFilteredValue ?? []]))
   );
   const [rowFilters, setRowFilters] = useState<Record<string, CellFilter | undefined>>({});
   const [innerPage, setInnerPage] = useState(pagination?.defaultCurrent ?? 1);
@@ -1021,9 +1093,10 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
 
   // --- data pipeline: filter -> sort -> page ---
+  const hiddenSig = hiddenKeys.join('\u0000');
   const processed = useMemo(() => {
     let rows = dataSource.filter((record) =>
-      cols.every((c) => {
+      dataCols.every((c) => {
         const chosen = filters[c._key];
         if (chosen?.length && c.filters) {
           const test = c.onFilter ?? ((v: TableFilterValue, r: T) => getValue(r, c.dataIndex) === v);
@@ -1035,7 +1108,7 @@ export default function Table<T extends object = Record<string, unknown>>(props:
         return true;
       })
     );
-    const sortCol = sorter && cols.find((c) => c._key === sorter.columnKey);
+    const sortCol = sorter && dataCols.find((c) => c._key === sorter.columnKey);
     if (sortCol) {
       const cmp =
         typeof sortCol.sorter === 'function'
@@ -1058,22 +1131,38 @@ export default function Table<T extends object = Record<string, unknown>>(props:
     // grouped: rows of one group sit together (groups in order of first appearance, sort kept inside)
     if (groupBy) rows = groupRows(rows, groupBy).flatMap((g) => g.rows);
     return rows;
-    // cols is rebuilt every render; columns identity is what matters
+    // dataCols is rebuilt every render; columns identity and the hidden keys are what matter
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataSource, columns, filters, rowFilters, filterRow, sorter, groupBy]);
+  }, [dataSource, columns, hiddenSig, filters, rowFilters, filterRow, sorter, groupBy]);
 
   const total = processed.length;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const current = Math.min(pagination?.current ?? innerPage, pageCount);
   const paged = !!pagination;
   const pageData = useMemo(() => (paged ? processed.slice((current - 1) * pageSize, current * pageSize) : processed), [processed, paged, current, pageSize]);
+  // what the body shows: rows, placeholders (first load), the error, "nothing matches the filters" or "no data"
+  const filtered = hasActiveFilters(filters, filterRow ? rowFilters : {});
+  const bodyState = tableBodyState({ loading, error, dataCount: dataSource.length, shownCount: total, filtered });
+  // the active filters as removable tags (columns hidden by the chooser no longer filter)
+  const activeFilters = filterTags ? activeFilterList(dataCols, filters, rowFilters, locale, !!filterRow) : [];
+
+  // the result count after a filter change, for screen readers (the focus stays where it is)
+  const [announce, setAnnounce] = useState('');
+  const lastFilters = useRef({ filters, rowFilters });
+  useEffect(() => {
+    const prev = lastFilters.current;
+    if (prev.filters === filters && prev.rowFilters === rowFilters) return;
+    lastFilters.current = { filters, rowFilters };
+    setAnnounce(tableText(locale.resultCount, total));
+    // announced when the filters change, with the count of that render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters, rowFilters]);
 
   // --- groups: header row per group on the page, subtotal row when a column has `aggregate` ---
   const [collapsedGroups, setCollapsedGroups] = useState<unknown[]>([]);
   const groupMap = useMemo(() => (groupBy ? new Map(groupRows(processed, groupBy).map((g) => [g.key, g.rows])) : null), [processed, groupBy]);
-  const aggCols = cols.filter((c) => c.aggregate);
   // memoized: with tens of thousands of rows these lists must not be rebuilt on every scroll frame
-  const aggCount = aggCols.length;
+  const aggCount = dataCols.filter((c) => c.aggregate && shownOnScreens(c.responsive, screens)).length;
   const displayRows = useMemo(() => {
     const displayRows: DisplayRow<T>[] = [];
     if (groupBy) {
@@ -1103,13 +1192,13 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   const hasToolbar = columnChooser || exportable || printable;
   const toggleColumn = (k: string) => {
     const next = hiddenKeys.includes(k) ? hiddenKeys.filter((x) => x !== k) : [...hiddenKeys, k];
-    setHiddenKeys(next);
+    if (hiddenColumns === undefined) setInnerHidden(next);
     onHiddenColumnsChange?.(next);
   };
   const exportOpt: TableExportOptions = typeof exportable === 'object' ? exportable : {};
   const formats: ('csv' | 'xlsx')[] = exportOpt.formats?.length ? exportOpt.formats : ['csv'];
   const downloadXlsx = async () => {
-    const bytes = await writeXlsx([toXlsxSheet(cols, processed, exportOpt.sheetName ?? 'Sheet1')]);
+    const bytes = await writeXlsx([toXlsxSheet(dataCols, processed, exportOpt.sheetName ?? 'Sheet1')]);
     downloadBytes(bytes, `${exportOpt.filename ?? 'table'}.xlsx`);
   };
   const [exportOpen, setExportOpen] = useState(false);
@@ -1120,7 +1209,7 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   const downloadCsv = () => {
     const opt = exportOpt;
     // the byte order mark makes Excel read the file as UTF-8 (accents, "Rp", ...)
-    const blob = new Blob(['\ufeff' + toCsv(cols, processed, opt.separator)], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob(['\ufeff' + toCsv(dataCols, processed, opt.separator)], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `${opt.filename ?? 'table'}.csv`;
@@ -1131,7 +1220,7 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   };
   const printRows = () => {
     const opt: { title?: string } = typeof printable === 'object' ? printable : {};
-    const ec = exportColumns(cols);
+    const ec = exportColumns(dataCols);
     const esc = (v: unknown) => String(v).replace(/[&<>"]/g, (ch) => (({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }) as Record<string, string>)[ch]);
     const head = ec.map((c) => `<th${c.align === 'right' ? ' class="r"' : ''}>${esc(titleText(c))}</th>`).join('');
     const body = processed
@@ -1158,7 +1247,7 @@ export default function Table<T extends object = Record<string, unknown>>(props:
     win.focus();
     win.print();
   };
-  const visibleCount = cols.length;
+  const visibleCount = dataCols.length;
   const toolbar = hasToolbar && (
     <div {...slot('toolbar', TABLE_PARTS.toolbar)}>
       {columnChooser && (
@@ -1237,7 +1326,7 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   const emit = (next: { current?: number; pageSize?: number; sorter?: SortState | null; filters?: Record<string, TableFilterValue[]> }) => {
     const p = { current: next.current ?? current, pageSize: next.pageSize ?? pageSize };
     const s = next.sorter !== undefined ? next.sorter : sorter;
-    const col = s ? cols.find((c) => c._key === s.columnKey) : undefined;
+    const col = s ? allCols.find((c) => c._key === s.columnKey) : undefined;
     onChange?.(p, next.filters ?? filters, s ? { column: col, columnKey: s.columnKey, field: col?.dataIndex, order: s.order } : {});
   };
 
@@ -1271,6 +1360,39 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   const changeRowFilter = (col: InnerColumn<T>, value: CellFilter | undefined) => {
     setRowFilters((f) => ({ ...f, [col._key]: value }));
     firstPage();
+  };
+
+  // "Clear filters" of the no-results state and "Clear all filters": every column filter menu and filter-row cell
+  const clearFilters = () => {
+    setFilters({});
+    setRowFilters({});
+    firstPage();
+    emit({ filters: {}, current: 1 });
+  };
+
+  // --- filter tags: removing one (or all) keeps the focus nearby: the next tag, else the column's filter button ---
+  const rootRef = useRef<HTMLDivElement>(null);
+  const tagsRef = useRef<HTMLDivElement>(null);
+  const refocus = useRef<{ index: number; columnKey: string | null } | null>(null);
+  useEffect(() => {
+    const want = refocus.current;
+    if (!want) return;
+    refocus.current = null;
+    const buttons = [...(tagsRef.current?.querySelectorAll<HTMLElement>('button') ?? [])];
+    const filterButtons = [...(rootRef.current?.querySelectorAll<HTMLElement>('[data-filter-for]') ?? [])];
+    const target = buttons[Math.min(want.index, buttons.length - 1)] ?? filterButtons.find((b) => b.dataset.filterFor === want.columnKey) ?? filterButtons[0];
+    target?.focus();
+  });
+  const removeFilter = (index: number, kind: 'menu' | 'row', k: string) => {
+    const col = allCols.find((c) => c._key === k);
+    if (!col) return;
+    refocus.current = { index, columnKey: k };
+    if (kind === 'menu') confirmFilter(col, []);
+    else changeRowFilter(col, undefined);
+  };
+  const clearAllFilters = () => {
+    refocus.current = { index: Infinity, columnKey: null };
+    clearFilters();
   };
 
   // --- selection ---
@@ -1376,7 +1498,26 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   // The first resize "detaches" the table from its container: every column's current width is locked
   // (`frozen`) and the table becomes exactly as wide as its columns, so changing one column never
   // stretches or squeezes the others. A wider table scrolls sideways. Widths last until a remount.
-  const [resized, setResized] = useState<Record<string, number>>({});
+  // columnWidths (controlled) wins; the column being dragged follows the pointer until the drag ends
+  const [innerResized, setResized] = useState<Record<string, number>>({});
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const resized =
+    columnWidths === undefined
+      ? innerResized
+      : dragKey !== null && innerResized[dragKey] !== undefined
+        ? { ...columnWidths, [dragKey]: innerResized[dragKey] }
+        : columnWidths;
+  // the drag's pointer-up handler reads the latest widths and callbacks
+  const latest = useRef({ resized, onColumnWidthsChange, onColumnResize });
+  useLayoutEffect(() => {
+    latest.current = { resized, onColumnWidthsChange, onColumnResize };
+  });
+  /** Tells the app every width after a resize by the user (onColumnWidthsChange) and the one column (onColumnResize). */
+  const commitWidth = (c: InnerColumn<T>, width: number) => {
+    const { resized: now, onColumnWidthsChange: onWidths, onColumnResize: onResize } = latest.current;
+    onWidths?.({ ...now, [c._key]: width });
+    onResize?.(c, width);
+  };
   const endResize = useRef<(() => void) | null>(null); // ends a drag in progress
   useEffect(() => () => endResize.current?.(), []);
   const [frozen, setFrozen] = useState<Record<string, number> | null>(null); // { [column key]: width when the table was detached }
@@ -1393,7 +1534,7 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   const setColumnWidth = (c: InnerColumn<T>, w: number, done?: boolean) => {
     const width = Math.max(c.minWidth ?? MIN_COLUMN_WIDTH, Math.round(w));
     setResized((r) => (r[c._key] === width ? r : { ...r, [c._key]: width }));
-    if (done) onColumnResize?.(c, width);
+    if (done) commitWidth(c, width);
     return width;
   };
   const startResize = (e: ReactPointerEvent<HTMLSpanElement>, c: InnerColumn<T>) => {
@@ -1408,6 +1549,7 @@ export default function Table<T extends object = Record<string, unknown>>(props:
     const root = document.documentElement;
     const prevCursor = root.style.cursor;
     root.style.cursor = 'col-resize';
+    setDragKey(c._key);
     const move = (ev: PointerEvent) => (last = setColumnWidth(c, startW + ev.clientX - startX));
     // also ends when the capture is lost or the table unmounts mid-drag
     const up = () => {
@@ -1417,7 +1559,8 @@ export default function Table<T extends object = Record<string, unknown>>(props:
       handle.removeEventListener('pointercancel', up);
       handle.removeEventListener('lostpointercapture', up);
       root.style.cursor = prevCursor;
-      if (last !== startW) onColumnResize?.(c, last);
+      setDragKey(null);
+      if (last !== startW) commitWidth(c, last);
     };
     endResize.current?.();
     endResize.current = up;
@@ -1434,11 +1577,14 @@ export default function Table<T extends object = Record<string, unknown>>(props:
     setColumnWidth(c, e.currentTarget.parentElement!.getBoundingClientRect().width + step, true);
   };
   /** Back to the width the column had before any resizing (the other columns stay as they are). */
-  const resetWidth = (c: InnerColumn<T>) =>
-    setResized((r) => {
+  const resetWidth = (c: InnerColumn<T>) => {
+    const drop = (r: Record<string, number>) => {
       const { [c._key]: _drop, ...rest } = r;
       return rest;
-    });
+    };
+    setResized(drop);
+    if (resized[c._key] !== undefined) onColumnWidthsChange?.(drop(resized));
+  };
 
   // --- rendering ---
   const alignClass = TABLE_ALIGN;
@@ -1464,6 +1610,42 @@ export default function Table<T extends object = Record<string, unknown>>(props:
     // getKey follows rowKey and dataIndex
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [displayRows, canExpand, expandedKeys, rowExpandable, rowKey, dataIndex]);
+
+  // --- clickable rows (onRow onClick, expandRowByClick): one of them is in the Tab order (the last one
+  // focused, else the first); arrows / Home / End move between them, Enter / Space click ---
+  const [focusRow, setFocusRow] = useState<Key | null>(null);
+  const isClickable = (record: T, index: number) =>
+    !!onRow?.(record, index)?.onClick || (canExpand && !!expandable?.expandRowByClick && (rowExpandable?.(record) ?? true));
+  let tabRowKey: Key | null = null;
+  if (onRow || expandable?.expandRowByClick) {
+    let first: Key | null = null;
+    for (const it of items) {
+      if (it.type !== 'row') continue;
+      if (it.key === focusRow) {
+        tabRowKey = focusRow;
+        break;
+      }
+      if (first === null && isClickable(it.record, it.index)) {
+        first = it.key;
+        if (focusRow === null) break;
+      }
+    }
+    tabRowKey ??= first;
+  }
+  const rowKeys = (e: ReactKeyboardEvent<HTMLTableRowElement>) => {
+    if (e.defaultPrevented || e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.currentTarget.click();
+      return;
+    }
+    const rows = [...(e.currentTarget.parentElement?.children ?? [])].filter((el): el is HTMLElement => (el as HTMLElement).dataset?.rowNav !== undefined);
+    const at = rows.indexOf(e.currentTarget);
+    const to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : -1;
+    if (to < 0 || to >= rows.length || to === at) return;
+    e.preventDefault();
+    rows[to].focus();
+  };
 
   // --- virtual scrolling: render the rows in view; each row's height is measured once shown ---
   const virtualOpt = virtual ? (typeof virtual === 'object' ? virtual : {}) : null;
@@ -1562,7 +1744,7 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   const rowVersion = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dataSource, columns, rowSelection, onRow, rowClassName, expandable, size, bordered, striped, variant, locale, widths, ping, resized, frozen, hiddenKeys, selectedKeys, expandedKeys, collapsedGroups, groupBy, groupRender, rowKey, current, pageSize, items, partsKey]
+    [dataSource, columns, rowSelection, onRow, rowClassName, expandable, size, bordered, striped, variant, locale, widths, ping, resized, frozen, hiddenKeys, cols.length, selectedKeys, expandedKeys, collapsedGroups, groupBy, groupRender, rowKey, current, pageSize, items, partsKey, tabRowKey]
   );
 
   // --- per-part classes, worked out once per render (not per row / cell) ---
@@ -1649,13 +1831,34 @@ export default function Table<T extends object = Record<string, unknown>>(props:
     const byClick = expandableRow && expandable?.expandRowByClick;
     const stripe = striped && i % 2 === 1;
     const rowClass = typeof rowClassName === 'function' ? rowClassName(record, i) : rowClassName;
+    const clickable = !!(rowProps.onClick || byClick);
+    const disabledReason = checkboxProps.disabled ? checkboxProps.disabledReason : undefined;
+    const name = rowSelection ? (rowSelection.getRowLabel ? rowSelection.getRowLabel(record) : rowLabel(record, cols)) : null;
     return (
       <tr
         key={item.vkey}
         data-vkey={item.vkey}
         aria-rowindex={rowIndex}
         data-slot="table-row"
+        data-row-nav={clickable ? '' : undefined}
+        tabIndex={clickable ? (rowProps.tabIndex ?? (key === tabRowKey ? 0 : -1)) : undefined}
         {...rowProps}
+        onKeyDown={
+          clickable
+            ? (e) => {
+                rowProps.onKeyDown?.(e);
+                rowKeys(e);
+              }
+            : rowProps.onKeyDown
+        }
+        onFocus={
+          clickable
+            ? (e) => {
+                rowProps.onFocus?.(e);
+                if (e.target === e.currentTarget) setFocusRow(key);
+              }
+            : rowProps.onFocus
+        }
         onClick={
           byClick
             ? (e) => {
@@ -1665,14 +1868,15 @@ export default function Table<T extends object = Record<string, unknown>>(props:
             : rowProps.onClick
         }
         aria-selected={rowSelection ? selected : undefined}
-        className={cx(rowClassOf(selected, stripe, !!(rowProps.onClick || byClick)), rowClass, rowProps.className)}
+        className={cx(rowClassOf(selected, stripe, clickable), rowClass, rowProps.className)}
         style={rowStyle && rowProps.style ? { ...rowStyle, ...rowProps.style } : (rowProps.style ?? rowStyle)}
       >
         {rowSelection && (
-          <td {...selBody}>
+          <td {...selBody} title={disabledReason}>
             <Checkbox
               type={isRadio ? 'radio' : 'checkbox'}
-              aria-label={locale.selectRow}
+              aria-label={name ? tableText(locale.selectRowNamed, name) : locale.selectRow}
+              title={disabledReason}
               checked={selected}
               disabled={checkboxProps.disabled}
               onClick={(e) => e.stopPropagation()}
@@ -1722,21 +1926,35 @@ export default function Table<T extends object = Record<string, unknown>>(props:
 
   // bulk actions for the selected rows (rowSelection.actions)
   const barActions = rowSelection?.actions;
+  // the selection that "Clear selection" removed, for the bar's Undo
+  const clearedKeysRef = useRef<Key[]>([]);
   let selectionBar: ReactNode = null;
   if (barActions && !isRadio) {
     const chosen = selectedKeys.length ? dataSource.filter((r) => selectedSet.has(getKey(r))) : [];
+    // scope of "Select all" and the count: the rows the filters let through, not the whole dataSource
+    const shownRows = new Map(processed.map((r) => [getKey(r), r] as const));
     const disabledKey = (k: Key) => {
-      const row = dataSource.find((r) => getKey(r) === k);
+      const row = shownRows.get(k);
       return !!(row && getCheckboxProps?.(row)?.disabled);
     };
+    const hiddenSelected = chosen.reduce((n, r) => (shownRows.has(getKey(r)) ? n : n + 1), 0);
     selectionBar = (
       <SelectionBar
         count={selectedKeys.length}
-        total={dataSource.length}
+        total={processed.length}
+        hiddenCount={hiddenSelected}
+        paged={paged && pageCount > 1}
+        pageSelected={selectedOnPage}
         placement={rowSelection.barPlacement}
         extra={rowSelection.barExtra?.(chosen)}
-        onClear={() => setSelection([])}
-        onSelectAll={rowSelection.selectAll === false ? undefined : () => setSelection(selectAllKeys(selectedKeys, dataSource.map(getKey), disabledKey))}
+        onClear={() => {
+          clearedKeysRef.current = selectedKeys;
+          setSelection([]);
+        }}
+        onRestore={() => setSelection(clearedKeysRef.current)}
+        // when the rows that had focus are gone (e.g. deleted), focus goes to the header checkbox, else the table
+        returnFocus={() => rootRef.current?.querySelector<HTMLElement>('thead input[type="checkbox"]:not(:disabled)') ?? rootRef.current?.querySelector<HTMLElement>('tbody input[type="checkbox"]:not(:disabled)')}
+        onSelectAll={rowSelection.selectAll === false ? undefined : () => setSelection(selectAllKeys(selectedKeys, [...shownRows.keys()], disabledKey))}
         actions={barActions.map(({ onClick, ...a }) => ({ ...a, onClick: onClick ? () => onClick(selectedKeys, chosen) : undefined }))}
         className={slot.cls('selection-bar')}
         style={slot.sty('selection-bar')}
@@ -1746,7 +1964,7 @@ export default function Table<T extends object = Record<string, unknown>>(props:
 
   return (
     // isolate (in TABLE_PARTS.root): the sticky header, fixed columns and loading overlay stay below a sticky page header
-    <div {...rest} {...slot('root', TABLE_PARTS.root)}>
+    <div {...rest} ref={rootRef} {...slot('root', TABLE_PARTS.root)}>
       {(title || hasToolbar) && (
         <div {...slot('title', tableTitleClass({ bordered }))}>
           {title?.(pageData)}
@@ -1755,6 +1973,30 @@ export default function Table<T extends object = Record<string, unknown>>(props:
       )}
 
       {selectionBar}
+
+      {activeFilters.length > 0 && (
+        <div ref={tagsRef} {...slot('filter-tags', TABLE_PARTS.filterTags)}>
+          <span className={TABLE_PARTS.filterTagsCount}>{tableText(locale.activeFilters, activeFilters.length)}</span>
+          {activeFilters.map((f, n) => (
+            <span key={`${f.kind}:${f.key}`} className={TABLE_PARTS.filterTag}>
+              <span className={TABLE_PARTS.filterTagText} title={`${f.title}: ${f.text}`}>
+                {f.title}: {f.text}
+              </span>
+              <button
+                type="button"
+                aria-label={tableText(locale.removeFilter, `${f.title}: ${f.text}`)}
+                onClick={() => removeFilter(n, f.kind, f.key)}
+                className={TABLE_PARTS.filterTagRemove}
+              >
+                <X />
+              </button>
+            </span>
+          ))}
+          <button type="button" onClick={clearAllFilters} className={TABLE_PARTS.filterTagsClear}>
+            {locale.clearAllFilters}
+          </button>
+        </div>
+      )}
 
       <div
         {...slot('container', tableContainerClass({ bordered, hasTitle: !!(title || hasToolbar), hasFooter: !!footer }))}
@@ -1768,6 +2010,7 @@ export default function Table<T extends object = Record<string, unknown>>(props:
             aria-label={ariaLabel}
             aria-labelledby={ariaLabelledby}
             aria-rowcount={virtualOpt ? items.length + headerRows : undefined}
+            aria-busy={loading || undefined}
             {...slot(
               'table',
               tableClass({ detached: !!detachedWidth }),
@@ -1824,6 +2067,8 @@ export default function Table<T extends object = Record<string, unknown>>(props:
                           <button
                             type="button"
                             onClick={() => toggleSort(c)}
+                            // what the next click does (the third one removes the sort)
+                            title={order === 'ascend' ? locale.sortDescend : order === 'descend' ? locale.sortCancel : locale.sortAscend}
                             {...sorterSlot}
                           >
                             {c.title}
@@ -1838,6 +2083,8 @@ export default function Table<T extends object = Record<string, unknown>>(props:
                         {(c.filters?.length ?? 0) > 0 && (
                           <FilterDropdown
                             column={c}
+                            label={titleText(c)}
+                            columnKey={c._key}
                             value={filters[c._key] ?? []}
                             onConfirm={(values) => confirmFilter(c, values)}
                             locale={locale}
@@ -1888,7 +2135,52 @@ export default function Table<T extends object = Record<string, unknown>>(props:
               )}
             </thead>
             <tbody {...slot('tbody', tableBodyClass({ bordered, hasSummary: !!summary }))}>
-              {pageData.length === 0 ? (
+              {bodyState === 'skeleton' ? (
+                Array.from({ length: skeletonRowCount(pagination ? pageSize : false) }, (_, r) => (
+                  <tr key={`sk${r}`} aria-hidden="true" {...slot('skeleton')}>
+                    {lead > 0 && <td colSpan={lead} className={cellBase} />}
+                    {cols.map((c, ci) => (
+                      <td key={c._key} className={bodyCells[ci].className} style={bodyCells[ci].style}>
+                        <span className={TABLE_PARTS.skeletonBar} style={{ width: skeletonWidth(r, ci), marginLeft: c.align === 'right' || c.align === 'center' ? 'auto' : undefined, marginRight: c.align === 'center' ? 'auto' : undefined }} />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              ) : bodyState === 'error' ? (
+                <tr>
+                  <td colSpan={colCount} {...slot('error', TABLE_PARTS.empty)}>
+                    <div role="alert" className={TABLE_PARTS.error}>
+                      <span aria-hidden="true" className={TABLE_PARTS.errorImage}>
+                        <CircleAlert />
+                      </span>
+                      <span className={TABLE_PARTS.errorTitle}>{locale.loadError}</span>
+                      {error !== true && <span className={TABLE_PARTS.errorText}>{error}</span>}
+                      {onRetry && (
+                        <Button size="small" icon={<RotateCw />} onClick={onRetry} className="mt-1">
+                          {locale.retry}
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ) : bodyState === 'noResults' ? (
+                <tr>
+                  <td colSpan={colCount} {...slot('empty', TABLE_PARTS.empty)}>
+                    <Empty
+                      image={
+                        <span aria-hidden="true" className={TABLE_PARTS.noResultsImage}>
+                          <SearchX />
+                        </span>
+                      }
+                      description={locale.noResults}
+                    >
+                      <Button size="small" icon={<FilterX />} onClick={clearFilters}>
+                        {locale.clearFilters}
+                      </Button>
+                    </Empty>
+                  </td>
+                </tr>
+              ) : bodyState === 'empty' ? (
                 <tr>
                   <td colSpan={colCount} {...slot('empty', TABLE_PARTS.empty)}>
                     <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={locale.emptyText} />
@@ -1914,11 +2206,15 @@ export default function Table<T extends object = Record<string, unknown>>(props:
           </table>
         </div>
 
-        {loading && (
+        {loading && bodyState !== 'skeleton' && (
           <div {...slot('loading', TABLE_PARTS.loading)}>
             <Spin />
           </div>
         )}
+        {/* one live region: "Loading data" while placeholder rows show, the result count after a filter change */}
+        <span role="status" className={TABLE_PARTS.srOnly}>
+          {bodyState === 'skeleton' ? locale.loading : announce}
+        </span>
       </div>
 
       {footer && (
@@ -1929,8 +2225,14 @@ export default function Table<T extends object = Record<string, unknown>>(props:
 
       {pagination && (
         // Any Pagination prop works here (showQuickJumper, simple, size, align...); paging state stays in the Table.
+        // "1–10 of 125" by default; showTotal: false hides it
         <Pagination
           {...pagination}
+          showTotal={
+            pagination.showTotal === false
+              ? undefined
+              : (pagination.showTotal ?? (total > 0 ? (all: number, [from, to]: [number, number]) => tableText(locale.rangeTotal, from, to, all) : undefined))
+          }
           current={current}
           pageSize={pageSize}
           total={total}

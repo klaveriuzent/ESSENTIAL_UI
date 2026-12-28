@@ -1,8 +1,9 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useId, useRef } from 'react';
 import ChoiceBox from '../../lib/choiceBox.tsx';
 import { tw } from '@klaveriuzent/essential-ui-core/cx.js';
-import { CHOICE_GROUP_CLASS, choiceRootClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
-import { nameProps, useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
+import { CHOICE_GROUP_CLASS, CHOICE_PARTS, choiceRootClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
+import { FormItemContext, nameProps, useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
+import type { FieldStatus } from '../Form/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { CSSProperties, ChangeEvent, HTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
@@ -18,6 +19,10 @@ export interface CheckboxOptionType {
   value: CheckboxValueType;
   /** Disables this option */
   disabled?: boolean;
+  /** Short text under the label (read with the checkbox) */
+  description?: ReactNode;
+  /** Why the option is disabled: shown under the label while it is disabled (read with the checkbox) */
+  disabledReason?: ReactNode;
 }
 
 /** Parts of a Checkbox (classNames / styles keys; data-slot="checkbox-<part>"). */
@@ -41,6 +46,12 @@ export interface CheckboxProps
   disabled?: boolean;
   /** Value of this checkbox inside a Checkbox.Group */
   value?: CheckboxValueType;
+  /** Validation status; 'error' marks the input aria-invalid (inside a Form.Item it follows the item) */
+  status?: FieldStatus;
+  /** Short text under the label, linked with aria-describedby */
+  description?: ReactNode;
+  /** Why the checkbox is disabled: shown under the label while it is disabled, linked with aria-describedby */
+  disabledReason?: ReactNode;
   /** Label */
   children?: ReactNode;
 }
@@ -58,6 +69,8 @@ export interface CheckboxGroupProps
   onChange?: (checkedValues: CheckboxValueType[]) => void;
   /** Disable all. @default false */
   disabled?: boolean;
+  /** Validation status; 'error' marks the group and every checkbox aria-invalid (inside a Form.Item it follows the item) */
+  status?: FieldStatus;
   /** Extra checkboxes after the options */
   children?: ReactNode;
 }
@@ -66,6 +79,7 @@ interface CheckboxGroupContextValue {
   value: CheckboxValueType[];
   toggle: (v: CheckboxValueType) => void;
   disabled: boolean;
+  status: FieldStatus | undefined;
   itemClass: string | undefined;
   itemStyle: CSSProperties | undefined;
 }
@@ -94,6 +108,9 @@ export default function Checkbox(props: CheckboxProps) {
     disabled: _disabled,
     onChange,
     value,
+    status,
+    description,
+    disabledReason,
     id: idProp,
     className,
     style,
@@ -104,7 +121,7 @@ export default function Checkbox(props: CheckboxProps) {
   } = useComponentProps('Checkbox', props);
   const group = useContext(GroupContext);
   const preset = useFieldPreset('Checkbox');
-  const field = useFieldProps({ disabled: props.disabled ?? group?.disabled, id: idProp, preset });
+  const field = useFieldProps({ disabled: props.disabled ?? group?.disabled, status: status ?? group?.status, id: idProp, preset });
   // Inside a group, Form.Item's id belongs to the group, not to every checkbox in it.
   const id = group ? idProp : field.id;
   const [innerChecked, setChecked] = useControlled(group ? undefined : checkedProp, defaultChecked);
@@ -118,13 +135,25 @@ export default function Checkbox(props: CheckboxProps) {
     styles,
   });
 
+  // a click on an indeterminate box clears the DOM flag, so set it again when `checked` changes too
   useEffect(() => {
     if (ref.current) ref.current.indeterminate = indeterminate;
-  }, [indeterminate]);
+  }, [indeterminate, checked]);
+
+  const descId = useId();
+  const has = (n: ReactNode) => n !== undefined && n !== null && n !== false && n !== '';
+  const reason = field.disabled && has(disabledReason) ? disabledReason : undefined;
+  const described = has(description) || reason !== undefined;
+  // a lone checkbox is the Form.Item's field: its help / error ids are rendered here too, so a re-render keeps them
+  const item = useContext(FormItemContext);
+  const ariaDescribedby = [rest['aria-describedby'], !group && item.describedBy, described && descId].filter(Boolean).join(' ') || undefined;
+  const dim = described && field.disabled ? CHOICE_PARTS.dimmed : undefined;
+  const label = children !== undefined && <span {...slot('label', dim ?? '')}>{children}</span>;
 
   return (
-    <label {...slot('root', choiceRootClass(field.disabled))}>
+    <label {...slot('root', choiceRootClass(field.disabled, described))}>
       <ChoiceBox
+        className={dim}
         ref={ref}
         type="checkbox"
         slot={slot}
@@ -140,8 +169,20 @@ export default function Checkbox(props: CheckboxProps) {
           onChange?.(e);
         }}
         {...rest}
+        aria-describedby={ariaDescribedby}
       />
-      {children !== undefined && <span {...slot('label', '')}>{children}</span>}
+      {described ? (
+        <span className={CHOICE_PARTS.text}>
+          {label}
+          {/* hidden from the label's name (it is read once, as the description) */}
+          <span id={descId} aria-hidden="true" className={CHOICE_PARTS.description}>
+            {has(description) && <span className="block">{description}</span>}
+            {reason !== undefined && <span className="block">{reason}</span>}
+          </span>
+        </span>
+      ) : (
+        label
+      )}
     </label>
   );
 }
@@ -164,6 +205,7 @@ function Group(props: CheckboxGroupProps) {
     defaultValue = [],
     onChange,
     disabled: _disabled,
+    status: _status,
     id: idProp,
     className,
     style,
@@ -172,10 +214,14 @@ function Group(props: CheckboxGroupProps) {
     children,
     'aria-label': ariaLabel,
     'aria-labelledby': ariaLabelledby,
+    'aria-describedby': ariaDescribedby,
     ...rest
   } = useComponentProps('Checkbox.Group', props);
   const preset = useFieldPreset('Checkbox.Group');
-  const { disabled, id, labelId } = useFieldProps({ disabled: props.disabled, id: idProp, preset });
+  const { disabled, status, id, labelId } = useFieldProps({ disabled: props.disabled, status: props.status, id: idProp, preset });
+  // the Form.Item's help / error text names what is wrong with the group (role group takes no aria-required)
+  const item = useContext(FormItemContext);
+  const describedBy = [ariaDescribedby, item.describedBy].filter(Boolean).join(' ') || undefined;
   const [value, setValue] = useControlled(valueProp, defaultValue);
   const list = value ?? [];
   const order = options.map((o) => normalize(o).value);
@@ -190,12 +236,20 @@ function Group(props: CheckboxGroupProps) {
   };
 
   return (
-    <GroupContext.Provider value={{ value: list, toggle, disabled, itemClass: classNames?.item, itemStyle: styles?.item }}>
-      <div id={id} role="group" {...nameProps(ariaLabel, ariaLabelledby, labelId)} {...slot('root', CHOICE_GROUP_CLASS)} {...rest}>
+    <GroupContext.Provider value={{ value: list, toggle, disabled, status, itemClass: classNames?.item, itemStyle: styles?.item }}>
+      <div
+        id={id}
+        role="group"
+        {...nameProps(ariaLabel, ariaLabelledby, labelId)}
+        aria-describedby={describedBy}
+        aria-invalid={status === 'error' || undefined}
+        {...slot('root', CHOICE_GROUP_CLASS)}
+        {...rest}
+      >
         {options.map((o) => {
           const opt = normalize(o);
           return (
-            <Checkbox key={String(opt.value)} value={opt.value} disabled={opt.disabled}>
+            <Checkbox key={String(opt.value)} value={opt.value} disabled={opt.disabled} description={opt.description} disabledReason={opt.disabledReason}>
               {opt.label}
             </Checkbox>
           );

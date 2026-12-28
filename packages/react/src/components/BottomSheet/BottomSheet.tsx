@@ -1,13 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from '../../lib/icons.tsx';
+import { ChevronDown, ChevronUp, X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useEntered, useOverlay, usePresence } from '../../lib/overlay.ts';
 import { useComponentLocale, useThemeVars } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { velocityOf } from '@klaveriuzent/essential-ui-core/SwipeAction/swipeUtils.js';
-import { dragHeight, settleSnap, snapHeights, stepSnap } from '@klaveriuzent/essential-ui-core/BottomSheet/sheetUtils.js';
+import { dragHeight, keyboardInset, settleSnap, snapHeights, stepSnap } from '@klaveriuzent/essential-ui-core/BottomSheet/sheetUtils.js';
 import type { SnapPoint } from '@klaveriuzent/essential-ui-core/BottomSheet/sheetUtils.js';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
@@ -18,14 +18,19 @@ export type { SnapPoint };
 /** What closed the sheet: a click (×, the mask), the Esc key, or nothing (dragged down). */
 export type BottomSheetCloseEvent = MouseEvent<HTMLElement> | KeyboardEvent;
 
+/** Why the sheet wants to close: the × button, a mask click, the Esc key, or a downward drag. */
+export type BottomSheetCloseReason = 'close' | 'mask' | 'esc' | 'drag';
+
 /** Parts of a BottomSheet (classNames / styles keys; data-slot="bottom-sheet-<part>"). */
 export type BottomSheetPart = 'root' | 'mask' | 'handle' | 'header' | 'title' | 'close' | 'body' | 'footer';
 
 export interface BottomSheetProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'className' | 'style' | 'children'>, PartProps<BottomSheetPart> {
   /** Open. @default false */
   open?: boolean;
-  /** Downward drag, mask click, the × button, and Esc */
-  onClose?: (e?: BottomSheetCloseEvent) => void;
+  /** Downward drag, mask click, the × button, and Esc; the second argument says which */
+  onClose?: (e: BottomSheetCloseEvent | undefined, reason: BottomSheetCloseReason) => void;
+  /** Runs before closing; return false (or a Promise of false) to keep it open, e.g. to protect unsaved input */
+  onBeforeClose?: (reason: BottomSheetCloseReason) => boolean | void | Promise<boolean | void>;
   /** Snap points: share of the height (0.4), a percentage ('60%') or pixels (320). @default [0.5, 0.92] */
   snapPoints?: SnapPoint[];
   /** Snap index it opens at. @default 0 */
@@ -54,7 +59,7 @@ export interface BottomSheetProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   getContainer?: false | (() => HTMLElement | null | undefined);
   /** Layer z-index. @default 1000 */
   zIndex?: number;
-  /** Texts: close, resize, dialog */
+  /** Texts: close, resize, resizeHint, dialog */
   locale?: ComponentLocaleProp<'BottomSheet'>;
   /** Sheet content */
   children?: ReactNode;
@@ -71,22 +76,43 @@ interface SheetDrag {
 }
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { X };
+const ICONS = { X, ChevronUp, ChevronDown };
 
 const DEFAULT_LOCALE = {
   close: 'Close',
   resize: 'Resize sheet',
+  resizeHint: 'Up and down arrows change the height.',
   dialog: 'Sheet',
 };
 
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
-/** Height of the area the sheet lives in: the window, or the parent element when rendered in place. */
-function useAreaHeight(rootRef: RefObject<HTMLElement | null>, inline: boolean, active: boolean): number {
-  const [h, setH] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 800));
+interface SheetArea {
+  /** Height the sheet can use (px). */
+  h: number;
+  /** Space an on-screen keyboard covers at the bottom (px); the panel sits above it. */
+  kb: number;
+}
+
+/**
+ * Area the sheet lives in: the parent element when rendered in place, else the visible part of the window.
+ * The visual viewport shrinks when an on-screen keyboard opens, so the snap points are measured from it.
+ */
+function useArea(rootRef: RefObject<HTMLElement | null>, inline: boolean, active: boolean): SheetArea {
+  const [area, setArea] = useState<SheetArea>(() => ({ h: typeof window !== 'undefined' ? window.innerHeight : 800, kb: 0 }));
   useLayoutEffect(() => {
     if (!active) return undefined;
-    const measure = () => setH(inline ? (rootRef.current?.clientHeight ?? 0) : window.innerHeight);
+    const vv = inline ? null : window.visualViewport;
+    const measure = () => {
+      let next: SheetArea;
+      if (inline) next = { h: rootRef.current?.clientHeight ?? 0, kb: 0 };
+      else {
+        const full = window.innerHeight;
+        const kb = vv ? keyboardInset(full, vv.height, vv.offsetTop, vv.scale) : 0;
+        next = { h: kb ? Math.round(vv?.height ?? full) : full, kb };
+      }
+      setArea((a) => (a.h === next.h && a.kb === next.kb ? a : next));
+    };
     measure();
     if (inline && typeof ResizeObserver !== 'undefined' && rootRef.current) {
       const ro = new ResizeObserver(measure);
@@ -94,9 +120,15 @@ function useAreaHeight(rootRef: RefObject<HTMLElement | null>, inline: boolean, 
       return () => ro.disconnect();
     }
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    vv?.addEventListener('resize', measure);
+    vv?.addEventListener('scroll', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+      vv?.removeEventListener('resize', measure);
+      vv?.removeEventListener('scroll', measure);
+    };
   }, [inline, active, rootRef]);
-  return h;
+  return area;
 }
 
 /**
@@ -105,7 +137,8 @@ function useAreaHeight(rootRef: RefObject<HTMLElement | null>, inline: boolean, 
  * at its highest point. Esc closes, focus stays inside while open.
  *
  * @param {boolean} open
- * @param {(e?) => void} onClose
+ * @param {(e, reason) => void} onClose   reason: 'close' (×), 'mask', 'esc' or 'drag'
+ * @param {(reason) => boolean | Promise<boolean>} onBeforeClose   return false to stay open
  * @param {(number|string)[]} snapPoints   share of the height (0.4), '60%' or pixels (320); default [0.5, 0.92]
  * @param {number} defaultSnap             index the sheet opens at (0)
  * @param {number} activeSnap / onSnapChange   controlled snap index
@@ -122,6 +155,7 @@ export default function BottomSheet(props: BottomSheetProps) {
   const {
   open = false,
   onClose,
+  onBeforeClose,
   snapPoints,
   defaultSnap = 0,
   activeSnap,
@@ -145,7 +179,7 @@ export default function BottomSheet(props: BottomSheetProps) {
   ...rest // id, aria-*, data-* reach the panel
   } = useComponentProps('BottomSheet', props);
   const slot = slots('bottom-sheet', { className, style, classNames, styles });
-  const { X } = useIcons(ICONS);
+  const { X, ChevronUp: Up, ChevronDown: Down } = useIcons(ICONS);
   const locale = useComponentLocale('BottomSheet', DEFAULT_LOCALE, localeProp);
   const themeVars = useThemeVars();
   const inline = getContainer === false;
@@ -157,7 +191,8 @@ export default function BottomSheet(props: BottomSheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const area = useAreaHeight(rootRef, contained, mounted);
+  const hintId = useId();
+  const { h: area, kb } = useArea(rootRef, contained, mounted);
   const snaps = snapHeights(snapPoints ?? [0.5, 0.92], area);
   const top = snaps[snaps.length - 1] ?? 0;
 
@@ -171,11 +206,52 @@ export default function BottomSheet(props: BottomSheetProps) {
   useEffect(() => {
     if (open) setInnerSnap(defaultSnap);
   }, [open, defaultSnap]);
-  const close = (e?: BottomSheetCloseEvent) => dismissible && onClose?.(e);
-  useOverlay(open, { onEscape: close, keyboard: keyboard && dismissible, panelRef, trapFocus: mask, lockScroll: mask && !contained });
+  // onBeforeClose may answer later: ignore repeat requests meanwhile, and answers after unmount
+  const alive = useRef(true);
+  const asking = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const close = (reason: BottomSheetCloseReason, e?: BottomSheetCloseEvent) => {
+    if (!dismissible || asking.current) return;
+    if (!onBeforeClose) return onClose?.(e, reason);
+    let answer: ReturnType<typeof onBeforeClose>;
+    try {
+      answer = onBeforeClose(reason);
+    } catch {
+      return; // a failing guard keeps the sheet open
+    }
+    if (answer && typeof (answer as Promise<boolean | void>).then === 'function') {
+      asking.current = true;
+      (answer as Promise<boolean | void>).then(
+        (ok) => {
+          asking.current = false;
+          if (alive.current && ok !== false) onClose?.(e, reason);
+        },
+        () => {
+          asking.current = false;
+        }
+      );
+      return;
+    }
+    if (answer !== false) onClose?.(e, reason);
+  };
+  useOverlay(open, { onEscape: (e) => close('esc', e), keyboard: keyboard && dismissible, panelRef, trapFocus: mask, lockScroll: mask && !contained });
+
+  // an on-screen keyboard opened or closed: bring the focused field back into view
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return undefined;
+    const el = document.activeElement;
+    if (!(el instanceof HTMLElement) || el === panelRef.current || !panelRef.current?.contains(el)) return undefined;
+    const raf = requestAnimationFrame(() => el.scrollIntoView?.({ block: 'nearest' }));
+    return () => cancelAnimationFrame(raf);
+  }, [open, kb, area]);
 
   const goTo = (i: number) => {
-    if (i < 0) return close();
+    if (i < 0) return close('drag');
     setInnerSnap(i);
     if (i !== index) onSnapChange?.(i);
   };
@@ -230,18 +306,24 @@ export default function BottomSheet(props: BottomSheetProps) {
     const dir = e.key === 'ArrowUp' || e.key === 'PageUp' ? 1 : e.key === 'ArrowDown' || e.key === 'PageDown' ? -1 : 0;
     if (!dir) return;
     e.preventDefault();
-    goTo(stepSnap(index, dir, snaps.length, { dismissible }));
+    // the arrow keys only change the height, they never close the sheet
+    goTo(stepSnap(index, dir, snaps.length, { dismissible: false }));
   };
 
   const pct = area ? Math.round(((snaps[index] ?? 0) / area) * 100) : 0;
   const position = contained ? 'absolute' : 'fixed';
+  const resizable = snaps.length > 1;
+  // without the handle, a header button still changes the height without dragging
+  const headerResize = !handle && resizable;
+  const cycle = () => goTo(index < snaps.length - 1 ? index + 1 : 0);
+  const resizeLabel = `${locale.resize} (${pct}%)`;
 
   const sheet = (
     <div ref={rootRef} className={cx(position, 'inset-0 overflow-hidden')} style={{ zIndex, pointerEvents: mask ? undefined : 'none', ...themeVars }}>
       {mask && (
         <div
           aria-hidden="true"
-          onClick={(e) => maskClosable && close(e)}
+          onClick={(e) => maskClosable && close('mask', e)}
           {...slot('mask', cx('absolute inset-0 bg-black/45', dragH == null && !reduced && 'transition-opacity duration-300'), { opacity: maskOpacity })}
         />
       )}
@@ -259,6 +341,7 @@ export default function BottomSheet(props: BottomSheetProps) {
           {
             // taller than the top snap only while pulled past it (rubber band), so the bottom never lifts off
             height: panelH,
+            bottom: kb || undefined, // above an on-screen keyboard
             transform: `translate3d(0, ${panelH - shown}px, 0)`,
             transition: dragH != null || reduced ? 'none' : 'transform 320ms cubic-bezier(0.32, 0.72, 0, 1)',
             pointerEvents: 'auto',
@@ -276,27 +359,45 @@ export default function BottomSheet(props: BottomSheetProps) {
           {handle && (
             <button
               type="button"
-              aria-label={`${locale.resize} (${pct}%)`}
-              onClick={() => goTo(index < snaps.length - 1 ? index + 1 : 0)}
+              aria-label={resizeLabel}
+              aria-describedby={resizable ? hintId : undefined}
+              onClick={cycle}
               onKeyDown={onHandleKey}
-              {...slot('handle', 'flex h-6 w-full cursor-grab items-center justify-center outline-none active:cursor-grabbing focus-visible:[&>span]:ring-2 focus-visible:[&>span]:ring-primary/50')}
+              {...slot('handle', 'flex h-6 w-full cursor-grab items-center justify-center outline-none active:cursor-grabbing focus-visible:[&>span]:ring-2 focus-visible:[&>span]:ring-primary')}
             >
-              <span className="block h-1.5 w-10 rounded-full bg-black/20 dark:bg-white/25" />
+              <span className="block h-1.5 w-10 rounded-full bg-line-field dark:bg-line-field-dark" />
             </button>
           )}
-          {(title || closable) && (
+          {resizable && (handle || headerResize) && (
+            <span id={hintId} className="sr-only">
+              {locale.resizeHint}
+            </span>
+          )}
+          {(title || closable || headerResize) && (
             <div {...slot('header', cx('flex items-center gap-3 border-b border-line px-4 pb-3 dark:border-line-dark', !handle && 'pt-3'))}>
               <div id={titleId} {...slot('title', 'min-w-0 flex-1 truncate text-base font-semibold')}>
                 {title}
               </div>
+              {headerResize && (
+                <button
+                  type="button"
+                  aria-label={resizeLabel}
+                  aria-describedby={hintId}
+                  onClick={cycle}
+                  onKeyDown={onHandleKey}
+                  className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink/65 transition-colors hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark"
+                >
+                  {atTop ? <Down className="size-4" /> : <Up className="size-4" />}
+                </button>
+              )}
               {closable && dismissible && (
                 <button
                   type="button"
                   aria-label={locale.close}
-                  onClick={close}
+                  onClick={(e) => close('close', e)}
                   {...slot(
                     'close',
-                    'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink/65 transition-colors hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark'
+                    'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink/65 transition-colors hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark'
                   )}
                 >
                   <X className="size-4" />
@@ -307,7 +408,8 @@ export default function BottomSheet(props: BottomSheetProps) {
         </div>
         <div
           ref={contentRef}
-          {...slot('body', cx('min-h-0 flex-1 overscroll-contain px-4 py-3 text-sm', atTop ? 'touch-pan-y overflow-y-auto' : 'touch-none overflow-hidden'))}
+          // below the top point a touch drag resizes the sheet, but the wheel, keyboard and focus still scroll the content
+          {...slot('body', cx('min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 text-sm', atTop ? 'touch-pan-y' : 'touch-none'))}
         >
           {children}
         </div>

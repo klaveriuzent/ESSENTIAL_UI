@@ -1,15 +1,20 @@
-import { createElement, useEffect, useRef, useState } from 'react';
+import { createElement, useEffect, useId, useRef, useState } from 'react';
 import { CircleAlert, CircleCheck, CircleX, Info, X } from '../../lib/icons.tsx';
 import {
   ALERT_PARTS,
   alertBoxLook,
+  alertClipLook,
   alertCloseLook,
   alertDescriptionLook,
+  alertFocusAfterClose,
   alertIconLook,
   alertMessageLook,
+  alertRole,
   alertRootLook,
   alertSetup,
+  alertTypeKey,
 } from '@klaveriuzent/essential-ui-core/recipes/alert.js';
+import alertTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Alert.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
@@ -26,7 +31,7 @@ export type AlertType = 'success' | 'info' | 'warning' | 'error';
 /** Look of an Alert. */
 export type AlertVariant = 'accent' | 'soft' | 'solid';
 
-export interface AlertProps extends Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'style' | 'children' | 'title'>, PartProps<AlertPart> {
+export interface AlertProps extends Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'style' | 'children' | 'title' | 'role'>, PartProps<AlertPart> {
   /** Message type. @default 'info' ('warning' when banner) */
   type?: AlertType;
   /** Main text (title also works) */
@@ -35,7 +40,7 @@ export interface AlertProps extends Omit<HTMLAttributes<HTMLDivElement>, 'classN
   title?: ReactNode;
   /** Explanation below the message */
   description?: ReactNode;
-  /** Show an icon. @default false (true for banner) */
+  /** Show the type's icon. @default true */
   showIcon?: boolean;
   /** Custom icon */
   icon?: ReactNode;
@@ -43,8 +48,18 @@ export interface AlertProps extends Omit<HTMLAttributes<HTMLDivElement>, 'classN
   closable?: boolean;
   /** Close button icon (setting it also shows the button); false hides the button even when closable */
   closeIcon?: ReactNode | false;
-  /** On close; e.preventDefault() keeps it open */
+  /** On close; e.preventDefault() keeps it open. To keep it closed after a reload, store that in the app and stop rendering the alert. */
   onClose?: (e: MouseEvent<HTMLButtonElement>) => void;
+  /**
+   * ARIA role of the root. @default 'alert' for type error, 'status' for the others.
+   * '' or null: no role, for a note that is part of the page from the start.
+   */
+  role?: string | null;
+  /**
+   * Where the keyboard focus goes when the × closes the alert: an element (or a function giving one), e.g. the button that
+   * showed it. true: the next focusable element after the alert (else the one before it). false: leave the focus alone. @default true
+   */
+  returnFocus?: boolean | HTMLElement | null | (() => HTMLElement | null | undefined);
   /** After the close animation */
   afterClose?: () => void;
   /** Content on the right, e.g. a button */
@@ -66,7 +81,9 @@ const ICONS = { CircleAlert, CircleCheck, CircleX, Info, X };
  * @param {'success'|'info'|'warning'|'error'} type   default 'info' ('warning' when banner)
  * @param {React.ReactNode} message      main text (`title` also works)
  * @param {React.ReactNode} description  extra text below the message
- * @param {boolean} showIcon             default true when banner
+ * @param {boolean} showIcon             default true; a hidden prefix ("Warning:") is read before the message either way
+ * @param {string|null} role             default 'alert' for errors, 'status' otherwise; '' or null for none
+ * @param {boolean|HTMLElement|Function} returnFocus   focus target after the × closes it (default: next focusable element)
  * @param {React.ReactNode} icon         custom icon
  * @param {boolean} closable             show a × button
  * @param {React.ReactNode|false} closeIcon   false hides the × button even when closable
@@ -81,7 +98,7 @@ const ICONS = { CircleAlert, CircleCheck, CircleX, Info, X };
  *                                       action, close (parts carry data-slot="alert-<part>")
  * Defaults for every Alert can come from <ConfigProvider components={{ Alert: {...} }}>.
  */
-const DEFAULT_LOCALE = { close: 'Close' };
+const DEFAULT_LOCALE = alertTexts;
 
 export default function Alert(props: AlertProps) {
   const {
@@ -96,6 +113,8 @@ export default function Alert(props: AlertProps) {
   closeIcon,
   onClose,
   afterClose,
+  role,
+  returnFocus = true,
   action,
   banner = false,
   variant,
@@ -111,6 +130,8 @@ export default function Alert(props: AlertProps) {
   const [closing, setClosing] = useState(false);
   const [closed, setClosed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const messageId = useId();
   // unmounted during the close animation: afterClose must not fire later
   useEffect(() => () => clearTimeout(timer.current), []);
   // s.t.icon is one of the ICONS names (the core table types it as a plain string)
@@ -122,6 +143,11 @@ export default function Alert(props: AlertProps) {
   const close = (e: MouseEvent<HTMLButtonElement>) => {
     onClose?.(e);
     if (e?.defaultPrevented) return;
+    // move the focus now: the app may also unmount the alert from onClose
+    if (returnFocus !== false) {
+      const target = typeof returnFocus === 'function' ? returnFocus() : returnFocus === true ? null : returnFocus;
+      alertFocusAfterClose(rootRef.current, target);
+    }
     setClosing(true);
     timer.current = setTimeout(() => {
       setClosed(true);
@@ -131,17 +157,22 @@ export default function Alert(props: AlertProps) {
   const box = alertBoxLook(s);
 
   return (
-    <div role="alert" {...rest} {...slot('root', alertRootLook(closing))}>
-      <div className={ALERT_PARTS.clip}>
+    <div role={alertRole(s.type, role)} {...rest} ref={rootRef} {...slot('root', alertRootLook(closing))}>
+      <div className={alertClipLook(closing)}>
         <div {...slot('box', box.className, box.style)}>
           {s.showIcon && <span {...slot('icon', alertIconLook(s))}>{icon ?? createElement(icons[s.t.icon])}</span>}
           <div {...slot('content', ALERT_PARTS.content)}>
-            {text && <div {...slot('message', alertMessageLook(s))}>{text}</div>}
+            {locale[alertTypeKey(s.type)] && <span className="sr-only">{locale[alertTypeKey(s.type)]} </span>}
+            {text && (
+              <div id={messageId} {...slot('message', alertMessageLook(s))}>
+                {text}
+              </div>
+            )}
             {description && <div {...slot('description', alertDescriptionLook(s))}>{description}</div>}
           </div>
           {action && <div {...slot('action', ALERT_PARTS.action)}>{action}</div>}
           {closeIcon !== false && (closable || closeIcon) && (
-            <button type="button" aria-label={locale.close} onClick={close} {...slot('close', alertCloseLook(s))}>
+            <button type="button" aria-label={locale.close} aria-describedby={text ? messageId : undefined} onClick={close} {...slot('close', alertCloseLook(s))}>
               {closeIcon ?? <icons.X />}
             </button>
           )}

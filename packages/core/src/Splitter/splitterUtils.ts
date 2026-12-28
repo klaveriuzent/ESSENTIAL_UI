@@ -26,10 +26,24 @@ export function parseSize(value: PanelSize | null | undefined, total: number): n
 
 export const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 
-/** Limits per panel in px: { min: [...], max: [...] }. */
+/**
+ * Minimums that fit `total`: when they add up to more than the space (a narrow screen), each is scaled down
+ * by the same factor, so the panels still fill the container instead of running past its edge.
+ */
+export function roomyMin(min: number[], total: number): number[] {
+  const sum = min.reduce((a, b) => a + b, 0);
+  if (!(total > 0) || sum <= total) return min;
+  const factor = total / sum;
+  return min.map((m) => m * factor);
+}
+
+/** Limits per panel in px: { min: [...], max: [...] }. Minimums that do not fit `total` are loosened (roomyMin). */
 export function limitsOf(panels: SplitterPanel[], total: number): { min: number[]; max: number[] } {
   return {
-    min: panels.map((p) => Math.max(0, parseSize(p.min, total) ?? 0)),
+    min: roomyMin(
+      panels.map((p) => Math.max(0, parseSize(p.min, total) ?? 0)),
+      total
+    ),
     max: panels.map((p) => parseSize(p.max, total) ?? Infinity),
   };
 }
@@ -39,7 +53,14 @@ export function limitsOf(panels: SplitterPanel[], total: number): { min: number[
  * that can still grow / shrink, a few rounds so a clamped panel passes its share on.
  * `locked` panels (e.g. collapsed ones) keep their size.
  */
-export function fit(sizes: number[], total: number, min: number[], max: number[], locked: readonly boolean[] = []): number[] {
+export function fit(sizes: number[], total: number, minIn: number[], max: number[], locked: readonly boolean[] = []): number[] {
+  // the space left for the panels that may change; their minimums must fit in it
+  const room = total - sizes.reduce((a, s, i) => a + (locked[i] ? s : 0), 0);
+  const free = roomyMin(
+    minIn.map((m, i) => (locked[i] ? 0 : m)),
+    Math.max(0, room)
+  );
+  const min = minIn.map((m, i) => (locked[i] ? m : free[i]));
   const out = sizes.map((s, i) => (locked[i] ? s : clamp(s, min[i], max[i])));
   for (let round = 0; round < 8; round++) {
     const diff = total - out.reduce((a, b) => a + b, 0);

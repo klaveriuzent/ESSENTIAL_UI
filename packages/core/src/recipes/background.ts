@@ -1,8 +1,10 @@
 /*
  * Background: the look shared by the React component and <eui-background>.
  * Everything is plain CSS (gradients, masks, one inline SVG noise tile): no canvas, no images to load.
- * Layers: root (isolates the stacking, clips) > layer (holds the fade mask) > paint (the pattern or
- * the colors; the moving part of aurora) and an optional grain layer. The children sit above.
+ * Layers: root (isolates the stacking; does not clip, so focus rings and popups of the children stay whole)
+ * > layer (clips with the root's corners, holds the fade mask) > paint (the pattern or the colors; the
+ * moving part), then an optional grain layer and an optional scrim (a dark veil for light text). The
+ * children sit above. In forced colors and in print the decorative layers are hidden.
  */
 import { cx } from '../cx.ts';
 
@@ -11,7 +13,7 @@ export type BackgroundVariant = 'dots' | 'grid' | 'lines' | 'plus' | 'waves' | '
 /** Where the background fades out. */
 export type BackgroundFade = 'none' | 'top' | 'bottom' | 'edges' | 'center';
 /** Parts (classNames / styles keys; data-slot="background-<part>"). */
-export type BackgroundPart = 'root' | 'layer' | 'paint' | 'grain';
+export type BackgroundPart = 'root' | 'layer' | 'paint' | 'grain' | 'scrim';
 
 export const BACKGROUND_VARIANTS: readonly BackgroundVariant[] = ['dots', 'grid', 'lines', 'plus', 'waves', 'stars', 'gradient', 'spotlight', 'mesh', 'aurora'];
 export const BACKGROUND_FADES: readonly BackgroundFade[] = ['none', 'top', 'bottom', 'edges', 'center'];
@@ -31,6 +33,10 @@ export interface BackgroundOptions {
   grain?: boolean | number;
   /** Slow movement (stars, gradient, spotlight, mesh, aurora). Stops when the OS asks for reduced motion. */
   animated?: boolean;
+  /** Holds the movement where it is (animation-play-state), so a page can offer a pause button; resuming goes on from there. */
+  paused?: boolean;
+  /** A dark veil above the colors so light text stays readable: true (0.4) or a strength 0 to 1. Not faded. */
+  scrim?: boolean | number;
   /** Speed of the movement; 2 = twice as fast. @default 1 */
   speed?: number;
   /** Direction in degrees (gradient, lines). @default 135 (lines 45) */
@@ -48,6 +54,8 @@ export interface BackgroundLook {
   paint: BackgroundPartLook;
   /** Null when there is no grain. */
   grain: BackgroundPartLook | null;
+  /** Null when there is no scrim. */
+  scrim: BackgroundPartLook | null;
 }
 
 const THEME = new Set(['primary', 'secondary', 'success', 'info', 'warning', 'danger']);
@@ -149,10 +157,20 @@ const NOISE =
 const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
 const num = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 
+/** Strength of a boolean / number option: true = the default, a number is clamped to 0..1, anything else 0. */
+const strengthOf = (v: unknown, whenTrue: number): number => (v === true ? whenTrue : typeof v === 'number' && Number.isFinite(v) ? clamp(v, 0, 1) : 0);
+
+// The layers clip themselves with the root's corners; the root does not clip, so the children's focus
+// rings, popups and zoomed text are not cut off. Hidden in forced colors (the system colors take over)
+// and in print (decoration only).
+const DECOR = 'pointer-events-none absolute inset-0 -z-10 rounded-[inherit] forced-colors:hidden print:hidden';
 export const BACKGROUND_PARTS = {
-  root: 'relative isolate overflow-hidden',
-  layer: 'pointer-events-none absolute inset-0 -z-10 overflow-hidden',
-  grain: 'pointer-events-none absolute inset-0 -z-10 mix-blend-soft-light dark:mix-blend-overlay',
+  root: 'relative isolate',
+  layer: `${DECOR} overflow-hidden`,
+  grain: `${DECOR} mix-blend-soft-light dark:mix-blend-overlay`,
+  scrim: `${DECOR} bg-black`,
+  /** Added to the paint when paused: the movement holds (paint, ::before, ::after). */
+  paused: 'background-paused',
 };
 
 /** The classes and styles of every part for the given options. */
@@ -163,6 +181,7 @@ export function backgroundLook(options: BackgroundOptions = {}): BackgroundLook 
   const given = (options.colors ?? []).map(backgroundColor).filter((c): c is string => c !== null);
   const speed = clamp(num(options.speed, 1), 0.1, 10);
   const animated = !!options.animated && !pattern;
+  const paused = animated && !!options.paused;
   const duration = (seconds: number): string => `${(seconds / speed).toFixed(2)}s`;
 
   const layerStyle: Record<string, string> = {};
@@ -233,21 +252,27 @@ export function backgroundLook(options: BackgroundOptions = {}): BackgroundLook 
       });
       paint.style.backgroundImage = spots.join(', ');
       if (variant === 'aurora') {
-        // larger than the box so the moving, blurred spots never show an edge
-        paint.className = cx('absolute -inset-1/4 blur-3xl', animated && 'background-aurora');
+        // larger than the box so the moving, blurred spots never show an edge; the movement only
+        // shifts the layer (no rotate / scale), so the blurred picture is drawn once and moved
+        paint.className = cx('absolute -inset-1/4 blur-2xl', animated && 'background-aurora');
       } else if (animated) paint.className = cx(paint.className, 'background-pan');
       if (animated) paint.style.animationDuration = duration(variant === 'aurora' ? 20 : 18);
       opacity = num(options.opacity, variant === 'aurora' ? 0.5 : 0.6);
     }
   }
   layerStyle.opacity = String(clamp(opacity, 0, 1));
+  if (paused) paint.className = cx(paint.className, BACKGROUND_PARTS.paused);
 
-  const strength = options.grain === true ? 0.35 : typeof options.grain === 'number' && Number.isFinite(options.grain) ? clamp(options.grain, 0, 1) : 0;
+  const strength = strengthOf(options.grain, 0.35);
   const grain: BackgroundPartLook | null = strength > 0 ? { className: BACKGROUND_PARTS.grain, style: { backgroundImage: NOISE, backgroundSize: '160px 160px', opacity: String(strength) } } : null;
   if (grain && fade !== 'none') {
     grain.style.maskImage = FADE_MASKS[fade];
     grain.style.WebkitMaskImage = FADE_MASKS[fade];
   }
 
-  return { root: BACKGROUND_PARTS.root, layer: { className: BACKGROUND_PARTS.layer, style: layerStyle }, paint, grain };
+  // the scrim is not faded: the text above it needs the same contrast everywhere
+  const veil = strengthOf(options.scrim, 0.4);
+  const scrim: BackgroundPartLook | null = veil > 0 ? { className: BACKGROUND_PARTS.scrim, style: { opacity: String(veil) } } : null;
+
+  return { root: BACKGROUND_PARTS.root, layer: { className: BACKGROUND_PARTS.layer, style: layerStyle }, paint, grain, scrim };
 }

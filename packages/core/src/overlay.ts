@@ -87,11 +87,16 @@ export function inNestedPopup(target: EventTarget | null, panel: Element | null 
  * a popup that handles Esc itself still registers, so the layers below ignore the key.
  * Returns the function that removes the layer again.
  */
+/** Esc while an IME is composing cancels the composition, not the popup or dialog. */
+export function isComposing(e: KeyboardEvent): boolean {
+  return e.isComposing || e.keyCode === 229;
+}
+
 export function escapeLayer(onEscape?: (e: KeyboardEvent) => void): () => void {
   const layer = openLayer();
   // Every listener for the same key event still sees this layer on top: closing happens later,
   // and the layer is only removed by the returned function.
-  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && layer.isTop() && onEscape?.(e);
+  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !isComposing(e) && layer.isTop() && onEscape?.(e);
   document.addEventListener('keydown', onKey);
   return () => {
     document.removeEventListener('keydown', onKey);
@@ -100,10 +105,40 @@ export function escapeLayer(onEscape?: (e: KeyboardEvent) => void): () => void {
 }
 
 /**
+ * Remembers the focused element, for an overlay that opens. The returned function focuses it again.
+ * When it has left the page meanwhile (e.g. the row that opened a dialog was deleted) and focus would
+ * fall to <body>, focus goes to the nearest spot around where it was: the first focusable element in
+ * its closest ancestor still in the page. Pass the closing panel: focus left inside it counts as lost.
+ */
+export function rememberFocus(): (panel?: Element | null) => void {
+  const previous = document.activeElement;
+  const ancestors: Element[] = [];
+  for (let p = previous?.parentElement; p && p !== document.body; p = p.parentElement) ancestors.push(p);
+  return (panel) => {
+    if (!(previous instanceof HTMLElement) || previous === document.body) return;
+    if (previous.isConnected) {
+      previous.focus({ preventScroll: true });
+      return;
+    }
+    const active = document.activeElement;
+    // focus already moved somewhere on purpose (not left on <body> or in the closing panel)
+    if (active && active !== document.body && active.isConnected && !panel?.contains(active)) return;
+    const place = ancestors.find((a) => a.isConnected);
+    if (!place) return;
+    const candidates = [place, ...place.querySelectorAll('a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]')];
+    for (const el of candidates) {
+      if (!(el instanceof HTMLElement) || el.tabIndex < 0 || (el as HTMLButtonElement).disabled || el.closest('[inert],[hidden]')) continue;
+      el.focus({ preventScroll: true });
+      if (document.activeElement === el) return; // a hidden one does not take focus: try the next
+    }
+  };
+}
+
+/**
  * Body scroll lock + Esc + focus management for an open overlay (dialog, drawer, sheet).
  * getPanel returns the panel element (read when needed, so it may be set later). trapFocus keeps
  * Tab inside the panel; lockScroll = false leaves the page scrollable. Focus goes to the panel and
- * back to the element focused before when the returned function runs.
+ * back to the element focused before when the returned function runs (or near it, when it left the page).
  * @returns Closes the overlay handling again.
  */
 export function openOverlay(
@@ -112,12 +147,12 @@ export function openOverlay(
 ): () => void {
   if (lock) lockScroll();
   const layer = openLayer();
-  const previouslyFocused = document.activeElement;
+  const restoreFocus = rememberFocus();
   getPanel()?.focus({ preventScroll: true });
 
   const onKey = (e: KeyboardEvent) => {
     if (!layer.isTop()) return;
-    if (e.key === 'Escape' && (typeof keyboard === 'function' ? keyboard() : keyboard)) {
+    if (e.key === 'Escape' && !isComposing(e) && (typeof keyboard === 'function' ? keyboard() : keyboard)) {
       e.stopPropagation();
       onEscape?.(e);
     } else if (trapFocus) {
@@ -130,6 +165,6 @@ export function openOverlay(
     document.removeEventListener('keydown', onKey);
     layer.close();
     if (lock) unlockScroll();
-    if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus({ preventScroll: true });
+    restoreFocus(getPanel());
   };
 }

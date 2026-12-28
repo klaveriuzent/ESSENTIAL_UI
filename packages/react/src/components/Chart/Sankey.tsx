@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { ChartFrame, ChartTooltip, DataTable, fieldMeta } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
+import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { sankeyLayout, sankeyLinkPath } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
 import { colorAt, formatNumber, textWidth, toNumber, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
+import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { KeyboardEvent, ReactNode } from 'react';
 
 /** Parts of a Sankey chart (classNames / styles keys; data-slot="chart-<part>"). */
@@ -26,7 +28,11 @@ export interface SankeyProps<T extends object = Record<string, unknown>> extends
   nodeAlign?: 'justify' | 'left';
   /** Chart height (px); the width follows the container. @default 360 */
   height?: number;
+  /** Texts: name, roleDescription, node, nodes */
+  locale?: ComponentLocaleProp<'Sankey'>;
 }
+
+const DEFAULT_LOCALE = { name: 'Sankey chart', roleDescription: 'chart', node: 'Node', nodes: 'Node totals' };
 
 type Hover = { kind: 'link'; index: number } | { kind: 'node'; id: string } | null;
 
@@ -52,7 +58,8 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
     style,
     classNames,
     styles,
-    'aria-label': ariaLabel = 'Sankey chart',
+    locale: localeProp,
+    'aria-label': ariaLabelProp,
     ...rest // id, data-* reach the root element
   } = useComponentProps('Sankey', props);
   const flows = useMemo(
@@ -64,6 +71,8 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
     [data, sourceField, targetField, weightField]
   );
   const [hover, setHover] = useState<Hover>(null);
+  const locale = useComponentLocale('Sankey', DEFAULT_LOCALE, localeProp);
+  const ariaLabel = ariaLabelProp ?? locale.name;
 
   const wm = fieldMeta(meta, weightField);
   const sm = fieldMeta(meta, sourceField);
@@ -76,19 +85,30 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
   const ids = base.nodes.map((n) => n.id);
   const colorOf = (id: string) => colorAt(Math.max(0, ids.indexOf(id)), color);
   const kept = base.links.map((l) => l.row);
+  // keyboard order: each node (its total), then the flows that leave it; column by column, top to bottom
+  const order = useMemo(() => {
+    const out: Exclude<Hover, null>[] = [];
+    const nodes = [...base.nodes].sort((a, b) => a.depth - b.depth || a.y0 - b.y0);
+    for (const n of nodes) {
+      out.push({ kind: 'node', id: n.id });
+      for (const l of base.links) if (l.source === n.id) out.push({ kind: 'link', index: l.row });
+    }
+    return out;
+  }, [base]);
+  const same = (a: Hover, b: Hover) => a !== null && b !== null && (a.kind === 'link' ? b.kind === 'link' && a.index === b.index : b.kind === 'node' && a.id === b.id);
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (!kept.length) return;
-    const at = hover?.kind === 'link' ? kept.indexOf(hover.index) : -1;
-    let to: number | null;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') to = kept[Math.min(kept.length - 1, at + 1)];
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') to = kept[Math.max(0, at - 1)];
-    else if (e.key === 'Home') to = kept[0];
-    else if (e.key === 'End') to = kept[kept.length - 1];
+    if (!order.length) return;
+    const at = order.findIndex((o) => same(o, hover));
+    let to: Hover;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') to = order[Math.min(order.length - 1, at + 1)];
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') to = order[Math.max(0, at - 1)];
+    else if (e.key === 'Home') to = order[0];
+    else if (e.key === 'End') to = order[order.length - 1];
     else if (e.key === 'Escape') to = null;
     else return;
     e.preventDefault();
-    setHover(to === null ? null : { kind: 'link', index: to });
+    setHover(to);
   };
 
   const render = (width: number) => {
@@ -96,6 +116,9 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
     const { nodes, links } = sankeyLayout(flows, width, height - pad * 2, { nodeWidth, nodePadding, align: nodeAlign });
     const last = Math.max(0, ...nodes.map((n) => n.depth));
     const byId = new Map(nodes.map((n) => [n.id, n]));
+    // left edge of each column, so a middle column's labels stop before the next column
+    const colX = new Map<number, number>();
+    for (const n of nodes) colX.set(n.depth, Math.min(colX.get(n.depth) ?? Infinity, n.x0));
     const lit = (l: { source: string; target: string; row: number }) =>
       hover === null || (hover.kind === 'link' ? hover.index === l.row : hover.id === l.source || hover.id === l.target);
 
@@ -130,7 +153,7 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
                   key={l.row}
                   d={sankeyLinkPath(s.x1, l.sy, t.x0, l.ty, Math.max(1, l.width))}
                   style={{ fill: colorOf(l.source) }}
-                  fillOpacity={hover === null ? 0.3 : on ? 0.55 : 0.1}
+                  fillOpacity={hover === null ? 0.45 : on ? 0.7 : 0.12}
                   className="transition-[fill-opacity] duration-150"
                   onPointerEnter={() => setHover({ kind: 'link', index: l.row })}
                 />
@@ -142,7 +165,7 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
               const name = n.id;
               const value = text(n.value);
               // labels beside the bar, toward the middle of the chart
-              const room = right ? width - n.x1 - 8 : n.x0 - 8;
+              const room = right ? Math.min(width, colX.get(n.depth + 1) ?? width) - n.x1 - 8 : n.x0 - 8;
               const shown = truncate(name, Math.max(0, room - textWidth(value) - 8));
               return (
                 <g key={n.id} onPointerEnter={() => setHover({ kind: 'node', id: n.id })}>
@@ -153,10 +176,12 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
                       y={(n.y0 + n.y1) / 2}
                       dy="0.32em"
                       textAnchor={right ? 'start' : 'end'}
-                      className="pointer-events-none fill-ink text-[12px] dark:fill-ink-dark"
+                      strokeWidth={3}
+                      strokeLinejoin="round"
+                      className="pointer-events-none fill-ink stroke-surface text-[12px] [paint-order:stroke] dark:fill-ink-dark dark:stroke-surface-dark"
                     >
                       <tspan className="font-medium">{shown}</tspan>
-                      <tspan className="fill-ink/65 tabular-nums dark:fill-ink-dark/65"> {value}</tspan>
+                      <tspan className="fill-ink/70 tabular-nums dark:fill-ink-dark/70"> {value}</tspan>
                     </text>
                   )}
                 </g>
@@ -182,20 +207,23 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
       frameProps={{
         role: 'group',
         'aria-label': ariaLabel,
-        'aria-roledescription': 'chart',
+        'aria-roledescription': locale.roleDescription,
         tabIndex: 0,
         className: 'relative rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
         onPointerLeave: () => setHover(null),
-        onFocus: (e) => e.target === e.currentTarget && hover === null && kept.length && setHover({ kind: 'link', index: kept[0] }),
+        onFocus: (e) => e.target === e.currentTarget && hover === null && order.length && setHover(order[0]),
         onBlur: () => setHover(null),
         onKeyDown,
       }}
       table={
-        <DataTable
-          caption={ariaLabel}
-          head={[sm.name, tm.name, wm.name]}
-          rows={base.links.map((l) => [l.source, l.target, fmt(l.value)])}
-        />
+        <>
+          <DataTable caption={ariaLabel} head={[sm.name, tm.name, wm.name]} rows={base.links.map((l) => [l.source, l.target, fmt(l.value)])} />
+          <DataTable
+            caption={`${ariaLabel}: ${locale.nodes}`}
+            head={[locale.node, wm.name]}
+            rows={[...base.nodes].sort((a, b) => a.depth - b.depth || a.y0 - b.y0).map((n) => [n.id, fmt(n.value)])}
+          />
+        </>
       }
     >
       {render}

@@ -98,22 +98,87 @@ export function activeAnchor(hrefs: readonly string[], { container, offset = 0, 
 /** Whether the user asked the system for less motion. */
 export const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Scrolls the area so the target sits `offset` px below its top. */
-export function scrollToAnchor(container: AnchorContainer, target: Element, offset = 0): void {
+/**
+ * Scrolls the area so the target sits `offset` px below its top. Smooth unless the system asks for less
+ * motion; pass `behavior` to force one (e.g. 'auto' for the hash on page load).
+ */
+export function scrollToAnchor(container: AnchorContainer, target: Element, offset = 0, behavior: ScrollBehavior = reducedMotion() ? 'auto' : 'smooth'): void {
   const now = isWindow(container) ? container.scrollY : container.scrollTop;
   const y = Math.max(0, now + target.getBoundingClientRect().top - areaTop(container) - offset);
-  const behavior: ScrollBehavior = reducedMotion() ? 'auto' : 'smooth';
   if (typeof container.scrollTo === 'function') container.scrollTo({ top: y, behavior });
   else if (!isWindow(container)) container.scrollTop = y;
 }
 
-/** Writes the link to the address bar without jumping: a new history entry, or the current one replaced. */
+/**
+ * Writes the link to the address bar without jumping: a new history entry, or the current one replaced.
+ * The link already in the address bar is not added again, so clicking it twice needs one Back, not two.
+ */
 export function writeHash(href: string, replace = false): void {
   if (typeof history === 'undefined') return;
   try {
+    if (typeof location !== 'undefined' && location.hash === href) return;
     if (replace) history.replaceState(history.state, '', href);
     else history.pushState(null, '', href);
   } catch {
     // sandboxed frames may refuse; the scroll still happened
   }
+}
+
+/**
+ * Moves keyboard and screen-reader focus to a section after its link was used, without scrolling again,
+ * so the next Tab goes on inside that section. A section that cannot take focus gets tabindex="-1".
+ */
+export function focusAnchorTarget(target: HTMLElement): void {
+  if (typeof target.focus !== 'function') return;
+  if (!target.hasAttribute('tabindex') && !target.matches('a[href], button, input, select, textarea, summary, [contenteditable="true"]')) target.setAttribute('tabindex', '-1');
+  try {
+    target.focus({ preventScroll: true });
+  } catch {
+    target.focus();
+  }
+}
+
+/** The link of the list that the address bar's hash points at ("#a%20b" matches "#a b"), or ''. */
+export function hashAnchor(hrefs: readonly string[], hash: string): string {
+  const id = anchorId(hash);
+  if (id === null) return '';
+  return hrefs.find((href) => anchorId(href) === id) ?? '';
+}
+
+const warned = new Set<string>();
+
+/** Tells the developer (once per link) that a link names a section id that is not on the page. */
+export function warnMissingAnchor(href: string): void {
+  if (warned.has(href) || typeof console === 'undefined') return;
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.NODE_ENV;
+  if (env === 'production') return;
+  warned.add(href);
+  console.warn(`essential-ui Anchor: no element with id "${anchorId(href) ?? href}" for the link "${href}".`);
+}
+
+/** Scrolls a row of links sideways (only that row) so the given link shows, with a little room at the edges. */
+export function revealInRow(row: HTMLElement, link: HTMLElement, room = 24): void {
+  const r = row.getBoundingClientRect();
+  const l = link.getBoundingClientRect();
+  if (!r.width || row.scrollWidth <= row.clientWidth) return;
+  if (l.left < r.left + room) row.scrollLeft += l.left - r.left - room;
+  else if (l.right > r.right - room) row.scrollLeft += l.right - r.right + room;
+}
+
+/**
+ * A CSS mask that fades the edge of a row of links where more links are hidden, so people see the row
+ * scrolls sideways. '' when everything fits.
+ */
+export function rowEdgeMask(row: HTMLElement, fade = 24): string {
+  const max = row.scrollWidth - row.clientWidth;
+  if (max <= 1) return '';
+  const start = row.scrollLeft > 1 ? 'transparent' : '#000';
+  const end = row.scrollLeft < max - 1 ? 'transparent' : '#000';
+  return `linear-gradient(to right, ${start}, #000 ${fade}px, #000 calc(100% - ${fade}px), ${end})`;
+}
+
+/** Sets (or clears, with '') the edge mask of a row of links. */
+export function setRowMask(row: HTMLElement, mask: string): void {
+  row.style.setProperty('mask-image', mask || null);
+  row.style.setProperty('-webkit-mask-image', mask || null);
 }

@@ -148,3 +148,36 @@ export function withChannel<C extends Hsva>(hsva: C, key: keyof Hsva, value: unk
   const max = { h: 359.999, s: 100, v: 100, a: 1 }[key];
   return { ...hsva, [key]: clamp(Number(value) || 0, 0, max) };
 }
+
+/** Keys of the plain color names colorNameKey gives (texts in locale ColorPicker.names). */
+export type ColorNameKey = 'red' | 'orange' | 'brown' | 'yellow' | 'green' | 'cyan' | 'blue' | 'purple' | 'pink' | 'white' | 'gray' | 'black';
+
+/**
+ * A plain name for a color, so a screen reader can say "blue" and not only "#0D6EFD".
+ * Rough on purpose: very dark = black, almost no saturation = white / gray, else by hue.
+ */
+export function colorNameKey(hsva: { h: number; s: number; v: number }): ColorNameKey {
+  const { s, v } = hsva;
+  const h = ((hsva.h % 360) + 360) % 360;
+  if (v < 15) return 'black';
+  if (s < 15) return v > 90 ? 'white' : v < 25 ? 'black' : 'gray';
+  if (h < 15 || h >= 345) return 'red';
+  if (h < 45) return v < 60 ? 'brown' : 'orange';
+  if (h < 70) return 'yellow';
+  if (h < 165) return 'green';
+  if (h < 195) return 'cyan';
+  if (h < 255) return 'blue';
+  if (h < 290) return 'purple';
+  return 'pink';
+}
+
+/** Hex the user typed (with or without '#') that parseColor reads: 3, 4, 6 or 8 digits 0-9 / a-f. */
+export const isHexText = (text: string): boolean => /^#?([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(text.trim());
+
+/** Dark mark on a light color, light mark on a dark one (e.g. the check on a chosen preset). */
+export const isLightColor = (hsva: { h: number; s: number; v: number; a?: number } | null | undefined): boolean => {
+  if (!hsva) return true;
+  const { r, g, b } = hsvToRgb(hsva);
+  // see-through colors sit on the light checkerboard
+  return (hsva.a ?? 1) < 0.5 || r * 0.299 + g * 0.587 + b * 0.114 > 150;
+};

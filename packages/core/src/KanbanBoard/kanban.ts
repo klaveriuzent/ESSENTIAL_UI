@@ -104,6 +104,37 @@ export function cardKeyAction(
   return null;
 }
 
+/**
+ * What a canMove answer means: false or a non-empty string refuses the move (the string is the reason
+ * shown to the user); anything else (true, undefined, '') allows it.
+ */
+export function moveVerdict(answer: unknown): { ok: true } | { ok: false; reason?: string } {
+  if (answer === false) return { ok: false };
+  if (typeof answer === 'string' && answer.trim() !== '') return { ok: false, reason: answer };
+  return { ok: true };
+}
+
+/**
+ * The next column a held card can go to with an arrow key: steps from `from` by `step` (-1 or 1),
+ * passing over the columns `skip` names (e.g. folded ones) and those `allowed` refuses.
+ * Returns the index, or -1 when no column in that direction takes the card, plus the first refused
+ * index (for the message), or -1.
+ */
+export function nextColumnIndex(
+  count: number,
+  from: number,
+  step: 1 | -1,
+  { allowed = () => true, skip = () => false }: { allowed?: (index: number) => boolean; skip?: (index: number) => boolean } = {},
+): { index: number; refused: number } {
+  let refused = -1;
+  for (let i = from + step; i >= 0 && i < count; i += step) {
+    if (skip(i)) continue;
+    if (allowed(i)) return { index: i, refused };
+    if (refused < 0) refused = i;
+  }
+  return { index: -1, refused };
+}
+
 /** Share of a work-in-progress limit used, 0..n (1 = full), and its tone. */
 export function wipLevel(count: number, limit: number | null | undefined): { ratio: number; tone: 'over' | 'near' | 'ok' } | null {
   if (!limit) return null;

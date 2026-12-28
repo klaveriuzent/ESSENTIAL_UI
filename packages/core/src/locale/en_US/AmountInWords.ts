@@ -3,4 +3,6 @@ import type { LocalePack } from '../id_ID.ts';
 
 export default {
   label: 'In words',
+  invalid: 'Invalid amount',
+  empty: 'No amount yet',
 } satisfies NonNullable<LocalePack['AmountInWords']>;

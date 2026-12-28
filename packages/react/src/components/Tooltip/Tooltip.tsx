@@ -1,6 +1,6 @@
 import { FloatingTrigger, bubbleProps, bubbleSlots } from '../Popover/Popover.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
-import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
+import { TOOLTIP_PARTS, tooltipLook } from '@klaveriuzent/essential-ui-core/recipes/tooltip.js';
 import type { BubbleAliasProps, FloatingTriggerProp, Placement } from '../Popover/Popover.tsx';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { HTMLAttributes, ReactNode } from 'react';
@@ -25,7 +25,7 @@ export interface TooltipProps
   open?: boolean;
   /** Called when the tooltip opens or closes */
   onOpenChange?: (open: boolean) => void;
-  /** Theme color name or any CSS color */
+  /** Theme color name or any CSS color; a light hex color gets dark text */
   color?: TooltipPresetColor | (string & {});
   /** Show the arrow. @default true */
   arrow?: boolean;
@@ -37,17 +37,10 @@ export interface TooltipProps
   children?: ReactNode;
 }
 
-const PRESET_COLORS: Record<string, string | undefined> = {
-  primary: 'var(--color-primary)',
-  success: 'var(--color-success)',
-  danger: 'var(--color-danger)',
-  warning: 'var(--color-warning)',
-  info: 'var(--color-info)',
-  secondary: 'var(--color-secondary)',
-};
-
 /**
  * Small dark hint shown on hover / keyboard focus.
+ * Around a disabled element that cannot take focus, the wrapper takes the Tab stop and the description,
+ * so the reason reaches keyboard and screen reader users. Wrapping nothing focusable warns in development.
  *
  * @param {React.ReactNode} title          the hint; empty = no tooltip
  * @param {string} placement               top (default), topLeft, topRight, bottom..., left, leftTop, leftBottom, right...
@@ -82,8 +75,9 @@ export default function Tooltip(props: TooltipProps) {
     ...rest // id, aria-*, data-* reach the bubble
   } = useComponentProps('Tooltip', props);
   const slot = bubbleSlots('tooltip', { className, style, classNames, styles, popupClassName, popupStyle });
-  const background = color ? (PRESET_COLORS[color] ?? color) : undefined;
-  const darkText = color === 'warning' || color === 'info';
+  // shared look: preset colors, and dark or white text by the brightness of a custom color
+  const look = tooltipLook(color);
+  const background = look.background;
   return (
     <FloatingTrigger
       trigger={trigger}
@@ -98,10 +92,9 @@ export default function Tooltip(props: TooltipProps) {
       popup={title}
       {...bubbleProps(
         slot,
-        // dark mode: a lighter grey, otherwise the bubble melts into the dark page behind it
-        cx('max-w-64 rounded-md px-2 py-1 text-xs leading-relaxed font-medium break-words shadow-md', !background && 'bg-neutral-800 dark:bg-neutral-600', darkText ? 'text-ink' : 'text-white'),
+        look.className,
         // the arrow takes the bubble's color, also one set through classNames / styles
-        'bg-inherit',
+        TOOLTIP_PARTS.arrow,
         rest,
         background ? { background } : undefined
       )}

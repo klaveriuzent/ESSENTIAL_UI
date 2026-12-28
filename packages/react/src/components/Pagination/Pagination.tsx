@@ -1,11 +1,11 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useControlled } from '../Form/context.ts';
 import Input from '../Input/Input.tsx';
 import Select from '../Select/Select.tsx';
-import { pageItems } from '@klaveriuzent/essential-ui-core/Pagination/pageItems.js';
+import { pageItems, pageJump, pageRange } from '@klaveriuzent/essential-ui-core/Pagination/pageItems.js';
 import { PAGINATION_PARTS, paginationLook, paginationRootClass } from '@klaveriuzent/essential-ui-core/recipes/pagination.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
@@ -51,8 +51,8 @@ export interface PaginationProps extends Omit<HTMLAttributes<HTMLElement>, 'onCh
   pageSizeOptions?: number[];
   /** "Go to" box to jump to a page. @default false */
   showQuickJumper?: boolean;
-  /** Item count text */
-  showTotal?: (total: number, range: [number, number]) => ReactNode;
+  /** Item count text: a function, or true for the locale's "1–10 of 230" */
+  showTotal?: boolean | ((total: number, range: [number, number]) => ReactNode);
   /** Compact "< 3 / 12 >" version. @default false */
   simple?: boolean;
   /** Look: outlined = numbers in rounded squares, current page outlined; pills = round numbers, current page filled; minimal = "Page 3 of 12" with labelled Previous / Next buttons. @default 'outlined' */
@@ -96,6 +96,10 @@ const DEFAULT_LOCALE = {
   // accessible names of the <nav> and of the simple form's page field
   ariaLabel: 'Pagination',
   pageLabel: 'Page',
+  // showTotal={true}: the item count, "1–10 of 230"
+  totalText: (from: number, to: number, total: number) => `${from}–${to} of ${total}`,
+  // under a page field when the typed page does not exist
+  jumpInvalid: (count: number) => `Pages 1–${count} only`,
 };
 
 /** Ellipsis that turns into a double arrow on hover. */
@@ -121,8 +125,8 @@ function JumpButton({ dir, onClick, label, className, disabled, ...slotProps }: 
  * @param {(current, size) => void} onShowSizeChange
  * @param {boolean} showSizeChanger          default: when total > 50
  * @param {number[]} pageSizeOptions
- * @param {(total, [from, to]) => ReactNode} showTotal
- * @param {boolean} showQuickJumper          "Go to [ ]" input
+ * @param {boolean|(total, [from, to]) => ReactNode} showTotal   true: the locale's "1–10 of 230"
+ * @param {boolean} showQuickJumper          "Go to [ ]" input; Enter jumps, a page that does not exist shows a message
  * @param {boolean} simple                   "< 3 / 12 >" only
  * @param {'outlined'|'pills'|'minimal'} variant   look: outlined (default) = rounded square numbers, the
  *                                           current one outlined; pills = round page numbers, the current one
@@ -176,7 +180,29 @@ export default function Pagination(props: PaginationProps) {
   const current = Math.min(Math.max(1, rawCurrent), count);
   // null = not typing; the simple field then shows the current page
   const [jump, setJump] = useState<string | null>(null);
+  // the typed page does not exist: the field shows a message instead of quietly moving to the nearest page
+  const [jumpError, setJumpError] = useState(false);
+  const errorId = useId();
+  const navRef = useRef<HTMLElement>(null);
+  // set when a page change starts from inside the pager: the focus may need a new place after it
+  const refocus = useRef(false);
   const small = size === 'small';
+
+  // After a page change from the pager, a focused button that is now disabled (prev on page 1, next on the last page)
+  // or gone (a ••• button) would drop the focus to the page: it moves to the current page's button instead.
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    const nav = navRef.current;
+    const active = document.activeElement as HTMLElement | null;
+    if (!nav || (active && active !== document.body && !(nav.contains(active) && (active as HTMLButtonElement).disabled))) return;
+    // the current page's button; in the simple and minimal forms the arrow that still works
+    const target =
+      nav.querySelector<HTMLElement>('[aria-current="page"]') ??
+      nav.querySelector<HTMLElement>('[data-slot="pagination-next"]:not(:disabled), [data-slot="pagination-prev"]:not(:disabled)') ??
+      nav.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)');
+    target?.focus();
+  });
 
   if (hideOnSinglePage && count <= 1) return null;
 
@@ -184,6 +210,9 @@ export default function Pagination(props: PaginationProps) {
     const pages = Math.max(1, Math.ceil(total / size));
     const next = Math.min(Math.max(1, page), pages);
     if (next === current && size === pageSize) return;
+    if (typeof document !== 'undefined' && navRef.current?.contains(document.activeElement)) refocus.current = true;
+    setJump(null);
+    setJumpError(false);
     setCurrent(next);
     onChange?.(next, size);
   };
@@ -192,14 +221,33 @@ export default function Pagination(props: PaginationProps) {
     onShowSizeChange?.(current, size);
     go(current, size);
   };
+  // Enter in the "Go to" / simple field; leaving the field does not move the page
   const jumpTo = () => {
-    const n = Number.parseInt(jump ?? '', 10);
-    if (!Number.isNaN(n)) go(n);
-    setJump(null);
+    const n = pageJump(jump, count);
+    if (n === 'invalid') return setJumpError(true);
+    setJumpError(false);
+    if (n === null || n === current) return setJump(null);
+    go(n);
   };
+  const typeJump = (value: string) => {
+    setJump(value.replace(/\D/g, ''));
+    setJumpError(false);
+  };
+  const jumpField = {
+    size: small ? ('small' as const) : ('middle' as const),
+    disabled,
+    onChange: (e: { target: { value: string } }) => typeJump(e.target.value),
+    onPressEnter: jumpTo,
+    status: jumpError ? ('error' as const) : undefined,
+    'aria-describedby': jumpError ? errorId : undefined,
+  };
+  const jumpMessage = jumpError && (
+    <span id={errorId} role="alert" className={PAGINATION_PARTS.jumpError}>
+      {locale.jumpInvalid(count)}
+    </span>
+  );
 
-  const from = total === 0 ? 0 : (current - 1) * pageSize + 1;
-  const to = Math.min(current * pageSize, total);
+  const [from, to] = pageRange(current, pageSize, total);
   const look = paginationLook({ size, variant, simple });
   const { minimal, button } = look;
   const sizes = [...new Set([...pageSizeOptions, pageSize])].sort((a, b) => a - b);
@@ -247,9 +295,18 @@ export default function Pagination(props: PaginationProps) {
     <nav
       aria-label={locale.ariaLabel}
       {...rest}
+      ref={navRef}
       {...slot('root', paginationRootClass({ align, disabled }))}
     >
-      {showTotal && <span {...slot('total', PAGINATION_PARTS.total)}>{showTotal(total, [from, to])}</span>}
+      {showTotal && (
+        <span {...slot('total', PAGINATION_PARTS.total)}>{typeof showTotal === 'function' ? showTotal(total, [from, to]) : locale.totalText(from, to, total)}</span>
+      )}
+      {/* "Page 4 of 20" read out when the page changes (the minimal variant shows it instead) */}
+      {!minimal && (
+        <span className={PAGINATION_PARTS.live} aria-live="polite" aria-atomic="true">
+          {locale.pageOf(current, count)}
+        </span>
+      )}
 
       {minimal ? (
         <>
@@ -265,18 +322,10 @@ export default function Pagination(props: PaginationProps) {
 
       {minimal ? null : simple ? (
         <span {...slot('simple', PAGINATION_PARTS.simple)}>
-          <Input
-            size={small ? 'small' : 'middle'}
-            value={jump ?? String(current)}
-            onChange={(e) => setJump(e.target.value.replace(/\D/g, ''))}
-            onPressEnter={jumpTo}
-            onBlur={jumpTo}
-            disabled={disabled}
-            aria-label={locale.pageLabel}
-            className="w-12 text-center"
-          />
+          <Input {...jumpField} value={jump ?? String(current)} aria-label={locale.pageLabel} className="w-12 text-center" />
           <span className="text-ink/65 dark:text-ink-dark/65">/</span>
           <span>{count}</span>
+          {jumpMessage}
         </span>
       ) : (
         pageItems(current, count).map((p) => (
@@ -328,16 +377,8 @@ export default function Pagination(props: PaginationProps) {
       {!simple && showQuickJumper && (
         <span {...slot('quick-jumper', PAGINATION_PARTS.quickJumper)}>
           {locale.jumpTo}
-          <Input
-            size={small ? 'small' : 'middle'}
-            value={jump ?? ''}
-            disabled={disabled}
-            onChange={(e) => setJump(e.target.value.replace(/\D/g, ''))}
-            onPressEnter={jumpTo}
-            onBlur={jumpTo}
-            aria-label={locale.jumpTo}
-            className="w-14"
-          />
+          <Input {...jumpField} value={jump ?? ''} aria-label={locale.jumpTo} className="w-14" />
+          {jumpMessage}
         </span>
       )}
     </nav>

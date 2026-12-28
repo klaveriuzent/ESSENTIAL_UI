@@ -12,4 +12,12 @@ export default {
   payable: 'Amount payable',
   inWords: 'In words',
   inclusiveNote: 'Prices include VAT',
+  deducted: 'minus',
+  dppTitle: '',
+  ppnTitle: 'Value added tax',
+  pphTitle: 'Income tax withheld',
+  discountClamped: 'Discount limited to the subtotal',
+  invalidPph: (type: string) => `Unknown withholding type "${type}"; row skipped`,
+  roundingNote: (mode: 'round' | 'floor' | 'ceil', precision: number) =>
+    `${mode === 'floor' ? 'Rounded down' : mode === 'ceil' ? 'Rounded up' : 'Rounded'} to ${precision ? `${precision} decimal places` : 'whole units'}`,
 } satisfies NonNullable<LocalePack['TaxSummary']>;

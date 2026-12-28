@@ -18,17 +18,24 @@
  * post sends name=YYYY-MM-DD; `required` blocks submitting while it is empty (focus then goes to the
  * visible input); `form` and `disabled` pass through. week / month / time / show-time post the
  * browser input itself.
- * Calendar keys, like React: ArrowDown / Enter open; arrows move the day; PageUp / PageDown change
- * the month (with Shift: the year); Enter picks the highlighted (or typed) day; Esc closes and undoes
- * the typing; Tab keeps a valid typed date and closes.
+ * The field shows the date in the locale's format (locale.format, e.g. 'DD/MM/YYYY') and reads loose
+ * typing (25/12/2026, 25-12-26, 25.12.2026, 2026-12-25); the value stays 'YYYY-MM-DD'. A typed date that
+ * does not exist or may not be picked stays in the field with a message under it (part message,
+ * aria-invalid, aria-describedby). disabledDate (property) blocks days: true, or a text that says why.
+ * Calendar keys, like React: ArrowDown / Enter open; arrows move the day; Home / End go to the start /
+ * end of the week; PageUp / PageDown change the month (with Shift: the year); Enter picks the
+ * highlighted (or typed) day; Esc closes and undoes the typing; Tab keeps a valid typed date and closes.
+ * The title opens a month view, and its title a year view (arrows, Home / End, PageUp / PageDown;
+ * Enter goes down a level, Esc up a level).
  * Content: slot="footer" (or the renderExtraFooter property) adds content at the bottom of the calendar.
  * The cellRender property (date, info) => Node | string draws the content of a day.
  * Parts (classNames / styles keys, data-slot="date-picker-<part>"): root, input, suffix, clear, popup,
- * header, body, weekday, cell, extra, footer. popup-class-name / popup-style are aliases of the popup part.
+ * header, body, weekday, cell, extra, footer, message. popup-class-name / popup-style are aliases of the popup part.
  * Texts: the DatePicker locale (configure({ locale }) / <eui-config-provider>) and the `locale` prop.
  */
-import { DATE_PICKER_PARTS, dayCell, nativeInput, pickerClear, pickerNav, pickerRoot, pickerSuffix, popupPlacement } from '@klaveriuzent/essential-ui-core/recipes/date-picker.js';
-import { addDays, addMonths, monthGrid, parseISO, startOfToday, toISO } from '@klaveriuzent/essential-ui-core/DatePicker/dates.js';
+import { DATE_PICKER_PARTS, dayCell, nativeInput, pickerClear, pickerNav, pickerRoot, pickerSuffix, popupPlacement, viewCell } from '@klaveriuzent/essential-ui-core/recipes/date-picker.js';
+import { addDays, addMonths, dateBlocked, dayLabel, formatDate, monthGrid, parseDate, parseISO, readTypedDate, startOfToday, startOfWeek, toISO, weekOrder } from '@klaveriuzent/essential-ui-core/DatePicker/dates.js';
+import type { DateRules } from '@klaveriuzent/essential-ui-core/DatePicker/dates.js';
 import { Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleX } from '@klaveriuzent/essential-ui-core/icons.js';
 import { computePosition } from '@klaveriuzent/essential-ui-core/floating.js';
 import { escapeLayer, inNestedPopup } from '@klaveriuzent/essential-ui-core/overlay.js';
@@ -182,6 +189,15 @@ const contains = (a: Node | null, b: Node | null) => !!(a && b && a.contains(b))
 
 // ---------- the element
 
+let uid = 0;
+
+/** What the calendar shows: the days of a month, the months of a year, or 12 years. */
+type ViewMode = 'days' | 'months' | 'years';
+
+/** first year of the 12-year page that holds `year` */
+const yearPage = (year: number): number => Math.floor(year / 12) * 12;
+const monthKey = (d: Date): string => toISO(d).slice(0, 7);
+
 export class EuiDatePicker extends EuiElement {
   static override part = 'date-picker';
   static override preset = 'DatePicker';
@@ -197,6 +213,7 @@ export class EuiDatePicker extends EuiElement {
     showTime: { type: 'boolean', attribute: 'show-time', default: false },
     min: { type: 'string' },
     max: { type: 'string' },
+    disabledDate: { type: 'json', attribute: false, tsType: '(date: string) => boolean | string | null | undefined' },
     allowClear: { type: 'boolean', attribute: 'allow-clear', default: true },
     placeholder: { type: 'string' },
     size: { type: 'string', tsType: "'large' | 'middle' | 'small'" },
@@ -225,6 +242,7 @@ export class EuiDatePicker extends EuiElement {
   declare showTime: boolean;
   declare min: string | undefined;
   declare max: string | undefined;
+  declare disabledDate: ((date: string) => boolean | string | null | undefined) | undefined;
   declare allowClear: boolean;
   declare placeholder: string | undefined;
   declare size: 'large' | 'middle' | 'small' | undefined;
@@ -245,10 +263,18 @@ export class EuiDatePicker extends EuiElement {
   declare _open: boolean;
   /** the text in the input (may differ from the value while typing) */
   declare _text: string;
-  /** the value the text was last synced to */
-  declare _seen: string | null | undefined;
+  /** the value (and display format) the text was last synced to */
+  declare _seen: string | undefined;
   /** the highlighted day; its month is the one shown */
   declare _view: Date;
+  /** days, months or years in the popup */
+  declare _mode: ViewMode;
+  /** a typed date that cannot be used: shown under the field */
+  declare _error: string | null;
+  /** why the chosen day cannot be picked: read out in the popup footer */
+  declare _notice: string;
+  /** base of the element ids (cells, popup, hint, message) */
+  declare _uid: string;
   /** the 42 days of the calendar shown */
   declare _days: Date[];
   /** where the popup goes (null: not measured yet) */
@@ -260,13 +286,17 @@ export class EuiDatePicker extends EuiElement {
   /** follows a reset of the form */
   declare _onReset: ((e: Event) => void) | undefined;
   /** true: the calendar field was built, false: the browser input */
-  declare _mode: boolean | undefined;
+  declare _calendar: boolean | undefined;
   declare _root: HTMLSpanElement | undefined;
   declare _input: HTMLInputElement | undefined;
   declare _clear: HTMLButtonElement | undefined;
   /** calendar mode only */
   declare _suffix: SVGSVGElement | undefined;
   declare _proxy: HTMLInputElement | undefined;
+  /** the format hint for screen readers (calendar mode, inside the root) */
+  declare _hint: HTMLSpanElement | undefined;
+  /** the error message after the root (calendar mode) */
+  declare _msg: HTMLSpanElement | undefined;
   declare _popup: HTMLDivElement | undefined;
   /** the parts of the popup (made with it) */
   declare _pp: DatePickerPopupParts | undefined;
@@ -277,6 +307,10 @@ export class EuiDatePicker extends EuiElement {
     this._text = '';
     this._seen = undefined;
     this._view = startOfToday();
+    this._mode = 'days';
+    this._error = null;
+    this._notice = '';
+    this._uid = `eui-date-picker-${++uid}`;
     this._days = [];
     this._pos = null;
     this._extraNodes = [];
@@ -310,9 +344,29 @@ export class EuiDatePicker extends EuiElement {
     return p.value !== undefined ? p.value || null : p.defaultValue || null;
   }
 
-  _inRange(iso: string): boolean {
-    const { min, max } = this.props as DatePickerProps;
-    return (!min || iso >= min) && (!max || iso <= max);
+  /** The texts with the locale prop on top. */
+  _texts(): DatePickerTexts {
+    return this.texts('DatePicker', (this.props as DatePickerProps).locale) as DatePickerTexts;
+  }
+
+  /** The display format of the field (the value stays 'YYYY-MM-DD'). */
+  _format(): string {
+    return this._texts().format || 'YYYY-MM-DD';
+  }
+
+  /** A value as the field shows it. */
+  _show(v: string | null | undefined): string {
+    return formatDate(v, this._format());
+  }
+
+  _rules(): DateRules {
+    const { min, max, disabledDate } = this.props as DatePickerProps;
+    return { min, max, disabledDate };
+  }
+
+  /** Why a day cannot be picked (min / max / disabledDate), or null. */
+  _blocked(iso: string): string | null {
+    return dateBlocked(iso, this._rules(), this._texts(), this._format());
   }
 
   _change(v: string): void {
@@ -325,6 +379,8 @@ export class EuiDatePicker extends EuiElement {
   _openPanel(): void {
     if (this.props.disabled || this._open) return;
     this._view = parseISO(this._current()) ?? startOfToday();
+    this._mode = 'days';
+    this._notice = '';
     this._pos = null;
     this._open = true;
     this._off = popupListeners({
@@ -350,19 +406,23 @@ export class EuiDatePicker extends EuiElement {
     if (notify) this.emit('open-change', { open: false } satisfies OpenChangeDetail);
   }
 
-  /** Keep what was typed when it is a valid, allowed date; otherwise go back to the current value. */
+  /** Keep what was typed when it is a valid, allowed date; otherwise keep the text and say what is wrong. */
   _applyText(): void {
     const value = this._current();
     const text = this._text;
-    if (text === '') {
+    if (text.trim() === '') {
       if (value) this._change('');
-    } else if (text !== value) {
-      if (parseISO(text) && this._inRange(text)) this._change(text);
-      else {
-        this._text = value ?? '';
-        this.requestUpdate();
-      }
-    }
+      this._text = '';
+      this._error = null;
+    } else if (text !== this._show(value)) {
+      const r = readTypedDate(text, this._format(), this._rules(), this._texts());
+      if (r.iso) {
+        if (r.iso !== value) this._change(r.iso);
+        this._text = this._show(r.iso);
+        this._error = null;
+      } else this._error = r.error;
+    } else this._error = null;
+    this.requestUpdate();
   }
 
   _finish(): void {
@@ -370,12 +430,40 @@ export class EuiDatePicker extends EuiElement {
     this._applyText();
   }
 
-  _commit(date: Date): void {
-    const iso = toISO(date);
-    if (!this._inRange(iso)) return;
+  /** Picks a day; a blocked one only says why (in the popup footer). */
+  _commitISO(iso: string): void {
+    const why = this._blocked(iso);
+    if (why) {
+      this._notice = why;
+      this.requestUpdate();
+      return;
+    }
     if (iso !== this._current()) this._change(iso);
-    this._text = iso;
+    this._text = this._show(iso);
+    this._error = null;
     this._close();
+  }
+
+  _commit(date: Date): void {
+    this._commitISO(toISO(date));
+  }
+
+  /** Enter on the days: a changed text is checked; else the highlighted day is picked. */
+  _enter(): void {
+    const text = this._text;
+    const value = this._current();
+    if (text.trim() === '') {
+      if (value) this._change('');
+      this._error = null;
+      this._close();
+    } else if (text !== this._show(value)) {
+      const r = readTypedDate(text, this._format(), this._rules(), this._texts());
+      if (r.iso) this._commitISO(r.iso);
+      else {
+        this._error = r.error;
+        this.requestUpdate();
+      }
+    } else this._commit(this._view);
   }
 
   _onKeyDown(e: KeyboardEvent): void {
@@ -386,49 +474,77 @@ export class EuiDatePicker extends EuiElement {
       }
       return;
     }
-    const moves: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-    if (moves[e.key]) {
+    const step = (fn: (v: Date) => Date) => {
       e.preventDefault();
-      this._view = addDays(this._view, moves[e.key]);
+      this._notice = '';
+      this._view = fn(this._view);
       this.requestUpdate();
-    } else if (e.key === 'PageUp' || e.key === 'PageDown') {
-      e.preventDefault();
-      this._view = addMonths(this._view, (e.key === 'PageUp' ? -1 : 1) * (e.shiftKey ? 12 : 1));
-      this.requestUpdate();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const text = this._text;
-      const value = this._current();
-      const typed = parseISO(text);
-      if (text === '') {
-        if (value) this._change('');
-        this._close();
-      } else this._commit(typed && text !== value ? typed : this._view);
-    } else if (e.key === 'Escape') {
-      this._close();
-      this._text = this._current() ?? '';
-      this.requestUpdate();
-    } else if (e.key === 'Tab') {
+    };
+    if (e.key === 'Tab') {
       this._finish();
+      return;
+    }
+    if (this._mode === 'days') {
+      const weekStart = Number(this._texts().weekStart) || 0;
+      const moves: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+      if (moves[e.key]) step((v) => addDays(v, moves[e.key]));
+      else if (e.key === 'Home') step((v) => startOfWeek(v, weekStart));
+      else if (e.key === 'End') step((v) => addDays(startOfWeek(v, weekStart), 6));
+      else if (e.key === 'PageUp' || e.key === 'PageDown') step((v) => addMonths(v, (e.key === 'PageUp' ? -1 : 1) * (e.shiftKey ? 12 : 1)));
+      else if (e.key === 'Enter') {
+        e.preventDefault();
+        this._enter();
+      } else if (e.key === 'Escape') {
+        this._close();
+        this._text = this._show(this._current());
+        this._error = null;
+        this.requestUpdate();
+      }
+      return;
+    }
+    // the month view moves by months (3 per row), the year view by years
+    const months = this._mode === 'months';
+    const unit = months ? 1 : 12;
+    const moves: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 };
+    if (moves[e.key]) step((v) => addMonths(v, moves[e.key] * unit));
+    else if (e.key === 'Home') step((v) => (months ? addMonths(v, -v.getMonth()) : addMonths(v, (yearPage(v.getFullYear()) - v.getFullYear()) * 12)));
+    else if (e.key === 'End') step((v) => (months ? addMonths(v, 11 - v.getMonth()) : addMonths(v, (yearPage(v.getFullYear()) + 11 - v.getFullYear()) * 12)));
+    else if (e.key === 'PageUp' || e.key === 'PageDown') step((v) => addMonths(v, (e.key === 'PageUp' ? -12 : 12) * (months ? 1 : 12)));
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      this._mode = months ? 'days' : 'months';
+      this.requestUpdate();
+    } else if (e.key === 'Escape') {
+      // back one level
+      this._mode = months ? 'days' : 'months';
+      this.requestUpdate();
     }
   }
 
   _onText(): void {
     const t = this._input?.value ?? '';
     this._text = t;
-    if (t === '') return;
-    const d = parseISO(t);
-    if (d) this._view = d;
+    this._error = null;
+    if (t === '') {
+      this.requestUpdate();
+      return;
+    }
+    const d = parseISO(parseDate(t, this._format()).iso);
+    if (d) {
+      this._view = d;
+      this._mode = 'days';
+    }
     if (!this._open) this._openPanel();
     else this.requestUpdate();
   }
 
   _build(calendar: boolean): void {
     const old = this._root;
-    this._mode = calendar;
+    this._calendar = calendar;
     const root = h('span');
     this._root = root;
     this._clear = h('button', { attrs: { type: 'button' }, on: { mousedown: (e) => e.preventDefault() } }, [svgIcon(CircleX)]);
+    this.drop(this._msg);
     if (calendar) {
       const input = h('input', {
         attrs: { autocomplete: 'off', role: 'combobox', 'aria-haspopup': 'dialog' },
@@ -443,6 +559,8 @@ export class EuiDatePicker extends EuiElement {
       this._input = input;
       this._suffix = svgIcon(Calendar);
       this._proxy = formProxy(() => this._input);
+      this._hint = h('span', { className: DATE_PICKER_PARTS.hint, attrs: { id: `${this._uid}-hint` } });
+      this._msg = h('span', { attrs: { id: `${this._uid}-error`, role: 'alert' } });
       root.addEventListener('click', () => {
         this._input?.focus();
         this._openPanel();
@@ -451,9 +569,10 @@ export class EuiDatePicker extends EuiElement {
         e.stopPropagation();
         this._change('');
         this._text = '';
+        this._error = null;
         this._input?.focus();
       });
-      root.append(input, this._suffix, this._proxy);
+      root.append(input, this._hint, this._suffix, this._proxy);
     } else {
       const input = h('input', {
         on: {
@@ -464,6 +583,9 @@ export class EuiDatePicker extends EuiElement {
       this._input = input;
       this._suffix = undefined;
       this._proxy = undefined;
+      this._hint = undefined;
+      this._msg = undefined;
+      this._error = null;
       this._clear.addEventListener('click', () => this._change(''));
       root.append(input);
     }
@@ -473,16 +595,19 @@ export class EuiDatePicker extends EuiElement {
 
   override render(p: DatePickerProps): void {
     const calendar = p.picker === 'date' && !p.showTime;
-    if (this._mode !== calendar || !this._root) {
+    if (this._calendar !== calendar || !this._root) {
       this._close(false);
       this._build(calendar);
     }
     const value = p.value !== undefined ? p.value || null : p.defaultValue || null;
-    if (value !== this._seen) {
-      this._seen = value;
-      this._text = value ?? '';
+    const texts = this.texts('DatePicker', p.locale) as DatePickerTexts;
+    const format = texts.format || 'YYYY-MM-DD';
+    const seen = `${value ?? ''}|${format}`;
+    if (seen !== this._seen) {
+      this._seen = seen;
+      this._text = formatDate(value, format);
+      this._error = null;
     }
-    const texts = this.texts('DatePicker', p.locale);
     const pp = withPopupAlias(p);
     const part = this.parts(pp);
     const size = p.size ?? this.config.componentSize ?? 'middle';
@@ -504,16 +629,45 @@ export class EuiDatePicker extends EuiElement {
       return;
     }
 
+    const error = this._error;
+    const invalid = p.status === 'error' || !!error;
     const clearable = !!(p.allowClear && value && !disabled);
-    this.applyPart(root, part('root', pickerRoot({ size, status: p.status, disabled, variant: p.variant, active: this._open })));
-    setAttrs(input, { ...common, placeholder: p.placeholder ?? texts.placeholder, 'aria-expanded': this._open ? 'true' : 'false' });
+    this.applyPart(root, part('root', pickerRoot({ size, status: invalid ? 'error' : p.status, disabled, variant: p.variant, active: this._open })));
+    setAttrs(input, {
+      ...common,
+      'aria-invalid': invalid ? 'true' : null,
+      placeholder: p.placeholder ?? texts.placeholder,
+      'aria-expanded': this._open ? 'true' : 'false',
+      'aria-controls': this._open ? `${this._uid}-panel` : null,
+      // focus stays in the input: name the day (month, year) the arrow keys moved to
+      'aria-activedescendant': this._open ? this._activeId() : null,
+      'aria-describedby': error ? `${this._uid}-hint ${this._uid}-error` : `${this._uid}-hint`,
+    });
     if (input.value !== this._text) input.value = this._text;
     this.applyPart(input, part('input', DATE_PICKER_PARTS.input));
+    const hint = this._hint as HTMLSpanElement;
+    const hintText = texts.formatHint(format);
+    if (hint.textContent !== hintText) hint.textContent = hintText;
     this.applyPart(this._suffix as SVGSVGElement, part('suffix', pickerSuffix(clearable)));
     this._showClear(clearable, part, texts, false, this._proxy ?? null);
     syncProxy(this._proxy as HTMLInputElement, { name: p.name, value: value ?? '', required: p.required, disabled, form: p.form });
 
+    // the message under the field
+    const msg = this._msg as HTMLSpanElement;
+    if (error) {
+      if (msg.textContent !== error) msg.textContent = error;
+      this.applyPart(msg, part('message', DATE_PICKER_PARTS.message));
+      if (msg.previousSibling !== root || msg.parentNode !== this) this.own(msg, root.nextSibling);
+    } else this.drop(msg);
+
     if (this._open) this._renderPopup(p, part, texts, value);
+  }
+
+  /** Id of the highlighted cell of the popup. */
+  _activeId(): string {
+    const v = this._view;
+    if (this._mode === 'days') return `${this._uid}-${toISO(v)}`;
+    return this._mode === 'months' ? `${this._uid}-m-${monthKey(v)}` : `${this._uid}-y-${v.getFullYear()}`;
   }
 
   /**
@@ -534,14 +688,27 @@ export class EuiDatePicker extends EuiElement {
   }
 
   _makePopup(): void {
-    const pop = h('div', { attrs: { 'data-popup': '', role: 'dialog' }, on: { mousedown: (e) => e.preventDefault() } });
+    const pop = h('div', { attrs: { 'data-popup': '', role: 'dialog', id: `${this._uid}-panel` }, on: { mousedown: (e) => e.preventDefault() } });
     const header = h('div');
-    const title = h('span', { className: DATE_PICKER_PARTS.title, attrs: { 'aria-live': 'polite' } });
-    const nav = (delta: number) => () => {
-      this._view = addMonths(this._view, delta);
+    const titleText = h('span', { className: DATE_PICKER_PARTS.title });
+    // the title opens the month view, and there the year view (a quick way to far years)
+    const titleButton = h('button', {
+      className: DATE_PICKER_PARTS.titleButton,
+      attrs: { type: 'button' },
+      on: {
+        click: () => {
+          this._mode = this._mode === 'days' ? 'months' : 'years';
+          this.requestUpdate();
+        },
+      },
+    });
+    const title = h('span', { className: 'flex flex-1', attrs: { 'aria-live': 'polite' } }, [titleButton]);
+    const deltas = [-12, -1, 1, 12];
+    const nav = (i: number) => () => {
+      this._view = addMonths(this._view, deltas[i] * (this._mode === 'days' ? 1 : this._mode === 'months' ? 12 : 144));
       this.requestUpdate();
     };
-    const navs = [headerButton(ChevronsLeft, nav(-12)), headerButton(ChevronLeft, nav(-1)), headerButton(ChevronRight, nav(1)), headerButton(ChevronsRight, nav(12))];
+    const navs = [headerButton(ChevronsLeft, nav(0)), headerButton(ChevronLeft, nav(1)), headerButton(ChevronRight, nav(2)), headerButton(ChevronsRight, nav(3))];
     header.append(navs[0], navs[1], title, navs[2], navs[3]);
     const body = h('div', { attrs: { role: 'grid' } });
     const weekdays = Array.from({ length: 7 }, () => h('span', { attrs: { role: 'columnheader' } }));
@@ -552,22 +719,51 @@ export class EuiDatePicker extends EuiElement {
           click: () => this._commit(this._days[i]),
           mouseenter: () => {
             const d = this._days[i];
-            if (!d || d.getMonth() !== this._view.getMonth() || !this._inRange(toISO(d)) || toISO(d) === toISO(this._view)) return;
+            if (!d || d.getMonth() !== this._view.getMonth() || this._blocked(toISO(d)) || toISO(d) === toISO(this._view)) return;
             this._view = d;
             this.requestUpdate();
           },
         },
       })
     );
-    body.append(...weekdays, ...cells);
+    const row = (children: HTMLElement[]) => h('div', { className: DATE_PICKER_PARTS.row, attrs: { role: 'row' } }, children);
+    body.append(row(weekdays), ...Array.from({ length: 6 }, (_, w) => row(cells.slice(w * 7, w * 7 + 7))));
+    // the month / year view: 12 buttons in 4 rows of 3
+    const viewBody = h('div', { attrs: { role: 'grid' } });
+    const picks = Array.from({ length: 12 }, (_, i) =>
+      h('button', {
+        attrs: { type: 'button', role: 'gridcell', tabindex: '-1' },
+        on: { click: () => this._pickView(i) },
+      })
+    );
+    viewBody.append(...Array.from({ length: 4 }, (_, r) => row(picks.slice(r * 3, r * 3 + 3))));
     const extra = h('div');
+    const notice = h('span', { className: DATE_PICKER_PARTS.footerHint, attrs: { 'aria-live': 'polite' } });
     const today = h('button', { className: DATE_PICKER_PARTS.today, attrs: { type: 'button' }, on: { click: () => this._commit(startOfToday()) } });
-    const footer = h('div', {}, [today]);
+    const footer = h('div', {}, [notice, today]);
     pop.append(header, body, footer);
     document.body.append(pop);
     this._popup = pop;
-    this._pp = { header, title, navs, body, weekdays, cells, extra, today, footer, cellNodes: cells.map((): Node[] => []) };
+    this._pp = { header, title, titleButton, titleText, navs, body, weekdays, cells, viewBody, picks, extra, notice, today, footer, cellNodes: cells.map((): Node[] => []) };
     this.slotTarget('footer', extra);
+  }
+
+  /** A month (month view) or a year (year view) was chosen: one level down. */
+  _pickView(i: number): void {
+    const v = this._view;
+    const { min, max } = this.props as DatePickerProps;
+    if (this._mode === 'months') {
+      const key = `${String(v.getFullYear()).padStart(4, '0')}-${String(i + 1).padStart(2, '0')}`;
+      if ((min && key < min.slice(0, 7)) || (max && key > max.slice(0, 7))) return;
+      this._view = addMonths(v, i - v.getMonth());
+      this._mode = 'days';
+    } else {
+      const y = yearPage(v.getFullYear()) + i;
+      if ((min && y < Number(min.slice(0, 4))) || (max && y > Number(max.slice(0, 4)))) return;
+      this._view = addMonths(v, (y - v.getFullYear()) * 12);
+      this._mode = 'months';
+    }
+    this.requestUpdate();
   }
 
   _renderPopup(p: DatePickerProps, part: Slot, texts: DatePickerTexts, value: string | null): void {
@@ -576,20 +772,113 @@ export class EuiDatePicker extends EuiElement {
     const pop = this._popup as HTMLDivElement;
     const x = this._pp as DatePickerPopupParts;
     const view = this._view;
-    const label = `${texts.months[view.getMonth()]} ${view.getFullYear()}`;
+    const mode = this._mode;
+    const year = view.getFullYear();
+    const page = yearPage(year);
+    const label = mode === 'days' ? `${texts.months[view.getMonth()]} ${year}` : mode === 'months' ? String(year) : `${page} – ${page + 11}`;
     setAttrs(pop, { 'aria-label': label });
     this.applyPart(x.header, part('header', DATE_PICKER_PARTS.header));
-    x.title.textContent = label;
-    [texts.prevYear, texts.prevMonth, texts.nextMonth, texts.nextYear].forEach((l, i) => {
-      setAttrs(x.navs[i], { 'aria-label': l });
-      x.navs[i].className = pickerNav();
+
+    // title: a button in the day and month views, text in the year view
+    if (mode === 'years') {
+      x.titleText.textContent = label;
+      if (x.titleText.parentNode !== x.title) x.title.replaceChildren(x.titleText);
+    } else {
+      x.titleButton.textContent = label;
+      setAttrs(x.titleButton, { 'aria-label': `${label}, ${texts.chooseView}` });
+      if (x.titleButton.parentNode !== x.title) x.title.replaceChildren(x.titleButton);
+    }
+    // the outer buttons only in the day view; the inner ones move a month, a year or 12 years
+    const labels =
+      mode === 'days'
+        ? [texts.prevYear, texts.prevMonth, texts.nextMonth, texts.nextYear]
+        : mode === 'months'
+          ? ['', texts.prevYear, texts.nextYear, '']
+          : ['', texts.prevYears, texts.nextYears, ''];
+    labels.forEach((l, i) => {
+      setAttrs(x.navs[i], { 'aria-label': l || null, hidden: !l });
+      x.navs[i].className = pickerNav(!l && 'hidden');
     });
+
+    const { min, max } = p;
+    if (mode === 'days') {
+      if (x.viewBody.parentNode) x.viewBody.remove();
+      if (x.body.parentNode !== pop) pop.insertBefore(x.body, x.header.nextSibling);
+      this._renderDays(p, part, texts, value);
+    } else {
+      if (x.body.parentNode) x.body.remove();
+      if (x.viewBody.parentNode !== pop) pop.insertBefore(x.viewBody, x.header.nextSibling);
+      setAttrs(x.viewBody, { 'aria-label': label });
+      this.applyPart(x.viewBody, part('body', DATE_PICKER_PARTS.viewBody));
+      x.picks.forEach((b, i) => {
+        let id: string;
+        let text: string;
+        let full: string;
+        let allowed: boolean;
+        let selected: boolean;
+        let focused: boolean;
+        if (mode === 'months') {
+          const key = `${String(year).padStart(4, '0')}-${String(i + 1).padStart(2, '0')}`;
+          id = `${this._uid}-m-${key}`;
+          text = texts.months[i] ?? '';
+          full = `${texts.monthsLong[i] ?? text} ${year}`;
+          allowed = (!min || key >= min.slice(0, 7)) && (!max || key <= max.slice(0, 7));
+          selected = !!value && value.slice(0, 7) === key;
+          focused = i === view.getMonth();
+        } else {
+          const y = page + i;
+          id = `${this._uid}-y-${y}`;
+          text = String(y);
+          full = text;
+          allowed = (!min || y >= Number(min.slice(0, 4))) && (!max || y <= Number(max.slice(0, 4)));
+          selected = !!value && Number(value.slice(0, 4)) === y;
+          focused = y === year;
+        }
+        b.textContent = text;
+        setAttrs(b, {
+          id,
+          'aria-label': selected ? `${full}, ${texts.selectedMark}` : full,
+          'aria-selected': selected ? 'true' : 'false',
+          'aria-disabled': allowed ? null : 'true',
+        });
+        b.className = viewCell({ allowed, selected, focused });
+      });
+    }
+
+    // extra: slot="footer" content and / or renderExtraFooter()
+    this._extraNodes = putContent(x.extra, this._extraNodes, p.renderExtraFooter ? p.renderExtraFooter() : null, (n) => this.mark(n));
+    if (this._extraNodes.length || this.hasSlotted('footer')) {
+      if (x.extra.parentNode !== pop) pop.insertBefore(x.extra, x.footer);
+      this.applyPart(x.extra, part('extra', DATE_PICKER_PARTS.extra));
+    } else x.extra.remove();
+    this.applyPart(x.footer, part('footer', DATE_PICKER_PARTS.footer));
+    // the format, and why a chosen day cannot be picked (read out)
+    const notice = this._notice || texts.formatHint(texts.format || 'YYYY-MM-DD');
+    if (x.notice.textContent !== notice) x.notice.textContent = notice;
+    x.today.textContent = texts.today;
+    x.today.disabled = !!this._blocked(toISO(startOfToday()));
+
+    // placement: measured with the content in place, then shown
+    const theme = themeVars(this.config.theme);
+    this.applyPart(pop, part('popup', DATE_PICKER_PARTS.popup, { ...theme, ...popupPlacement(this._pos) }));
+    if (this._root) this._pos = placeUnder(this._root, pop);
+    this.applyPart(pop, part('popup', DATE_PICKER_PARTS.popup, { ...theme, ...popupPlacement(this._pos) }));
+  }
+
+  _renderDays(p: DatePickerProps, part: Slot, texts: DatePickerTexts, value: string | null): void {
+    const x = this._pp as DatePickerPopupParts;
+    const view = this._view;
+    const weekStart = Number(texts.weekStart) || 0;
+    setAttrs(x.body, { 'aria-label': `${texts.months[view.getMonth()]} ${view.getFullYear()}` });
     this.applyPart(x.body, part('body', DATE_PICKER_PARTS.body));
+    const short = weekOrder(texts.weekdays, weekStart);
+    const long = weekOrder(texts.weekdaysLong, weekStart);
     x.weekdays.forEach((w, i) => {
-      w.textContent = texts.weekdays[i] ?? '';
+      w.textContent = short[i] ?? '';
+      setAttrs(w, { 'aria-label': long[i] ?? null });
       this.applyPart(w, part('weekday', DATE_PICKER_PARTS.weekday));
     });
-    const days = monthGrid(view);
+    const days = monthGrid(view, weekStart);
     this._days = days;
     const todayISO = toISO(startOfToday());
     const viewISO = toISO(view);
@@ -598,9 +887,16 @@ export class EuiDatePicker extends EuiElement {
       const cell = x.cells[i];
       const outside = d.getMonth() !== view.getMonth();
       const selected = iso === value;
-      const allowed = this._inRange(iso);
+      const why = this._blocked(iso);
+      const allowed = !why;
       const today = iso === todayISO;
-      setAttrs(cell, { 'aria-selected': selected ? 'true' : 'false', 'aria-disabled': allowed ? null : 'true', 'aria-current': today ? 'date' : null });
+      setAttrs(cell, {
+        id: `${this._uid}-${iso}`,
+        'aria-label': dayLabel(d, texts, { today, selected, note: why }),
+        'aria-selected': selected ? 'true' : 'false',
+        'aria-disabled': allowed ? null : 'true',
+        'aria-current': today ? 'date' : null,
+      });
       this.applyPart(cell, part('cell', dayCell({ allowed, selected, outside, today, focused: iso === viewISO })));
       const content = p.cellRender ? p.cellRender(iso, { date: d, type: 'date', today, selected, disabled: !allowed, outside }) : String(d.getDate());
       if (typeof content === 'string' && !p.cellRender) {
@@ -611,22 +907,6 @@ export class EuiDatePicker extends EuiElement {
         x.cellNodes[i] = putContent(cell, x.cellNodes[i], content);
       }
     });
-
-    // extra: slot="footer" content and / or renderExtraFooter()
-    this._extraNodes = putContent(x.extra, this._extraNodes, p.renderExtraFooter ? p.renderExtraFooter() : null, (n) => this.mark(n));
-    if (this._extraNodes.length || this.hasSlotted('footer')) {
-      if (x.extra.parentNode !== pop) pop.insertBefore(x.extra, x.footer);
-      this.applyPart(x.extra, part('extra', DATE_PICKER_PARTS.extra));
-    } else x.extra.remove();
-    this.applyPart(x.footer, part('footer', DATE_PICKER_PARTS.footer));
-    x.today.textContent = texts.today;
-    x.today.disabled = !this._inRange(todayISO);
-
-    // placement: measured with the content in place, then shown
-    const theme = themeVars(this.config.theme);
-    this.applyPart(pop, part('popup', DATE_PICKER_PARTS.popup, { ...theme, ...popupPlacement(this._pos) }));
-    if (this._root) this._pos = placeUnder(this._root, pop);
-    this.applyPart(pop, part('popup', DATE_PICKER_PARTS.popup, { ...theme, ...popupPlacement(this._pos) }));
   }
 
   /**
@@ -649,13 +929,21 @@ type DatePickerTexts = ComponentTextsMap['DatePicker'];
 /** The parts of the calendar popup, made once per opening. */
 interface DatePickerPopupParts {
   header: HTMLDivElement;
+  /** live box around the title button / text */
   title: HTMLSpanElement;
+  titleButton: HTMLButtonElement;
+  titleText: HTMLSpanElement;
   /** previous year, previous month, next month, next year */
   navs: HTMLButtonElement[];
   body: HTMLDivElement;
   weekdays: HTMLSpanElement[];
   cells: HTMLButtonElement[];
+  /** the month / year view and its 12 buttons */
+  viewBody: HTMLDivElement;
+  picks: HTMLButtonElement[];
   extra: HTMLDivElement;
+  /** format hint, or why a chosen day cannot be picked */
+  notice: HTMLSpanElement;
   today: HTMLButtonElement;
   footer: HTMLDivElement;
   /** per cell, the nodes cellRender put in */

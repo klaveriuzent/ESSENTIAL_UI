@@ -9,6 +9,11 @@
  *   role="tooltip": aria-describedby on the wrapped element (its first focusable part) while open;
  *   role="dialog" / "alertdialog": aria-haspopup, aria-expanded and (while open) aria-controls.
  * When the bubble closes while focus is inside it, focus goes back to the wrapped element.
+ * A subclass whose _keyboardHint() is true (the tooltip): around a disabled element that cannot take
+ * focus the wrapper takes the Tab stop and the description; wrapping nothing focusable warns in development.
+ *
+ * A subclass whose _tabBridge() is true (the popover): Tab on the wrapped element of an open bubble moves into it,
+ * and Tab / Shift+Tab out of its last / first element go on after / back to the wrapped element.
  *
  * Subclasses declare the props (open, placement, arrow, trigger, mouse-enter-delay, mouse-leave-delay;
  * see tooltip.ts) and implement _hasContent(), _draw() (calling _frame() for the bubble and arrow),
@@ -16,7 +21,9 @@
  */
 import { arrowStyle } from '@klaveriuzent/essential-ui-core/floating.js';
 import { themeVars } from '@klaveriuzent/essential-ui-core/theme.js';
+import { TOOLTIP_DISABLED_WRAP, warnTooltipTrigger } from '@klaveriuzent/essential-ui-core/recipes/tooltip.js';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
+import { tabIntoPanel, tabOutOfPanel } from '@klaveriuzent/essential-ui-core/Popover/keyboard.js';
 import { EuiElement } from './base.ts';
 import type { HostProps, OpenChangeDetail } from './base.ts';
 import type { EuiOwned } from './config.ts';
@@ -54,6 +61,7 @@ export interface BubbleFrame {
 /** Focusable elements (the wrapped element's own part; what the bubble may hold). */
 export const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
 const FOCUSABLE_INSIDE = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE_ENABLED = `${FOCUSABLE_INSIDE}, [contenteditable=""], [contenteditable="true"]`;
 
 let uid = 0;
 
@@ -67,6 +75,10 @@ export class EuiBubble extends EuiElement {
   declare _linked: Element | null;
   /** the dialog attributes are on it */
   declare _dialog: boolean;
+  /** the wrapper holds the Tab stop for a disabled child (see _keyboardHint) */
+  declare _stop: boolean;
+  /** the development check for a focusable child has run */
+  declare _checked: boolean;
   // made on the first render
   declare _trigger: HTMLSpanElement | undefined;
   declare _panel: HTMLDivElement;
@@ -83,6 +95,8 @@ export class EuiBubble extends EuiElement {
     this._via = '';
     this._linked = null;
     this._dialog = false;
+    this._stop = false;
+    this._checked = false;
   }
 
   // ---------- for subclasses
@@ -116,6 +130,16 @@ export class EuiBubble extends EuiElement {
     this._setOpen(false);
   }
 
+  /** True: a disabled child that cannot take focus gets a focusable wrapper, and no focusable child warns. */
+  _keyboardHint(): boolean {
+    return false;
+  }
+
+  /** True: Tab reaches the open bubble from the wrapped element and leaves it in page order (see the top of this file). */
+  _tabBridge(): boolean {
+    return false;
+  }
+
   /** True: a click / right click does not open it. Default: the wrapped element is disabled. */
   _blocked(): boolean {
     const first = this._trigger?.firstElementChild;
@@ -130,7 +154,21 @@ export class EuiBubble extends EuiElement {
     // a disabled child swallows pointer events: the wrapper then needs a box of its own to get them
     const first = this.slotted('default').find((n): n is Element => n.nodeType === 1);
     const childDisabled = !!first && (first.hasAttribute('disabled') || first.matches(':disabled'));
-    trigger.className = childDisabled ? 'inline-flex [&>*:disabled]:pointer-events-none' : 'contents';
+    // a disabled child that cannot take focus (no disabled-reason): the wrapper takes the Tab stop instead
+    const stop = childDisabled && this._keyboardHint() && !first.hasAttribute('disabled-reason') && !trigger.querySelector(FOCUSABLE_ENABLED);
+    this._stop = stop;
+    trigger.className = childDisabled ? (stop ? TOOLTIP_DISABLED_WRAP : 'inline-flex [&>*:disabled]:pointer-events-none') : 'contents';
+    if (stop) trigger.tabIndex = 0;
+    else trigger.removeAttribute('tabindex');
+    if (!this._checked && this._keyboardHint()) {
+      this._checked = true;
+      // after the children have drawn their own parts (an <eui-button> makes its <button>)
+      setTimeout(() => {
+        const t = this._triggers();
+        if (!this.isConnected || this.prop('open') !== undefined || !(t.includes('hover') || t.includes('focus'))) return;
+        if (!this._stop && !trigger.querySelector(FOCUSABLE_ENABLED)) warnTooltipTrigger();
+      });
+    }
 
     const open = (p.open ?? this._inner) && this._hasContent(p);
     if (!open) {
@@ -183,6 +221,9 @@ export class EuiBubble extends EuiElement {
       setOpen: (next, e) => this._setOpen(next, e),
       blocked: () => this._blocked(),
     });
+    // the bubble sits at the end of <body>: Tab from the wrapped element would never reach it
+    trigger.addEventListener('keydown', (e) => this._tabBridge() && this._popup.isOpen && tabIntoPanel(e, this._box));
+    panel.addEventListener('keydown', (e) => this._tabBridge() && tabOutOfPanel(e, panel, trigger, this._target() as HTMLElement | null));
     this._built();
   }
 
@@ -222,6 +263,7 @@ export class EuiBubble extends EuiElement {
 
   /** The wrapped element's first focusable part (or the first child). */
   _target(): Element | null {
+    if (this._stop) return this._trigger ?? null;
     const first = this._trigger?.firstElementChild ?? null;
     return first?.matches(FOCUSABLE) ? first : (first?.querySelector(FOCUSABLE) ?? first);
   }

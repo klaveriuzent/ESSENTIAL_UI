@@ -2,7 +2,7 @@
  * Shared engine for the static `message` and `notification` APIs (no JSX needed).
  * One store per kind; its React root is created on the first call, appended to <body>.
  */
-import { createElement, useEffect } from 'react';
+import { createElement, useEffect, useRef } from 'react';
 import type { ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
@@ -153,9 +153,12 @@ export function createToastStore<P extends ToastProps, C extends ToastConfig>(
     }
     let next = [...items, item];
     if (config.maxCount > 0) {
-      // Too many on screen: close the oldest ones.
-      const active = next.filter((i) => !i.closing);
-      const drop = new Set(active.slice(0, Math.max(0, active.length - config.maxCount)).map((i) => i.key));
+      // Too many on screen: close the oldest ones, those that would close by themselves first (a toast
+      // that stays until closed, e.g. an error, is not pushed out by a short one), never the new one.
+      const older = next.filter((i) => !i.closing && i.key !== key);
+      const extra = Math.max(0, older.length + 1 - config.maxCount);
+      const order = [...older.filter((i) => i.duration > 0), ...older.filter((i) => !(i.duration > 0))];
+      const drop = new Set(order.slice(0, extra).map((i) => i.key));
       next = next.map((i) => (drop.has(i.key) ? { ...i, closing: true } : i));
     }
     set(next);
@@ -186,13 +189,25 @@ export function createToastStore<P extends ToastProps, C extends ToastConfig>(
 
 const EXIT_MS = 200;
 
-/** Runs the auto-close timer and removes the item after its exit animation. */
+/**
+ * Runs the auto-close timer and removes the item after its exit animation. While `paused` (pointer over
+ * it, focus inside it) the timer holds; it then runs on with the time that was left. An update
+ * (`version`) or a new duration starts the full time again.
+ */
 export function useToastLifecycle<P extends ToastProps, C extends ToastConfig>(store: ToastStore<P, C>, item: ToastItem<P>, paused = false): void {
   const { key, duration, closing, version } = item;
+  const left = useRef<{ version: number; duration: number; ms: number } | null>(null);
   useEffect(() => {
-    if (closing || paused || !(duration > 0)) return undefined;
-    const t = setTimeout(() => store.close(key), duration * 1000);
-    return () => clearTimeout(t);
+    if (closing || !(duration > 0)) return undefined;
+    if (!left.current || left.current.version !== version || left.current.duration !== duration) left.current = { version, duration, ms: duration * 1000 };
+    if (paused) return undefined;
+    const run = left.current;
+    const started = Date.now();
+    const t = setTimeout(() => store.close(key), run.ms);
+    return () => {
+      clearTimeout(t);
+      run.ms = Math.max(0, run.ms - (Date.now() - started));
+    };
   }, [store, key, duration, closing, paused, version]);
   useEffect(() => {
     if (!closing) return undefined;

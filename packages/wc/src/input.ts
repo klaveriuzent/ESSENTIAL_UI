@@ -31,9 +31,11 @@
  * Presets: configure({ components: { Input, 'Input.Password', 'Input.Search' } }); the member's
  * preset sits on top of the Input preset.
  */
-import { INPUT_PARTS, inputAddon, inputBox, inputGroup, searchButton } from '@klaveriuzent/essential-ui-core/recipes/input.js';
+import { INPUT_PARTS, inputAddon, inputBox, inputGroup, inputStatusIcon, searchButton } from '@klaveriuzent/essential-ui-core/recipes/input.js';
 import { innerInput } from '@klaveriuzent/essential-ui-core/recipes/field.js';
-import { CircleX, Eye, EyeOff, Loader2, Search } from '@klaveriuzent/essential-ui-core/icons.js';
+import { COUNT_ANNOUNCE_DELAY, charCount, countNearLimit, describedBy, showStatusIcon } from '@klaveriuzent/essential-ui-core/Input/count.js';
+import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
+import { CircleAlert, CircleX, Eye, EyeOff, Loader2, Search, TriangleAlert } from '@klaveriuzent/essential-ui-core/icons.js';
 import type { Slot } from '@klaveriuzent/essential-ui-core/slots.js';
 import { EuiElement } from './base.ts';
 import type { ComponentTextsMap, ElementProps, EventDefs, PropDefs } from './base.ts';
@@ -54,6 +56,94 @@ export interface TextFieldElement extends EuiElement {
   _seen: unknown;
   /** follows a form reset (set by wireField) */
   _onReset?: ((e: Event) => void) | undefined;
+}
+
+let uid = 0;
+/** A unique id prefix for the screen reader parts of one text field. */
+export const fieldUid = (): string => `eui-field-${++uid}`;
+
+/** The screen reader parts of a text field: count text, status icon and word, live announcement. */
+export interface FieldA11yParts {
+  /** id prefix */
+  id: string;
+  /** sr-only full count text (aria-describedby) */
+  countText: HTMLSpanElement;
+  /** the status icon with its sr-only word */
+  status: HTMLSpanElement;
+  statusWord: HTMLSpanElement;
+  statusKey: string | undefined;
+  /** polite live region for the characters left */
+  live: HTMLSpanElement;
+  /** text the live region last saw */
+  seen: string;
+  timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+/** Makes the screen reader parts of a text field. */
+export function fieldA11yParts(text: string): FieldA11yParts {
+  const id = fieldUid();
+  return {
+    id,
+    countText: h('span', { className: INPUT_PARTS.srOnly, attrs: { id: `${id}-count` } }),
+    status: h('span'),
+    statusWord: h('span', { className: INPUT_PARTS.srOnly, attrs: { id: `${id}-status` } }),
+    statusKey: undefined,
+    live: h('span', { className: INPUT_PARTS.srOnly, attrs: { role: 'status' } }),
+    seen: text,
+    timer: undefined,
+  };
+}
+
+/** What renderFieldA11y() needs to know about the field. */
+export interface FieldA11yState {
+  text: string;
+  maxLength: number | null | undefined;
+  showCount: boolean;
+  status: string | null | undefined;
+  /** the app's (or the form item's) aria-describedby */
+  describedby: string | null | undefined;
+  texts: { count: (n: number, max?: number) => string; remaining: (n: number) => string; error: string; warning: string };
+}
+
+/**
+ * Updates the screen reader parts like the React Input does and returns what the native field needs:
+ * the count, aria-describedby and whether the status icon shows. The characters left are announced
+ * once typing pauses near maxLength (with show-count), or when the limit is reached (without).
+ */
+export function renderFieldA11y(a: FieldA11yParts, s: FieldA11yState): { count: number; describedby: string | undefined; statusIcon: boolean } {
+  const count = charCount(s.text, s.maxLength);
+  const max = s.maxLength && s.maxLength > 0 ? s.maxLength : 0;
+  if (s.showCount) a.countText.textContent = s.texts.count(count, max || undefined);
+  const statusIcon = showStatusIcon(s.status === 'error' || s.status === 'warning' ? s.status : undefined, !!s.describedby);
+  if (statusIcon) {
+    a.statusWord.textContent = s.status === 'warning' ? s.texts.warning : s.texts.error;
+    if (a.statusKey !== s.status) {
+      a.status.replaceChildren(svgIcon(s.status === 'warning' ? TriangleAlert : CircleAlert), a.statusWord);
+      a.statusKey = s.status ?? undefined;
+    }
+  }
+  if (a.seen !== s.text) {
+    a.seen = s.text;
+    clearTimeout(a.timer);
+    a.timer = undefined;
+    const due = max > 0 && (s.showCount ? countNearLimit(count, max) : count >= max);
+    if (!due) a.live.textContent = '';
+    else {
+      const left = max - count;
+      const say = s.texts.remaining;
+      a.timer = setTimeout(() => {
+        a.timer = undefined;
+        a.live.textContent = say(left);
+      }, COUNT_ANNOUNCE_DELAY);
+    }
+  }
+  return { count, describedby: describedBy(s.describedby, s.showCount && `${a.id}-count`, statusIcon && `${a.id}-status`), statusIcon };
+}
+
+/** Stops a pending announcement (the element left the page). */
+export function stopFieldA11y(a: FieldA11yParts | undefined): void {
+  if (a?.timer !== undefined) clearTimeout(a.timer);
+  if (a) a.timer = undefined;
 }
 
 /** The field the `value` accessor writes to: the inner <input> (Input) or <textarea> (TextArea). */
@@ -232,6 +322,8 @@ export class EuiInput extends EuiElement {
   declare _searchBtn: HTMLButtonElement | undefined;
   declare _searchIcon: SVGSVGElement | undefined;
   declare _searchIconKey: string | undefined;
+  /** screen reader parts: count text, status icon, live announcement */
+  declare _a11y: FieldA11yParts | undefined;
 
   constructor() {
     super();
@@ -249,6 +341,7 @@ export class EuiInput extends EuiElement {
 
   override disconnected(): void {
     if (this._onReset) document.removeEventListener('reset', this._onReset, true);
+    stopFieldA11y(this._a11y);
   }
 
   _build(): void {
@@ -269,7 +362,7 @@ export class EuiInput extends EuiElement {
     this._suffix = h('span');
     this._before = h('span');
     this._after = h('span');
-    this._count = h('span');
+    this._count = h('span', { attrs: { 'aria-hidden': 'true' } });
     this._clear = h('button', { attrs: { type: 'button' }, on: { click: () => this._clearValue() } }, [svgIcon(CircleX)]);
     this.slotTarget('prefix', this._prefix);
     this.slotTarget('addon-before', this._before);
@@ -325,6 +418,8 @@ export class EuiInput extends EuiElement {
   }
 
   _search(): void {
+    // a search still running is not started again (Enter held down, a double click)
+    if (this.prop('loading')) return;
     // InputValueDetail: the value accessor (textValueAccessor) always returns a string
     this.emit('search', { value: this.value });
   }
@@ -380,8 +475,17 @@ export class EuiInput extends EuiElement {
       this.own(box);
       this.drop(group);
     }
-    const showClear = !!p.allowClear && text !== '' && !disabled;
-    place(box, [hasPrefix && this._prefix, input, showClear && this._clear, p.showCount && this._count, hasSuffix && this._suffix], [this._prefix, input, this._clear, this._count, this._suffix]);
+    // no clear button on a read-only field: it would change what cannot be edited
+    const showClear = !!p.allowClear && text !== '' && !disabled && !p.readOnly;
+    // made after the first syncValue, so a starting text is not announced
+    const a11y = (this._a11y ??= fieldA11yParts(text));
+    const sr = renderFieldA11y(a11y, { text, maxLength: p.maxLength, showCount: !!p.showCount, status, describedby: p.describedby, texts: t });
+    const live = !!p.maxLength && p.maxLength > 0;
+    place(
+      box,
+      [hasPrefix && this._prefix, input, showClear && this._clear, p.showCount && this._count, p.showCount && a11y.countText, live && a11y.live, sr.statusIcon && a11y.status, hasSuffix && this._suffix],
+      [this._prefix, input, this._clear, this._count, a11y.countText, a11y.live, a11y.status, this._suffix]
+    );
 
     // parts
     const boxClass = inputBox({ size, status, disabled, variant, addonBefore: hasBefore, addonAfter: hasAfter });
@@ -399,17 +503,21 @@ export class EuiInput extends EuiElement {
     }
     if (p.showCount) {
       this.applyPart(this._count, part('count', INPUT_PARTS.count));
-      this._count.textContent = `${text.length}${p.maxLength ? ` / ${p.maxLength}` : ''}`;
+      this._count.textContent = `${sr.count}${p.maxLength ? ` / ${p.maxLength}` : ''}`;
     }
+    if (sr.statusIcon) this.applyPart(a11y.status, part('status', inputStatusIcon(status)));
 
     if (kind === 'password') this._renderToggle(p, part, t);
     if (kind === 'search') this._renderSearch(p, part, t, { enter, enterText, size, disabled });
 
     // the native input
-    this.applyPart(input, part('input', innerInput));
+    // search: type="search" and the search key on touch keyboards, unless the app set its own type
+    const type = kind === 'password' ? (this._visible ? 'text' : 'password') : kind === 'search' && !this.hasAttribute('type') && this._own.type === undefined ? 'search' : p.type;
+    this.applyPart(input, part('input', cx(innerInput, type === 'search' && INPUT_PARTS.searchInput)));
     setAttrs(input, {
       id: p.id ?? null,
-      type: kind === 'password' ? (this._visible ? 'text' : 'password') : p.type,
+      type,
+      enterkeyhint: kind === 'search' ? 'search' : null,
       name: p.name ?? null,
       placeholder: p.placeholder ?? null,
       required: !!p.required,
@@ -423,7 +531,7 @@ export class EuiInput extends EuiElement {
       'aria-invalid': status === 'error' ? 'true' : null,
       'aria-label': p.label ?? null,
       'aria-labelledby': p.labelledby ?? null,
-      'aria-describedby': p.describedby ?? null,
+      'aria-describedby': sr.describedby ?? null,
     });
     // the starting text is the native default, so a form reset goes back to it
     const initial = String(p.defaultValue ?? p.value ?? '');
@@ -470,8 +578,9 @@ export class EuiInput extends EuiElement {
       if (btn.firstChild !== icon) btn.insertBefore(icon, btn.firstChild);
     } else icon.remove();
     this.applyPart(btn, enter ? part('search', searchButton({ disabled, size })) : part('search', INPUT_PARTS.searchIcon));
-    // React gives the icon-only button a name; the enter button is named by its text
-    setAttrs(btn, { disabled, 'aria-label': enter ? null : t.search });
+    // an icon-only button is named by the locale ("Searching…" while loading); one with its own text by that text
+    const iconLabel = p.loading ? t.searching : t.search;
+    setAttrs(btn, { disabled, 'aria-label': custom ? null : iconLabel, 'aria-busy': p.loading ? 'true' : null });
   }
 
   /**

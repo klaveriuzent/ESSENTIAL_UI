@@ -15,4 +15,8 @@ export default {
   now: 'Now',
   ok: 'OK',
   clear: 'Clear',
+  invalid: (text: string) => `${text} is not a valid time. Example: 08:30.`,
+  minTime: (time: string) => `Earliest time: ${time}.`,
+  maxTime: (time: string) => `Latest time: ${time}.`,
+  unavailable: (time: string) => `${time} cannot be picked.`,
 } satisfies NonNullable<LocalePack['TimePicker']>;

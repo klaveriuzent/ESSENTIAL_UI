@@ -53,6 +53,12 @@ public sealed class EuiChat : EuiComponentBase
     /// <summary>File types the attach button takes, e.g. <c>image/*,.pdf</c>.</summary>
     [Parameter] public string? Accept { get; set; }
 
+    /// <summary>Largest file in bytes; a larger file shows why on its chip and blocks sending.</summary>
+    [Parameter] public long? MaxSize { get; set; }
+
+    /// <summary>The first messages are still loading: placeholder bubbles instead of the empty text.</summary>
+    [Parameter] public bool Loading { get; set; }
+
     /// <summary>People typing now: "Rina is typing…" under the messages.</summary>
     [Parameter] public IReadOnlyList<string>? Typing { get; set; }
 
@@ -101,8 +107,11 @@ public sealed class EuiChat : EuiComponentBase
     /// <summary>"Load earlier messages" was pressed: put older messages in front (the view keeps its place).</summary>
     [Parameter] public EventCallback OnLoadMore { get; set; }
 
+    /// <summary>Stop was pressed while a message was streaming; with a handler the send button becomes Stop then.</summary>
+    [Parameter] public EventCallback OnStop { get; set; }
+
     /// <inheritdoc />
-    protected override IEnumerable<string> OwnEvents => ["euisend", "euiretry", "euiloadmore"];
+    protected override IEnumerable<string> OwnEvents => ["euisend", "euiretry", "euiloadmore", "euistop"];
 
     /// <inheritdoc />
     protected override void AddAttributes(EuiAttributes a)
@@ -115,7 +124,19 @@ public sealed class EuiChat : EuiComponentBase
         a.Add("description", Description);
         if (HideAvatar) a.AddJson("avatar", JsonValue.Create(false));
         else a.AddJsonString("avatar", Avatar);
-        if (Attachment) a.AddJson("attachment", Accept is null ? JsonValue.Create(true) : new JsonObject { ["accept"] = Accept });
+        if (Attachment)
+        {
+            if (Accept is null && MaxSize is null) a.AddJson("attachment", JsonValue.Create(true));
+            else
+            {
+                var options = new JsonObject();
+                if (Accept is not null) options["accept"] = Accept;
+                if (MaxSize is long max) options["maxSize"] = max;
+                a.AddJson("attachment", options);
+            }
+        }
+        a.Add("loading", Loading);
+        a.Add("stoppable", OnStop.HasDelegate);
         if (Typing is { Count: > 0 }) a.AddJson("typing", Typing);
         a.Add("has-more", HasMore);
         a.Add("unread-from", UnreadFrom);
@@ -136,6 +157,7 @@ public sealed class EuiChat : EuiComponentBase
         if (OnRetry.HasDelegate)
             AddHandler(a, "euiretry", e => EuiDetail.Str(e.Detail, "key") is { } key ? OnRetry.InvokeAsync(key) : Task.CompletedTask);
         if (OnLoadMore.HasDelegate) AddHandler(a, "euiloadmore", _ => OnLoadMore.InvokeAsync());
+        if (OnStop.HasDelegate) AddHandler(a, "euistop", _ => OnStop.InvokeAsync());
     }
 
     /// <inheritdoc />
@@ -160,6 +182,8 @@ public sealed record ChatMessage(string Key, string? Author = null, string? Cont
     public IReadOnlyList<ChatAttachment>? Attachments { get; init; }
     /// <summary>Key of the message this one answers; it is quoted above the text.</summary>
     public string? ReplyTo { get; init; }
+    /// <summary>The text is still coming in (a streamed answer): the log waits and reads it once when it is done.</summary>
+    public bool Streaming { get; init; }
 
     /// <summary>The message as the JSON the element reads.</summary>
     public JsonObject ToJson()
@@ -171,6 +195,7 @@ public sealed record ChatMessage(string Key, string? Author = null, string? Cont
         if (Time is DateTimeOffset t) o["time"] = t.ToString("o", CultureInfo.InvariantCulture);
         if (Status is ChatMessageStatus s) o["status"] = EuiEnum.ToAttribute(s);
         if (ReplyTo is not null) o["replyTo"] = ReplyTo;
+        if (Streaming) o["streaming"] = true;
         if (Attachments is { Count: > 0 })
         {
             var files = new JsonArray();

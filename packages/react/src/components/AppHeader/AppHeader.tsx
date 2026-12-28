@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { transitionTheme } from '@klaveriuzent/essential-ui-core/themeTransition.js';
-import { ChevronDown, Maximize, Menu, Minimize, Moon, Sun } from '../../lib/icons.tsx';
+import { ChevronDown, EllipsisVertical, Maximize, Menu, Minimize, Moon, Sun } from '../../lib/icons.tsx';
+import { appHeaderActionLabel } from '@klaveriuzent/essential-ui-core/recipes/app-header.js';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useAdminLayout } from '../AdminLayout/AdminLayout.tsx';
@@ -17,7 +18,7 @@ import type { DropdownMenu } from '../Dropdown/Dropdown.tsx';
 import type { HTMLAttributes, Key, MouseEvent, ReactNode } from 'react';
 
 /** Parts of an AppHeader (classNames / styles keys; data-slot="app-header-<part>"). */
-export type AppHeaderPart = 'root' | 'bar' | 'toggle' | 'menu' | 'menu-item' | 'actions' | 'action' | 'user' | 'sub';
+export type AppHeaderPart = 'root' | 'bar' | 'toggle' | 'menu' | 'menu-item' | 'more' | 'actions' | 'action' | 'user' | 'sub';
 
 /** A link on the left of the header. */
 export interface HeaderMenuItem {
@@ -27,7 +28,10 @@ export interface HeaderMenuItem {
   label?: ReactNode;
   /** Link URL; without it the link is an action (no jump to "#") */
   href?: string;
-  /** Called when clicked */
+  /**
+   * Called when clicked. In the small-screen "more links" menu it gets that menu item's click event;
+   * call e.preventDefault() there to stop the jump to href (e.g. for a router)
+   */
   onClick?: (e: MouseEvent<HTMLAnchorElement>) => void;
 }
 
@@ -37,7 +41,7 @@ export interface HeaderAction {
   key?: Key;
   /** Icon, e.g. <Bell /> */
   icon?: ReactNode;
-  /** Button name, shown as a tooltip */
+  /** Button name, shown as a tooltip; screen readers also hear the badge, e.g. "Notifications, 3" */
   title?: string;
   /** Badge props, e.g. { count: 5 } or { dot: true } */
   badge?: BadgeProps;
@@ -58,7 +62,7 @@ export interface HeaderUser {
 }
 
 export interface AppHeaderProps extends Omit<HTMLAttributes<HTMLElement>, 'className' | 'style' | 'children'>, PartProps<AppHeaderPart> {
-  /** Links on the left (hidden on small screens). @default [] */
+  /** Links on the left; below md they move into a "more links" menu. @default [] */
   menuItems?: HeaderMenuItem[];
   /** menuItems marked as current. @default [] */
   selectedKeys?: string[];
@@ -91,23 +95,36 @@ export interface AppHeaderProps extends Omit<HTMLAttributes<HTMLElement>, 'class
 }
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { ChevronDown, Maximize, Menu, Minimize, Moon, Sun };
+const ICONS = { ChevronDown, EllipsisVertical, Maximize, Menu, Minimize, Moon, Sun };
 
-const DEFAULT_LOCALE = { toggleSidebar: 'Toggle sidebar', toggleFullscreen: 'Toggle fullscreen' };
+const DEFAULT_LOCALE = {
+  toggleSidebar: 'Toggle sidebar',
+  toggleFullscreen: 'Toggle fullscreen',
+  exitFullscreen: 'Exit fullscreen',
+  switchToLight: 'Switch to light mode',
+  switchToDark: 'Switch to dark mode',
+  badgeNew: 'new',
+  userMenu: (name: string) => `Account menu, ${name}`,
+  nav: 'Top links',
+  moreLinks: 'More links',
+};
+type AppHeaderTexts = typeof DEFAULT_LOCALE;
 
 const iconButton =
   'relative inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-[1.15rem]';
 
 /** Icon button with an optional Badge; a link when `href` is set. */
-function HeaderActionButton({ icon, title, badge, href, onClick, slot }: Omit<HeaderAction, 'key'> & { slot?: Slot<AppHeaderPart> }) {
+function HeaderActionButton({ icon, title, badge, href, onClick, slot, badgeNew, pressed }: Omit<HeaderAction, 'key'> & { slot?: Slot<AppHeaderPart>; badgeNew: string; pressed?: boolean }) {
   const content = badge ? <Badge {...badge}>{icon}</Badge> : icon;
   const part = slot ? slot('action', iconButton) : { className: iconButton };
+  // the label hides the badge text from screen readers, so the name carries it: "Notifications, 3"
+  const label = appHeaderActionLabel(title, badge, badgeNew);
   return href ? (
-    <a href={href} title={title} aria-label={title} {...part}>
+    <a href={href} title={title} aria-label={label} {...part}>
       {content}
     </a>
   ) : (
-    <button type="button" title={title} aria-label={title} onClick={onClick} {...part}>
+    <button type="button" title={title} aria-label={label} aria-pressed={pressed} onClick={onClick} {...part}>
       {content}
     </button>
   );
@@ -116,13 +133,16 @@ function HeaderActionButton({ icon, title, badge, href, onClick, slot }: Omit<He
 // iPhone Safari has no element fullscreen API: the button is left out there (and during SSR).
 const canFullscreen = () => typeof document !== 'undefined' && !!document.fullscreenEnabled && !!document.documentElement.requestFullscreen;
 
-function FullscreenButton({ slot }: { slot: Slot<AppHeaderPart> }) {
+function FullscreenButton({ slot, locale }: { slot: Slot<AppHeaderPart>; locale: AppHeaderTexts }) {
   const { Maximize, Minimize } = useIcons(ICONS);
-  const locale = useComponentLocale('AppHeader', DEFAULT_LOCALE);
   const [isFull, setIsFull] = useState(() => typeof document !== 'undefined' && !!document.fullscreenElement);
+  // render the button only after mount: the server cannot know fullscreen support, so markup matches on hydration
+  const [supported, setSupported] = useState(false);
 
   useEffect(() => {
+    setSupported(canFullscreen());
     const onChange = () => setIsFull(!!document.fullscreenElement);
+    onChange();
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
@@ -133,16 +153,19 @@ function FullscreenButton({ slot }: { slot: Slot<AppHeaderPart> }) {
     p?.catch(() => {});
   };
 
-  if (!canFullscreen()) return null;
-  return <HeaderActionButton icon={isFull ? <Minimize /> : <Maximize />} title={locale.toggleFullscreen} onClick={toggle} slot={slot} />;
+  if (!supported) return null;
+  // the name says what a press does now: enter or leave fullscreen
+  return <HeaderActionButton icon={isFull ? <Minimize /> : <Maximize />} title={isFull ? locale.exitFullscreen : locale.toggleFullscreen} onClick={toggle} slot={slot} badgeNew="" />;
 }
 
 /** User dropdown, built on Dropdown; `menu` is the Dropdown menu prop: { items, onClick }. */
-function UserMenu({ user, menu, slot }: { user: HeaderUser; menu?: DropdownMenu; slot: Slot<AppHeaderPart> }) {
+function UserMenu({ user, menu, slot, locale }: { user: HeaderUser; menu?: DropdownMenu; slot: Slot<AppHeaderPart>; locale: AppHeaderTexts }) {
   const { ChevronDown } = useIcons(ICONS);
   const [open, setOpen] = useState(false);
+  const hasMenu = !!menu?.items?.length;
+  // the name sits next to the avatar (or in the button's name), so the avatar itself is not read
   const avatar = (className: string) => (
-    <Avatar src={user.src} className={className}>
+    <Avatar src={user.src} alt="" aria-hidden="true" className={className}>
       {initialsOf(user.name)}
     </Avatar>
   );
@@ -151,7 +174,7 @@ function UserMenu({ user, menu, slot }: { user: HeaderUser; menu?: DropdownMenu;
     <Dropdown
       trigger={['click']}
       placement="bottomRight"
-      menu={menu?.items?.length ? menu : undefined}
+      menu={hasMenu ? menu : undefined}
       onOpenChange={setOpen}
       popupRender={(menuNode) => (
         <div className="w-64 overflow-hidden rounded-md border border-line bg-surface text-ink shadow-lg dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark">
@@ -171,11 +194,15 @@ function UserMenu({ user, menu, slot }: { user: HeaderUser; menu?: DropdownMenu;
     >
       <button
         type="button"
+        // below md only the avatar shows; the name keeps the button named there too
+        aria-label={locale.userMenu(user.name)}
+        aria-haspopup={hasMenu ? 'menu' : 'dialog'}
+        aria-expanded={open}
         {...slot('user', 'inline-flex h-10 cursor-pointer items-center gap-2 rounded-md px-2 text-ink/75 transition-colors hover:bg-black/5 hover:text-ink dark:text-ink-dark/75 dark:hover:bg-white/10 dark:hover:text-ink-dark')}
       >
         {avatar('size-8 text-xs')}
         <span className="hidden max-w-40 truncate md:inline">{user.name}</span>
-        <ChevronDown className={cx('size-4 shrink-0 transition-transform', open && 'rotate-180')} />
+        <ChevronDown aria-hidden="true" className={cx('size-4 shrink-0 transition-transform', open && 'rotate-180')} />
       </button>
     </Dropdown>
   );
@@ -185,7 +212,7 @@ function UserMenu({ user, menu, slot }: { user: HeaderUser; menu?: DropdownMenu;
 /**
  * Page header (top navbar). Must be used inside AdminLayout.
  *
- * @param {{key, label, href?, onClick?}[]} menuItems   links on the left (hidden on small screens)
+ * @param {{key, label, href?, onClick?}[]} menuItems   links on the left (below md: a "more links" menu)
  * @param {string[]} selectedKeys             highlighted menuItems
  * @param {{key?, icon, title, href?, onClick?, badge?}[]} actions  icon buttons on the right; badge = Badge props
  * @param {{name: string, src?: string, description?: React.ReactNode}} user  shows the user menu
@@ -196,7 +223,7 @@ function UserMenu({ user, menu, slot }: { user: HeaderUser; menu?: DropdownMenu;
  *                                            pass the new theme on to AdminLayout's `theme` (and save it)
  * @param {boolean} themeTransition          animate that button: the new look spreads in a circle from it
  * @param {(item, info: { active }) => React.ReactNode} menuItemRender   content of a menuItems link
- * @param {object} classNames / styles   class / style per part: root, toggle, menu, menu-item, actions, action, user
+ * @param {object} classNames / styles   class / style per part: root, toggle, menu, menu-item, more, actions, action, user
  *                                       (parts carry data-slot="app-header-<part>")
  * Defaults can come from <ConfigProvider components={{ AppHeader: {...} }}>.
  * @param children  free content on the right, before the actions (e.g. a search box)
@@ -224,22 +251,43 @@ export default function AppHeader(props: AppHeaderProps) {
   ...rest
   } = useComponentProps('AppHeader', props);
   const slot = slots('app-header', { className, style, classNames, styles });
-  const { Menu, Moon, Sun } = useIcons(ICONS);
+  const { EllipsisVertical, Menu, Moon, Sun } = useIcons(ICONS);
   const locale = useComponentLocale('AppHeader', DEFAULT_LOCALE, localeProp);
   const dark = theme === 'dark';
-  const themeLabel = dark ? 'Switch to light mode' : 'Switch to dark mode';
-  const { toggle } = useAdminLayout();
+  const themeLabel = dark ? locale.switchToLight : locale.switchToDark;
+  const { toggle, isMobile, mobileOpen, collapsed, siderId } = useAdminLayout();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const label = (m: HeaderMenuItem) => (menuItemRender ? menuItemRender(m, { active: selectedKeys.includes(m.key) }) : m.label);
+  // below md the links move into a menu; a pick runs the link's onClick, then follows href unless prevented
+  const moreMenu: DropdownMenu = {
+    items: menuItems.map((m) => ({ key: m.key, label: label(m) })),
+    selectable: true,
+    selectedKeys,
+    onClick: ({ key, domEvent }) => {
+      const m = menuItems.find((x) => x.key === key);
+      if (!m) return;
+      m.onClick?.(domEvent as unknown as MouseEvent<HTMLAnchorElement>);
+      if (m.href && !domEvent.defaultPrevented && typeof window !== 'undefined') window.location.assign(m.href);
+    },
+  };
 
   const box = 'sticky top-0 z-20 shrink-0 border-b border-line bg-surface dark:border-line-dark dark:bg-surface-dark';
   // the main row keeps its 57px (border included), level with the sidebar brand
   const row = 'flex items-center gap-1 px-2';
   const main = (
     <>
-      <button type="button" {...slot('toggle', iconButton)} onClick={toggle} aria-label={locale.toggleSidebar}>
-        <Menu className="!size-5" />
+      <button type="button" {...slot('toggle', iconButton)} onClick={toggle} aria-label={locale.toggleSidebar} aria-expanded={isMobile ? mobileOpen : !collapsed} aria-controls={siderId || undefined}>
+        <Menu aria-hidden="true" className="!size-5" />
       </button>
       {menuItems.length > 0 && (
-        <nav {...slot('menu', 'hidden items-center md:flex')}>
+        <Dropdown trigger={['click']} placement="bottomLeft" menu={moreMenu} onOpenChange={setMoreOpen} className="md:hidden">
+          <button type="button" title={locale.moreLinks} aria-label={locale.moreLinks} aria-haspopup="menu" aria-expanded={moreOpen} {...slot('more', iconButton)}>
+            <EllipsisVertical aria-hidden="true" />
+          </button>
+        </Dropdown>
+      )}
+      {menuItems.length > 0 && (
+        <nav aria-label={locale.nav} {...slot('menu', 'hidden items-center md:flex')}>
           {menuItems.map((m) => {
             const selected = selectedKeys.includes(m.key);
             return (
@@ -262,7 +310,7 @@ export default function AppHeader(props: AppHeaderProps) {
                   )
                 )}
               >
-                {menuItemRender ? menuItemRender(m, { active: selected }) : m.label}
+                {label(m)}
               </a>
             );
           })}
@@ -270,9 +318,10 @@ export default function AppHeader(props: AppHeaderProps) {
       )}
 
       <div {...slot('actions', 'ml-auto flex min-w-0 items-center gap-1')}>
-        {children}
+        {/* free content may shrink on narrow screens so the buttons stay in view */}
+        {children !== undefined && children !== null && children !== false && <div className="flex min-w-0 shrink items-center gap-1">{children}</div>}
         {actions.map(({ key, ...a }, i) => (
-          <HeaderActionButton key={key ?? a.title ?? i} {...a} slot={slot} />
+          <HeaderActionButton key={key ?? a.title ?? i} {...a} slot={slot} badgeNew={locale.badgeNew} />
         ))}
         {onThemeChange && (
           <button type="button" title={themeLabel} aria-label={themeLabel} onClick={(e) => {
@@ -282,11 +331,11 @@ export default function AppHeader(props: AppHeaderProps) {
             }}
             {...slot('action', iconButton)}
           >
-            {dark ? <Sun /> : <Moon />}
+            {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
           </button>
         )}
-        {showFullscreen && <FullscreenButton slot={slot} />}
-        {user && <UserMenu user={user} menu={userMenu} slot={slot} />}
+        {showFullscreen && <FullscreenButton slot={slot} locale={locale} />}
+        {user && <UserMenu user={user} menu={userMenu} slot={slot} locale={locale} />}
       </div>
     </>
   );

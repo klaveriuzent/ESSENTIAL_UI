@@ -30,7 +30,7 @@ const only = process.argv.slice(2).map((f) => (f.endsWith('.ts') ? f : `${f}.ts`
 
 const TS = { boolean: 'boolean', string: 'string', number: 'number', json: 'unknown' };
 // props that are also HTMLElement members keep the DOM's type (an element prop cannot narrow it)
-const DOM_MEMBERS = { title: 'string', lang: 'string', dir: 'string', id: 'string', slot: 'string', hidden: 'boolean', translate: 'boolean', accessKey: 'string', inputMode: 'string', nonce: 'string' };
+const DOM_MEMBERS = { title: 'string', lang: 'string', dir: 'string', id: 'string', slot: 'string', hidden: 'boolean', translate: 'boolean', accessKey: 'string', inputMode: 'string', nonce: 'string', role: 'string | null' };
 // HTMLElement methods and read-only members: a prop with one of these names would replace them at
 // runtime (element.scroll() would stop working) and cannot be typed, so it needs another property name
 // (keep the attribute: { attribute: 'scroll' }).

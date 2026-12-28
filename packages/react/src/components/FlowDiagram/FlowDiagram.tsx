@@ -4,16 +4,20 @@ import {
   Check,
   CircleAlert,
   CircleCheck,
+  CircleHelp,
   ClipboardPaste,
   Clock,
   Copy,
+  Ellipsis,
   Group,
+  Link,
   Loader2,
   Maximize,
   Minus,
   Pencil,
   Plus,
   Redo2,
+  Route,
   Scissors,
   SquareDashed,
   StickyNote,
@@ -299,7 +303,7 @@ export interface FlowDiagramProps
   onNodeClick?: { handle(node: FlowDiagramNode): void }['handle'];
   /** The highlighted step */
   selectedKey?: string;
-  /** Zoom and fit buttons in the corner. @default true */
+  /** Zoom, fit and Shortcuts help buttons in the corner. @default true */
   controls?: boolean;
   /** Diagram name for screen readers (the steps are also read as a list). @default 'Steps' */
   'aria-label'?: string;
@@ -307,6 +311,12 @@ export interface FlowDiagramProps
   locale?: ComponentLocaleProp<'FlowDiagram'>;
   /** Own caption under a step (in place of its title and description), e.g. the approver and a deadline */
   nodeRender?: { render(node: FlowDiagramNode, info: FlowDiagramNodeRenderInfo): ReactNode }['render'];
+  /** The steps are still loading: a spinner with a message covers the canvas. @default false */
+  loading?: boolean;
+  /** Shown when there are no steps (with an Add step button in the editor); false hides it. @default 'No steps yet' */
+  empty?: ReactNode;
+  /** The steps could not be loaded: this message (e.g. with a retry button) covers the canvas, read out as an alert */
+  error?: ReactNode;
 }
 
 /** Zoom and offset of the view. */
@@ -368,7 +378,7 @@ type Tone = 'idle' | 'done' | 'running' | 'error' | 'selected';
 type StatusIcons = Record<'Check' | 'Clock' | 'Loader2' | 'X', IconComponent>;
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { Check, CircleAlert, CircleCheck, ClipboardPaste, Clock, Copy, Group, Loader2, Maximize, Minus, Pencil, Plus, Redo2, Scissors, SquareDashed, StickyNote, Trash2, Undo2, Ungroup, Unlink, WandSparkles, X };
+const ICONS = { Check, CircleAlert, CircleCheck, CircleHelp, ClipboardPaste, Clock, Copy, Ellipsis, Group, Link, Loader2, Maximize, Minus, Pencil, Plus, Redo2, Route, Scissors, SquareDashed, StickyNote, Trash2, Undo2, Ungroup, Unlink, WandSparkles, X };
 
 const THEME = ['primary', 'secondary', 'success', 'danger', 'warning', 'info'];
 const colorVar = (c: string): string => (THEME.includes(c) ? `var(--color-${c})` : c);
@@ -381,6 +391,9 @@ const BOX_H = 96;
 const CARD_X = (BOX_W - CARD) / 2;
 const COL_GAP = 180;
 const MIN_ZOOM = 0.3;
+const NARROW = 640; // below this width a fit stops at FIT_MIN_ZOOM and the rest is reached by panning
+const FIT_MIN_ZOOM = 0.6;
+const NUDGE = 10; // Shift+arrow moves the selected steps this far (diagram units)
 const MAX_ZOOM = 2;
 const HISTORY = 50;
 const LONG_PRESS = 500; // ms a finger rests on a step before its menu opens
@@ -391,11 +404,12 @@ const NOTE_H = 120;
 const shared: { clip: (FlowClipboard & { pastes: number }) | null } = { clip: null };
 
 // icon: drawn with the diagram's icon set (I)
-const STATUS: Record<FlowNodeStatus, { badge: string; icon: (I: StatusIcons) => ReactNode; label: string }> = {
-  done: { badge: 'bg-success text-white', icon: (I) => <I.Check strokeWidth={3} />, label: 'done' },
-  running: { badge: 'bg-primary text-white', icon: (I) => <I.Loader2 className="animate-spin" strokeWidth={3} />, label: 'running' },
-  error: { badge: 'bg-danger text-white', icon: (I) => <I.X strokeWidth={3} />, label: 'failed' },
-  waiting: { badge: 'bg-gray-400 text-white dark:bg-gray-500', icon: (I) => <I.Clock strokeWidth={3} />, label: 'waiting' },
+// the spoken name of a status comes from locale.status
+const STATUS: Record<FlowNodeStatus, { badge: string; icon: (I: StatusIcons) => ReactNode }> = {
+  done: { badge: 'bg-success text-white', icon: (I) => <I.Check strokeWidth={3} /> },
+  running: { badge: 'bg-primary text-white', icon: (I) => <I.Loader2 className="animate-spin" strokeWidth={3} /> },
+  error: { badge: 'bg-danger text-white', icon: (I) => <I.X strokeWidth={3} /> },
+  waiting: { badge: 'bg-gray-400 text-white dark:bg-gray-500', icon: (I) => <I.Clock strokeWidth={3} /> },
 };
 
 const DEFAULT_LOCALE: ComponentLocale<'FlowDiagram'> = {
@@ -441,6 +455,26 @@ const DEFAULT_LOCALE: ComponentLocale<'FlowDiagram'> = {
   copyItems: (n) => `Copy ${n} items`,
   duplicateItems: (n) => `Duplicate ${n} items`,
   deleteItems: (n) => `Delete ${n} items`,
+  status: { done: 'Done', running: 'Running', error: 'Failed', waiting: 'Waiting' },
+  leadsTo: (targets) => `leads to: ${targets}`,
+  connectTo: 'Connect to',
+  outgoing: 'Outgoing links',
+  select: 'Select',
+  noTargets: 'No other steps',
+  loading: 'Loading the diagram...',
+  empty: 'No steps yet',
+  shortcuts: 'Shortcuts',
+  moreActions: 'More actions',
+  hint: 'Arrow keys move the view, plus and minus zoom, 0 fits. Shift+F10 opens the menu of a step.',
+  keys: {
+    pan: 'Arrow keys: move the view',
+    zoom: '+ / - / 0: zoom in, zoom out, fit',
+    move: 'Shift + arrow keys: move the selected step',
+    menu: 'Shift+F10 or the Menu key: menu of a step (connect, links, delete)',
+    undo: 'Ctrl+Z / Ctrl+Y: undo / redo',
+    remove: 'Delete: delete the selection',
+    copy: 'Ctrl+C / X / V / D: copy, cut, paste, duplicate; Ctrl+A: select all',
+  },
   colors: { primary: 'Blue', info: 'Cyan', success: 'Green', warning: 'Yellow', danger: 'Red', secondary: 'Gray' },
 };
 
@@ -551,6 +585,9 @@ export default function FlowDiagram(props: FlowDiagramProps) {
   controls = true,
   locale: localeProp,
   nodeRender,
+  loading = false,
+  empty,
+  error,
   'aria-label': ariaLabel,
   className,
   style,
@@ -559,7 +596,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
   ...rest // id, data-* reach the root element
   } = useComponentProps('FlowDiagram', props);
   const slot = slots('flow-diagram', { className, style, classNames, styles });
-  const { Check, CircleAlert, CircleCheck, ClipboardPaste, Clock, Copy, Group, Loader2, Maximize, Minus, Pencil, Plus, Redo2, Scissors, SquareDashed, StickyNote, Trash2, Undo2, Ungroup, Unlink, WandSparkles, X } = useIcons(ICONS);
+  const { Check, CircleAlert, CircleCheck, CircleHelp, ClipboardPaste, Clock, Copy, Ellipsis, Group, Link, Loader2, Maximize, Minus, Pencil, Plus, Redo2, Route, Scissors, SquareDashed, StickyNote, Trash2, Undo2, Ungroup, Unlink, WandSparkles, X } = useIcons(ICONS);
   const locale = useComponentLocale('FlowDiagram', DEFAULT_LOCALE, localeProp);
   const templates: FlowNodeTemplate[] = nodeTemplates?.length ? nodeTemplates : [{ title: locale.newStep }];
   const viewRef = useRef<HTMLDivElement>(null);
@@ -700,6 +737,10 @@ export default function FlowDiagram(props: FlowDiagramProps) {
   const updateNode = (key: string, fields: Partial<FlowDiagramNode>) => {
     const { key: _key, ...rest } = fields;
     commit({ nodes: nodes.map((n) => (n.key === key ? { ...n, ...rest } : n)), edges }, { type: 'update', key, fields: rest }, { merge: `update:${key}` });
+  };
+  const editEdgeLabel = (index: number) => {
+    setSel({ type: 'edge', index });
+    setEditingEdge(index);
   };
   const deleteEdge = (index: number) => {
     commit({ nodes, edges: removeEdge(edges, index) }, { type: 'delete', edge: edges[index] });
@@ -853,7 +894,13 @@ export default function FlowDiagram(props: FlowDiagramProps) {
       all.set(`note-${n.key}-b`, { x: b.x + b.w - BOX_W, y: b.y + b.h - BOX_H });
     });
     const extra = hasLoop ? 72 + 22 * Math.max(0, loopCount - 1) : 0;
-    setView(fitView(boundsOf(all, BOX_W, BOX_H, extra), size.w, size.h, { minZoom: MIN_ZOOM, padding: editable ? 48 : 32 }));
+    const bounds = boundsOf(all, BOX_W, BOX_H, extra);
+    const padding = editable ? 48 : 32;
+    const fitted = fitView(bounds, size.w, size.h, { minZoom: size.w < NARROW ? FIT_MIN_ZOOM : MIN_ZOOM, padding });
+    // too big to fit at a readable size: start at the top-left corner instead of the middle
+    if (bounds.width * fitted.zoom > size.w - padding * 2) fitted.x = padding - bounds.x * fitted.zoom;
+    if (bounds.height * fitted.zoom > size.h - padding * 2) fitted.y = padding - bounds.y * fitted.zoom;
+    setView(fitted);
   }, [size.w, size.h, nodes, edges, groups, notes, moved]); // eslint-disable-line react-hooks/exhaustive-deps -- positions follow these
   useEffect(() => {
     if (!view && size.w) fit();
@@ -968,11 +1015,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
     if (d.type === 'link') {
       const to = linking?.over;
       setLinking(null);
-      if (to === undefined) return;
-      const edge: FlowDiagramEdge = { from: d.from, to, ...(d.port != null ? { fromPort: d.port } : {}) };
-      if (canConnect && canConnect(edge, data) === false) return;
-      const next = connect(edges, edge);
-      if (next) commit({ nodes, edges: next }, { type: 'connect', edge });
+      if (to !== undefined) connectTo(d.from, d.port, to);
       return;
     }
     if (d.type === 'node' && d.moved) {
@@ -1014,6 +1057,29 @@ export default function FlowDiagram(props: FlowDiagramProps) {
       last.forEach((pos, k) => onNodeMove?.(k, pos));
     }
     if (d.type === 'pan' && !d.moved) setSel(null);
+  };
+  /** A new link from (from, port) to step `to`, by drag or from the step's menu; canConnect may refuse it. */
+  const linkOf = (from: string, port: string | null, to: string): FlowDiagramEdge => ({ from, to, ...(port != null ? { fromPort: port } : {}) });
+  const connectTo = (from: string, port: string | null, to: string) => {
+    const edge = linkOf(from, port, to);
+    if (canConnect && canConnect(edge, data) === false) return;
+    const next = connect(edges, edge);
+    if (next) commit({ nodes, edges: next }, { type: 'connect', edge });
+  };
+  /** Shift+arrow: the selected steps and notes move by (dx, dy); a drag without the pointer. */
+  const nudge = (dx: number, dy: number) => {
+    const ks = selectedKeys.filter((k) => positions.has(k));
+    const ns = selectedNotes.filter((k) => notes.some((n) => n.key === k));
+    if (!ks.length && !ns.length) return false;
+    const last = new Map(ks.map((k) => [k, { x: positions.get(k)!.x + dx, y: positions.get(k)!.y + dy }]));
+    if (editable) {
+      const nodesNext = nodes.map((n) => (last.has(n.key) ? { ...n, ...last.get(n.key) } : n));
+      const notesNext = notes.map((n) => (ns.includes(n.key) ? { ...n, x: (n.x ?? 0) + dx, y: (n.y ?? 0) + dy } : n));
+      const action: FlowDiagramAction = ks.length === 1 && !ns.length ? { type: 'move', key: ks[0], ...last.get(ks[0])! } : { type: 'move', group: null, keys: ks, notes: ns };
+      commit({ nodes: nodesNext, edges, notes: notesNext }, action, { merge: `nudge:${[...ks, ...ns].join(',')}` });
+    } else if (ks.length) setMoved((m) => ({ ...m, ...Object.fromEntries(last) }));
+    last.forEach((pos, k) => onNodeMove?.(k, pos));
+    return true;
   };
   /** The selection `cur` with item `key` (a 'node' or a 'note') added or taken out. */
   const toggled = (cur: FlowSelection, key: string, kind: 'node' | 'note'): FlowSelection => {
@@ -1087,10 +1153,16 @@ export default function FlowDiagram(props: FlowDiagramProps) {
       return;
     }
     if (e.key === 'Escape') {
+      setHelpOpen(false);
       setSel(null);
       setBox(null);
       setLinking(null);
       drag.current = null;
+      return;
+    }
+    const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Partial<Record<string, [number, number]>>)[e.key];
+    if (arrow && e.shiftKey && draggable && nudge(arrow[0] * NUDGE, arrow[1] * NUDGE)) {
+      e.preventDefault();
       return;
     }
     const step = 40;
@@ -1113,23 +1185,34 @@ export default function FlowDiagram(props: FlowDiagramProps) {
     return 'idle';
   };
   const STROKE: Record<Tone, string> = {
-    idle: 'stroke-ink/25 dark:stroke-ink-dark/30',
+    idle: 'stroke-ink/55 dark:stroke-ink-dark/55',
     done: 'stroke-success dark:stroke-success-light',
     running: 'stroke-primary dark:stroke-primary-light flow-edge-running',
     error: 'stroke-danger dark:stroke-danger-light',
     selected: 'stroke-primary dark:stroke-primary-light',
   };
   const ARROW: Record<Tone, string> = {
-    idle: 'fill-ink/25 dark:fill-ink-dark/30',
+    idle: 'fill-ink/55 dark:fill-ink-dark/55',
     done: 'fill-success dark:fill-success-light',
     running: 'fill-primary dark:fill-primary-light',
     error: 'fill-danger dark:fill-danger-light',
     selected: 'fill-primary dark:fill-primary-light',
   };
   const markerId = `flow${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const hintId = `${markerId}-hint`;
+  const helpId = `${markerId}-keys`;
+  const [helpOpen, setHelpOpen] = useState(false);
   const linkedOut = new Set(edges.map((e) => `${e.from}\u0000${e.fromPort ?? ''}`));
 
-  const describe = (n: FlowDiagramNode) => [n.title, n.status && STATUS[n.status]?.label].filter(Boolean).join(', ');
+  const describe = (n: FlowDiagramNode) => [n.title, n.status && STATUS[n.status] && locale.status?.[n.status]].filter(Boolean).join(', ');
+  const titleOf = (k: string) => byKey.get(k)?.title || k;
+  /** How a link is read out: "A → B, label". */
+  const edgeName = (e: FlowDiagramEdge) => `${titleOf(e.from)} → ${titleOf(e.to)}${e.fromPort ? ` (${e.fromPort})` : ''}${e.label ? `, ${e.label}` : ''}`;
+  /** "leads to: B (label), C" for the step's screen reader label. */
+  const leadsTo = (n: FlowDiagramNode) => {
+    const to = edges.filter((e) => e.from === n.key && byKey.has(e.to)).map((e) => `${titleOf(e.to)}${e.label ? ` (${e.label})` : ''}`);
+    return to.length ? locale.leadsTo(to.join(', ')) : '';
+  };
   const h = history.current;
 
   // ---- context menus: right-click, long press (touch), Shift+F10 / the Menu key ----
@@ -1142,6 +1225,46 @@ export default function FlowDiagram(props: FlowDiagramProps) {
     const add = (t: FlowNodeTemplate) => () => addStep(t, n.key, port);
     const current = groups.find((g) => g.nodes.includes(n.key));
     const others = groups.filter((g) => g !== current);
+    // linking without dragging: Connect to > (output >) step
+    const targets = (o: string | null, i: number): DropdownMenuEntry[] => {
+      const list = nodes.filter((t) => t.key !== n.key);
+      if (!list.length) return [{ key: `flow:connect:${i}:none`, label: locale.noTargets, disabled: true }];
+      return list.map((t) => {
+        const edge = linkOf(n.key, o, t.key);
+        const exists = !connect(edges, edge);
+        return {
+          key: `flow:connect:${i}:${t.key}`,
+          label: t.title || t.key,
+          icon: exists ? <Check /> : undefined,
+          disabled: exists || (!!canConnect && canConnect(edge, data) === false),
+          onClick: () => connectTo(n.key, o, t.key),
+        };
+      });
+    };
+    const connectItem: DropdownMenuEntry = {
+      key: 'flow:connect',
+      label: locale.connectTo,
+      icon: <Link />,
+      children: outs.length > 1 ? outs.map((o, i) => ({ key: `flow:connect:${i}`, label: o ?? '', children: targets(o, i) })) : targets(outs[0], 0),
+    };
+    // the links that leave this step: select, edit the label, delete
+    const out = edges.map((e, i) => [e, i] as const).filter(([e]) => e.from === n.key && byKey.has(e.to));
+    const linksItem: DropdownMenuEntry | null = out.length
+      ? {
+          key: 'flow:links',
+          label: locale.outgoing,
+          icon: <Route />,
+          children: out.map(([e, i]) => ({
+            key: `flow:link:${i}`,
+            label: `→ ${titleOf(e.to)}${e.fromPort ? ` (${e.fromPort})` : ''}${e.label ? `: ${e.label}` : ''}`,
+            children: [
+              { key: `flow:link:${i}:select`, label: locale.select, icon: <SquareDashed />, onClick: () => setSel({ type: 'edge', index: i }) },
+              { key: `flow:link:${i}:label`, label: locale.editLabel, icon: <Pencil />, onClick: () => editEdgeLabel(i) },
+              { key: `flow:link:${i}:delete`, label: locale.remove, icon: <Trash2 />, danger: true, onClick: () => deleteEdge(i) },
+            ],
+          })),
+        }
+      : null;
     return ([
       templates.length > 1
         ? { key: 'flow:add', label: locale.addAfter, icon: <Plus />, children: templates.map((t, i) => ({ key: `flow:add:${i}`, label: t.title, icon: t.icon, onClick: add(t) })) }
@@ -1149,6 +1272,9 @@ export default function FlowDiagram(props: FlowDiagramProps) {
       { key: 'flow:duplicate', label: locale.duplicate, icon: <Copy />, extra: 'Ctrl+D', onClick: () => duplicateStep(n.key) },
       { key: 'flow:copy', label: locale.copy, icon: <ClipboardPaste />, extra: 'Ctrl+C', onClick: () => copySteps([n.key]) },
       { key: 'flow:cut', label: locale.cut, icon: <Scissors />, extra: 'Ctrl+X', onClick: () => cutSteps([n.key]) },
+      { type: 'divider' },
+      connectItem,
+      linksItem,
       { key: 'flow:disconnect', label: locale.disconnect, icon: <Unlink />, disabled: !edges.some((e) => e.from === n.key || e.to === n.key), onClick: () => disconnectStep(n.key) },
       { type: 'divider' },
       {
@@ -1164,7 +1290,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
       current && { key: 'flow:group-remove', label: locale.removeFromGroup, icon: <Ungroup />, onClick: () => moveToGroup([n.key], null) },
       { type: 'divider' },
       { key: 'flow:delete', label: locale.remove, icon: <Trash2 />, danger: true, extra: 'Del', onClick: () => deleteStep(n.key) },
-    ] satisfies DropdownMenuEntry[]).filter(Boolean);
+    ] satisfies (DropdownMenuEntry | null | undefined)[]).filter(present);
   };
   /** The menu of a step in Dropdown's shape, or null. */
   /** A caller's menu (nodeMenu / edgeMenu) around the editor's items, in Dropdown's shape, or null. */
@@ -1236,7 +1362,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
     if (!edge || !hasEdgeMenus) return null;
     const defaults: DropdownMenuEntry[] = editable
       ? [
-          { key: 'flow:label', label: locale.editLabel, icon: <Pencil />, onClick: () => setEditingEdge(index) },
+          { key: 'flow:label', label: locale.editLabel, icon: <Pencil />, onClick: () => editEdgeLabel(index) },
           { type: 'divider' },
           { key: 'flow:delete', label: locale.remove, icon: <Trash2 />, danger: true, extra: 'Del', onClick: () => deleteEdge(index) },
         ]
@@ -1409,8 +1535,9 @@ export default function FlowDiagram(props: FlowDiagramProps) {
   const groupBase = slot.cls('group', 'absolute rounded-xl border');
   const groupStyle = styles?.group;
   const edgeProps = slot('edge');
-  const labelBase = slot.cls('label', 'fill-ink/60 text-[11px] dark:fill-ink-dark/60');
-  const labelStyle = slot.sty('label');
+  const labelBase = slot.cls('label', 'fill-ink/75 stroke-page text-[11px] [paint-order:stroke] dark:fill-ink-dark/75 dark:stroke-page-dark');
+  // a halo in the canvas color behind the text; zoomed out the text keeps at least 9px on screen
+  const labelStyle = { strokeWidth: 3, strokeLinejoin: 'round' as const, ...(v.zoom < 1 ? { fontSize: Math.max(11, 9 / v.zoom) } : {}), ...slot.sty('label') };
   const countBase = slot.cls(
     'count',
     'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border bg-surface px-1.5 text-[10px] leading-4 font-medium whitespace-nowrap tabular-nums shadow-sm dark:bg-surface-dark'
@@ -1431,6 +1558,8 @@ export default function FlowDiagram(props: FlowDiagramProps) {
       ref={viewRef}
       role="group"
       aria-label={ariaLabel ?? locale.steps}
+      aria-describedby={cx(hintId, rest['aria-describedby']) || undefined}
+      aria-busy={loading || undefined}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
@@ -1444,7 +1573,8 @@ export default function FlowDiagram(props: FlowDiagramProps) {
       {...slot(
         'root',
         cx(
-          'relative touch-none overflow-hidden rounded-lg border border-line bg-page outline-none select-none focus-visible:ring-2 focus-visible:ring-primary/30 dark:border-line-dark dark:bg-page-dark',
+          // a finger on the background pans sideways and still scrolls the page; steps and notes take every touch
+          'relative touch-pan-y overflow-hidden rounded-lg border border-line bg-page outline-none select-none focus-visible:ring-2 focus-visible:ring-primary/30 dark:border-line-dark dark:bg-page-dark',
           linking ? 'cursor-crosshair' : drag.current?.type === 'pan' ? 'cursor-grabbing' : 'cursor-grab'
         ),
         {
@@ -1524,7 +1654,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
                     }
                   }}
                   className={cx(
-                    'rounded-t-xl px-3 pt-2 pb-1 outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                    'touch-none rounded-t-xl px-3 pt-2 pb-1 outline-none focus-visible:ring-2 focus-visible:ring-primary',
                     draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
                   )}
                 >
@@ -1666,7 +1796,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
             autoFocus
             defaultValue={edges[editingEdge]?.label ?? ''}
             placeholder={locale.label}
-            aria-label={locale.editLabel}
+            aria-label={edges[editingEdge] ? `${locale.editLabel}: ${edgeName(edges[editingEdge])}` : locale.editLabel}
             className={cx(groupInput, 'absolute text-center text-xs shadow-sm')}
             style={{ left: labelAt[editingEdge].x - 70, top: labelAt[editingEdge].y - 16, width: 140 }}
             onPointerDown={(e) => e.stopPropagation()}
@@ -1702,7 +1832,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
                 data-flow-node={n.key}
                 role={interactive ? 'button' : 'img'}
                 tabIndex={interactive ? 0 : undefined}
-                aria-label={[order && `${order}.`, describe(n), ...(issuesOf.get(n.key) ?? [])].filter(Boolean).join(' ')}
+                aria-label={[order && `${order}.`, describe(n), leadsTo(n), ...(issuesOf.get(n.key) ?? [])].filter(Boolean).join(' ')}
                 aria-pressed={interactive ? selected : undefined}
                 aria-haspopup={hasMenus ? 'menu' : undefined}
                 onPointerDown={(e) => {
@@ -1724,6 +1854,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
                 data-slot="flow-diagram-card"
                 className={cx(
                   cardBase,
+                  'touch-none',
                   target
                     ? 'border-primary ring-4 ring-primary/25'
                     : selected
@@ -1785,6 +1916,25 @@ export default function FlowDiagram(props: FlowDiagramProps) {
                   </span>
                 ))}
               </div>
+              {/* the menu of the selected step, for those who do not know right-click / Shift+F10 */}
+              {hasMenus && sel?.type === 'node' && sel.key === n.key && (
+                <button
+                  type="button"
+                  aria-label={`${locale.moreActions}: ${n.title ?? n.key}`}
+                  title={locale.moreActions}
+                  aria-haspopup="menu"
+                  className="absolute flex size-6 cursor-pointer items-center justify-center rounded-md border border-line bg-surface text-ink/65 shadow-sm hover:border-primary hover:text-primary dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark/65 [&_svg]:size-3.5"
+                  style={{ left: CARD_X - 32, top: CARD / 2 - 12 }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    onNodeContextMenu?.(n, null);
+                    if (menuOf(n)) openMenu({ kind: 'node', key: n.key }, r.left, r.bottom + 4, true);
+                  }}
+                >
+                  <Ellipsis />
+                </button>
+              )}
               {/* + after every output that has no link yet */}
               {editable &&
                 outs.map((name, i) =>
@@ -1997,8 +2147,94 @@ export default function FlowDiagram(props: FlowDiagramProps) {
               {icon}
             </button>
           ))}
+          <button
+            type="button"
+            title={locale.shortcuts}
+            aria-label={locale.shortcuts}
+            aria-expanded={helpOpen}
+            aria-controls={helpOpen ? helpId : undefined}
+            onClick={() => setHelpOpen((o) => !o)}
+            className={toolButton}
+          >
+            <CircleHelp />
+          </button>
         </div>
       )}
+      {controls && helpOpen && (
+        // the keys of the diagram; Esc or the ? button closes it
+        <div
+          id={helpId}
+          role="region"
+          aria-label={locale.shortcuts}
+          className="absolute right-14 bottom-3 z-[3] max-h-[calc(100%-24px)] w-72 max-w-[calc(100%-68px)] touch-auto overflow-y-auto rounded-md border border-line bg-surface p-3 text-xs shadow-lg select-text dark:border-line-dark dark:bg-surface-dark"
+          style={panelOpen ? { right: inspectorWidth + 56 } : undefined}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="mb-1.5 text-sm font-semibold">{locale.shortcuts}</div>
+          <ul className="space-y-1 text-ink/75 dark:text-ink-dark/75">
+            {[
+              locale.keys?.pan,
+              locale.keys?.zoom,
+              draggable && (editable || selectable) && locale.keys?.move,
+              (hasMenus || hasEdgeMenus) && locale.keys?.menu,
+              editable && locale.keys?.undo,
+              editable && locale.keys?.remove,
+              editable && locale.keys?.copy,
+            ]
+              .filter(present)
+              .map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+          </ul>
+        </div>
+      )}
+
+      {!loading && !error && empty !== false && !nodes.length && !notes.length && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm text-ink/65 dark:text-ink-dark/65">
+          <div>{empty ?? locale.empty}</div>
+          {editable && (
+            <div className="pointer-events-auto" onPointerDown={(e) => e.stopPropagation()}>
+              <Dropdown menu={templateMenu()} trigger={['click']} placement="bottom">
+                <button
+                  type="button"
+                  className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3 font-medium text-ink shadow-sm hover:border-primary hover:text-primary dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark [&_svg]:size-4"
+                >
+                  <Plus />
+                  {locale.addStep}
+                </button>
+              </Dropdown>
+            </div>
+          )}
+        </div>
+      )}
+      {(loading || error) && (
+        <div
+          role={error && !loading ? 'alert' : 'status'}
+          className="absolute inset-0 z-[4] flex items-center justify-center gap-2 bg-page/80 p-4 text-center text-sm dark:bg-page-dark/80 [&_svg]:size-4 [&_svg]:shrink-0"
+          style={error && !loading ? { color: fgVar('danger') } : undefined}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {loading ? (
+            <>
+              <Loader2 className="animate-spin motion-reduce:animate-none" />
+              {locale.loading}
+            </>
+          ) : (
+            <>
+              <CircleAlert />
+              <div>{error}</div>
+            </>
+          )}
+        </div>
+      )}
+
+      <p id={hintId} className="sr-only">
+        {locale.hint}
+      </p>
+      {/* the selected link, read out */}
+      <div role="status" className="sr-only">
+        {sel?.type === 'edge' && edges[sel.index] ? edgeName(edges[sel.index]) : ''}
+      </div>
 
       {/* the same steps as text, for screen readers */}
       <ol className="sr-only">
@@ -2007,7 +2243,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
             {describe(n)}
             {edges
               .filter((e) => e.from === n.key && byKey.has(e.to))
-              .map((e) => ` → ${e.label ? `${e.label}: ` : ''}${byKey.get(e.to)!.title}`)
+              .map((e) => ` → ${e.label ? `${e.label}: ` : ''}${titleOf(e.to)}`)
               .join('')}
           </li>
         ))}

@@ -4,6 +4,7 @@
  */
 import { ID_NUMBERS, isBlankRow, parseCell, validateCell } from '../EditableGrid/editableGridUtils.ts';
 import type { CellProblem, GridColumn, GridRow, NumberSeparators } from '../EditableGrid/editableGridUtils.ts';
+import { readCsv } from '../xlsx/xlsx.ts';
 import type { CellValue, XlsxSheet } from '../xlsx/xlsx.ts';
 
 /** A field to import: an EditableGrid column plus its title, header synonyms and uniqueness. */
@@ -168,4 +169,131 @@ export function decodeText(bytes: AllowSharedBufferSource): string {
   } catch {
     return new TextDecoder('windows-1252').decode(bytes);
   }
+}
+
+// ---- file limits and problems ----
+
+/** Most rows read from a file (the same default as readXlsx). */
+export const IMPORT_MAX_ROWS = 100000;
+/** Largest CSV file read, in bytes (the same as the largest sheet inside an .xlsx). */
+export const IMPORT_MAX_CSV_BYTES = 50 * 1024 * 1024;
+
+/**
+ * Rows of a CSV file with the same limits as readXlsx: a file past `maxBytes` or with more than `maxRows`
+ * rows throws ("File too large ..." / "Too many rows ...") instead of freezing the tab.
+ */
+export function readCsvRows(
+  bytes: Uint8Array,
+  { maxRows = IMPORT_MAX_ROWS, maxBytes = IMPORT_MAX_CSV_BYTES }: { maxRows?: number; maxBytes?: number } = {},
+): string[][] {
+  if (bytes.byteLength > maxBytes) throw new Error(`File too large: ${bytes.byteLength} bytes is past the limit of ${maxBytes} bytes`);
+  const rows = readCsv(decodeText(bytes));
+  if (rows.length > maxRows) throw new Error(`Too many rows: row ${maxRows + 1} is past the limit of ${maxRows} rows`);
+  return rows;
+}
+
+/** Why a file could not be read, for a message with a way out. */
+export type ImportFileProblem = 'tooManyRows' | 'tooLarge' | 'locked' | 'noSheets' | 'unreadable';
+
+/**
+ * The reason behind an error of readXlsx / readCsvRows. A password-protected workbook (and an old .xls)
+ * is not a ZIP file but a compound file: its first bytes tell it apart.
+ */
+export function fileProblem(error: unknown, bytes?: Uint8Array | null): ImportFileProblem {
+  if (bytes && bytes.length >= 4 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) return 'locked';
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  if (/^Too many rows/.test(message)) return 'tooManyRows';
+  if (/^Too many (columns|cells|entries)|too large/i.test(message)) return 'tooLarge';
+  if (/^No sheets/.test(message)) return 'noSheets';
+  return 'unreadable';
+}
+
+/** Whether a file fits an `accept` list like '.xlsx,.csv' or 'text/csv' or 'text/*' (an empty list takes every file). */
+export function acceptsFile(name: string, type: string | undefined, accept: string | undefined): boolean {
+  const list = String(accept ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (!list.length) return true;
+  const n = String(name ?? '').toLowerCase();
+  const t = String(type ?? '').toLowerCase();
+  return list.some((a) => (a.startsWith('.') ? n.endsWith(a) : a.endsWith('/*') ? t.startsWith(a.slice(0, -1)) : t === a));
+}
+
+// ---- keeping fixes when going back ----
+
+/** Whether two mappings send every field to the same column. */
+export function sameMapping(a: Partial<ImportMapping>, b: Partial<ImportMapping>, fields: readonly ImportField[]): boolean {
+  return fields.every((f) => (a[f.key] ?? null) === (b[f.key] ?? null));
+}
+
+/** Whether rows differ from the rows built from the file (a cell edited, a row deleted). */
+export function rowsChanged(built: readonly ImportRow[], current: readonly ImportRow[]): boolean {
+  if (built === current) return false;
+  if (built.length !== current.length) return true;
+  return current.some((row, i) => {
+    const base = built[i];
+    if (!base || base.__row !== row.__row) return true;
+    const keys = new Set([...Object.keys(base), ...Object.keys(row)]);
+    return [...keys].some((k) => !Object.is(base[k], row[k]));
+  });
+}
+
+/**
+ * Rows built again for a new mapping that keep the fixes: fields still read from the same column take the
+ * value from the fixed rows, and rows deleted in the grid stay deleted.
+ */
+export function keepFixes(
+  fresh: readonly ImportRow[],
+  built: readonly ImportRow[],
+  fixed: readonly ImportRow[],
+  before: Partial<ImportMapping>,
+  after: Partial<ImportMapping>,
+  fields: readonly ImportField[],
+): ImportRow[] {
+  const fixedByRow = new Map(fixed.map((r) => [r.__row, r]));
+  const deleted = new Set(built.filter((r) => !fixedByRow.has(r.__row)).map((r) => r.__row));
+  const same = fields.filter((f) => (before[f.key] ?? null) === (after[f.key] ?? null)).map((f) => f.key);
+  return fresh
+    .filter((r) => !deleted.has(r.__row))
+    .map((r) => {
+      const own = fixedByRow.get(r.__row);
+      if (!own) return r;
+      const out: ImportRow = { ...r };
+      for (const k of same) out[k] = own[k];
+      return out;
+    });
+}
+
+// ---- report of skipped rows ----
+
+/**
+ * A sheet of the rows with problems: the file row number, the field values and the reasons, so the rows
+ * that were skipped can be fixed in the file and imported later.
+ */
+export function problemSheet(
+  rows: readonly ImportRow[],
+  problems: ReadonlyMap<number, readonly { key: string; problem: CellProblem }[]>,
+  fields: readonly ImportField[],
+  { rowTitle = 'Row', problemTitle = 'Problem', text, name = 'Problems' }: { rowTitle?: string; problemTitle?: string; text: (key: string, problem: CellProblem) => string; name?: string },
+): XlsxSheet {
+  const titleOf = (key: string) => {
+    const f = fields.find((x) => x.key === key);
+    return String(f?.title ?? key);
+  };
+  const body = [...problems.keys()]
+    .sort((a, b) => a - b)
+    .filter((i) => rows[i])
+    .map((i) => {
+      const row = rows[i];
+      const reasons = (problems.get(i) ?? []).filter((p) => p.key !== '__row').map((p) => `${titleOf(p.key)}: ${text(p.key, p.problem)}`);
+      return [row.__row, ...fields.map((f) => toCellValue(row[f.key] ?? null)), reasons.join('; ')];
+    });
+  return {
+    name,
+    header: true,
+    freezeHeader: true,
+    columns: [{ width: 8 }, ...fields.map((f) => ({ width: Math.max(12, String(f.title ?? f.key).length + 4) })), { width: 48 }],
+    rows: [[rowTitle, ...fields.map((f) => String(f.title ?? f.key)), problemTitle], ...body],
+  };
 }

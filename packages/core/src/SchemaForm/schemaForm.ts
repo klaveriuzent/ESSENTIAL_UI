@@ -77,6 +77,8 @@ export interface SchemaField {
   /** 'text' (default), 'number', 'currency', 'select', 'date', 'checkbox', ... */
   type?: string;
   label?: unknown;
+  /** The label as plain text, for messages and screen readers when `label` is not text (default: the label's text, else name). */
+  labelText?: string;
   /** Columns taken (1..columns); 'full' = the whole row. */
   span?: number | 'full';
   defaultValue?: unknown;
@@ -85,6 +87,8 @@ export interface SchemaField {
   /** Form.Item rules; a `pattern` string becomes a RegExp. */
   rules?: SchemaRule[];
   disabled?: boolean;
+  /** Why the field is disabled; shown under it while it is disabled (disabled / disabledWhen). */
+  disabledReason?: string;
   visibleWhen?: SchemaCondition;
   hiddenWhen?: SchemaCondition;
   disabledWhen?: SchemaCondition;
@@ -331,14 +335,25 @@ export function safeFieldProps(props: Record<string, unknown> | null | undefined
 }
 
 /**
+ * A field's label as plain text: `labelText`, else a text / number label, else the name ('' without one).
+ * A label that is an element (UI layer) never becomes "[object Object]".
+ */
+export function labelText(field: SchemaField | null | undefined): string {
+  if (!field) return '';
+  if (typeof field.labelText === 'string' && field.labelText) return field.labelText;
+  if (typeof field.label === 'string' || typeof field.label === 'number') return String(field.label);
+  return field.name === undefined || field.name === null ? '' : String(field.name);
+}
+
+/**
  * Form.Item rules of a field: its JSON rules (pattern strings become RegExp), a required rule from
  * `required` / `requiredWhen`, an email rule for type 'email', and for a single checkbox a required
- * rule that wants it checked (checkedMessage: text or (label) => text).
+ * rule that wants it checked (checkedMessage: text or (label) => text; label is the field's text, see labelText).
  */
 export function fieldRules(
   field: SchemaField,
   values: FormValues = {},
-  checkedMessage: string | ((label: unknown) => string) = (label) => `${label} must be checked`,
+  checkedMessage: string | ((label: string) => string) = (label) => `${label} must be checked`,
 ): FormRule[] {
   const rules = (Array.isArray(field.rules) ? field.rules : []).map((r): FormRule => {
     if (!isObj(r) || withoutPattern(r)) return r;
@@ -355,11 +370,21 @@ export function fieldRules(
   if (field.type === 'checkbox') {
     return rules.map((r): FormRule => {
       if (!isRuleObject(r) || !r.required || r.validator) return r;
-      const text = r.message ?? (typeof checkedMessage === 'function' ? checkedMessage(field.label ?? field.name) : checkedMessage);
-      return { ...r, validator: (_: unknown, v: unknown) => (v ? Promise.resolve() : Promise.reject(new Error(text))) };
+      const text = r.message ?? (typeof checkedMessage === 'function' ? checkedMessage(labelText(field)) : checkedMessage);
+      // the same text when the box was never touched (undefined), so it never reads "... is required"
+      return { ...r, message: text, validator: (_: unknown, v: unknown) => (v ? Promise.resolve() : Promise.reject(new Error(text))) };
     });
   }
   return rules;
+}
+
+/**
+ * Whether a field is required for these values: `required`, an active `requiredWhen`, or a required rule
+ * (a required rule only counts while `requiredWhen`, when set, holds). Same answer as fieldRules.
+ */
+export function isRequired(field: SchemaField, values: FormValues | null | undefined = {}): boolean {
+  if (!isObj(field)) return false;
+  return fieldRules(field, values ?? {}).some((r) => isObj(r) && !!(r as { required?: unknown }).required);
 }
 
 /**

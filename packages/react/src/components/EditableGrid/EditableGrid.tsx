@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Plus, Redo2, Trash2, Undo2 } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
@@ -13,18 +13,20 @@ import {
   fillDown,
   formatNumber,
   isDirty,
+  nextProblemCell,
   normalizeRange,
   optionsOf,
   parseCell,
   parseTsv,
   pasteMatrix,
+  problemCells,
   rangeToTsv,
   summarize,
   validateRows,
 } from '@klaveriuzent/essential-ui-core/EditableGrid/editableGridUtils.js';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocale, ComponentLocaleProp } from '../ConfigProvider/context.ts';
-import type { ClipboardEvent, HTMLAttributes, Key, KeyboardEvent, PointerEvent, ReactNode, TdHTMLAttributes } from 'react';
+import type { ClipboardEvent, FocusEvent, HTMLAttributes, Key, KeyboardEvent, PointerEvent, ReactNode, Ref, TdHTMLAttributes } from 'react';
 import type { CellPos, CellProblem, CellStatus, GridColumn, GridOption, GridRow, GridSummary } from '@klaveriuzent/essential-ui-core/EditableGrid/editableGridUtils.js';
 
 export type { CellProblem, CellStatus, GridOption, GridRow };
@@ -45,7 +47,17 @@ export type EditableGridPart =
   | 'summary-cell'
   | 'empty'
   | 'footer'
-  | 'status';
+  | 'status'
+  | 'notice'
+  | 'shortcuts';
+
+/** What an EditableGrid ref gives: control from outside. */
+export interface EditableGridRef {
+  /** Focus the grid on its active cell */
+  focus(): void;
+  /** Make a cell active and focus the grid on it (an open edit is saved first). column: a column key or index. Returns false when there is no such cell */
+  focusCell(rowIndex: number, column: string | number): boolean;
+}
 
 /** A column of an EditableGrid. */
 export interface EditableGridColumn<R extends GridRow = GridRow> extends GridColumn<R> {
@@ -104,22 +116,30 @@ export interface EditableGridProps<R extends GridRow = GridRow>
   createRow?: () => R;
   /** Rows to compare with for edited-cell markers (default: the first value). Rows not in here are marked as new */
   originalRows?: R[];
-  /** Scroll height of the grid body. @default 360 */
+  /** Scroll height of the grid body. @default 'min(360px, 60vh)' */
   height?: number | string;
-  /** Row number column (a delete button shows on hover). @default true */
+  /** Row number column (a delete button shows on hover, and on the active row on touch screens). @default true */
   showRowNumbers?: boolean;
   /** Add row button. @default true */
   allowAddRow?: boolean;
-  /** Delete row button. @default true */
+  /** Delete row buttons and the Ctrl+Delete shortcut. @default true */
   allowDeleteRow?: boolean;
   /** Only move and copy; follows a disabled Form. @default false */
   readOnly?: boolean;
   /** Row height. @default 'middle' */
   size?: 'middle' | 'small';
-  /** Texts: addRow, deleteRow, undo, redo, total, errors(n), noErrors, required, number, date, option, min(v), max(v), cellLabel(row, column), edited, newRow, hint. Also from ConfigProvider locale.EditableGrid */
+  /** Texts: addRow, deleteRow, undo, redo, total, errors(n), errorRows(n), noErrors, nextProblem, required, number, date, option, min(v), max(v), cellLabel(row, column), edited, newRow, hint, shortcuts, empty, noRows, rowDeleted(row), rowsDeleted(n), cleared(n), filled(n), pasted(n), pastedInvalid(n), pastedSkipped(n), undone, redone. Also from ConfigProvider locale.EditableGrid */
   locale?: ComponentLocaleProp<'EditableGrid'>;
   /** Grid name for screen readers */
   'aria-label'?: string;
+  /** Id of the element that names the grid (e.g. a heading) */
+  'aria-labelledby'?: string;
+  /** Ids of elements that describe the grid; the shortcut list is added to them */
+  'aria-describedby'?: string;
+  /** Label of a row in the row number column, in cell names, messages and the delete button, e.g. the row number in a file. @default index + 1 */
+  rowLabel?: { bivarianceHack(row: R, index: number): string | number }['bivarianceHack'];
+  /** { focus(), focusCell(rowIndex, column) } */
+  ref?: Ref<EditableGridRef>;
   /** Id of the grid element */
   id?: string;
   /** Classes for a body row, e.g. to mark rows that need a check */
@@ -157,8 +177,24 @@ const DEFAULT_LOCALE: ComponentLocale<'EditableGrid'> = {
   cellLabel: (row, column) => `Row ${row}, ${column}`,
   edited: 'edited',
   newRow: 'new row',
-  hint: 'Enter or F2 to edit, Ctrl+C / Ctrl+V to copy and paste (also from a spreadsheet), Ctrl+D to fill down, Ctrl+Z to undo',
+  hint: 'Enter or F2 to edit, Esc to cancel, Ctrl+C / Ctrl+V to copy and paste (also from a spreadsheet), Ctrl+D to fill down, Delete to clear, Ctrl+Delete to delete the rows, F8 / Shift+F8 to go to the next / previous problem, Ctrl+Z / Ctrl+Y to undo / redo',
+  shortcuts: 'Keyboard shortcuts',
+  nextProblem: 'Next problem',
+  errorRows: (n) => `in ${n} ${n === 1 ? 'row' : 'rows'}`,
+  empty: 'No rows yet. Add a row or paste from a spreadsheet',
+  noRows: 'No rows',
+  rowDeleted: (row) => `Row ${row} deleted. Ctrl+Z to undo`,
+  rowsDeleted: (n) => `${n} rows deleted. Ctrl+Z to undo`,
+  cleared: (n) => `${n} ${n === 1 ? 'cell' : 'cells'} cleared. Ctrl+Z to undo`,
+  filled: (n) => `${n} ${n === 1 ? 'cell' : 'cells'} filled. Ctrl+Z to undo`,
+  pasted: (n) => `${n} ${n === 1 ? 'cell' : 'cells'} pasted`,
+  pastedInvalid: (n) => `${n} not valid`,
+  pastedSkipped: (n) => `${n} ${n === 1 ? 'column' : 'columns'} skipped (read-only or outside the grid)`,
+  undone: 'Change undone',
+  redone: 'Change redone',
 };
+
+const isEmpty = (v: unknown) => v === null || v === undefined || v === '';
 
 const ROW_H: Record<'middle' | 'small', string> = { middle: 'h-8', small: 'h-7' };
 /** column.cellStatus: a tint for the cell and a matching text color (strong shades pass AA on their tint). */
@@ -191,12 +227,14 @@ const defaultCreateRow = (rowKey: string) => (): GridRow => ({ [rowKey]: `new-${
  * @param {string} rowKey      field that identifies a row (default 'key'); new rows get one from createRow
  * @param {() => object} createRow   a new empty row (Add row, or a paste running past the end)
  * @param {object[]} originalRows   rows to compare with for edited-cell markers (default: the first value)
- * @param {number|string} height    scroll height of the body (default 360)
+ * @param {number|string} height    scroll height of the body (default 'min(360px, 60vh)')
  * @param {boolean} showRowNumbers / allowAddRow / allowDeleteRow
  * @param {boolean} readOnly        navigate and copy only
  * @param {'middle'|'small'} size
  * @param {object} locale
  * @param {string|(row, index) => string} rowClassName   classes for a body row
+ * @param {(row, index) => string|number} rowLabel   row label in the number column, cell names and messages (default index + 1)
+ * @param ref                       { focus(), focusCell(rowIndex, columnKeyOrIndex) }
  * @param {object} classNames / styles   class / style per part: root, scroll, table, thead, header-row, header-cell,
  *                              row-number, tbody, row, cell, summary, summary-cell, empty, footer, status
  *                              (parts carry data-slot="editable-grid-<part>")
@@ -211,7 +249,7 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
   rowKey = 'key',
   createRow: createRowProp,
   originalRows,
-  height = 360,
+  height = 'min(360px, 60vh)',
   showRowNumbers = true,
   allowAddRow = true,
   allowDeleteRow = true,
@@ -225,6 +263,11 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
   styles,
   id: idProp,
   'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
+  'aria-describedby': ariaDescribedBy,
+  rowLabel,
+  ref,
+  onBlur: onRootBlur,
   ...restProps // data-* reach the root element
   } = useComponentProps('EditableGrid', props);
   const slot = slots('editable-grid', { className, style, classNames, styles });
@@ -245,7 +288,7 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
   // the built-in new row holds only its key; the other fields stay empty until filled in
   const createRow = createRowProp ?? (defaultCreateRow(rowKey) as () => R);
 
-  const errors = useMemo(() => validateRows(rows, columns), [rows, columns]);
+  const allErrors = useMemo(() => validateRows(rows, columns), [rows, columns]);
   const [history, setHistory] = useState<{ past: R[][]; future: R[][] }>({ past: [], future: [] });
   const [active, setActive] = useState<CellPos>({ r: 0, c: 0 });
   const [anchor, setAnchor] = useState<CellPos>({ r: 0, c: 0 });
@@ -261,6 +304,37 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
   const dragging = useRef(false);
   const uid = useId();
   const cellId = (r: number, c: number) => `${uid}-${r}-${c}`;
+  const shortcutsId = `${uid}-shortcuts`;
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  // the result of the last big action (paste, delete, clear, undo), shown and announced until the next change
+  const [notice, setNotice] = useState<{ text: string; n: number } | null>(null);
+  const noticeSeq = useRef(0);
+  const say = (text: string) => setNotice({ text, n: ++noticeSeq.current });
+  // keys of rows just added with Add row: their empty cells show no problem until the person leaves the row
+  const [fresh, setFresh] = useState<ReadonlySet<unknown>>(() => new Set());
+  const labelOf = (r: number): string | number => (rowLabel && rows[r] ? rowLabel(rows[r], r) : r + 1);
+  // cellLabel takes the row label (a number unless rowLabel gives text)
+  const cellLabelOf = (r: number, c: number) => locale.cellLabel(labelOf(r) as number, String(columns[c]?.title ?? columns[c]?.key));
+
+  // the problems shown: those of empty cells in a row just added wait until the person leaves it
+  const errors = useMemo(() => {
+    if (!fresh.size) return allErrors;
+    const shown = new Map(allErrors);
+    for (const k of allErrors.keys()) {
+      const at = k.indexOf(':');
+      const row = rows[Number(k.slice(0, at))];
+      if (row && fresh.has(row[rowKey]) && isEmpty(row[k.slice(at + 1)])) shown.delete(k);
+    }
+    return shown;
+  }, [allErrors, fresh, rows, rowKey]);
+  const problems = useMemo(() => problemCells(errors, columns), [errors, columns]);
+  const problemRows = useMemo(() => new Set(problems.map((p) => p.r)).size, [problems]);
+  // leaving a new row (or the rows it was in going away) shows its problems
+  useEffect(() => {
+    if (!fresh.size) return;
+    const keep = rows[active.r]?.[rowKey];
+    if ([...fresh].some((k) => k !== keep)) setFresh(fresh.has(keep) ? new Set([keep]) : new Set());
+  }, [fresh, rows, active.r, rowKey]);
 
   const lastRow = Math.max(0, rows.length - 1);
   const lastCol = Math.max(0, columns.length - 1);
@@ -275,6 +349,7 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
   const commit = (next: R[]) => {
     if (next === rows) return;
     setHistory((h) => ({ past: [...h.past.slice(-99), rows], future: [] }));
+    setNotice(null);
     emit(next);
   };
   const undo = () => {
@@ -282,12 +357,14 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
     const prev = history.past[history.past.length - 1];
     setHistory((h) => ({ past: h.past.slice(0, -1), future: [rows, ...h.future] }));
     emit(prev);
+    say(locale.undone);
   };
   const redo = () => {
     if (!history.future.length) return;
     const [next, ...rest] = history.future;
     setHistory((h) => ({ past: [...h.past, rows], future: rest }));
     emit(next);
+    say(locale.redone);
   };
 
   const moveTo = (p: CellPos, extend = false) => {
@@ -295,6 +372,13 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
     setActive(q);
     if (!extend) setAnchor(q);
   };
+
+  // rows removed from outside: the active cell stays inside the grid
+  useEffect(() => {
+    if (active.r > lastRow || active.c > lastCol) moveTo(active);
+    // moveTo clamps to the current size
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastRow, lastCol]);
 
   // keep the active cell in view
   useEffect(() => {
@@ -337,16 +421,60 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
   };
 
   // ---- rows ----
+  const focusGrid = () => gridRef.current?.focus({ preventScroll: true });
   const addRow = () => {
-    const next = [...rows, createRow()];
+    const row = createRow();
+    const next = [...rows, row];
     commit(next);
-    moveTo({ r: next.length - 1, c: 0 });
-    requestAnimationFrame(() => gridRef.current?.focus({ preventScroll: true }));
+    if (row?.[rowKey] !== undefined) setFresh((f) => new Set(f).add(row[rowKey]));
+    const q = { r: next.length - 1, c: 0 };
+    setActive(q);
+    setAnchor(q);
+    requestAnimationFrame(focusGrid);
   };
-  const deleteRow = (r: number) => {
-    commit(rows.filter((_, i) => i !== r));
-    moveTo({ r: Math.min(r, rows.length - 2), c: active.c });
+  /** Delete rows top..bottom; the focus goes back to the grid on the row after them (or before, at the end). */
+  const deleteRows = (top: number, bottom: number) => {
+    if (readOnly || !allowDeleteRow || !rows.length) return;
+    const t = Math.max(0, top);
+    const b = Math.min(rows.length - 1, bottom);
+    if (b < t) return;
+    const n = b - t + 1;
+    const label = labelOf(t);
+    commit(rows.filter((_, i) => i < t || i > b));
+    const q = { r: Math.max(0, Math.min(t, rows.length - n - 1)), c: Math.min(active.c, lastCol) };
+    setActive(q);
+    setAnchor(q);
+    say(n === 1 ? locale.rowDeleted(label) : locale.rowsDeleted(n));
+    focusGrid();
   };
+  /** Number of editable cells in a range (what Delete / fill down change). */
+  const editableIn = (top: number, bottom: number) => (bottom - top + 1) * columns.slice(range.left, range.right + 1).filter((c) => !c.readOnly).length;
+  const clearSelection = () => {
+    if (readOnly || !rows.length) return;
+    const n = editableIn(range.top, range.bottom);
+    if (!n) return;
+    commit(clearRange(rows, columns, range));
+    say(locale.cleared(n));
+  };
+  const goToProblem = (step: 1 | -1) => {
+    const p = nextProblemCell(problems, active, step);
+    if (!p) return;
+    moveTo(p);
+    focusGrid();
+  };
+
+  useImperativeHandle(ref, () => ({
+    focus: focusGrid,
+    focusCell: (rowIndex: number, column: string | number) => {
+      const c = typeof column === 'number' ? column : columns.findIndex((x) => x.key === column);
+      if (!Number.isInteger(rowIndex) || !rows[rowIndex] || !Number.isInteger(c) || c < 0 || c >= columns.length) return false;
+      if (editing) finishEdit();
+      setActive({ r: rowIndex, c });
+      setAnchor({ r: rowIndex, c });
+      focusGrid();
+      return true;
+    },
+  }));
 
   // ---- keyboard ----
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -387,10 +515,18 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
       return startEdit(active.r, active.c);
     }
     if (k === 'Escape') return setAnchor(active);
+    if (k === 'F8') {
+      e.preventDefault();
+      return goToProblem(e.shiftKey ? -1 : 1);
+    }
+    if (ctrl && (k === 'Delete' || k === 'Backspace')) {
+      // the rows of the selection (Cmd+Backspace on a Mac)
+      e.preventDefault();
+      return deleteRows(range.top, range.bottom);
+    }
     if (k === 'Delete' || k === 'Backspace') {
       e.preventDefault();
-      if (!readOnly && rows.length) commit(clearRange(rows, columns, range));
-      return;
+      return clearSelection();
     }
     if (ctrl && (k === 'z' || k === 'Z')) {
       e.preventDefault();
@@ -402,7 +538,11 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
     }
     if (ctrl && (k === 'd' || k === 'D')) {
       e.preventDefault();
-      if (!readOnly && range.bottom > range.top) commit(fillDown(rows, columns, range));
+      if (!readOnly && range.bottom > range.top) {
+        const n = editableIn(range.top + 1, range.bottom);
+        commit(fillDown(rows, columns, range));
+        if (n) say(locale.filled(n));
+      }
       return;
     }
     if (ctrl && (k === 'a' || k === 'A')) {
@@ -426,7 +566,7 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
   };
   const onCut = (e: ClipboardEvent<HTMLDivElement>) => {
     onCopy(e);
-    if (!editing && !readOnly && rows.length) commit(clearRange(rows, columns, range));
+    if (!editing) clearSelection();
   };
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
     if (editing || readOnly) return;
@@ -435,10 +575,17 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
     e.preventDefault();
     const matrix = parseTsv(text);
     const start = rows.length ? { r: range.top, c: range.left } : { r: 0, c: 0 };
-    const { rows: next, range: written } = pasteMatrix(rows, columns, start, matrix, { createRow, selection: rows.length ? range : undefined, numbers });
-    commit(next);
+    const result = pasteMatrix(rows, columns, start, matrix, { createRow, selection: rows.length ? range : undefined, numbers });
+    const { rows: next, range: written } = result;
+    if (result.written) commit(next);
     setAnchor({ r: written.top, c: written.left });
-    setActive({ r: written.bottom, c: written.right });
+    setActive({ r: Math.min(written.bottom, Math.max(0, next.length - 1)), c: written.right });
+    // what happened, also when nothing could be written; it stays in the footer until the next change
+    say(
+      [locale.pasted(result.written), result.invalid > 0 && locale.pastedInvalid(result.invalid), result.skippedColumns > 0 && locale.pastedSkipped(result.skippedColumns)]
+        .filter(Boolean)
+        .join(', ')
+    );
   };
 
   // ---- mouse ----
@@ -447,6 +594,12 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
     if (editing && (editing.r !== r || editing.c !== c)) finishEdit();
     if (editing && editing.r === r && editing.c === c) return;
     e.preventDefault(); // keep focus on the grid, no text selection
+    // touch / pen: a second tap on the active cell opens its editor (a mouse double-clicks)
+    if (e.pointerType && e.pointerType !== 'mouse' && !e.shiftKey && !editing && active.r === r && active.c === c && anchor.r === r && anchor.c === c) {
+      focusGrid();
+      startEdit(r, c);
+      return;
+    }
     gridRef.current?.focus({ preventScroll: true });
     if (e.shiftKey) setActive({ r, c });
     else moveTo({ r, c });
@@ -466,6 +619,9 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
     return typeof text === 'function' ? text(p.limit!) : text;
   };
   const activeProblem = errors.get(`${active.r}:${columns[active.c]?.key}`);
+  const canDelete = allowDeleteRow && !readOnly;
+  // larger buttons on touch screens
+  const footBtn = 'pointer-coarse:h-9 pointer-coarse:px-3';
   const hasSummary = columns.some((c) => c.summary);
   const rowH = ROW_H[size] ?? ROW_H.middle;
   const alignOf = (c: EditableGridColumn<R>) => c.align ?? (c.type === 'number' || c.type === 'currency' ? 'right' : 'left');
@@ -492,7 +648,7 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
     if (!editing) return null;
     const common = {
       autoFocus: true,
-      'aria-label': locale.cellLabel(editing.r + 1, String(column.title ?? column.key)),
+      'aria-label': cellLabelOf(editing.r, editing.c),
       onBlur: () => finishEdit(),
       onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
         // keys that confirm or cancel an input method word (Chinese, Japanese, ...) belong to it
@@ -539,7 +695,14 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
   };
 
   return (
-    <div {...restProps} {...slot('root', 'overflow-hidden rounded-md border border-line bg-surface text-sm text-ink dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark')}>
+    <div
+      {...restProps}
+      onBlur={(e: FocusEvent<HTMLDivElement>) => {
+        onRootBlur?.(e);
+        // focus left the grid: the problems of a row just added show
+        if (fresh.size && !e.currentTarget.contains(e.relatedTarget as Node | null)) setFresh(new Set());
+      }}
+      {...slot('root', 'overflow-hidden rounded-md border border-line bg-surface text-sm text-ink dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark')}>
       <div {...slot('scroll', 'overflow-auto', { maxHeight: height })}>
         <div
           ref={gridRef}
@@ -547,6 +710,8 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
           role="grid"
           tabIndex={0}
           aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+          aria-describedby={ariaDescribedBy ? `${shortcutsId} ${ariaDescribedBy}` : shortcutsId}
           aria-rowcount={rows.length + 1 + (hasSummary ? 1 : 0)}
           aria-colcount={columns.length + (showRowNumbers ? 1 : 0)}
           aria-multiselectable="true"
@@ -556,9 +721,10 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
           onCopy={onCopy}
           onCut={onCut}
           onPaste={onPaste}
-          className="relative outline-none focus-visible:[&_[data-active=true]]:ring-primary"
+          className="relative outline-none"
         >
-          <table {...slot('table', 'w-full table-fixed border-separate border-spacing-0')}>
+          {/* layout only: the grid, row and cell roles carry the structure */}
+          <table role="presentation" {...slot('table', 'w-full table-fixed border-separate border-spacing-0')}>
             <colgroup>
               {showRowNumbers && <col style={{ width: 48 }} />}
               {columns.map((c) => (
@@ -570,6 +736,7 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
                 {showRowNumbers && (
                   <th
                     role="columnheader"
+                    aria-colindex={1}
                     {...slot('header-cell', 'sticky left-0 z-[1] border-r border-b border-line bg-page px-2 text-center text-xs font-semibold text-ink/65 dark:border-line-dark dark:bg-page-dark dark:text-ink-dark/65')}
                   >
                     {locale.rowNumber}
@@ -602,6 +769,8 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
               {rows.map((row, r) => {
                 const inRows = range.top <= r && r <= range.bottom;
                 const orig = originalByKey.get(row[rowKey]);
+                const label = labelOf(r);
+                const activeRow = r === active.r;
                 return (
                   <tr
                     key={(row[rowKey] ?? r) as Key}
@@ -615,6 +784,7 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
                       <th
                         scope="row"
                         role="rowheader"
+                        aria-colindex={1}
                         aria-description={orig ? undefined : locale.newRow}
                         data-slot="editable-grid-row-number"
                         style={numStyle}
@@ -626,16 +796,20 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
                         )}
                       >
                         <div className={cx('relative flex items-center justify-center', rowH)}>
-                          <span className={cx(allowDeleteRow && !readOnly && 'group-hover/row:invisible')}>{r + 1}</span>
-                          {allowDeleteRow && !readOnly && (
-                            // fills the whole number cell, so hovering anywhere on it shows the action
+                          <span className={cx('truncate px-0.5', canDelete && 'group-hover/row:invisible', canDelete && activeRow && '[@media(hover:none)]:invisible')}>{label}</span>
+                          {canDelete && (
+                            // fills the whole number cell, so hovering anywhere on it shows the action; on touch screens it shows
+                            // on the active row. Keyboard: Ctrl+Delete or the Delete row button in the footer
                             <button
                               type="button"
                               tabIndex={-1}
-                              aria-label={`${locale.deleteRow} ${r + 1}`}
-                              title={locale.deleteRow}
-                              onClick={() => deleteRow(r)}
-                              className="absolute inset-0 hidden cursor-pointer items-center justify-center text-danger group-hover/row:flex hover:bg-danger/10"
+                              aria-label={`${locale.deleteRow} ${label}`}
+                              title={`${locale.deleteRow} (Ctrl+Delete)`}
+                              onClick={() => deleteRows(r, r)}
+                              className={cx(
+                                'absolute inset-0 hidden cursor-pointer items-center justify-center text-danger group-hover/row:flex hover:bg-danger/10',
+                                activeRow && '[@media(hover:none)]:flex'
+                              )}
                             >
                               <Trash2 className="size-3.5" />
                             </button>
@@ -654,6 +828,7 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
                       // a problem outranks the column's own status tint
                       const status = problem ? null : cellStatusOf(c, v, row, r);
                       const cellOwn: TdHTMLAttributes<HTMLTableCellElement> = c.onCell?.(row, r) ?? {};
+                      const text = c.render ? null : display(c, v);
                       const { className: ownClass, style: ownStyle, ...own } = cellOwn;
                       return (
                         <td
@@ -669,7 +844,8 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
                           aria-readonly={c.readOnly || readOnly || undefined}
                           aria-description={[problem && problemText(problem), dirty && locale.edited].filter(Boolean).join(', ') || undefined}
                           data-active={isActive}
-                          title={problem ? problemText(problem) : undefined}
+                          // the full text of a long value that may be cut off (screen readers read the whole cell anyway)
+                          title={problem ? problemText(problem) : text && text.length > 20 ? text : undefined}
                           onPointerDown={(e) => onCellPointerDown(e, r, ci)}
                           onPointerEnter={() => dragging.current && setActive({ r, c: ci })}
                           onDoubleClick={() => startEdit(r, ci)}
@@ -699,7 +875,7 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
                               status && STATUS_TEXT[status]
                             )}
                           >
-                            {c.render ? c.render(v, row, r) : display(c, v)}
+                            {c.render ? c.render(v, row, r) : text}
                           </div>
                           {/* corner marks: red = problem, blue = edited (shapes differ, not just color) */}
                           {problem && <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 size-0 border-t-[7px] border-l-[7px] border-t-danger border-l-transparent" />}
@@ -715,7 +891,7 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
             {hasSummary && (
               <tfoot {...slot('summary', 'sticky bottom-0 z-[3]')}>
                 <tr role="row" aria-rowindex={rows.length + 2}>
-                  {showRowNumbers && <th role="rowheader" {...slot('summary-cell', 'sticky left-0 z-[1] border-t border-r border-line bg-page dark:border-line-dark dark:bg-page-dark')} />}
+                  {showRowNumbers && <th role="rowheader" aria-colindex={1} {...slot('summary-cell', 'sticky left-0 z-[1] border-t border-r border-line bg-page dark:border-line-dark dark:bg-page-dark')} />}
                   {columns.map((c, ci) => {
                     const total = summarize(c, rows);
                     const first = ci === 0 && !c.summary;
@@ -723,6 +899,7 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
                       <td
                         key={c.key}
                         role="gridcell"
+                        aria-colindex={ci + 1 + (showRowNumbers ? 1 : 0)}
                         data-slot="editable-grid-summary-cell"
                         style={sumCellStyle}
                         className={cx(sumCellBase, alignOf(c) === 'right' && 'text-right tabular-nums')}
@@ -735,37 +912,62 @@ export default function EditableGrid<R extends GridRow = GridRow>(props: Editabl
               </tfoot>
             )}
           </table>
-          {rows.length === 0 && <div {...slot('empty', 'px-3 py-6 text-center text-ink/65 dark:text-ink-dark/65')}>—</div>}
+          {rows.length === 0 && <div {...slot('empty', 'px-3 py-6 text-center text-ink/65 dark:text-ink-dark/65')}>{readOnly || !allowAddRow ? locale.noRows : locale.empty}</div>}
         </div>
       </div>
 
       <div {...slot('footer', 'flex flex-wrap items-center gap-2 border-t border-line px-2 py-1.5 dark:border-line-dark')}>
         {allowAddRow && !readOnly && (
-          <Button size="small" icon={<Plus />} onClick={addRow}>
+          <Button size="small" icon={<Plus />} onClick={addRow} className={footBtn}>
             {locale.addRow}
+          </Button>
+        )}
+        {canDelete && (
+          <Button size="small" icon={<Trash2 />} onClick={() => deleteRows(range.top, range.bottom)} disabled={!rows.length} title={`${locale.deleteRow} (Ctrl+Delete)`} className={footBtn}>
+            {locale.deleteRow}
           </Button>
         )}
         {!readOnly && (
           <>
-            <Button size="small" icon={<Undo2 />} onClick={undo} disabled={!history.past.length} aria-label={locale.undo} title={`${locale.undo} (Ctrl+Z)`} />
-            <Button size="small" icon={<Redo2 />} onClick={redo} disabled={!history.future.length} aria-label={locale.redo} title={`${locale.redo} (Ctrl+Y)`} />
+            <Button size="small" icon={<Undo2 />} onClick={undo} disabled={!history.past.length} title={`${locale.undo} (Ctrl+Z)`} className={footBtn}>
+              {locale.undo}
+            </Button>
+            <Button size="small" icon={<Redo2 />} onClick={redo} disabled={!history.future.length} title={`${locale.redo} (Ctrl+Y)`} className={footBtn}>
+              {locale.redo}
+            </Button>
           </>
         )}
-        <span {...slot('status', 'ml-auto min-w-0 truncate text-xs')} role="status" aria-live="polite">
-
+        <Button size="small" type="text" aria-expanded={showShortcuts} aria-controls={shortcutsId} onClick={() => setShowShortcuts((v) => !v)} className={footBtn}>
+          {locale.shortcuts}
+        </Button>
+        {/* not a live region: the active cell's problem is read with the cell (aria-description) */}
+        <span {...slot('status', 'ml-auto min-w-0 text-xs break-words whitespace-normal')}>
           {activeProblem ? (
             <span className="text-danger dark:text-danger-light">
-              {locale.cellLabel(active.r + 1, String(columns[active.c]?.title ?? columns[active.c]?.key))}: {problemText(activeProblem)}
+              {cellLabelOf(active.r, active.c)}: {problemText(activeProblem)}
             </span>
           ) : errors.size ? (
-            <span className="text-danger dark:text-danger-light">{locale.errors(errors.size)}</span>
-          ) : (
-            <span className="text-ink/65 dark:text-ink-dark/65" title={locale.hint}>
-              {locale.noErrors}
+            <span className="text-danger dark:text-danger-light">
+              {locale.errors(errors.size)} {locale.errorRows(problemRows)}
             </span>
+          ) : (
+            <span className="text-ink/65 dark:text-ink-dark/65">{locale.noErrors}</span>
           )}
         </span>
+        {errors.size > 0 && (
+          <Button size="small" type="link" onClick={() => goToProblem(1)} title={`${locale.nextProblem} (F8)`} className={footBtn}>
+            {locale.nextProblem}
+          </Button>
+        )}
       </div>
+      {/* the result of the last paste / delete / clear / undo: announced, and kept in view until the next change */}
+      <div {...slot('notice', 'px-2 pb-1.5 text-xs text-ink/80 empty:p-0 dark:text-ink-dark/80')} role="status" aria-live="polite">
+        {notice && <span key={notice.n}>{notice.text}</span>}
+      </div>
+      {/* the shortcut list: opened with the Keyboard shortcuts button, always describes the grid */}
+      <p id={shortcutsId} hidden={!showShortcuts} {...slot('shortcuts', 'border-t border-line px-2 py-1.5 text-xs text-ink/80 dark:border-line-dark dark:text-ink-dark/80')}>
+        {locale.hint}
+      </p>
     </div>
   );
 }

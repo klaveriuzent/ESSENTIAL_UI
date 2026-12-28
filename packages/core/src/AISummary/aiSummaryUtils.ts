@@ -98,3 +98,20 @@ export const plainText = (text: unknown): string =>
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/^#{1,6}\s+/gm, '')
     .trim();
+
+/**
+ * "When was this summary made" as short text, e.g. "22 Dec 2026, 14:05" (en) or "22 Des 2026, 14.05" (id).
+ * Takes a Date, an ISO string or a timestamp; returns '' for anything that is not a valid date.
+ */
+export function formatGeneratedAt(value: Date | string | number | null | undefined, lang?: string): string {
+  if (value == null || value === '') return '';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' };
+  try {
+    return new Intl.DateTimeFormat(lang || 'en-US', options).format(date);
+  } catch {
+    // an unknown language tag: fall back to English
+    return new Intl.DateTimeFormat('en-US', options).format(date);
+  }
+}

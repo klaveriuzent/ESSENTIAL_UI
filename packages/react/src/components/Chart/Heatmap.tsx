@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import { ChartFrame, ChartPart, ChartTooltip, DataTable, fieldMeta } from './ChartFrame.tsx';
@@ -45,13 +45,15 @@ export interface HeatmapProps<T extends object = Record<string, unknown>> extend
   legend?: boolean;
   /** Height (grid mode); calendar mode sizes itself. @default 300 */
   height?: number;
-  /** Texts: less, more, noData */
+  /** Texts: name, roleDescription, less, more, noData */
   locale?: ComponentLocaleProp<'Heatmap'>;
 }
 
 type Row = Record<string, unknown> | null | undefined;
 
-const DEFAULT_LOCALE = { less: 'Less', more: 'More', noData: 'No data' };
+const DEFAULT_LOCALE = { name: 'Heatmap', roleDescription: 'chart', less: 'Less', more: 'More', noData: 'No data' };
+// a cell with no value gets an outline, so it is not mistaken for the lightest step
+const EMPTY_LINE = 'stroke-ink/25 dark:stroke-ink-dark/30';
 const STEPS = SEQUENTIAL_FILL.length;
 const GAP = 2;
 
@@ -98,10 +100,11 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
   style,
   classNames,
   styles,
-  'aria-label': ariaLabel = 'Heatmap',
+  'aria-label': ariaLabelProp,
   ...rest // id, data-* reach the root element
   } = useComponentProps('Heatmap', props);
   const locale = useComponentLocale('Heatmap', DEFAULT_LOCALE, localeProp);
+  const ariaLabel = ariaLabelProp ?? locale.name;
   const { numberLocale, lang } = useFormatLocale();
   const vField = valueField ?? colorField;
   const v = fieldMeta(meta, vField);
@@ -112,6 +115,8 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
   const [pointer, setPointer] = useState<number | null>(null);
   const [scrollLeft, setScrollLeft] = useState(0);
   const [now] = useState(() => dayNumber(new Date())!); // a current Date always has a day number
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const keyed = useRef(false); // the last move came from the keyboard: scroll the cell into view
 
   // ---- data for either mode
   const grid = useMemo(
@@ -156,6 +161,26 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
   const calHeight = calendar ? calTop + 7 * step : 0;
   const height = calendar ? calHeight : heightProp;
 
+  // calendar: keep the cell picked with the arrows inside the scrolled box (narrow screens, zoom)
+  useEffect(() => {
+    const el = scroller.current;
+    if (!keyed.current || !el || typeof active !== 'number') return;
+    keyed.current = false;
+    const cell = cal?.cells.find((c) => c.day === active);
+    if (!cell) return;
+    const view = el.clientWidth || el.getBoundingClientRect().width;
+    if (!view) return;
+    const x0 = calLeft + cell.col * step;
+    const x1 = x0 + cellSize;
+    let next = el.scrollLeft;
+    if (x0 - calLeft < next) next = Math.max(0, x0 - calLeft);
+    else if (x1 + 8 > next + view) next = x1 + 8 - view;
+    if (next !== el.scrollLeft) {
+      el.scrollLeft = next;
+      setScrollLeft(next);
+    }
+  }, [active, cal, calLeft, step, cellSize]);
+
   const drawCalendar = (width: number) => {
     if (!cal) return null; // drawn in calendar mode only, where cal is set
     const svgW = Math.max(width, calLeft + cal.weeks * step);
@@ -163,7 +188,8 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
     const act = typeof active === 'number' ? byDay.get(active) : null;
     const tip = act
       ? {
-          x: calLeft + act.col * step + cellSize / 2 - scrollLeft,
+          // kept inside the visible box: the tooltip never points at a cell scrolled out of view
+          x: Math.min(width, Math.max(0, calLeft + act.col * step + cellSize / 2 - scrollLeft)),
           y: calTop + act.row * step + cellSize / 2,
           title: dateText(act.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
           rows: [{ name: v.name, color: 'transparent', value: fmt(act.value) }],
@@ -173,7 +199,7 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
     const firstRowDay = cal.cells[0].day - cal.cells[0].row;
     return (
       <>
-        <div className="overflow-x-auto overflow-y-hidden" onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}>
+        <div ref={scroller} className="overflow-x-auto overflow-y-hidden" onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}>
           <svg width={svgW} height={calHeight} className="block" aria-hidden="true">
             {cal.months.map((m) => (
               <text key={`${m.year}-${m.month}`} x={calLeft + m.col * step} y={11} className="fill-ink/60 text-[11px] dark:fill-ink-dark/60">
@@ -195,8 +221,8 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
                   width={cellSize}
                   height={cellSize}
                   rx={2}
-                  className={cx(b == null ? EMPTY_FILL : SEQUENTIAL_FILL[b], active === c.day && 'stroke-ink dark:stroke-ink-dark')}
-                  strokeWidth={active === c.day ? 1.5 : 0}
+                  className={cx(b == null ? EMPTY_FILL : SEQUENTIAL_FILL[b], active === c.day ? 'stroke-ink dark:stroke-ink-dark' : b == null && EMPTY_LINE)}
+                  strokeWidth={active === c.day ? 1.5 : b == null ? 1 : 0}
                   onPointerEnter={() => setActive(c.day)}
                 />
               );
@@ -258,8 +284,8 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
                   width={Math.max(1, cw - GAP)}
                   height={Math.max(1, ch - GAP)}
                   rx={Math.min(3, cw / 4, ch / 4)}
-                  className={cx(b == null ? EMPTY_FILL : SEQUENTIAL_FILL[b], on && 'stroke-ink dark:stroke-ink-dark')}
-                  strokeWidth={on ? 1.5 : 0}
+                  className={cx(b == null ? EMPTY_FILL : SEQUENTIAL_FILL[b], on ? 'stroke-ink dark:stroke-ink-dark' : b == null && EMPTY_LINE)}
+                  strokeWidth={on ? 1.5 : b == null ? 1 : 0}
                   onPointerEnter={() => setActive([xi, yi])}
                   onPointerMove={(e) => setPointer(e.clientY - e.currentTarget.ownerSVGElement!.getBoundingClientRect().top)}
                 />
@@ -283,6 +309,7 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
         const { from, to } = cal!;
         const cur = typeof active === 'number' ? active : from;
         const next = Math.min(to, Math.max(from, active == null ? from : cur + dx * 7 + dy));
+        keyed.current = true;
         setActive(next);
       } else {
         const [xi, yi] = Array.isArray(active) ? active : [-dx, -dy];
@@ -302,7 +329,7 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
       ))}
       <span>{locale.more}</span>
       <span className="tabular-nums">{fmt(hi)}</span>
-      <span aria-hidden="true" className={cx('ml-2 size-2.5 rounded-sm', EMPTY_BG)} />
+      <span aria-hidden="true" className={cx('ml-2 size-2.5 rounded-sm border border-ink/25 dark:border-ink-dark/30', EMPTY_BG)} />
       <span>{locale.noData}</span>
     </ChartPart>
   );
@@ -331,7 +358,7 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
       frameProps={{
         role: 'group',
         'aria-label': ariaLabel,
-        'aria-roledescription': 'chart',
+        'aria-roledescription': locale.roleDescription,
         tabIndex: 0,
         className: 'relative rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
         onKeyDown,

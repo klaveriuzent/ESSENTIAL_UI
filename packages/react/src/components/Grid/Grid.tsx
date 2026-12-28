@@ -20,7 +20,11 @@ export type RowJustify = 'start' | 'end' | 'center' | 'space-between' | 'space-a
 export type GutterValue = Responsive<number>;
 
 export interface RowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'style' | 'children'>, PartProps<RowPart> {
-  /** Space between columns (px); [horizontal, vertical]; or a responsive object { xs: 8, md: 16 }. @default 0 */
+  /**
+   * Space between columns (px); [horizontal, vertical]; or a responsive object { xs: 8, md: 16 }. The row reaches out
+   * by half the gutter on each side (negative margin), so put it in a container with at least that much padding,
+   * or the page can scroll sideways on a narrow screen. @default 0
+   */
   gutter?: GutterValue | [GutterValue, GutterValue];
   /** Vertical alignment of the columns (also a responsive object) */
   align?: Responsive<RowAlign>;
@@ -37,11 +41,11 @@ export interface ColSize {
   span?: number;
   /** Empty columns on the left. @default 0 */
   offset?: number;
-  /** Display order */
+  /** Display order. Only the look changes: keyboard and screen readers still follow the source order */
   order?: number;
-  /** Move right by a number of columns. @default 0 */
+  /** Move toward the end (right; left on a right-to-left page) by a number of columns. Look only, like order. @default 0 */
   push?: number;
-  /** Move left by a number of columns. @default 0 */
+  /** Move toward the start (left; right on a right-to-left page) by a number of columns. Look only, like order. @default 0 */
   pull?: number;
   /** Number = ratio, '120px' = fixed width, 'auto' = fill the remaining space */
   flex?: number | string;
@@ -160,8 +164,9 @@ export function Col(colProps: ColProps) {
         paddingInline: gutter[0] ? gutter[0] / 2 : undefined,
         marginInlineStart: props.offset ? pct(props.offset) : undefined,
         order: props.order,
-        left: props.push ? pct(props.push) : undefined,
-        right: props.pull ? pct(props.pull) : undefined,
+        // logical sides, so push / pull follow a right-to-left page
+        insetInlineStart: props.push ? pct(props.push) : undefined,
+        insetInlineEnd: props.pull ? pct(props.pull) : undefined,
       })}
     >
       {children}

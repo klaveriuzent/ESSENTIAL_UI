@@ -29,7 +29,10 @@ public sealed class EuiBreadcrumb : EuiComponentBase
     /// <summary>The divider text, e.g. "/". Default: a small chevron.</summary>
     [Parameter] public string? Separator { get; set; }
 
-    /// <summary>Texts, e.g. <c>{ "label": "Jejak navigasi" }</c> (the nav's accessible name).</summary>
+    /// <summary>Longest trail shown: beyond it the middle items fold into a "…" button that shows them again (the first item and the last <c>MaxItems - 1</c> stay). Default: no limit.</summary>
+    [Parameter] public int? MaxItems { get; set; }
+
+    /// <summary>Texts, e.g. <c>{ "label": "Jejak navigasi" }</c> (the nav's accessible name; also <c>menu</c>, <c>expand</c>).</summary>
     [Parameter] public JsonObject? Locale { get; set; }
 
     /// <summary>A link was clicked (not with a modifier key). When bound, the browser does not follow it.</summary>
@@ -54,6 +57,7 @@ public sealed class EuiBreadcrumb : EuiComponentBase
             a.AddJson("items", items);
         }
         a.Add("separator", Separator);
+        a.Add("max-items", MaxItems);
         a.AddJson("locale", Locale);
         if (OnNavigate.HasDelegate)
         {
@@ -98,7 +102,7 @@ public sealed record BreadcrumbItem(string Title)
     /// <summary>Extra classes on this item.</summary>
     public string? Class { get; init; }
 
-    /// <summary>A menu of sibling pages that the title opens.</summary>
+    /// <summary>A menu of sibling pages: the title opens it, or a chevron button next to the link when there is an <see cref="Href"/>.</summary>
     public IReadOnlyList<DropdownItem>? Menu { get; init; }
 
     /// <summary>The item as the JSON the element reads.</summary>

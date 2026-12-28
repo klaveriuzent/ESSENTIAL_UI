@@ -8,7 +8,7 @@ import type { CodeTokenType } from '../CodeBlock/highlight.ts';
 
 export type CodeBlockVariant = 'dark' | 'light';
 /** Parts (classNames / styles keys; data-slot="code-block-<part>"). */
-export type CodeBlockPart = 'root' | 'header' | 'title' | 'tabs' | 'tab' | 'indicator' | 'copy' | 'body' | 'line' | 'lineNumber';
+export type CodeBlockPart = 'root' | 'header' | 'title' | 'tabs' | 'tab' | 'indicator' | 'copy' | 'body' | 'line' | 'lineNumber' | 'status';
 
 const DARK_TOKENS: Record<CodeTokenType, string> = {
   plain: '',
@@ -21,12 +21,13 @@ const DARK_TOKENS: Record<CodeTokenType, string> = {
   function: 'text-blue-300',
 };
 
+// strings and numbers use the 800 shades: the 700 ones drop under 4.5:1 on a highlighted line
 const LIGHT_TOKENS: Record<CodeTokenType, string> = {
   plain: '',
   comment: 'text-gray-600 italic dark:text-slate-400',
-  string: 'text-green-700 dark:text-green-300',
+  string: 'text-green-800 dark:text-green-300',
   keyword: 'text-violet-700 dark:text-violet-300',
-  number: 'text-orange-700 dark:text-orange-300',
+  number: 'text-orange-800 dark:text-orange-300',
   tag: 'text-sky-700 dark:text-sky-300',
   attr: 'text-yellow-800 dark:text-amber-200',
   function: 'text-blue-700 dark:text-blue-300',
@@ -45,7 +46,7 @@ export const codeBlockHeaderClass = (variant: CodeBlockVariant = 'dark'): string
   cx('flex min-h-10 items-center gap-2 border-b pr-1 pl-2', variant === 'light' ? 'border-line dark:border-white/10' : 'border-white/10');
 
 export const codeBlockTitleClass = (variant: CodeBlockVariant = 'dark'): string =>
-  cx('min-w-0 truncate px-2 font-mono text-xs', variant === 'light' ? 'text-ink/75 dark:text-gray-300' : 'text-gray-300');
+  cx('min-w-0 px-2 py-1 font-mono text-xs [overflow-wrap:anywhere]', variant === 'light' ? 'text-ink/75 dark:text-gray-300' : 'text-gray-300');
 
 export const CODE_BLOCK_TABS = 'relative flex min-w-0 flex-1 self-stretch overflow-x-auto';
 
@@ -81,22 +82,47 @@ export const codeBlockIndicatorClass = (variant: CodeBlockVariant = 'dark'): str
     variant === 'light' ? 'bg-primary dark:bg-primary-light' : 'bg-primary-light'
   );
 
-/** The copy button: in the header, or in the top-right corner when there is no header. */
+/** The copy button: in the header, or in the top-right corner when there is no header. 44 px on touch screens. */
 export const codeBlockCopyClass = ({ floating, variant = 'dark' }: { floating: boolean; variant?: CodeBlockVariant }): string =>
   cx(
-    'inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary [&_svg]:size-4',
+    'inline-flex size-8 shrink-0 cursor-pointer pointer-coarse:size-11 items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary [&_svg]:size-4',
     floating ? 'absolute top-1.5 right-1.5 z-[1]' : 'ml-auto',
     variant === 'light'
       ? cx('text-ink/70 hover:bg-black/5 hover:text-ink dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white', floating && 'bg-page/80 dark:bg-[#111827]/80')
       : cx('text-gray-400 hover:bg-white/10 hover:text-white', floating && 'bg-[#111827]/80')
   );
 
-/** The scrolling code area. `floating`: room on the right of the first line for the corner copy button. */
-export const codeBlockBodyClass = ({ wrap, floating }: { wrap: boolean; floating: boolean }): string =>
-  cx('m-0 overflow-auto py-3 font-mono text-[13px] leading-relaxed', wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre', floating && 'pr-10');
+/**
+ * The scrolling code area. `floating`: room on the right for the corner copy button. `wrap`: true always
+ * wraps long lines, false never does, undefined wraps them on narrow screens (under 640 px) only.
+ * The focus ring is drawn inside, so the rounded box around it does not cut it off.
+ */
+export const codeBlockBodyClass = ({ wrap, floating, variant = 'dark' }: { wrap?: boolean; floating: boolean; variant?: CodeBlockVariant }): string =>
+  cx(
+    'm-0 overflow-auto rounded-[7px] py-3 font-mono text-[13px] leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-inset',
+    variant === 'light' ? 'focus-visible:ring-primary dark:focus-visible:ring-primary-light' : 'focus-visible:ring-primary-light',
+    wrap === true ? 'whitespace-pre-wrap break-words' : wrap === false ? 'whitespace-pre' : 'whitespace-pre max-sm:whitespace-pre-wrap max-sm:break-words',
+    floating && 'pr-10 pointer-coarse:pr-13'
+  );
 
 /** The block holding the lines: as wide as the longest line, so highlighted lines fill the width when scrolled. */
-export const codeBlockCodeClass = (wrap: boolean): string => cx('grid min-w-full', !wrap && 'w-max');
+export const codeBlockCodeClass = (wrap?: boolean): string => cx('grid min-w-full', wrap === false ? 'w-max' : wrap === undefined && 'w-max max-sm:w-auto');
+
+/** The text of a highlighted line sits in a <mark> (screen readers can tell it apart); it keeps the line's look. */
+export const CODE_BLOCK_MARK = 'min-w-0 bg-transparent text-inherit';
+
+/** The live message after a copy: hidden for "copied", shown under the code when the copy failed (it stays until the next copy or tab). */
+export const codeBlockStatusClass = ({ failed, variant = 'dark' }: { failed: boolean; variant?: CodeBlockVariant }): string =>
+  failed
+    ? cx(
+        'flex items-start gap-2 border-t px-3 py-2 text-xs [&_svg]:mt-px [&_svg]:size-4 [&_svg]:shrink-0',
+        variant === 'light' ? 'border-line text-red-700 dark:border-white/10 dark:text-red-300' : 'border-white/10 text-red-300'
+      )
+    : 'sr-only';
+
+/** Whether the code area overflows (so it needs a tab stop to scroll by keyboard). Not laid out yet: true. */
+export const codeBlockScrollable = (el: { clientWidth: number; clientHeight: number; scrollWidth: number; scrollHeight: number } | null | undefined): boolean =>
+  !el || el.clientWidth === 0 || el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight;
 
 /** One line; highlighted lines get a tinted background and a bar on the left. */
 export const codeBlockLineClass = ({ highlighted, variant = 'dark' }: { highlighted: boolean; variant?: CodeBlockVariant }): string =>

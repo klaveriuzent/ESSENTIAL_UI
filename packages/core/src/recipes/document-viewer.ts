@@ -21,13 +21,14 @@ export const DOCUMENT_VIEWER_NAME = 'truncate font-medium';
 export const DOCUMENT_VIEWER_META = 'shrink-0 text-xs text-ink/65 tabular-nums dark:text-ink-dark/65';
 export const DOCUMENT_VIEWER_ACTIONS = 'ms-auto flex shrink-0 items-center gap-0.5';
 export const DOCUMENT_VIEWER_SEP = 'mx-1 h-4 w-px bg-line dark:bg-line-dark';
-export const DOCUMENT_VIEWER_ZOOM = 'w-11 text-center text-xs text-ink/65 tabular-nums dark:text-ink-dark/65';
+/** The zoom percent (a button: back to fit); at least 24 px tall, 44 px on touch screens. */
+export const DOCUMENT_VIEWER_ZOOM = 'inline-flex min-h-6 w-11 items-center justify-center text-center text-xs text-ink/65 tabular-nums pointer-coarse:min-h-11 dark:text-ink-dark/65';
 
 export const DOCUMENT_VIEWER_TABS = 'flex shrink-0 gap-1 overflow-x-auto border-b border-line px-2 py-1.5 dark:border-line-dark';
 
 export function documentViewerTabClass(active: boolean): string {
   return cx(
-    'flex max-w-56 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs whitespace-nowrap',
+    'flex min-h-7 max-w-56 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs whitespace-nowrap pointer-coarse:min-h-11',
     'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
     active
       ? 'bg-primary/10 font-medium text-primary-strong dark:bg-primary/20 dark:text-primary-light'
@@ -47,4 +48,6 @@ export const DOCUMENT_VIEWER_FALLBACK = 'flex h-full min-h-48 flex-col items-cen
 export const DOCUMENT_VIEWER_FALLBACK_ICON = 'mb-1 flex size-14 items-center justify-center rounded-xl bg-surface text-ink/55 shadow-sm dark:bg-surface-dark dark:text-ink-dark/60';
 export const DOCUMENT_VIEWER_FALLBACK_NAME = 'max-w-full truncate font-medium';
 export const DOCUMENT_VIEWER_FALLBACK_TEXT = 'text-ink/65 dark:text-ink-dark/65';
+/** Shown while a file is being read or a picture is loading, over the (hidden) picture. */
+export const DOCUMENT_VIEWER_LOADING = 'absolute inset-0 flex items-center justify-center';
 export const DOCUMENT_VIEWER_EMPTY = 'flex h-full min-h-48 items-center justify-center p-6 text-ink/65 dark:text-ink-dark/65';

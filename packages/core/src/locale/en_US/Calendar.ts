@@ -13,6 +13,11 @@ export default {
   monthsShort: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
   weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
   weekdaysNarrow: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
+  weekdaysLong: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+  weekStart: 0,
   more: (n: number) => `+${n} more`,
   events: (n: number) => `${n} ${n === 1 ? 'event' : 'events'}`,
+  dayEvents: (date: string) => `Events on ${date}`,
+  loading: 'Loading events…',
+  noEvents: 'No events this month.',
 } satisfies NonNullable<LocalePack['Calendar']>;

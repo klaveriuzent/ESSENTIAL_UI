@@ -5,4 +5,5 @@ export default {
   backTop: 'Back to top',
   open: 'Open actions',
   close: 'Close actions',
+  newTab: '(opens in a new tab)',
 } satisfies NonNullable<LocalePack['FloatButton']>;

@@ -87,15 +87,31 @@ const TYPE_LOOK: Record<ButtonType, [ButtonVariant, ButtonThemeColor]> = {
   link: ['link', 'primary'],
 };
 
-const SIZES: Record<ButtonSize, { box: string; px: string; square: string; icon: string }> = {
-  small: { box: 'h-6 gap-1 text-sm', px: 'px-2', square: 'w-6', icon: '[&_svg]:size-3.5' },
-  middle: { box: 'h-8 gap-1.5 text-sm', px: 'px-4', square: 'w-8', icon: '[&_svg]:size-4' },
-  large: { box: 'h-10 gap-2 text-base', px: 'px-4', square: 'w-10', icon: '[&_svg]:size-[1.15rem]' },
+// h: the fixed height; wrap: the height of a block button whose label may wrap onto more lines
+const SIZES: Record<ButtonSize, { box: string; h: string; wrap: string; px: string; square: string; icon: string }> = {
+  small: { box: 'gap-1 text-sm', h: 'h-6', wrap: 'min-h-6 py-0', px: 'px-2', square: 'w-6', icon: '[&_svg]:size-3.5' },
+  middle: { box: 'gap-1.5 text-sm', h: 'h-8', wrap: 'min-h-8 py-1', px: 'px-4', square: 'w-8', icon: '[&_svg]:size-4' },
+  large: { box: 'gap-2 text-base', h: 'h-10', wrap: 'min-h-10 py-1.5', px: 'px-4', square: 'w-10', icon: '[&_svg]:size-[1.15rem]' },
 };
+
+/*
+ * Focus ring: the full primary color with a 2px gap in the surface color, so it stands out (3:1) on light
+ * and dark pages and next to every look, the borderless text / link ones too.
+ */
+export const BUTTON_FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface dark:focus-visible:ring-primary-light dark:focus-visible:ring-offset-surface-dark';
+
+/*
+ * On touch screens the tap area grows to at least 44 x 44 px (an invisible layer centered on the button),
+ * while the button keeps its size.
+ */
+const TOUCH_AREA =
+  'pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:-translate-1/2';
 
 /** Classes of the inner parts (spinner, icon, label, and the fill of a press-and-hold button). */
 export const BUTTON_PARTS = {
-  spinner: 'inline-flex shrink-0 animate-spin',
+  // stands still when the user prefers reduced motion
+  spinner: 'inline-flex shrink-0 animate-spin motion-reduce:animate-none',
   // grows while the button is held, behind the content (clip and color: holdFillStyle in Button/hold.ts)
   hold: 'pointer-events-none absolute inset-0 -z-10',
   icon: 'inline-flex shrink-0 items-center',
@@ -121,12 +137,17 @@ export interface ButtonLookOptions {
   loading?: boolean;
   /** press-and-hold button: room for the fill, no long-press menu on touch */
   hold?: boolean;
+  /**
+   * disabled but still focusable (aria-disabled, e.g. to tell why it is disabled): looks disabled and
+   * ignores the pointer's hover look; the element itself blocks the click
+   */
+  softDisabled?: boolean;
 }
 
 /**
  * Root classes and inline style of a button.
  */
-export function buttonLook({ type = 'default', danger = false, variant: variantProp, color: colorProp, size = 'middle', shape = 'default', iconOnly = false, block = false, loading = false, hold = false }: ButtonLookOptions = {}): {
+export function buttonLook({ type = 'default', danger = false, variant: variantProp, color: colorProp, size = 'middle', shape = 'default', iconOnly = false, block = false, loading = false, hold = false, softDisabled = false }: ButtonLookOptions = {}): {
   className: string;
   style: Record<string, string> | undefined;
 } {
@@ -137,11 +158,17 @@ export function buttonLook({ type = 'default', danger = false, variant: variantP
   const customColor = typeof colorProp === 'string' && colorProp && !LOOK_BY_NAME[colorProp] ? colorProp : null;
   const color = (colorProp && LOOK_BY_NAME[colorProp] ? colorProp : danger ? 'danger' : typeColor) as ButtonThemeColor;
   const className = cx(
-    'inline-flex shrink-0 cursor-pointer [&_svg]:shrink-0 items-center justify-center border whitespace-nowrap transition-colors select-none',
-    'focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:outline-none',
-    'disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50',
+    'inline-flex shrink-0 cursor-pointer [&_svg]:shrink-0 items-center justify-center border transition-colors select-none',
+    // a block button's long label wraps (narrow screens) instead of running out of the button
+    block ? 'text-center whitespace-normal [overflow-wrap:anywhere]' : 'whitespace-nowrap',
+    BUTTON_FOCUS_RING,
+    TOUCH_AREA,
+    softDisabled
+      ? 'cursor-not-allowed opacity-50'
+      : 'disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50',
     customColor ? CUSTOM_LOOK[variant] : LOOKS[color][variant],
     s.box,
+    block ? s.wrap : s.h,
     s.icon,
     // only one padding class at a time, so they never fight
     iconOnly ? s.square : variant === 'link' ? 'px-0' : s.px,

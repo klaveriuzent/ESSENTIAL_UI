@@ -3,5 +3,7 @@ import type { LocalePack } from '../id_ID.ts';
 
 export default {
   label: 'Barcode',
-  invalid: 'Only printable ASCII characters can be encoded',
+  invalid: 'This text cannot be made into a barcode. Use letters, digits, spaces or common punctuation.',
+  invalidChar: (char: string) => `The character "${char}" cannot be used. Use letters, digits, spaces or common punctuation.`,
+  empty: 'No value for the barcode yet',
 } satisfies NonNullable<LocalePack['Barcode']>;

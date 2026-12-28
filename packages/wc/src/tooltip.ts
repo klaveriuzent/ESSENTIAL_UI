@@ -20,7 +20,9 @@
  * The bubble renders into <body> (data-popup, role="tooltip") and takes the theme of the surrounding
  * <eui-config-provider>. While it is open the wrapped element (its first focusable part) gets
  * aria-describedby pointing at it; Esc closes it (only the tooltip, not a dialog around it).
- * A disabled child still shows the hint on hover (it gets a box that receives the pointer).
+ * A disabled child still shows the hint on hover (it gets a box that receives the pointer); when it
+ * cannot take focus, that box takes the Tab stop and the description, so keyboard users get it too.
+ * A light hex color gets dark text. Wrapping nothing that takes focus warns in development.
  * Events: open-change (detail { open }) whenever it asks to open or close; without `open` the
  * element follows itself.
  */
@@ -64,6 +66,10 @@ export class EuiTooltip extends EuiBubble {
   override _built(): void {
     this._titleText = this.mark(document.createTextNode(''));
     this.slotTarget('title', this._box);
+  }
+
+  override _keyboardHint(): boolean {
+    return true;
   }
 
   override _hasContent(p: ElementProps<typeof EuiTooltip>): boolean {

@@ -15,10 +15,14 @@
  * ('right' default, 'left', 'top', 'bottom'), size ('default' 378px, 'large' 736px), width, height,
  * extra (text, or slot="extra"), footer (text, or slot="footer"), closable, close-icon (a built-in
  * icon name, or "false" to hide the button; slot="close-icon" for any content), mask, mask-closable,
- * keyboard (Esc), z-index, destroy-on-hidden / destroy-on-close, locale (JSON), class-names / styles.
- * Without a mask the page stays usable: no scroll lock, no focus trap, no aria-modal.
+ * keyboard (Esc), z-index, destroy-on-hidden / destroy-on-close, locale (JSON), class-names / styles,
+ * dirty (unsaved changes: a mask click does nothing, the close button and Esc ask "Discard changes?"
+ * before the close event), initial-focus ('auto': the first field, 'panel').
+ * Without a title give it aria-label (else it is named by the locale's label).
+ * Without a mask the page stays usable: no scroll lock, no focus trap, no aria-modal, role="complementary",
+ * and focus is not moved into it; when it closes, focus goes back to the opener only when it was inside.
  *
- * Parts: root (the panel, role="dialog"), mask, header, close, title, extra, body, footer
+ * Parts: root (the panel, role="dialog"; "complementary" without a mask), mask, header, close, title, extra, body, footer
  * (data-slot="drawer", "drawer-mask", ...). The host's class / style go to the panel.
  *
  * Events (unlike React, where the app closes the drawer itself, the element closes on its own unless
@@ -31,7 +35,11 @@
  */
 import { DRAWER_DURATION, DRAWER_Z_INDEX, drawerLook } from '@klaveriuzent/essential-ui-core/recipes/drawer.js';
 import { MODAL_CLOSE_ICON } from '@klaveriuzent/essential-ui-core/recipes/modal.js';
-import { openOverlay } from '@klaveriuzent/essential-ui-core/overlay.js';
+import { escapeLayer, openOverlay, rememberFocus } from '@klaveriuzent/essential-ui-core/overlay.js';
+import { dirtyCloseAction, focusFirstField } from '@klaveriuzent/essential-ui-core/Modal/dialog.js';
+import modalTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Modal.js';
+import { confirm } from './modal.ts';
+import type { ModalFuncHandle } from './modal.ts';
 import { themeVars } from '@klaveriuzent/essential-ui-core/theme.js';
 import { X } from '@klaveriuzent/essential-ui-core/icons.js';
 import { EuiElement } from './base.ts';
@@ -54,7 +62,7 @@ const SLOTS: string[] = ['default', 'title', 'extra', 'footer', 'close-icon'];
 export class EuiDrawer extends EuiElement {
   static override part = 'drawer';
   static override preset = 'Drawer';
-  static override defaultTexts = { Drawer: drawerTexts };
+  static override defaultTexts = { Drawer: drawerTexts, Modal: modalTexts };
   static override events = {
     close: "import('./drawer.js').DrawerCloseDetail",
     'open-change': "import('./base.js').OpenChangeDetail",
@@ -77,7 +85,9 @@ export class EuiDrawer extends EuiElement {
     destroyOnHidden: { type: 'boolean', attribute: 'destroy-on-hidden' },
     destroyOnClose: { type: 'boolean', attribute: 'destroy-on-close' },
     zIndex: { type: 'number', attribute: 'z-index', default: DRAWER_Z_INDEX },
-    locale: { type: 'json', tsType: '{ close?: string }' },
+    locale: { type: 'json', tsType: '{ close?: string, label?: string }' },
+    dirty: { type: 'boolean', default: false },
+    initialFocus: { type: 'string', attribute: 'initial-focus', default: 'auto', tsType: "'auto' | 'panel'" },
   } satisfies PropDefs;
 
   // Props (see button.ts): declared only, define() creates the accessors. title is an HTMLElement member.
@@ -96,7 +106,9 @@ export class EuiDrawer extends EuiElement {
   declare destroyOnHidden: boolean | undefined;
   declare destroyOnClose: boolean | undefined;
   declare zIndex: number;
-  declare locale: { close?: string } | undefined;
+  declare locale: { close?: string; label?: string } | undefined;
+  declare dirty: boolean;
+  declare initialFocus: 'auto' | 'panel';
 
   // Internal state (set in the constructor and _build)
   declare _visible: boolean;
@@ -125,6 +137,8 @@ export class EuiDrawer extends EuiElement {
   /** the close icon drawn, and what it was drawn for */
   declare _closeIcon: SVGSVGElement | null | undefined;
   declare _closeKey: string | undefined;
+  /** the open "Discard changes?" question */
+  declare _asking: ModalFuncHandle | null;
 
   constructor() {
     super();
@@ -135,6 +149,7 @@ export class EuiDrawer extends EuiElement {
     this._release = null;
     this._timer = undefined;
     this._titleId = `eui-drawer-title-${++uid}`;
+    this._asking = null;
   }
 
   override render(p: DrawerProps): void {
@@ -160,6 +175,8 @@ export class EuiDrawer extends EuiElement {
     } else if (!open && this._visible) {
       this._visible = false;
       this._entered = false;
+      this._asking?.destroy();
+      this._asking = null;
       cancelAnimationFrame(this._enterFrame);
       this._release?.();
       this._release = null;
@@ -168,12 +185,44 @@ export class EuiDrawer extends EuiElement {
     }
     if (this._root && this._root.isConnected) this._draw(p);
     if (opening) {
-      const mask = p.mask !== false;
-      this._release = openOverlay(() => this._panel, { onEscape: (e) => this._close('escape', e), keyboard: () => !!this.prop('keyboard'), trapFocus: mask, lockScroll: mask });
+      const onEscape = (e: KeyboardEvent) => this._close('escape', e);
+      const keyboard = () => !!this.prop('keyboard');
+      if (p.mask !== false) {
+        this._release = openOverlay(() => this._panel, { onEscape, keyboard });
+        // the first field, once the elements inside have drawn (only while focus is still on the panel)
+        if (p.initialFocus !== 'panel') {
+          void Promise.resolve().then(() => {
+            if (this._visible && document.activeElement === this._panel) focusFirstField(this._body);
+          });
+        }
+      } else {
+        this._release = this._openNonModal(onEscape, keyboard);
+      }
     }
   }
 
+  /**
+   * Without a mask the page stays usable: Esc still closes it (top layer first), but focus stays where it
+   * is; on closing it goes back to the opener only when it was inside the drawer (or got lost with it).
+   */
+  _openNonModal(onEscape: (e: KeyboardEvent) => void, keyboard: () => boolean): () => void {
+    const restore = rememberFocus();
+    const closeLayer = escapeLayer((e) => {
+      if (!keyboard()) return;
+      e.stopPropagation();
+      onEscape(e);
+    });
+    return () => {
+      closeLayer();
+      const panel = this._panel;
+      const focused = document.activeElement;
+      if (!focused || focused === document.body || panel?.contains(focused)) restore(panel);
+    };
+  }
+
   override disconnected(): void {
+    this._asking?.destroy();
+    this._asking = null;
     clearTimeout(this._timer);
     cancelAnimationFrame(this._enterFrame);
     this._release?.();
@@ -218,6 +267,35 @@ export class EuiDrawer extends EuiElement {
   }
 
   _close(trigger: 'close' | 'mask' | 'escape', originalEvent: Event): void {
+    const action = dirtyCloseAction(!!this.prop('dirty'), trigger);
+    if (action === 'ignore') return;
+    if (action === 'ask') {
+      if (this._asking) return;
+      const texts = this.texts('Modal', undefined) as Required<typeof modalTexts>;
+      this._asking = confirm({
+        title: texts.discardTitle,
+        content: texts.discardContent,
+        okText: texts.discardOk,
+        cancelText: texts.discardCancel,
+        okButtonDanger: true,
+        zIndex: (this.prop('zIndex') as number) + 1,
+        onOk: () => {
+          this._asking = null;
+          // after the question has closed and let go of the focus, so focus goes back to the opener
+          setTimeout(() => {
+            if (this._visible) this._emitClose(trigger, originalEvent);
+          });
+        },
+        onCancel: () => {
+          this._asking = null;
+        },
+      });
+      return;
+    }
+    this._emitClose(trigger, originalEvent);
+  }
+
+  _emitClose(trigger: 'close' | 'mask' | 'escape', originalEvent: Event): void {
     if (this.emit('close', { trigger, originalEvent } satisfies DrawerCloseDetail, { cancelable: true })) this._setOpen(false);
   }
 
@@ -273,13 +351,23 @@ export class EuiDrawer extends EuiElement {
     const showClose = !!p.closable && p.closeIcon !== false && p.closeIcon !== null;
     const look = drawerLook({ visible: this._visible && this._entered, placement: p.placement, size: p.size, width: p.width, height: p.height });
 
-    setAttrs(root, { class: this._mounted ? null : 'hidden' });
+    // closing (animating out) or closed: out of the accessibility tree and not focusable
+    setAttrs(root, { class: this._mounted ? null : 'hidden', hidden: !this._mounted, inert: !this._visible, 'aria-hidden': this._visible ? null : 'true' });
     setStyle(root, { position: 'fixed', inset: 0, zIndex: p.zIndex, pointerEvents: mask ? undefined : 'none', ...themeVars(this.config.theme) });
     place(root, [mask && this._mask, panel], [this._mask]);
     if (mask) this.applyPart(this._mask as HTMLDivElement, part('mask', look.mask));
 
     this.applyPart(panel, part('root', look.root, look.rootStyle));
-    setAttrs(panel, { role: 'dialog', 'aria-modal': mask ? 'true' : null, 'aria-labelledby': hasTitle ? this._titleId : null, tabindex: '-1' });
+    // a name for screen readers: the title, else the app's aria-label / aria-labelledby on the element, else the locale's label
+    const label = this.getAttribute('aria-label') || (this.hasAttribute('aria-labelledby') ? null : texts.label);
+    const labelledBy = hasTitle ? this._titleId : this.getAttribute('aria-labelledby');
+    setAttrs(panel, {
+      role: mask ? 'dialog' : 'complementary',
+      'aria-modal': mask ? 'true' : null,
+      'aria-labelledby': labelledBy,
+      'aria-label': hasTitle ? null : label,
+      tabindex: '-1',
+    });
     const hasHeader = hasTitle || showClose || hasExtra;
     place(panel, [hasHeader && header, this._body, hasFooter && footer], [header, footer]);
 

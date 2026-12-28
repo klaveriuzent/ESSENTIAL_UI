@@ -8,16 +8,17 @@
  * in it runs. Several versions go in `items`, one tab each.
  * Props: code, language (js, ts, jsx, tsx, html, xml, vue, razor, css, json, csharp, bash), title, items
  * (JSON), active-key, default-active-key, copyable (default true), line-numbers (true or the first
- * number), highlight-lines ("2, 4-6" or JSON list), wrap, max-height (JSON: number = px, or a CSS length),
+ * number), highlight-lines ("2, 4-6" or JSON list), wrap (true / false; not set: wraps on narrow screens only), max-height (JSON: number = px, or a CSS length),
  * variant (dark | light), locale.
  * Parts: root, header, title, tabs, tab, indicator (the line that slides to the open tab), copy, body, line,
- * lineNumber (data-slot="code-block", ...).
+ * lineNumber, status (data-slot="code-block", ...).
  * Events: change ({ activeKey }), copied ({ text, key }).
  */
-import { Check, Copy } from '@klaveriuzent/essential-ui-core/icons.js';
+import { Check, CircleAlert, Copy } from '@klaveriuzent/essential-ui-core/icons.js';
 import { codeLines, dedentCode, highlightCode, lineSet } from '@klaveriuzent/essential-ui-core/CodeBlock/highlight.js';
 import {
   CODE_BLOCK_INK_INSET,
+  CODE_BLOCK_MARK,
   CODE_BLOCK_TABS,
   codeBlockBodyClass,
   codeBlockCodeClass,
@@ -28,6 +29,8 @@ import {
   codeBlockLineNumberClass,
   codeBlockNumberWidth,
   codeBlockRootClass,
+  codeBlockScrollable,
+  codeBlockStatusClass,
   codeBlockTabClass,
   codeBlockTitleClass,
   codeTokenClass,
@@ -116,7 +119,8 @@ export class EuiCodeBlock extends EuiElement {
     // a bare line-numbers attribute (or "true") turns them on, line-numbers="10" starts at 10; read by lineStart()
     lineNumbers: { type: 'string', attribute: 'line-numbers', tsType: 'boolean | number' },
     highlightLines: { type: 'json', attribute: 'highlight-lines', tsType: 'number[] | string' },
-    wrap: { type: 'boolean', default: false },
+    // not set: long lines wrap on narrow screens only
+    wrap: { type: 'boolean' },
     maxHeight: { type: 'json', attribute: 'max-height', tsType: 'number | string' },
     variant: { type: 'string', default: 'dark', tsType: "'dark' | 'light'" },
     locale: { type: 'json', tsType: 'Record<string, unknown>' },
@@ -131,7 +135,7 @@ export class EuiCodeBlock extends EuiElement {
   declare copyable: boolean;
   declare lineNumbers: boolean | number | undefined; // an attribute value stays a string until lineStart()
   declare highlightLines: number[] | string | undefined;
-  declare wrap: boolean;
+  declare wrap: boolean | undefined;
   declare maxHeight: number | string | undefined;
   declare variant: 'dark' | 'light';
   declare locale: Record<string, unknown> | undefined;
@@ -146,6 +150,8 @@ export class EuiCodeBlock extends EuiElement {
   declare _ink: HTMLSpanElement;
   declare _inkBox: { left: number; width: number } | null | undefined;
   declare _resize: ResizeObserver | undefined;
+  declare _bodyResize: ResizeObserver | undefined;
+  declare _scrollable: boolean;
   declare _copy: HTMLButtonElement;
   declare _body: HTMLPreElement;
   declare _code: HTMLElement;
@@ -193,7 +199,11 @@ export class EuiCodeBlock extends EuiElement {
   }
 
   _pick(key: string): void {
-    if (key !== String(this._active?.key)) this.emit('change', { activeKey: key } satisfies CodeBlockChangeDetail);
+    if (key !== String(this._active?.key)) {
+      this.emit('change', { activeKey: key } satisfies CodeBlockChangeDetail);
+      clearTimeout(this._timer);
+      this._copyState = 'idle';
+    }
     this._current = key;
     this.requestUpdate();
   }
@@ -210,15 +220,22 @@ export class EuiCodeBlock extends EuiElement {
     queueMicrotask(() => this._tabs.get(String(next.key))?.focus());
   }
 
+  // "copied" goes away after a moment; a failure stays (with what to do instead) until the next copy or tab
   async _doCopy(): Promise<void> {
     const text = this._text;
+    clearTimeout(this._timer);
+    if (this._copyState !== 'idle') {
+      this._copyState = 'idle';
+      this.requestUpdate();
+    }
     const ok = await copyText(text);
     this._copyState = ok ? 'copied' : 'failed';
     clearTimeout(this._timer);
-    this._timer = setTimeout(() => {
-      this._copyState = 'idle';
-      this.requestUpdate();
-    }, 1600);
+    if (ok)
+      this._timer = setTimeout(() => {
+        this._copyState = 'idle';
+        this.requestUpdate();
+      }, 1600);
     if (ok) this.emit('copied', { text, key: this._active ? String(this._active.key) : undefined } satisfies CodeBlockCopiedDetail);
     this.requestUpdate();
   }
@@ -245,13 +262,22 @@ export class EuiCodeBlock extends EuiElement {
       this._body = this.mark(h('pre', { attrs: { tabindex: '0' } }));
       this._code = this.mark(h('code'));
       this._body.append(this._code);
-      this._status = this.mark(h('span', { className: 'sr-only', attrs: { role: 'status' } }));
+      this._scrollable = true;
+      // the code area takes a tab stop (to scroll by keyboard) only when its code does not fit
+      if (typeof ResizeObserver !== 'undefined') {
+        this._bodyResize = new ResizeObserver(() => {
+          if (codeBlockScrollable(this._body) !== this._scrollable) this.requestUpdate();
+        });
+        this._bodyResize.observe(this._body);
+        this._bodyResize.observe(this._code);
+      }
+      this._status = this.mark(h('div', { attrs: { role: 'status' } }));
       this._root.append(this._body, this._status);
     }
     const root = this._root;
     this.own(root);
     const part = this.parts(p);
-    const texts = this.texts('CodeBlock', p.locale) as { copy: string; copied: string; copyFailed: string; tabs: string };
+    const texts = this.texts('CodeBlock', p.locale) as { copy: string; copied: string; copyFailed: string; copyFailedHelp: string; region: string; tabs: string };
     const variant: CodeBlockVariant = p.variant === 'light' ? 'light' : 'dark';
     const items = this._items;
     const active = this._active;
@@ -268,6 +294,7 @@ export class EuiCodeBlock extends EuiElement {
       if (title != null && title !== '') {
         this.applyPart(this._title, part('title', codeBlockTitleClass(variant)));
         this._title.textContent = String(title);
+        this._title.id = `${this._id}-title`;
         if (this._title.parentNode !== this._header) this._header.prepend(this._title);
       } else this._title.remove();
       if (items.length) {
@@ -313,9 +340,9 @@ export class EuiCodeBlock extends EuiElement {
       const label = this._copyState === 'copied' ? texts.copied : this._copyState === 'failed' ? texts.copyFailed : texts.copy;
       this.applyPart(this._copy, part('copy', codeBlockCopyClass({ floating: !header, variant })));
       setAttrs(this._copy, { 'aria-label': label, title: label });
-      const shape = this._copyState === 'copied' ? 'check' : 'copy';
+      const shape = this._copyState === 'copied' ? 'check' : this._copyState === 'failed' ? 'alert' : 'copy';
       if (this._copy.dataset.icon !== shape) {
-        this._copy.replaceChildren(svgIcon(shape === 'check' ? Check : Copy));
+        this._copy.replaceChildren(svgIcon(shape === 'check' ? Check : shape === 'alert' ? CircleAlert : Copy));
         this._copy.dataset.icon = shape;
       }
       const parent = header ? this._header : root;
@@ -324,16 +351,21 @@ export class EuiCodeBlock extends EuiElement {
         else root.insertBefore(this._copy, this._body);
       }
     } else this._copy.remove();
-    this._status.textContent = this._copyState === 'copied' ? texts.copied : this._copyState === 'failed' ? texts.copyFailed : '';
+    const failed = this._copyState === 'failed';
+    this.applyPart(this._status, part('status', codeBlockStatusClass({ failed, variant })));
+    const message = this._copyState === 'copied' ? texts.copied : failed ? texts.copyFailedHelp : '';
+    if (this._status.textContent !== message || !!this._status.firstElementChild !== failed) {
+      if (failed) this._status.replaceChildren(svgIcon(CircleAlert), message);
+      else this._status.textContent = message;
+    }
 
     // the code, drawn again only when what it shows changed
     const maxHeight = p.maxHeight;
     this.applyPart(
       this._body,
-      part('body', codeBlockBodyClass({ wrap: !!p.wrap, floating: !header && copyable }), maxHeight == null || maxHeight === '' ? undefined : { maxHeight: typeof maxHeight === 'number' ? `${maxHeight}px` : String(maxHeight) })
+      part('body', codeBlockBodyClass({ wrap: p.wrap == null ? undefined : !!p.wrap, floating: !header && copyable, variant }), maxHeight == null || maxHeight === '' ? undefined : { maxHeight: typeof maxHeight === 'number' ? `${maxHeight}px` : String(maxHeight) })
     );
-    setAttrs(this._body, items.length ? { id: `${this._id}-panel`, role: 'tabpanel', 'aria-labelledby': `${this._id}-tab-${keyIndex(items, active)}` } : { id: null, role: null, 'aria-labelledby': null });
-    this._code.className = codeBlockCodeClass(!!p.wrap);
+    this._code.className = codeBlockCodeClass(p.wrap == null ? undefined : !!p.wrap);
     const language = active?.language ?? p.language;
     const numbers = p.lineNumbers;
     const marks = p.highlightLines;
@@ -347,15 +379,16 @@ export class EuiCodeBlock extends EuiElement {
       const first = start ?? 1;
       const width = codeBlockNumberWidth(first + lines.length - 1);
       const rows = lines.map((tokens, i) => {
+        const hot = marked.has(i + 1);
         const line = h('span');
-        this.applyPart(line, part('line', codeBlockLineClass({ highlighted: marked.has(i + 1), variant })));
+        this.applyPart(line, part('line', codeBlockLineClass({ highlighted: hot, variant })));
         if (showNumbers) {
           const n = h('span', { attrs: { 'aria-hidden': 'true' } });
           this.applyPart(n, part('lineNumber', codeBlockLineNumberClass(variant), { width }));
           n.textContent = String(first + i);
           line.append(n);
         }
-        const content = h('span', { className: 'min-w-0' });
+        const content = h(hot ? 'mark' : 'span', { className: hot ? CODE_BLOCK_MARK : 'min-w-0' });
         // text nodes only: the code is never parsed as markup
         for (const t of tokens) content.append(t.type === 'plain' ? document.createTextNode(t.text) : h('span', { className: codeTokenClass(t.type, variant) }, [t.text]));
         line.append(content);
@@ -363,6 +396,14 @@ export class EuiCodeBlock extends EuiElement {
       });
       this._code.replaceChildren(...rows);
     }
+
+    // the code area: a tab panel, or (without tabs) a named region while its code does not fit
+    this._scrollable = codeBlockScrollable(this._body);
+    if (items.length) setAttrs(this._body, { id: `${this._id}-panel`, role: 'tabpanel', 'aria-labelledby': `${this._id}-tab-${keyIndex(items, active)}`, 'aria-label': null, tabindex: '0' });
+    else if (this._scrollable) {
+      const named = title != null && title !== '' ? `${texts.region} ${String(title)}` : texts.region;
+      setAttrs(this._body, { id: null, role: 'region', 'aria-labelledby': null, 'aria-label': named, tabindex: '0' });
+    } else setAttrs(this._body, { id: null, role: null, 'aria-labelledby': null, 'aria-label': null, tabindex: null });
   }
 }
 

@@ -13,24 +13,32 @@
  * name; "false" or "null" hides it; slot="icon" for any content; default the alert circle, red when
  * OK is danger), show-cancel (default true), placement (default top; flips when it does not fit),
  * arrow (default true), open (controlled), disabled (a click does not open it; a disabled wrapped
- * element does not either), locale (JSON { okText, cancelText }).
+ * element does not either), locale (JSON { okText, cancelText, failed }), error (a message shown in the
+ * bubble with role="alert"; true shows the locale's "try again" text).
  * onConfirm (property only): called on OK with the click event; a returned promise keeps the bubble
- * open with OK loading until it settles (a rejection keeps it open), as in React.
+ * open with OK loading until it settles; a rejection keeps it open and shows the error's message
+ * (role="alert"), ready to retry, as in React. Name the action in ok-text ("Delete PO-0001"): a danger
+ * OK with the default text warns in development.
  * Slots: default (the element that opens it), slot="title", slot="description", slot="icon".
  * Parts: root (the bubble; popup is the same part), arrow, body, icon, title, description, buttons
  * (data-slot="popconfirm", "popconfirm-body", ...).
  *
  * The bubble renders into <body> (data-popup, role="alertdialog", labelled by the title and described
- * by the description). Opening moves focus to the OK button; closing gives it back to the wrapped
- * element. Esc is Cancel (only this bubble, also inside a modal); a press outside closes it.
+ * by the description). Opening moves focus to the Cancel button (to OK when Cancel is hidden), so Enter
+ * never runs the action by accident; closing gives it back to the wrapped element, or, when that element
+ * is gone (OK deleted its table row), to the nearest element after (or before) it.
+ * Esc, a press outside and Cancel all cancel (only this bubble, also inside a modal); while OK is
+ * waiting they are ignored.
  * Events:
  *   confirm      OK. Cancelable (preventDefault(): stays open). detail: { originalEvent, waitUntil(promise) }:
  *                waitUntil keeps it open with OK loading until the promise settles (closes on resolve).
- *   cancel       Cancel or Esc; it closes. detail: { originalEvent }
+ *   cancel       Cancel, Esc, a press outside or on the wrapped element; it closes. detail: { originalEvent }
  *   open-change  it asks to open or close (detail { open }); without `open` the element follows itself.
  */
 import { POPCONFIRM_PARTS, POPCONFIRM_Z_INDEX, POPOVER_PARTS, popconfirmIconClass } from '@klaveriuzent/essential-ui-core/recipes/popover.js';
 import { CircleAlert } from '@klaveriuzent/essential-ui-core/icons.js';
+import { failureText } from '@klaveriuzent/essential-ui-core/Modal/dialog.js';
+import { focusFallbacks, restoreFocus, warnOkText } from '@klaveriuzent/essential-ui-core/Popconfirm/focus.js';
 import popconfirmTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Popconfirm.js';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { EuiBubble, PLACEMENT_TYPE } from './bubble.ts';
@@ -47,7 +55,7 @@ export interface PopconfirmConfirmDetail {
   originalEvent: Event;
   waitUntil(promise: unknown): void;
 }
-/** detail of the cancel event: the click (Cancel) or key (Esc) */
+/** detail of the cancel event: the click (Cancel, the wrapped element), the key (Esc), or a plain 'cancel' event (a press outside) */
 export interface PopconfirmCancelDetail {
   originalEvent: Event;
 }
@@ -77,7 +85,8 @@ export class EuiPopconfirm extends EuiBubble {
     arrow: { type: 'boolean', default: true },
     open: { type: 'boolean' },
     disabled: { type: 'boolean', default: false },
-    locale: { type: 'json', tsType: '{ okText?: string, cancelText?: string }' },
+    locale: { type: 'json', tsType: '{ okText?: string, cancelText?: string, failed?: string }' },
+    error: { type: 'json', tsType: 'string | boolean' },
     onConfirm: { type: 'json', attribute: false, tsType: '(event: Event) => unknown' },
   } satisfies PropDefs;
 
@@ -94,12 +103,21 @@ export class EuiPopconfirm extends EuiBubble {
   declare arrow: boolean;
   declare open: boolean | undefined;
   declare disabled: boolean;
-  declare locale: { okText?: string; cancelText?: string } | undefined;
+  declare locale: { okText?: string; cancelText?: string; failed?: string } | undefined;
+  declare error: string | boolean | undefined;
   declare onConfirm: ((event: Event) => unknown) | undefined;
 
   // Internal state
   /** waiting for the confirm promise(s) */
   declare _busy: boolean;
+  /** the failure of the last OK */
+  declare _failure: string;
+  /** closing after OK (no cancel event) */
+  declare _closing: boolean;
+  /** focus is in the wrapped element or the bubble, and where it can go when the element is removed */
+  declare _focusHere: boolean;
+  declare _fallbacks: HTMLElement[];
+  declare _errorEl: HTMLDivElement;
   // made by _built()
   declare _body: HTMLDivElement;
   declare _row: HTMLDivElement;
@@ -119,6 +137,10 @@ export class EuiPopconfirm extends EuiBubble {
   constructor() {
     super();
     this._busy = false;
+    this._failure = '';
+    this._closing = false;
+    this._focusHere = false;
+    this._fallbacks = [];
   }
 
   override _triggers(): PopupTrigger[] {
@@ -145,28 +167,66 @@ export class EuiPopconfirm extends EuiBubble {
     this._titleEl = h('div', { attrs: { id: `${this._id}-title` } });
     this._descEl = h('div', { attrs: { id: `${this._id}-description` } });
     this._buttons = h('div');
+    this._errorEl = h('div', { attrs: { role: 'alert' } });
     this._cancelBtn = h('eui-button', { on: { click: (e) => this._cancel(e) } }) as EuiButton;
     this._okBtn = h('eui-button', { on: { click: (e) => this._confirm(e) } }) as EuiButton;
     this._titleText = document.createTextNode('');
     this._descText = document.createTextNode('');
-    const made = [this._body, this._row, this._iconBox, this._text, this._titleEl, this._descEl, this._buttons, this._cancelBtn, this._okBtn, this._titleText, this._descText];
+    const made = [this._body, this._row, this._iconBox, this._text, this._titleEl, this._descEl, this._buttons, this._errorEl, this._cancelBtn, this._okBtn, this._titleText, this._descText];
     for (const n of made) this.mark(n);
     this._box.append(this._body);
-    this._body.append(this._row, this._buttons);
+    this._body.append(this._row, this._errorEl, this._buttons);
+    // remember where focus can go if this element is removed while it holds focus (see disconnected())
+    const track = () => {
+      this._focusHere = true;
+      this._fallbacks = focusFallbacks(this._trigger, this._panel);
+    };
+    const untrack = (e: FocusEvent) => {
+      const to = e.relatedTarget as Node | null;
+      // a removed element loses focus too: keep the note for disconnected()
+      if (this.isConnected && !this.contains(to) && !this._panel.contains(to)) this._focusHere = false;
+    };
+    this.addEventListener('focusin', track);
+    this.addEventListener('focusout', untrack);
+    this._panel.addEventListener('focusin', track);
+    this._panel.addEventListener('focusout', untrack);
     this.slotTarget('title', this._titleEl);
     this.slotTarget('description', this._descEl);
     this.slotTarget('icon', this._iconBox);
   }
 
   override _opened(): void {
-    // the OK button draws its inner <button> once it is in the page
-    void this._okBtn.updateComplete.then(() => {
-      if (this._popup.isOpen) this._okBtn.focus({ preventScroll: true });
+    // Cancel first (Enter must not run a dangerous action by accident); OK when Cancel is hidden.
+    // The button draws its inner <button> once it is in the page.
+    const first = this.prop('showCancel') ? this._cancelBtn : this._okBtn;
+    void first.updateComplete.then(() => {
+      if (this._popup.isOpen) first.focus({ preventScroll: true });
     });
   }
 
   override _escape(e: KeyboardEvent): void {
     this._cancel(e);
+  }
+
+  /** Any close but the one after OK is a cancel; while OK is waiting nothing closes it. */
+  override _setOpen(next: boolean, e?: Event): void {
+    const open = !!((this.prop('open') as boolean | undefined) ?? this._inner);
+    if (!next && open && !this._closing) {
+      // waiting for OK (also when the app shows OK loading itself)
+      if (this._busy || (this.prop('okButtonProps') as EuiButtonProps | undefined)?.loading) return;
+      this.emit('cancel', { originalEvent: e ?? new Event('cancel') } satisfies PopconfirmCancelDetail);
+    }
+    if (next && !open) this._failure = '';
+    super._setOpen(next, e);
+  }
+
+  override disconnected(): void {
+    const lost = this._focusHere;
+    const fallbacks = this._fallbacks;
+    super.disconnected();
+    this._failure = '';
+    // removed while it held focus (OK deleted its table row): move focus to a neighbour instead of <body>
+    if (lost && fallbacks.length) setTimeout(() => !this.isConnected && restoreFocus(fallbacks));
   }
 
   override _draw(p: ElementProps<typeof EuiPopconfirm>): void {
@@ -212,6 +272,10 @@ export class EuiPopconfirm extends EuiBubble {
     const okText = p.okText ?? texts.okText;
     if (cancel.textContent !== cancelText) cancel.textContent = cancelText;
     if (ok.textContent !== okText) ok.textContent = okText;
+    if (p.okButtonProps?.danger && p.okText === undefined) warnOkText();
+    this._errorEl.className = POPCONFIRM_PARTS.error;
+    const error = p.error === true ? texts.failed : typeof p.error === 'string' && p.error ? p.error : this._failure;
+    if (this._errorEl.textContent !== error) this._errorEl.textContent = error;
     place(this._buttons, [p.showCancel && cancel, ok], [cancel, ok]);
 
     this._frame(p, { root: POPCONFIRM_PARTS.root, arrow: POPOVER_PARTS.arrow, box: POPOVER_PARTS.box, zIndex: POPCONFIRM_Z_INDEX });
@@ -229,31 +293,60 @@ export class EuiPopconfirm extends EuiBubble {
   }
 
   _cancel(originalEvent: Event): void {
-    this.emit('cancel', { originalEvent } satisfies PopconfirmCancelDetail);
-    this._setOpen(false);
+    this._setOpen(false, originalEvent); // fires cancel
+  }
+
+  /** Closes after OK (no cancel event). */
+  _close(): void {
+    this._closing = true;
+    try {
+      this._setOpen(false);
+    } finally {
+      this._closing = false;
+    }
+  }
+
+  /** OK failed: the bubble stays open, says why, and OK can be pressed again. */
+  _fail(err: unknown): void {
+    this._busy = false;
+    this._failure = failureText(err, this.texts('Popconfirm', this.prop('locale') as { failed?: string } | undefined).failed);
+    this.requestUpdate();
+    // OK was disabled while loading: keep focus in the bubble, on OK
+    void this.updateComplete
+      .then(() => this._okBtn.updateComplete)
+      .then(() => {
+        if (this._popup.isOpen && !this._panel.contains(document.activeElement)) this._okBtn.focus({ preventScroll: true });
+      });
   }
 
   _confirm(originalEvent: Event): void {
     if (this._busy) return;
+    this._failure = '';
     const waits: unknown[] = [];
-    const result = this.prop('onConfirm')?.(originalEvent);
+    let result: unknown;
+    try {
+      result = this.prop('onConfirm')?.(originalEvent);
+    } catch (err) {
+      this._fail(err);
+      return;
+    }
     if (isThenable(result)) waits.push(result);
     const detail: PopconfirmConfirmDetail = { originalEvent, waitUntil: (promise) => waits.push(promise) };
     const go = this.emit('confirm', detail, { cancelable: true });
     if (!waits.length) {
-      if (go) this._setOpen(false);
+      this.requestUpdate();
+      if (go) this._close();
       return;
     }
     this._busy = true;
     this.requestUpdate();
-    const done = (ok: boolean) => {
-      this._busy = false; // a rejected promise keeps the bubble open
-      this.requestUpdate();
-      if (ok && go) this._setOpen(false);
-    };
     Promise.all(waits).then(
-      () => done(true),
-      () => done(false)
+      () => {
+        this._busy = false;
+        this.requestUpdate();
+        if (go) this._close();
+      },
+      (err) => this._fail(err)
     );
   }
 }

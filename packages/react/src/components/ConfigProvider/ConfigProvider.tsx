@@ -1,9 +1,11 @@
 import { useContext, useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
+import message from '../Message/Message.tsx';
 import notification from '../Notification/Notification.tsx';
 import { ConfigContext, ThemeVarsContext, mergeLocale } from './context.ts';
 import type { ComponentSize, ComponentsConfig, ConfigValue, FieldVariant, IconsConfig, Locale, ThemeConfig, ThemeVars } from './context.ts';
 import { setDetachedIcons } from './icons.ts';
+import { setDetachedModalLocale } from '../Modal/detached.ts';
 import { themeVars } from '@klaveriuzent/essential-ui-core/theme.js';
 import { setDarkMode, transitionTheme } from '@klaveriuzent/essential-ui-core/themeTransition.js';
 import { mergeProps } from './componentProps.ts';
@@ -127,11 +129,19 @@ export default function ConfigProvider({ locale, componentSize, componentDisable
     return next;
   }, [parent, locale, componentSize, componentDisabled, variant, theme, icons, components]);
 
-  // notifications render in their own root, outside this tree: hand them their texts directly
+  // notifications, messages and Modal.confirm render in their own roots, outside this tree: hand them their texts directly
   const notificationLocale = value.locale?.Notification;
   useEffect(() => {
     if (notificationLocale) notification.config({ locale: notificationLocale });
   }, [notificationLocale]);
+  const messageLocale = value.locale?.Message;
+  useEffect(() => {
+    if (messageLocale) message.config({ locale: messageLocale });
+  }, [messageLocale]);
+  const modalLocale = value.locale?.Modal;
+  useEffect(() => {
+    if (modalLocale) setDetachedModalLocale(modalLocale);
+  }, [modalLocale]);
   // message, notification and Modal.confirm also render in their own roots
   const ownIcons = icons ? value.icons : null;
   useEffect(() => {

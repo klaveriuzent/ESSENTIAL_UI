@@ -23,11 +23,20 @@
  *                array in multiple mode, option the matching option objects)
  *   search       the search text changed (show-search / multiple): detail { value }
  *   open-change  the list opened or closed: detail { open }
+ *   retry        "Try again" next to load-error was pressed (or Enter in an empty list)
+ *
+ * States: `loading` shows a spinner, a "Loading…" row and aria-busy; `load-error` (present: the
+ * built-in text, or its own text) shows the message with "Try again"; the search text stays. A live
+ * region reads the number of results, loading, the error and what was added / removed / cleared.
+ * `max-tag-count` shows that many tags and a "+n" tag naming the rest.
  *
  * Keyboard (as in React): ArrowDown / ArrowUp / Enter / Space open; arrows move past disabled
- * options; Enter chooses; Esc and Tab close; Backspace removes the last tag in multiple mode; typing
- * filters when searchable. The combobox (the field, or its search input) carries aria-expanded,
- * aria-controls and aria-activedescendant; the list is a listbox of options.
+ * options; Home / End and typing a letter jump (without search); Enter chooses; Esc and Tab close;
+ * Backspace removes the last tag in multiple mode; Ctrl+Z puts back what Backspace, a tag's × or the
+ * clear button removed; typing filters when searchable. Enter / Space on a × or the clear button only
+ * remove. The combobox (an inner span, or the search input) carries aria-expanded,
+ * aria-controls (while open) and aria-activedescendant; the list is a listbox of options, groups are
+ * role="group" named by their title.
  *
  * The `value` property reads the current value; setting it (or the attribute) replaces it.
  * Methods: focus(), blur(), open(), close().
@@ -36,13 +45,29 @@
  * of the surrounding <eui-config-provider>.
  */
 import { SELECT_PARTS, selectCell, selectHeaderCell, selectOption, selectRoot, selectSearch, selectSearchBox } from '@klaveriuzent/essential-ui-core/recipes/select.js';
-import { cellValue, columnFilter, defaultFilter, flattenOptions, gridColumns, selectPopupPosition, wantedPopupWidth } from '@klaveriuzent/essential-ui-core/Select/select.js';
+import {
+  cellValue,
+  columnFilter,
+  defaultFilter,
+  edgeIndex,
+  flattenOptions,
+  gridColumns,
+  isTypeAheadKey,
+  optionRuns,
+  selectPopupPosition,
+  selectStatusText,
+  splitTags,
+  stepIndex,
+  TYPE_AHEAD_PAUSE,
+  typeAhead,
+  wantedPopupWidth,
+} from '@klaveriuzent/essential-ui-core/Select/select.js';
 import { textOf } from '@klaveriuzent/essential-ui-core/Select/textOf.js';
 import { escapeLayer, inNestedPopup } from '@klaveriuzent/essential-ui-core/overlay.js';
 import { themeVars } from '@klaveriuzent/essential-ui-core/theme.js';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { Check, ChevronDown, CircleX, Loader2, Search, X } from '@klaveriuzent/essential-ui-core/icons.js';
-import type { SelectOption } from '@klaveriuzent/essential-ui-core/Select/select.js';
+import type { SelectOption, TypeAheadState } from '@klaveriuzent/essential-ui-core/Select/select.js';
 import type { Slot } from '@klaveriuzent/essential-ui-core/slots.js';
 import { EuiElement } from './base.ts';
 import type { ComponentTextsMap, ElementProps, EventDefs, PropDefs } from './base.ts';
@@ -118,6 +143,7 @@ export class EuiSelect extends EuiElement {
     change: "import('./select.js').SelectChangeDetail",
     search: "import('./select.js').SelectSearchDetail",
     'open-change': "import('./select.js').SelectOpenChangeDetail",
+    retry: 'undefined',
   } satisfies EventDefs;
   static override props = {
     options: { type: 'json', tsType: OPTION_TYPE },
@@ -128,6 +154,8 @@ export class EuiSelect extends EuiElement {
     filterOption: { type: 'json', attribute: 'filter-option', tsType: "boolean | import('./select.js').SelectFilter" },
     allowClear: { type: 'boolean', attribute: 'allow-clear', default: false },
     loading: { type: 'boolean', default: false },
+    loadError: { type: 'string', attribute: 'load-error', tsType: 'string | boolean' },
+    maxTagCount: { type: 'number', attribute: 'max-tag-count' },
     placeholder: { type: 'string' },
     notFoundContent: { type: 'string', attribute: 'not-found-content' },
     listHeight: { type: 'number', attribute: 'list-height', default: 256 },
@@ -148,6 +176,7 @@ export class EuiSelect extends EuiElement {
     id: { type: 'string', consume: true },
     label: { type: 'string', attribute: 'aria-label' },
     labelledby: { type: 'string', attribute: 'aria-labelledby' },
+    describedby: { type: 'string', attribute: 'aria-describedby' },
     locale: { type: 'json', tsType: "import('./select.js').SelectLocale" },
   } satisfies PropDefs;
 
@@ -160,6 +189,8 @@ export class EuiSelect extends EuiElement {
   declare filterOption: boolean | SelectFilter | undefined;
   declare allowClear: boolean;
   declare loading: boolean;
+  declare loadError: string | boolean | undefined;
+  declare maxTagCount: number | undefined;
   declare placeholder: string | undefined;
   declare notFoundContent: string | undefined;
   declare listHeight: number;
@@ -179,6 +210,7 @@ export class EuiSelect extends EuiElement {
   declare form: string | undefined;
   declare label: string | undefined;
   declare labelledby: string | undefined;
+  declare describedby: string | undefined;
   declare locale: SelectLocale | undefined;
 
   // Internal state
@@ -205,6 +237,21 @@ export class EuiSelect extends EuiElement {
   declare _onReset: ((e: Event) => void) | undefined;
   // the field's parts (made by _build)
   declare _root: HTMLDivElement | undefined;
+  /** the combobox without search (holds the value / placeholder) */
+  declare _combo: HTMLSpanElement | undefined;
+  /** the live region */
+  declare _live: HTMLSpanElement | undefined;
+  /** the "+n" tag of maxTagCount */
+  declare _more: HTMLSpanElement | undefined;
+  /** what the live region says after an action ('' = the list's own state) */
+  declare _said: string;
+  /** the value before the last remove / clear (Ctrl+Z) */
+  declare _undo: { value: SelectValue | undefined } | null;
+  declare _typed: TypeAheadState;
+  /** focus put back on the search input must not open the list */
+  declare _quietFocus: boolean;
+  /** aria-required was set by the select (a Form item may set it too: only ours is taken back) */
+  declare _reqOn: boolean;
   declare _input: HTMLInputElement | undefined;
   declare _searchBox: HTMLSpanElement | undefined;
   declare _searchValue: HTMLSpanElement | undefined;
@@ -226,9 +273,11 @@ export class EuiSelect extends EuiElement {
   declare _popupRender: EuiSelect['popupRender'];
   declare _header: HTMLDivElement | undefined;
   declare _empty: HTMLLIElement | undefined;
+  declare _loadingRow: HTMLDivElement | undefined;
+  declare _errorRow: HTMLDivElement | undefined;
   declare _ul: HTMLUListElement | undefined;
   declare _rows: HTMLLIElement[] | undefined;
-  declare _groups: HTMLLIElement[] | undefined;
+  declare _groups: HTMLElement[] | undefined;
   declare _activeShown: number | undefined;
 
   constructor() {
@@ -242,6 +291,11 @@ export class EuiSelect extends EuiElement {
     this._listId = `eui-select-${++uid}`;
     this._hidden = [];
     this._tags = [];
+    this._said = '';
+    this._undo = null;
+    this._typed = { text: '', at: 0 };
+    this._quietFocus = false;
+    this._reqOn = false;
   }
 
   // ---------- value
@@ -317,14 +371,16 @@ export class EuiSelect extends EuiElement {
   // ---------- open / close
 
   /** Opens the list. */
-  open(): void {
+  open(at?: number): void {
     const p = this.props as SelectProps;
     if (p.disabled || this._open) return;
     this._open = true;
+    this._said = '';
     const { flat } = this._flat(p);
     const list = this._filtered(p, flat);
     const chosen = this._list(p.mode === 'multiple');
-    this._active = Math.max(0, list.findIndex((o) => chosen.some((v) => same(v, o?.value))));
+    const idx = list.findIndex((o) => chosen.some((v) => same(v, o?.value)));
+    this._active = at !== undefined && at >= 0 ? at : Math.max(0, idx >= 0 ? idx : edgeIndex(list, 1));
     this._offEsc = escapeLayer(() => this.close());
     this._onDown = (e: Event) => {
       const t = e.target as Node;
@@ -429,12 +485,42 @@ export class EuiSelect extends EuiElement {
     return multiple ? (Array.isArray(v) ? v : []) : v === undefined || v === null ? [] : [v as string | number];
   }
 
-  _filtered(p: SelectProps, flat: SelectOption[]): SelectOption[] {
+  _filtered(p: SelectProps, flat: SelectOption[], text: string = this._search): SelectOption[] {
     const searchable = p.showSearch || p.mode === 'multiple';
     const filterOption = p.filterOption ?? true;
     const table = Array.isArray(p.columns) && p.columns.length > 0;
     const matches = typeof filterOption === 'function' ? filterOption : table ? columnFilter(p.columns as SelectColumns) : defaultFilter;
-    return searchable && this._search && filterOption ? flat.filter((o) => matches(this._search, o)) : flat;
+    return searchable && text && filterOption ? flat.filter((o) => matches(text, o)) : flat;
+  }
+
+  /** The load error's text, or undefined when there is none. */
+  _errorText(p: SelectProps, t: SelectTexts): string | undefined {
+    const e = p.loadError;
+    if (e === undefined || e === null || e === false) return undefined;
+    return e === true || e === '' || e === 'true' ? t.loadFailed : String(e);
+  }
+
+  /** Text of a value's label (the value itself for a value not in the options). */
+  _labelText(v: unknown, flat: SelectOption[]): string {
+    const o = flat.find((x) => same(x?.value, v));
+    return textOf(o?.label ?? '') || String(v ?? '');
+  }
+
+  /** Focus back on the combobox (the search input, without opening the list). */
+  _focusField(): void {
+    const p = this.props as SelectProps;
+    if (!(p.showSearch || p.mode === 'multiple')) {
+      this._combo?.focus();
+      return;
+    }
+    const el = this._input;
+    if (!el || document.activeElement === el) return;
+    this._quietFocus = true;
+    try {
+      el.focus();
+    } finally {
+      this._quietFocus = false;
+    }
   }
 
   _change(value: SelectValue | undefined, option: SelectOption | SelectOption[] | undefined): void {
@@ -447,17 +533,23 @@ export class EuiSelect extends EuiElement {
   _choose(option: SelectOption | undefined, p: SelectProps, flat: SelectOption[]): void {
     if (!option || option.disabled) return;
     const multiple = p.mode === 'multiple';
-    const searchable = p.showSearch || multiple;
+    this._undo = null;
     if (multiple) {
       const list = this._list(true);
-      const next = list.some((v) => same(v, option.value)) ? list.filter((v) => !same(v, option.value)) : [...list, option.value as string | number];
+      const had = list.some((v) => same(v, option.value));
+      const next = had ? list.filter((v) => !same(v, option.value)) : [...list, option.value as string | number];
       this._search = '';
+      // the search is cleared, so the whole list shows again: keep the highlight on the option just chosen
+      this._active = Math.max(0, flat.indexOf(option));
+      const t = this.texts('Select', p.locale);
+      this._said = (had ? t.removed : t.added)(this._labelText(option.value, flat));
       this._change(next, flat.filter((o) => next.some((v) => same(v, o?.value))));
       this._input?.focus();
     } else {
+      this._said = '';
       this._change(option.value as string | number, option);
       this.close();
-      (searchable ? this._input : this._root)?.focus();
+      this._focusField();
     }
   }
 
@@ -465,8 +557,32 @@ export class EuiSelect extends EuiElement {
     e?.stopPropagation?.();
     const p = this.props as SelectProps;
     const { flat } = this._flat(p);
-    const next = this._list(true).filter((x) => !same(x, v));
+    const list = this._list(true);
+    if (!list.some((x) => same(x, v))) return;
+    this._undo = { value: [...list] };
+    const next = list.filter((x) => !same(x, v));
+    const t = this.texts('Select', p.locale);
+    this._said = `${t.removed(this._labelText(v, flat))}. ${t.undoHint}`;
     this._change(next, flat.filter((o) => next.some((x) => same(x, o?.value))));
+    this._focusField();
+  }
+
+  /** Ctrl+Z: puts back the value from before the last remove / clear. */
+  _restore(): boolean {
+    const prev = this._undo;
+    if (!prev) return false;
+    this._undo = null;
+    const p = this.props as SelectProps;
+    const { flat } = this._flat(p);
+    this._said = this.texts('Select', p.locale).restored;
+    if (p.mode === 'multiple') {
+      const list = (Array.isArray(prev.value) ? prev.value : []) as (string | number)[];
+      this._change(list, flat.filter((o) => list.some((v) => same(v, o?.value))));
+    } else {
+      const v = prev.value as string | number | undefined;
+      this._change(v, v === undefined || v === null ? undefined : flat.find((o) => same(o?.value, v)));
+    }
+    return true;
   }
 
   _onKey(e: KeyboardEvent): void {
@@ -475,7 +591,46 @@ export class EuiSelect extends EuiElement {
     if (p.disabled || e.isComposing || e.keyCode === 229) return;
     const multiple = p.mode === 'multiple';
     const searchable = p.showSearch || multiple;
+    // keys on a tag's ×, the clear button or anything else inside are theirs; Esc still closes the list
+    if (e.target !== (searchable ? this._input : this._combo)) {
+      if (this._open && e.key === 'Escape') this.close();
+      return;
+    }
     const list = this._list(multiple);
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z' && !this._search && this._undo) {
+      e.preventDefault();
+      this._restore();
+      return;
+    }
+    const { flat } = this._flat(p);
+    const filtered = this._filtered(p, flat);
+    // without search: Home / End jump to the ends, typing jumps to a matching option
+    if (!searchable && (e.key === 'Home' || e.key === 'End')) {
+      e.preventDefault();
+      const i = edgeIndex(filtered, e.key === 'Home' ? 1 : -1);
+      if (!this._open) this.open(i);
+      else if (i >= 0) {
+        this._active = i;
+        this.requestUpdate();
+      }
+      return;
+    }
+    const now = Date.now();
+    const typing = this._typed.text !== '' && now - this._typed.at <= TYPE_AHEAD_PAUSE;
+    if (!searchable && isTypeAheadKey(e) && (e.key !== ' ' || typing)) {
+      e.preventDefault();
+      const from = this._open ? this._active : filtered.findIndex((o) => list.some((v) => same(v, o?.value)));
+      const r = typeAhead(filtered, this._typed, e.key, from, now);
+      this._typed = r.state;
+      if (r.index >= 0) {
+        if (!this._open) this.open(r.index);
+        else {
+          this._active = r.index;
+          this.requestUpdate();
+        }
+      }
+      return;
+    }
     if (!this._open && ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key) && !(e.key === ' ' && searchable)) {
       e.preventDefault();
       this.open();
@@ -485,26 +640,14 @@ export class EuiSelect extends EuiElement {
       if (e.key === 'Backspace' && multiple && !this._search && list.length) this._removeTag(list.at(-1), e);
       return;
     }
-    const { flat } = this._flat(p);
-    const filtered = this._filtered(p, flat);
-    const move = (dir: number) => {
-      let i = this._active;
-      for (let n = 0; n < filtered.length; n++) {
-        i = (i + dir + filtered.length) % filtered.length;
-        if (!filtered[i].disabled) break;
-      }
-      this._active = i;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      this._active = stepIndex(filtered, this._active, e.key === 'ArrowDown' ? 1 : -1);
       this.requestUpdate();
-    };
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      move(1);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      move(-1);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      this._choose(filtered[this._active], p, flat);
+      if (filtered[this._active]) this._choose(filtered[this._active], p, flat);
+      else if (this._errorText(p, this.texts('Select', p.locale)) !== undefined && !p.loading) this.emit('retry');
     } else if (e.key === 'Escape' || e.key === 'Tab') {
       this.close();
     } else if (e.key === 'Backspace' && multiple && !this._search && list.length) {
@@ -517,11 +660,12 @@ export class EuiSelect extends EuiElement {
       on: {
         click: () => {
           const p = this.props as SelectProps;
+          if (p.disabled) return;
           const searchable = p.showSearch || p.mode === 'multiple';
           if (this._open && !searchable) this.close();
           else {
             this.open();
-            this._input?.focus();
+            (searchable ? this._input : this._combo)?.focus();
           }
         },
         keydown: (e) => this._onKey(e),
@@ -531,16 +675,18 @@ export class EuiSelect extends EuiElement {
       on: {
         input: (e) => {
           e.stopPropagation();
-          this._search = (this._input as HTMLInputElement).value;
-          this._active = 0;
-          this.emit('search', { value: this._search } satisfies SelectSearchDetail);
           if (!this._open) this.open();
+          this._search = (this._input as HTMLInputElement).value;
+          this._said = '';
+          const p = this.props as SelectProps;
+          this._active = Math.max(0, edgeIndex(this._filtered(p, this._flat(p).flat), 1));
+          this.emit('search', { value: this._search } satisfies SelectSearchDetail);
           this.requestUpdate();
         },
         // the search text is not the select's value: its native change stays inside
         change: (e) => e.stopPropagation(),
         focus: () => {
-          if (!this._open) this.open();
+          if (!this._open && !this._quietFocus) this.open();
         },
       },
     });
@@ -549,6 +695,9 @@ export class EuiSelect extends EuiElement {
     this._searchPlaceholder = h('span');
     this._valueEl = h('span');
     this._placeholderEl = h('span');
+    this._combo = h('span', { className: SELECT_PARTS.combo });
+    this._live = h('span', { className: SELECT_PARTS.srOnly, attrs: { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' } });
+    this._more = h('span');
     this._arrow = h('span');
     this._clear = h('button', { attrs: { type: 'button' }, on: { click: (e) => this._clearValue(e) } }, [svgIcon(CircleX)]);
     this._required = h('input', {
@@ -562,8 +711,14 @@ export class EuiSelect extends EuiElement {
 
   _clearValue(e: Event): void {
     e.stopPropagation();
-    const multiple = this.prop('mode') === 'multiple';
+    const p = this.props as SelectProps;
+    const multiple = p.mode === 'multiple';
+    const list = this._list(multiple);
+    this._undo = { value: multiple ? [...list] : list[0] };
+    const t = this.texts('Select', p.locale);
+    this._said = `${t.cleared}. ${t.undoHint}`;
     this._change(multiple ? [] : undefined, multiple ? [] : undefined);
+    this._focusField();
   }
 
   // ---------- render
@@ -595,9 +750,11 @@ export class EuiSelect extends EuiElement {
     }
 
     const t = this.texts('Select', p.locale);
-    const notFound = p.notFoundContent ?? t.notFound;
+    const notFound = p.notFoundContent ?? (searchable && this._search ? t.noMatch(this._search) : t.notFound);
     const list = this._list(multiple);
     const hasValue = list.length > 0;
+    const errorText = this._errorText(p, t);
+    const valueId = `${this._listId}-value`;
     const optionOf = (v: unknown) => flat.find((o) => same(o?.value, v));
     const labelOf = (v: unknown) => optionOf(v)?.label ?? String(v);
     const filtered = this._filtered(p, flat);
@@ -610,31 +767,39 @@ export class EuiSelect extends EuiElement {
       styles: p.popupStyle ? { ...p.styles, popup: { ...p.popupStyle, ...p.styles?.popup } } : p.styles,
     });
     const listId = this._listId;
+    // the chosen label of single + search is drawn over the input: the input reads it through aria-describedby
+    const describedBy =
+      [...new Set([!multiple && searchable && hasValue && !this._search ? valueId : '', p.describedby].flatMap((x) => (x ? x.split(/\s+/) : [])).filter(Boolean))].join(' ') || null;
     const combo = {
       role: 'combobox',
       'aria-expanded': open ? 'true' : 'false',
-      'aria-controls': listId,
+      // only while the list is in the page (a closed list has no element to point at)
+      'aria-controls': open ? listId : null,
       'aria-haspopup': 'listbox',
       'aria-activedescendant': open && filtered[this._active] ? `${listId}-${this._active}` : null,
       'aria-invalid': p.status === 'error' ? 'true' : null,
-      'aria-required': p.required ? 'true' : null,
+      'aria-describedby': describedBy,
     };
-    const noCombo = Object.fromEntries(Object.keys(combo).map((k) => [k, null]));
+    const showClear = !!p.allowClear && hasValue && !disabled;
 
-    // the field
-    this.applyPart(root, part('root', selectRoot({ multiple, size, status: p.status, disabled, variant: p.variant ?? 'outlined', open })));
-    setAttrs(root, {
-      ...(searchable
-        ? { ...noCombo, id: null, tabindex: null, 'aria-label': null, 'aria-labelledby': null, 'aria-disabled': null }
-        : { ...combo, id: p.id ?? null, tabindex: disabled ? '-1' : '0', 'aria-label': p.label ?? null, 'aria-labelledby': p.labelledby ?? null, 'aria-disabled': disabled ? 'true' : null }),
-    });
+    // the field (the combobox is an inner span, or the search input)
+    this.applyPart(root, part('root', selectRoot({ multiple, size, status: p.status, disabled, variant: p.variant ?? 'outlined', open, clearable: showClear })));
+    setAttrs(root, { role: null, id: null, tabindex: null, 'aria-label': null, 'aria-labelledby': null, 'aria-disabled': null });
 
-    // tags (multiple)
-    const tagKey = multiple ? JSON.stringify([list.map((v) => [serialize(v), textOf(labelOf(v))]), disabled, !!p.tagRender]) : '';
+    // tags (multiple); past max-tag-count one "+n" tag names the rest
+    const { shown, rest } = multiple ? splitTags(list, p.maxTagCount) : { shown: [], rest: [] };
+    const tagKey = multiple ? JSON.stringify([shown.map((v) => [serialize(v), textOf(labelOf(v))]), disabled, !!p.tagRender]) : '';
     if (tagKey !== this._tagKey || p.tagRender !== this._tagRender) {
       this._tagKey = tagKey;
       this._tagRender = p.tagRender;
-      this._tags = multiple ? list.map((v) => this._tag(v, labelOf(v), optionOf(v), !disabled, p, part, t)) : [];
+      this._tags = multiple ? shown.map((v) => this._tag(v, labelOf(v), optionOf(v), !disabled, p, part, t)) : [];
+    }
+    const more = this._more as HTMLSpanElement;
+    if (rest.length) {
+      const names = rest.map((v) => this._labelText(v, flat)).join(', ');
+      this.applyPart(more, part('more', SELECT_PARTS.more));
+      setAttrs(more, { title: names });
+      more.replaceChildren(h('span', { attrs: { 'aria-hidden': 'true' } }, [asNode(t.more(rest.length))]), h('span', { className: SELECT_PARTS.srOnly }, [asNode(t.moreLabel(rest.length, names))]));
     }
 
     // value / placeholder / search
@@ -649,6 +814,7 @@ export class EuiSelect extends EuiElement {
       box.className = selectSearchBox(multiple);
       if (showValue) {
         this.applyPart(sv, part('value', SELECT_PARTS.searchValue));
+        setAttrs(sv, { id: valueId, 'aria-hidden': 'true', title: this._labelText(list[0], flat) });
         sv.replaceChildren(asNode(labelOf(list[0])));
       }
       if (showPlaceholder) {
@@ -668,16 +834,28 @@ export class EuiSelect extends EuiElement {
       });
       if (input.value !== this._search) input.value = this._search;
       middle = [box];
-    } else if (hasValue) {
-      const ve = this._valueEl as HTMLSpanElement;
-      this.applyPart(ve, part('value', SELECT_PARTS.value));
-      ve.replaceChildren(asNode(labelOf(list[0])));
-      middle = [ve];
     } else {
+      const cb = this._combo as HTMLSpanElement;
+      setAttrs(cb, {
+        ...combo,
+        id: p.id ?? null,
+        tabindex: disabled ? '-1' : '0',
+        'aria-label': p.label ?? null,
+        'aria-labelledby': p.labelledby ?? null,
+        'aria-disabled': disabled ? 'true' : null,
+      });
+      const ve = this._valueEl as HTMLSpanElement;
       const pe = this._placeholderEl as HTMLSpanElement;
-      this.applyPart(pe, part('placeholder', SELECT_PARTS.placeholder));
-      pe.textContent = p.placeholder ?? '';
-      middle = [pe];
+      if (hasValue) {
+        this.applyPart(ve, part('value', SELECT_PARTS.value));
+        setAttrs(ve, { title: this._labelText(list[0], flat) });
+        ve.replaceChildren(asNode(labelOf(list[0])));
+      } else {
+        this.applyPart(pe, part('placeholder', SELECT_PARTS.placeholder));
+        pe.textContent = p.placeholder ?? '';
+      }
+      place(cb, [hasValue ? ve : pe], [ve, pe]);
+      middle = [cb];
     }
 
     // arrow and clear
@@ -688,7 +866,6 @@ export class EuiSelect extends EuiElement {
       arrow.replaceChildren(svgIcon(p.loading ? Loader2 : arrowKey === 'search' ? Search : ChevronDown, { className: p.loading ? SELECT_PARTS.spinner : undefined }));
     }
     this.applyPart(arrow, part('arrow', SELECT_PARTS.arrow));
-    const showClear = !!p.allowClear && hasValue && !disabled;
     const clear = this._clear as HTMLButtonElement;
     if (showClear) {
       this.applyPart(clear, part('clear', SELECT_PARTS.clear));
@@ -707,12 +884,28 @@ export class EuiSelect extends EuiElement {
     setAttrs(req, { form: p.form ?? null, disabled });
     req.value = hasValue ? '1' : '';
 
-    const kids = [...this._tags, ...middle, arrow, showClear && clear, ...this._hidden, p.required && req];
+    // aria-required: set while `required`; removed only when the select set it
+    const comboEl = (searchable ? input : this._combo) as HTMLElement;
+    if (p.required) {
+      comboEl.setAttribute('aria-required', 'true');
+      this._reqOn = true;
+    } else if (this._reqOn) {
+      input.removeAttribute('aria-required');
+      this._combo?.removeAttribute('aria-required');
+      this._reqOn = false;
+    }
+
+    // the live region: what was just done, else the list's state (results, loading, error)
+    const liveText = this._said || selectStatusText({ open, loading: !!p.loading, error: errorText, search: searchable ? this._search : '', count: filtered.length }, t);
+    const liveEl = this._live as HTMLSpanElement;
+    if (liveEl.textContent !== liveText) liveEl.textContent = liveText;
+
+    const kids = [...this._tags, rest.length > 0 && more, ...middle, arrow, showClear && clear, liveEl, ...this._hidden, p.required && req];
     const all = [...new Set([...(this._placed ?? []), ...kids])];
     place(root, kids, all);
     this._placed = kids.filter(Boolean) as Node[];
 
-    if (open) this._renderPopup(p, { flat, groupOf, filtered, list, multiple, notFound, part });
+    if (open) this._renderPopup(p, { flat, groupOf, filtered, list, multiple, notFound, part, errorText, t });
   }
 
   /** A tag of multiple mode (tagRender's, or the built-in one). */
@@ -721,7 +914,7 @@ export class EuiSelect extends EuiElement {
       return p.tagRender({ label, value: v, option, closable, onClose: (e?: Event) => this._removeTag(v, e) });
     }
     const name = typeof t.remove === 'function' ? t.remove(textOf(label)) : `${t.remove ?? 'Remove'} ${textOf(label)}`;
-    const tag = h('span', {}, [h('span', { className: SELECT_PARTS.tagLabel }, [asNode(label)])]);
+    const tag = h('span', {}, [h('span', { className: SELECT_PARTS.tagLabel, attrs: { title: textOf(label) || String(v ?? '') } }, [asNode(label)])]);
     if (closable) {
       tag.append(
         h('button', { className: SELECT_PARTS.tagRemove, attrs: { type: 'button', 'aria-label': name }, on: { click: (e) => this._removeTag(v, e) } }, [
@@ -733,7 +926,7 @@ export class EuiSelect extends EuiElement {
     return tag;
   }
 
-  _renderPopup(p: SelectProps, { flat, groupOf, filtered, list, multiple, notFound, part }: SelectPopupInput): void {
+  _renderPopup(p: SelectProps, { flat, groupOf, filtered, list, multiple, notFound, part, errorText, t }: SelectPopupInput): void {
     const root = this._root as HTMLDivElement;
     const table = Array.isArray(p.columns) && p.columns.length > 0;
     const grid = table ? gridColumns(p.columns as SelectColumns) : undefined;
@@ -752,12 +945,18 @@ export class EuiSelect extends EuiElement {
       table && p.columns,
       notFound,
       multiple,
+      !!p.loading,
+      errorText ?? null,
+      t.loading,
+      t.retry,
+      p.label ?? null,
+      p.labelledby ?? null,
     ]);
     if (key !== this._listKey || p.optionRender !== this._optionRender || p.popupRender !== this._popupRender) {
       this._listKey = key;
       this._optionRender = p.optionRender;
       this._popupRender = p.popupRender;
-      this._buildList(p, { flat, groupOf, filtered, table, grid, multiple, notFound, part, isSelected });
+      this._buildList(p, { flat, groupOf, filtered, table, grid, multiple, notFound, part, isSelected, errorText, t });
     }
 
     this.applyPart(popup, part('popup', SELECT_PARTS.popup, { ...themeVars(this.config.theme ?? {}), position: 'fixed', left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom }));
@@ -767,60 +966,61 @@ export class EuiSelect extends EuiElement {
     if (this._header) this.applyPart(this._header, part('header', SELECT_PARTS.header, { gridTemplateColumns: grid }));
     for (const [i, li] of (this._rows ?? []).entries()) {
       const o = filtered[i];
-      this.applyPart(li, part('option', selectOption({ table, grouped: groupOf.get(o) !== undefined, disabled: !!o.disabled, selected: isSelected(o), active: i === this._active }), table ? { gridTemplateColumns: grid } : undefined));
+      this.applyPart(li, part('option', selectOption({ table, grouped: groupOf.has(o), disabled: !!o.disabled, selected: isSelected(o), active: i === this._active }), table ? { gridTemplateColumns: grid } : undefined));
     }
     for (const g of this._groups ?? []) this.applyPart(g, part('group', SELECT_PARTS.group));
     if (this._empty) this.applyPart(this._empty, part('empty', SELECT_PARTS.empty));
+    if (this._loadingRow) this.applyPart(this._loadingRow, part('loading', SELECT_PARTS.loading));
+    if (this._errorRow) this.applyPart(this._errorRow, part('error', SELECT_PARTS.error));
     if (this._activeShown !== this._active) {
       this._activeShown = this._active;
       this._rows?.[this._active]?.scrollIntoView?.({ block: 'nearest' });
     }
   }
 
-  _buildList(p: SelectProps, { flat, groupOf, filtered, table, multiple, notFound, isSelected }: SelectListInput): void {
+  _buildList(p: SelectProps, { flat, groupOf, filtered, table, multiple, notFound, isSelected, errorText, t }: SelectListInput): void {
     const popup = this._popup as HTMLDivElement;
     const listId = this._listId;
     this._header = undefined;
     this._empty = undefined;
+    this._loadingRow = undefined;
+    this._errorRow = undefined;
     const rows: HTMLLIElement[] = [];
-    const groups: HTMLLIElement[] = [];
-    const ul = h('ul', { attrs: { id: listId, role: 'listbox', 'aria-multiselectable': multiple ? 'true' : null } });
+    const groups: HTMLElement[] = [];
+    const loading = !!p.loading;
+    const ul = h('ul', {
+      attrs: {
+        id: listId,
+        role: 'listbox',
+        'aria-multiselectable': multiple ? 'true' : null,
+        'aria-busy': loading ? 'true' : null,
+        'aria-label': p.label ?? null,
+        'aria-labelledby': p.labelledby ?? null,
+      },
+    });
     if (filtered.length === 0) {
-      this._empty = h('li', {}, [asNode(notFound)]);
-      ul.append(this._empty);
+      if (!loading && errorText === undefined) {
+        this._empty = h('li', { attrs: { role: 'presentation' } }, [asNode(notFound)]);
+        ul.append(this._empty);
+      }
     } else {
-      filtered.forEach((o, i) => {
-        const selected = isSelected(o);
-        const group = groupOf.get(o);
-        if (group !== undefined && (i === 0 || groupOf.get(filtered[i - 1]) !== group)) {
-          const g = h('li', { attrs: { role: 'presentation' } }, [asNode(group)]);
-          groups.push(g);
-          ul.append(g);
+      for (const run of optionRuns(filtered, groupOf)) {
+        let target: HTMLElement = ul;
+        if (run.grouped) {
+          // a group: named by its title, its options inside
+          const gid = `${listId}-g${run.start}`;
+          const title = h('div', { attrs: { id: gid } }, [asNode(run.group)]);
+          groups.push(title);
+          const inner = h('ul', { className: SELECT_PARTS.groupList, attrs: { role: 'none' } });
+          ul.append(h('li', { attrs: { role: 'group', 'aria-labelledby': gid } }, [title, inner]));
+          target = inner;
         }
-        const li = h('li', {
-          attrs: { id: `${listId}-${i}`, 'data-index': i, role: 'option', 'aria-selected': selected ? 'true' : 'false', 'aria-disabled': o.disabled ? 'true' : null },
-          on: {
-            mouseenter: () => {
-              if (o.disabled || this._active === i) return;
-              this._active = i;
-              this.requestUpdate();
-            },
-            mousedown: (e) => e.preventDefault(),
-            click: () => this._choose(o, this.props as SelectProps, flat),
-          },
+        run.options.forEach((o, k) => {
+          const li = this._row(p, o, run.start + k, flat, table, isSelected(o));
+          rows.push(li);
+          target.append(li);
         });
-        if (table) {
-          (p.columns as SelectColumns).forEach((c, ci) => li.append(h('span', { className: selectCell(c.align) }, [asNode(cellValue(o, c, ci))])));
-        } else if (typeof p.optionRender === 'function') {
-          li.append(h('span', { className: SELECT_PARTS.optionContent }, [asNode(p.optionRender(o, { selected, index: i }))]));
-        } else {
-          li.append(h('span', { className: SELECT_PARTS.optionLabel }, [asNode(o.label)]));
-        }
-        if (selected) li.append(svgIcon(Check, { strokeWidth: 2.5, className: SELECT_PARTS.check }));
-        else if (table) li.append(h('span'));
-        rows.push(li);
-        ul.append(li);
-      });
+      }
     }
     const menu: DocumentFragment = document.createDocumentFragment();
     if (table) {
@@ -832,6 +1032,17 @@ export class EuiSelect extends EuiElement {
       );
       menu.append(this._header);
     }
+    // loading / load error: outside the listbox (not options); the live region reads them
+    if (loading) {
+      this._loadingRow = h('div', {}, [svgIcon(Loader2, { className: SELECT_PARTS.spinner }), asNode(t.loading)]);
+      menu.append(this._loadingRow);
+    } else if (errorText !== undefined) {
+      const retry = h('button', { className: SELECT_PARTS.retry, attrs: { type: 'button' }, on: { mousedown: (e) => e.preventDefault(), click: () => this.emit('retry') } }, [
+        asNode(t.retry),
+      ]);
+      this._errorRow = h('div', {}, [h('span', {}, [asNode(errorText)]), retry]);
+      menu.append(this._errorRow);
+    }
     menu.append(ul);
     this._ul = ul;
     this._rows = rows;
@@ -840,18 +1051,44 @@ export class EuiSelect extends EuiElement {
     popup.replaceChildren(typeof p.popupRender === 'function' ? p.popupRender(menu) : menu);
   }
 
+  /** One option row. */
+  _row(p: SelectProps, o: SelectOption, i: number, flat: SelectOption[], table: boolean, selected: boolean): HTMLLIElement {
+    const li = h('li', {
+      attrs: { id: `${this._listId}-${i}`, 'data-index': i, role: 'option', 'aria-selected': selected ? 'true' : 'false', 'aria-disabled': o.disabled ? 'true' : null },
+      on: {
+        mouseenter: () => {
+          if (o.disabled || this._active === i) return;
+          this._active = i;
+          this.requestUpdate();
+        },
+        mousedown: (e) => e.preventDefault(),
+        click: () => this._choose(o, this.props as SelectProps, flat),
+      },
+    });
+    if (table) {
+      (p.columns as SelectColumns).forEach((c, ci) => li.append(h('span', { className: selectCell(c.align) }, [asNode(cellValue(o, c, ci))])));
+    } else if (typeof p.optionRender === 'function') {
+      li.append(h('span', { className: SELECT_PARTS.optionContent }, [asNode(p.optionRender(o, { selected, index: i }))]));
+    } else {
+      li.append(h('span', { className: SELECT_PARTS.optionLabel }, [asNode(o.label)]));
+    }
+    if (selected) li.append(svgIcon(Check, { strokeWidth: 2.5, className: SELECT_PARTS.check }));
+    else if (table) li.append(h('span'));
+    return li;
+  }
+
   /**
    * Moves focus to the field (its search input when searchable).
    */
   override focus(options?: FocusOptions): void {
     const p = this.props as SelectProps;
     if (p.showSearch || p.mode === 'multiple') this._input?.focus(options);
-    else this._root?.focus(options);
+    else this._combo?.focus(options);
   }
 
   override blur(): void {
     this._input?.blur();
-    this._root?.blur();
+    this._combo?.blur();
   }
 }
 
@@ -872,6 +1109,8 @@ interface SelectPopupInput {
   multiple: boolean;
   notFound: unknown;
   part: Slot;
+  errorText: string | undefined;
+  t: SelectTexts;
 }
 
 /** What _renderPopup() passes to _buildList(). */
@@ -885,6 +1124,8 @@ interface SelectListInput {
   notFound: unknown;
   part: Slot;
   isSelected: (o: SelectOption | undefined) => boolean;
+  errorText: string | undefined;
+  t: SelectTexts;
 }
 
 EuiSelect.define('eui-select');

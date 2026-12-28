@@ -14,7 +14,8 @@ namespace EssentialUI.Blazor;
 /// Without <see cref="OpenChanged"/> the element opens and closes by itself (<see cref="Open"/> true
 /// keeps it open). With <c>@bind-Open</c> the bound value alone decides. The bubble renders into
 /// &lt;body&gt; and closes on Esc (and, for a click trigger, a click outside); opened by a click with
-/// focusable content it is a dialog that takes focus and gives it back when it closes.
+/// focusable content it is a dialog that takes focus and gives it back when it closes. Tab from the open
+/// trigger reaches the bubble; use a click trigger for links or buttons inside (hover only warns in development).
 /// Parts for <see cref="EuiComponentBase.ClassNames"/>: root (the bubble), arrow, title, content.
 /// </summary>
 public sealed class EuiPopover : EuiComponentBase

@@ -193,3 +193,55 @@ export function dependencyPath(x1: number, y1: number, x2: number, y2: number, r
   const mid = y1 + (y2 > y1 ? rowHeight / 2 : -rowHeight / 2);
   return `M${x1} ${y1}H${x1 + out}V${mid}H${x2 - out}V${y2}H${x2 - 1}`;
 }
+
+/**
+ * True when a task should be done by `today` but is not: its last day (a milestone: its day) lies before
+ * today and its progress is below 100%. A task without progress, or without a today, is never late.
+ */
+export function isLate(task: { s: number; e: number; milestone: boolean; progress: number | null }, today: number | null | undefined): boolean {
+  if (today == null || task.progress == null || task.progress >= 1) return false;
+  return task.milestone ? task.s < today : task.e <= today;
+}
+
+/** Texts ganttTaskText() needs (a subset of the Gantt locale). */
+export interface GanttTextLocale {
+  start: string;
+  end: string;
+  duration: (n: number) => string;
+  progress: string;
+  milestone: string;
+  after: string;
+  late: string;
+  hiddenIn: (group: string) => string;
+}
+
+/**
+ * One line that reads a task out, e.g. "Review bids, start 9 Dec 2026, end 15 Dec 2026, 7 days, progress 20%,
+ * after Send RFQ". `date(day)` formats a day number; `dependency(id)` gives the name of an earlier task and the
+ * collapsed group it hides in (if any); `lang` lowercases the labels the way the language does.
+ */
+export function ganttTaskText(
+  task: { name?: string; s: number; e: number; days: number; milestone: boolean; progress: number | null; dependencies?: readonly (string | number)[] },
+  opts: { locale: GanttTextLocale; date: (day: number) => string; dependency?: (id: string | number) => { name: string; hiddenIn?: string | null } | null; today?: number | null; lang?: string },
+): string {
+  const { locale, date, dependency, today, lang } = opts;
+  const lower = (s: string) => {
+    try {
+      return s.toLocaleLowerCase(lang || undefined);
+    } catch {
+      return s.toLowerCase();
+    }
+  };
+  const parts: string[] = [task.name ?? ''];
+  if (task.milestone) parts.push(`${lower(locale.milestone)} ${date(task.s)}`);
+  else parts.push(`${lower(locale.start)} ${date(task.s)}`, `${lower(locale.end)} ${date(task.e - 1)}`, locale.duration(task.days));
+  if (task.progress != null) parts.push(`${lower(locale.progress)} ${Math.round(task.progress * 100)}%`);
+  if (isLate(task, today)) parts.push(lower(locale.late));
+  const deps = (task.dependencies ?? []).map((id) => {
+    const d = dependency?.(id);
+    if (!d) return String(id);
+    return d.hiddenIn != null ? `${d.name} (${locale.hiddenIn(d.hiddenIn)})` : d.name;
+  });
+  if (deps.length) parts.push(`${lower(locale.after)} ${deps.join(', ')}`);
+  return parts.filter(Boolean).join(', ');
+}

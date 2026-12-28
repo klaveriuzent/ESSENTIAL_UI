@@ -36,3 +36,16 @@ export function snapValue(value: unknown, allowHalf?: boolean): number {
   const v = Number(value) || 0;
   return allowHalf ? Math.round(v * 2) / 2 : Math.round(v);
 }
+
+/** A star value as text with the locale's decimal separator: 3.5 -> '3,5' with ','. */
+export function formatRateValue(value: number, decimalSeparator = '.'): string {
+  return String(value).replace('.', decimalSeparator);
+}
+
+/**
+ * True when the pointer is still where the last click was (within `slop` px): a browser may send a
+ * move at the same spot after a click, which must not bring the hover preview back.
+ */
+export function samePoint(a: { x: number; y: number } | null | undefined, x: number, y: number, slop = 2): boolean {
+  return !!a && Math.abs(a.x - x) <= slop && Math.abs(a.y - y) <= slop;
+}

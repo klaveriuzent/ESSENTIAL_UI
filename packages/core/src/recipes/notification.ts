@@ -17,7 +17,8 @@ export type NotificationPlacement = 'topLeft' | 'top' | 'topRight' | 'bottomLeft
 export const NOTIFICATION_TYPES: Record<NotificationType, { icon: string; strip: string | null; tile: string }> = {
   success: { icon: 'CircleCheck', strip: 'bg-success', tile: 'bg-success/10 text-success-strong dark:text-success-light' },
   info: { icon: 'Info', strip: 'bg-primary', tile: 'bg-primary/10 text-primary-strong dark:text-primary-light' },
-  warning: { icon: 'CircleAlert', strip: 'bg-warning', tile: 'bg-warning/15 text-warning' },
+  // the icon uses the darker warning text color: plain yellow on the pale tile is too faint
+  warning: { icon: 'CircleAlert', strip: 'bg-warning', tile: 'bg-warning/15 text-[var(--fg-warning)]' },
   error: { icon: 'CircleX', strip: 'bg-danger', tile: 'bg-danger/10 text-danger-strong dark:text-danger-light' },
 };
 
@@ -37,8 +38,28 @@ export const NOTIFICATION_SPOTS: Record<NotificationPlacement, { box: string; mo
   bottomRight: { box: 'right-0 items-end', move: 'translate-x-8', enter: 'starting:translate-x-8' },
 };
 
-/** Defaults of the notification functions: corner, distance from the top / bottom (px), seconds before closing, most shown at once (0 = no limit). */
-export const NOTIFICATION_DEFAULTS = { placement: 'topRight' as NotificationPlacement, top: 24, bottom: 24, duration: 4.5, maxCount: 0 };
+/**
+ * Defaults of the notification functions: corner, distance from the top / bottom (px), seconds before an info or
+ * success card closes (errors, warnings and cards with buttons stay, see notificationDuration), most shown at once
+ * (0 = no limit).
+ */
+export const NOTIFICATION_DEFAULTS = { placement: 'topRight' as NotificationPlacement, top: 24, bottom: 24, duration: 10, maxCount: 5 };
+
+/** Key that moves focus to the newest card (and back again from inside a card). */
+export const NOTIFICATION_FOCUS_KEY = 'F8';
+
+/** A corner shows a "Close all" button when it holds more cards than this. */
+export const NOTIFICATION_CLOSE_ALL_FROM = 2;
+
+/**
+ * Seconds a card stays: its own `duration` when given; otherwise errors, warnings and cards with buttons stay
+ * until closed (0), so there is time to read them and use the buttons; the rest use `fallback` (the default).
+ */
+export function notificationDuration({ type, duration, actions = false, fallback }: { type?: string; duration?: number | null; actions?: boolean; fallback: number }): number {
+  if (typeof duration === 'number' && !Number.isNaN(duration)) return duration;
+  if (type === 'error' || type === 'warning' || actions) return 0;
+  return fallback;
+}
 
 /** How long the closing animation runs (ms). */
 export const NOTIFICATION_EXIT_MS = 200;
@@ -47,6 +68,8 @@ export const NOTIFICATION_EXIT_MS = 200;
 export const NOTIFICATION_PARTS = {
   content: 'min-w-0 flex-1 self-center break-words',
   actions: 'mt-3 flex gap-2',
+  closeAll:
+    'pointer-events-auto cursor-pointer rounded-md bg-surface px-3 py-1.5 text-xs font-medium text-ink/80 shadow ring-1 ring-black/5 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:bg-surface-dark dark:text-ink-dark/80 dark:ring-white/10 dark:hover:text-ink-dark',
   close:
     'absolute top-3 right-3 flex cursor-pointer rounded p-0.5 text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-4',
 };
@@ -60,7 +83,12 @@ export const notificationTone = (type?: string): { strip: string | null; tile: s
 /** Classes of one corner's stack (fixed to the window; newest card nearest the edge). */
 export function notificationStackClass(placement: NotificationPlacement): string {
   const spot = NOTIFICATION_SPOTS[placement] ?? NOTIFICATION_SPOTS.topRight;
-  return cx('pointer-events-none fixed z-[2010] flex gap-3 px-4', placement.startsWith('top') ? 'flex-col' : 'flex-col-reverse', spot.box);
+  // the safe-area padding keeps cards clear of a phone's notch and home bar
+  return cx(
+    'pointer-events-none fixed z-[2010] flex gap-3 px-4',
+    placement.startsWith('top') ? 'flex-col pt-[env(safe-area-inset-top)]' : 'flex-col-reverse pb-[env(safe-area-inset-bottom)]',
+    spot.box
+  );
 }
 
 /**
@@ -73,6 +101,7 @@ export function notificationLook({ placement = 'topRight', closing = false, clic
     'pointer-events-auto relative flex w-96 max-w-[calc(100vw-32px)] gap-3 overflow-hidden rounded-md bg-surface p-4 text-sm text-ink shadow-lg shadow-black/10 ring-1 ring-black/5',
     'dark:bg-surface-dark dark:text-ink-dark dark:ring-white/10',
     'transition-[opacity,translate] duration-200 starting:opacity-0 motion-reduce:transition-none',
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
     spot.enter,
     closing && cx(spot.move, 'opacity-0'),
     clickable && 'cursor-pointer'
@@ -95,3 +124,32 @@ export const notificationDescriptionClass = ({ title = false, closable = false }
 
 /** The bar along the bottom edge that shrinks while the card waits to close (showProgress). */
 export const notificationProgressClass = (strip: string | null): string => cx('absolute bottom-0 left-0 h-0.5 w-full origin-left opacity-60', strip ?? 'bg-primary');
+
+const isLiveCard = (el: Element | null): el is HTMLElement => !!el && el.matches('[data-slot="notification"]:not([data-closing])');
+
+/** Focuses the first of `targets` that can take focus now (on the page, not in a closing card); true when one did. */
+export function focusFirst(targets: (Element | null | undefined)[]): boolean {
+  for (const el of targets) {
+    if (!el || !el.isConnected || typeof (el as HTMLElement).focus !== 'function' || el.closest('[data-closing]')) continue;
+    (el as HTMLElement).focus();
+    if (el.ownerDocument.activeElement === el) return true;
+  }
+  return false;
+}
+
+/**
+ * A card is closing while focus is inside it (close button, action button, Escape): move focus to the next card
+ * in its corner (the one after it, else the one before), else back to where focus was before it went into the
+ * cards (`returnTo`), else to the element that had focus when the card opened (`opener`), so it never drops to
+ * the page. Cards that are closing carry `data-closing`.
+ */
+export function notificationFocusAfterClose(card: HTMLElement, returnTo: Element | null | undefined, opener?: Element | null): void {
+  if (!card.contains(card.ownerDocument.activeElement)) return;
+  let next: Element | null = card.nextElementSibling;
+  while (next && !isLiveCard(next)) next = next.nextElementSibling;
+  if (!next) {
+    next = card.previousElementSibling;
+    while (next && !isLiveCard(next)) next = next.previousElementSibling;
+  }
+  focusFirst([next, returnTo, opener]);
+}

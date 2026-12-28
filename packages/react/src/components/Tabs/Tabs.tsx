@@ -1,11 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Plus, X } from '../../lib/icons.tsx';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Plus, X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
-import { tw } from '@klaveriuzent/essential-ui-core/cx.js';
+import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import {
   TABS_PARTS,
   tabsAddClass,
+  tabsClosable,
   tabsExtraClass,
+  tabsFadeClass,
   tabsIndicatorClass,
   tabsInkStyle,
   tabsItemClass,
@@ -14,8 +16,14 @@ import {
   tabsMode,
   tabsNavClass,
   tabsNeighbour,
+  tabsOverflow,
+  tabsOverflowSame,
   tabsPanelsClass,
   tabsRootClass,
+  tabsScrollBy,
+  tabsScrollClass,
+  tabsScrollIntoList,
+  tabsStatusClass,
   tabsTabClass,
   tabsThumbClass,
 } from '@klaveriuzent/essential-ui-core/recipes/tabs.js';
@@ -25,12 +33,12 @@ import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartClassNames, PartProps, PartStyles } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocale, ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { CSSProperties, HTMLAttributes, KeyboardEvent, ReactNode } from 'react';
-import type { TabPosition, TabsIndicator, TabsSize, TabsType } from '@klaveriuzent/essential-ui-core/recipes/tabs.js';
+import type { TabPosition, TabsIndicator, TabsOverflow, TabsSize, TabStatus, TabsType } from '@klaveriuzent/essential-ui-core/recipes/tabs.js';
 
-export type { TabPosition, TabsIndicator, TabsSize, TabsType };
+export type { TabPosition, TabsIndicator, TabsSize, TabStatus, TabsType };
 
 /** Parts of a Tabs (classNames / styles keys; data-slot="tabs-<part>"). */
-export type TabsPart = 'root' | 'nav' | 'list' | 'item' | 'tab' | 'indicator' | 'extra' | 'add' | 'remove' | 'panels' | 'panel';
+export type TabsPart = 'root' | 'nav' | 'list' | 'item' | 'tab' | 'indicator' | 'extra' | 'add' | 'remove' | 'scroll' | 'status' | 'panels' | 'panel';
 
 /** Parts one tab may restyle through its own classNames / styles. */
 export type TabItemPart = 'tab' | 'panel';
@@ -44,9 +52,15 @@ export interface TabItem {
   children?: ReactNode;
   /** Icon */
   icon?: ReactNode;
-  /** Tab cannot be selected. @default false */
+  /** Tab cannot be selected (it stays visible to screen readers and shows disabledReason). @default false */
   disabled?: boolean;
-  /** editable-card: show ×. @default true */
+  /** Why the tab is disabled: shown on hover and read by screen readers */
+  disabledReason?: string;
+  /** Mark for the panel's content: 'error' (red dot) or 'dirty' (unsaved changes, amber dot); screen readers hear it too */
+  status?: TabStatus;
+  /** Plain text of the label, for the × name ("Close <labelText>") when label is not a string */
+  labelText?: string;
+  /** editable-card: show × (the Delete key closes the focused tab too). @default true */
   closable?: boolean;
   /** Extra class for this tab button only */
   className?: string;
@@ -83,11 +97,11 @@ export interface TabsProps<T extends TabItem = TabItem> extends Omit<HTMLAttribu
   centered?: boolean;
   /** Content at the end of the bar, or { left, right } */
   tabBarExtraContent?: ReactNode | TabBarExtraSides;
-  /** editable-card: + (targetKey undefined) or × clicked */
-  onEdit?: (targetKey: string | undefined, action: 'add' | 'remove') => void;
+  /** editable-card: + (targetKey undefined), × clicked or Delete pressed on a tab. Return false on 'remove' to keep the tab (the active tab then stays) */
+  onEdit?: (targetKey: string | undefined, action: 'add' | 'remove') => void | boolean;
   /** Hide the + button. @default false */
   hideAdd?: boolean;
-  /** Unmount inactive panes (default: visited panes stay mounted). @default false */
+  /** Unmount inactive panes (default: visited panes stay mounted). What was typed in an unmounted pane is lost unless kept in your own state. @default false */
   destroyOnHidden?: boolean;
   /** Older name of destroyOnHidden */
   destroyInactiveTabPane?: boolean;
@@ -102,13 +116,16 @@ export interface TabsProps<T extends TabItem = TabItem> extends Omit<HTMLAttribu
 const isSides = (v: ReactNode | TabBarExtraSides): v is TabBarExtraSides => !!v && typeof v === 'object' && ('left' in v || 'right' in v);
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { Plus, X };
+const ICONS = { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Plus, X };
+const NO_OVERFLOW: TabsOverflow = { start: false, end: false };
 
 /**
  * Tabs.
  *
- * @param {{key, label, children, icon?, disabled?, closable?, className?, style?, classNames?, styles?}[]} items
- *        className / style: this tab's button; classNames / styles: { tab, panel } for this tab only
+ * @param {{key, label, children, icon?, disabled?, disabledReason?, status?, labelText?, closable?, className?, style?, classNames?, styles?}[]} items
+ *        className / style: this tab's button; classNames / styles: { tab, panel } for this tab only;
+ *        disabledReason: why a disabled tab is off (hover text + screen readers); status 'error' | 'dirty':
+ *        a dot on the tab for errors / unsaved changes in its panel; labelText: plain text of a non-string label
  * @param {string} activeKey                 controlled
  * @param {string} defaultActiveKey          first enabled tab by default
  * @param {(key) => void} onChange
@@ -119,9 +136,12 @@ const ICONS = { Plus, X };
  * @param {'top'|'left'|'right'|'bottom'} tabPosition
  * @param {boolean} centered
  * @param {React.ReactNode|{left?, right?}} tabBarExtraContent
- * @param {(targetKey, action: 'add'|'remove') => void} onEdit   editable-card only
+ * @param {(targetKey, action: 'add'|'remove') => void|false} onEdit   editable-card only: + , × or Delete on a
+ *                                           tab; return false on remove to keep the tab. Focus then moves to the
+ *                                           active tab (or the + button when no tab is left)
  * @param {boolean} hideAdd                  editable-card: hide the + button
- * @param {boolean} destroyOnHidden          unmount inactive panes (by default visited panes stay mounted)
+ * @param {boolean} destroyOnHidden          unmount inactive panes (by default visited panes stay mounted); what was
+ *                                           typed in them is lost unless the app keeps it in its own state
  * @param {(item, { active, disabled }) => React.ReactNode} tabRender   content of a tab button in place of
  *                                           icon + label (the button itself, its keys and a11y stay)
  * @param {false|{ size?, align? }} indicator   line type: false hides the ink bar; size (px, or
@@ -131,12 +151,21 @@ const ICONS = { Plus, X };
  * @param {object} classNames / styles       class / style per part: root, nav (the whole tab bar), list
  *                                           (role="tablist"), item (the box around one tab and its ×),
  *                                           tab (the tab button), indicator (ink bar, or the sliding background of pills / segmented), extra, add, remove,
+ *                                           scroll (the arrows shown when the tabs do not fit), status (the dot of a tab with a status),
  *                                           panels (holder of the panels), panel. Parts carry
  *                                           data-slot="tabs-<part>"; the active tab and its box also carry
  *                                           data-active, so `aria-selected:` / `data-active:` classes style it.
  * Defaults for every Tabs can come from <ConfigProvider components={{ Tabs: {...} }}>.
  */
-const DEFAULT_LOCALE: ComponentLocale<'Tabs'> = { close: (label) => `Close ${label}`, tab: 'tab', add: 'Add tab' };
+const DEFAULT_LOCALE: ComponentLocale<'Tabs'> = {
+  close: (label) => `Close ${label}`,
+  tab: 'tab',
+  add: 'Add tab',
+  scrollBack: 'Show earlier tabs',
+  scrollForward: 'Show more tabs',
+  error: 'Has errors',
+  dirty: 'Unsaved changes',
+};
 
 export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
   const {
@@ -163,7 +192,8 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
   ...rest // id, aria-*, data-* reach the outer element
   } = useComponentProps('Tabs', props);
   const slot = slots('tabs', { className, style, classNames, styles });
-  const { Plus, X } = useIcons(ICONS);
+  const icons = useIcons(ICONS);
+  const { Plus, X } = icons;
   const locale = useComponentLocale('Tabs', DEFAULT_LOCALE, localeProp);
   const firstKey = items.find((i) => !i.disabled)?.key;
   const [current, setCurrent] = useControlled(activeKeyProp, defaultActiveKey ?? firstKey);
@@ -171,6 +201,11 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
   const [visited, setVisited] = useState(() => new Set([activeKey]));
   const tabRefs = useRef<Partial<Record<string, HTMLButtonElement | null>>>({});
   const listRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  /** key of the tab just closed: focus goes to the active tab once it has left items */
+  const closedRef = useRef<string | null>(null);
+  const [overflow, setOverflow] = useState<TabsOverflow>(NO_OVERFLOW);
   const [ink, setInk] = useState<{ top?: number; height?: number; left?: number; width?: number } | null>(null);
   const uid = useId(); // tab / panel ids unique per Tabs, so two Tabs with keys '1', '2' do not clash
   const tabId = (key: string) => `${uid}-tab-${key}`;
@@ -184,7 +219,7 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
   if (!visited.has(activeKey)) setVisited(new Set([...visited, activeKey]));
 
   const select = (key: string) => {
-    if (key === activeKey) return;
+    if (key === activeKey || items.find((i) => i.key === key)?.disabled) return;
     setCurrent(key);
     onChange?.(key);
   };
@@ -193,24 +228,42 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
   useLayoutEffect(() => {
     const el = tabRefs.current[String(activeKey)];
     if (!el) return;
+    // Bring the active tab into view inside the tab strip only, for every type. scrollIntoView would
+    // also scroll the page, making it jump to a Tabs further down when it mounts.
+    tabsScrollIntoList(listRef.current, el, vertical);
     if (!slides) {
       setInk(null);
       return;
     }
     measureInk();
-    // Bring the active tab into view inside the tab strip only. scrollIntoView would also scroll
-    // the page, making it jump to a Tabs further down when it mounts.
+  }, [activeKey, vertical, slides, thumb, items.length, size, type]); // eslint-disable-line react-hooks/exhaustive-deps -- measureInk reads the same values
+
+  // Which ends of the strip have tabs out of view (scroll arrows and edge fade). Checked after every
+  // render (cheap; the state only changes when the answer does), on scroll and when the strip resizes.
+  const checkOverflow = () => {
+    const next = tabsOverflow(listRef.current, vertical);
+    setOverflow((prev) => (tabsOverflowSame(prev, next) ? prev : next));
+  };
+  useLayoutEffect(checkOverflow);
+  useEffect(() => {
     const list = listRef.current;
-    if (list) {
-      const a = el.getBoundingClientRect();
-      const b = list.getBoundingClientRect();
-      if (vertical) {
-        if (a.top < b.top) list.scrollTop -= b.top - a.top;
-        else if (a.bottom > b.bottom) list.scrollTop += a.bottom - b.bottom;
-      } else if (a.left < b.left) list.scrollLeft -= b.left - a.left;
-      else if (a.right > b.right) list.scrollLeft += a.right - b.right;
-    }
-  }, [activeKey, vertical, slides, thumb, items.length, size]); // eslint-disable-line react-hooks/exhaustive-deps -- measureInk reads the same values
+    if (!list || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => checkOverflow());
+    ro.observe(list);
+    return () => ro.disconnect();
+  }, [vertical]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // After a tab was closed (× or Delete) and has left items, focus the active tab, or the + button when
+  // no tab is left, so focus does not fall to the page. Not when the user has put focus elsewhere.
+  useLayoutEffect(() => {
+    const closed = closedRef.current;
+    if (closed === null || items.some((i) => i.key === closed)) return;
+    closedRef.current = null;
+    const doc = rootRef.current?.ownerDocument;
+    const focused = doc?.activeElement;
+    if (focused && focused !== doc.body && !rootRef.current?.contains(focused)) return;
+    (tabRefs.current[String(activeKey)] ?? addRef.current)?.focus();
+  });
 
   function measureInk() {
     const el = tabRefs.current[String(activeKey)];
@@ -242,16 +295,28 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
     return () => ro.disconnect();
   }, [activeKey, vertical, slides, thumb]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** Closing the active tab moves to its neighbour (next, else previous) and reports it. */
+  /**
+   * Reports the close first: onEdit returning false keeps the tab. Otherwise closing the active tab
+   * moves to its neighbour (next, else previous) and reports it.
+   */
   const remove = (key: string) => {
-    if (key === activeKey) {
-      const neighbour = tabsNeighbour(items, key);
-      if (neighbour) select(neighbour.key);
-    }
-    onEdit?.(key, 'remove');
+    const neighbour = key === activeKey ? tabsNeighbour(items, key) : undefined;
+    if (onEdit?.(key, 'remove') === false) return;
+    closedRef.current = key;
+    if (neighbour) select(neighbour.key);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Delete') {
+      // Delete closes the focused tab when it can be closed
+      const key = Object.keys(tabRefs.current).find((k) => tabRefs.current[k] === e.target);
+      const item = key === undefined ? undefined : items.find((i) => i.key === key);
+      if (item && tabsClosable(type, item)) {
+        e.preventDefault();
+        remove(item.key);
+      }
+      return;
+    }
     const target = tabsKeyTarget(items, activeKey, e.key);
     if (!target) return;
     e.preventDefault();
@@ -266,20 +331,43 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
   // indicator { size, align }: a shorter ink bar, placed at the start / center / end of the tab
   const inkStyle = thumb ? ink : tabsInkStyle(ink, indicator, vertical);
   const thumbReady = thumb && slides && !!ink;
+  const textOf = (item: T) => item.labelText ?? (typeof item.label === 'string' || typeof item.label === 'number' ? String(item.label) : locale.tab);
+  const showScroll = overflow.start || overflow.end;
+  const scrollButton = (dir: -1 | 1) => {
+    const Icon = dir < 0 ? (vertical ? icons.ChevronUp : icons.ChevronLeft) : vertical ? icons.ChevronDown : icons.ChevronRight;
+    return (
+      <button
+        type="button"
+        tabIndex={-1} // for the pointer: the arrow keys already reach every tab
+        aria-label={dir < 0 ? locale.scrollBack : locale.scrollForward}
+        disabled={dir < 0 ? !overflow.start : !overflow.end}
+        onClick={() => tabsScrollBy(listRef.current, dir, vertical)}
+        {...slot('scroll', tabsScrollClass(vertical))}
+      >
+        <Icon className={TABS_PARTS.scrollIcon} />
+      </button>
+    );
+  };
 
   const tabBar = (
     <div {...slot('nav', tabsNavClass({ type, tabPosition }))}>
       {extra.left && <div {...slot('extra', tabsExtraClass('left', vertical))}>{extra.left}</div>}
+      {showScroll && scrollButton(-1)}
       <div
         ref={listRef}
         role="tablist"
         aria-orientation={vertical ? 'vertical' : 'horizontal'}
         onKeyDown={onKeyDown}
-        {...slot('list', tabsListClass({ type, tabPosition, centered }))}
+        onScroll={checkOverflow}
+        {...slot('list', cx(tabsListClass({ type, tabPosition, centered }), tabsFadeClass(overflow, vertical)))}
       >
         {items.map((item) => {
           const active = item.key === activeKey;
-          const closable = type === 'editable-card' && item.closable !== false;
+          const closable = tabsClosable(type, item);
+          const disabled = !!item.disabled;
+          const reason = disabled && item.disabledReason ? item.disabledReason : undefined;
+          const note = [item.status ? locale[item.status] : '', reason ?? ''].filter(Boolean).join('. ');
+          const noteId = `${uid}-note-${item.key}`;
           return (
             <div
               key={item.key}
@@ -298,25 +386,36 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
                 aria-controls={active || (!destroy && visited.has(item.key)) ? panelId(item.key) : undefined}
                 data-active={active || undefined}
                 tabIndex={active ? 0 : -1}
-                disabled={item.disabled}
+                // aria-disabled, not disabled: the tab stays readable and its reason shows on hover
+                aria-disabled={disabled || undefined}
+                aria-describedby={note ? noteId : undefined}
+                aria-keyshortcuts={closable ? 'Delete' : undefined}
+                title={reason}
                 onClick={() => select(item.key)}
                 data-slot="tabs-tab"
                 className={tw(slot.cls('tab', tabsTabClass({ type, size, active, closable, thumbReady })), item.classNames?.tab, item.className)}
                 style={tabStyle(slot.sty('tab'), item.styles?.tab, item.style)}
               >
                 {tabRender ? (
-                  tabRender(item, { active, disabled: !!item.disabled })
+                  tabRender(item, { active, disabled })
                 ) : (
                   <>
                     {item.icon}
                     {item.label}
                   </>
                 )}
+                {item.status && <span aria-hidden="true" {...slot('status', tabsStatusClass(item.status))} />}
               </button>
+              {note && (
+                <span id={noteId} hidden>
+                  {note}
+                </span>
+              )}
               {closable && (
                 <button
                   type="button"
-                  aria-label={locale.close(typeof item.label === 'string' ? item.label : locale.tab)}
+                  tabIndex={-1} // one Tab stop for the tab list: Delete closes the focused tab
+                  aria-label={locale.close(textOf(item))}
                   onClick={() => remove(item.key)}
                   {...slot('remove', TABS_PARTS.remove)}
                 >
@@ -333,8 +432,10 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
           />
         )}
       </div>
+      {showScroll && scrollButton(1)}
       {type === 'editable-card' && !hideAdd && (
         <button
+          ref={addRef}
           type="button"
           aria-label={locale.add}
           onClick={() => onEdit?.(undefined, 'add')}
@@ -372,7 +473,7 @@ export default function Tabs<T extends TabItem = TabItem>(props: TabsProps<T>) {
   );
 
   return (
-    <div {...rest} {...slot('root', tabsRootClass(vertical))}>
+    <div {...rest} ref={rootRef} {...slot('root', tabsRootClass(vertical))}>
       {tabPosition === 'bottom' || tabPosition === 'right' ? (
         <>
           {panels}

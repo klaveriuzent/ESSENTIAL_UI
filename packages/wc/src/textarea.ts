@@ -19,16 +19,19 @@
  * Parts: root, textarea, count (data-slot="textarea", "textarea-textarea", "textarea-count").
  * Preset: configure({ components: { 'Input.TextArea': { ... } } }).
  */
-import { INPUT_PARTS, autoSizeHeight, textareaLook } from '@klaveriuzent/essential-ui-core/recipes/input.js';
+import { INPUT_PARTS, autoSizeHeight, inputStatusIcon, textareaLook } from '@klaveriuzent/essential-ui-core/recipes/input.js';
+import inputTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Input.js';
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs } from './dom.ts';
-import { FIELD_PROPS, syncValue, textValueAccessor, wireField } from './input.ts';
+import { FIELD_PROPS, fieldA11yParts, renderFieldA11y, stopFieldA11y, syncValue, textValueAccessor, wireField } from './input.ts';
+import type { FieldA11yParts } from './input.ts';
 import { place } from './portal.ts';
 
 export class EuiTextarea extends EuiElement {
   static override part = 'textarea';
   static override preset = 'Input.TextArea';
+  static override defaultTexts = { Input: inputTexts };
   static override events = {
     input: "import('./input.js').InputValueDetail",
     change: "import('./input.js').InputValueDetail",
@@ -74,6 +77,8 @@ export class EuiTextarea extends EuiElement {
   declare _field: HTMLTextAreaElement | undefined;
   declare _root: HTMLDivElement | undefined;
   declare _count: HTMLDivElement | undefined;
+  /** screen reader parts: count text, status icon, live announcement */
+  declare _a11y: FieldA11yParts | undefined;
 
   constructor() {
     super();
@@ -89,6 +94,7 @@ export class EuiTextarea extends EuiElement {
     if (this._onReset) document.removeEventListener('reset', this._onReset, true);
     this._ro?.disconnect();
     this._ro = undefined;
+    stopFieldA11y(this._a11y);
   }
 
   /** auto-size from the prop, or true for the bare attribute */
@@ -115,7 +121,7 @@ export class EuiTextarea extends EuiElement {
       // set by wireField just above
       document.addEventListener('reset', this._onReset as (e: Event) => void, true);
       this._root = h('div');
-      this._count = h('div');
+      this._count = h('div', { attrs: { 'aria-hidden': 'true' } });
     }
     syncValue(this, p);
     const field = this._field;
@@ -125,18 +131,27 @@ export class EuiTextarea extends EuiElement {
     const size = p.size ?? this.config.componentSize ?? 'middle';
     const disabled = !!p.disabled;
     const auto = this._autoSize();
+    // made after the first syncValue, so a starting text is not announced
+    const a11y = (this._a11y ??= fieldA11yParts(text));
+    const sr = renderFieldA11y(a11y, { text, maxLength: p.maxLength, showCount: !!p.showCount, status: p.status, describedby: p.describedby, texts: this.texts('Input', p.locale) });
+    const live = !!p.maxLength && p.maxLength > 0;
 
     this.own(root);
-    place(root, [field, p.showCount && this._count], [field, this._count]);
+    place(
+      root,
+      [field, sr.statusIcon && a11y.status, p.showCount && this._count, p.showCount && a11y.countText, live && a11y.live],
+      [field, a11y.status, this._count, a11y.countText, a11y.live]
+    );
+    if (sr.statusIcon) this.applyPart(a11y.status, part('status', inputStatusIcon(p.status, true)));
     this.applyPart(root, part('root', INPUT_PARTS.textareaRoot));
     // a height the user dragged to (resize handle) survives the re-render on each keystroke
     const dragged = field.style.height;
-    this.applyPart(field, part('textarea', textareaLook({ size, status: p.status, disabled, variant: p.variant ?? 'outlined', autoSize: !!auto })));
+    this.applyPart(field, part('textarea', textareaLook({ size, status: p.status, disabled, variant: p.variant ?? 'outlined', autoSize: !!auto, statusIcon: sr.statusIcon })));
     if (!auto && dragged && !field.style.height) field.style.height = dragged;
     if (p.showCount) {
       const count = this._count as HTMLDivElement;
       this.applyPart(count, part('count', INPUT_PARTS.textareaCount));
-      count.textContent = `${text.length}${p.maxLength ? ` / ${p.maxLength}` : ''}`;
+      count.textContent = `${sr.count}${p.maxLength ? ` / ${p.maxLength}` : ''}`;
     }
     setAttrs(field, {
       id: p.id ?? null,
@@ -152,7 +167,7 @@ export class EuiTextarea extends EuiElement {
       'aria-invalid': p.status === 'error' ? 'true' : null,
       'aria-label': p.label ?? null,
       'aria-labelledby': p.labelledby ?? null,
-      'aria-describedby': p.describedby ?? null,
+      'aria-describedby': sr.describedby ?? null,
     });
     const initial = String(p.defaultValue ?? p.value ?? '');
     if (field.defaultValue !== initial) field.defaultValue = initial;

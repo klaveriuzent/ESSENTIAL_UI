@@ -2,10 +2,16 @@ import { createElement, useEffect, useLayoutEffect, useRef, useState } from 'rea
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { copyText } from '@klaveriuzent/essential-ui-core/recipes/code-block.js';
 import {
+  TYPOGRAPHY_CONTENT_FOCUSABLE,
   TYPOGRAPHY_COPY,
+  TYPOGRAPHY_COPY_FAILED,
+  TYPOGRAPHY_COPY_FEEDBACK_MS,
   TYPOGRAPHY_DECORATION,
   TYPOGRAPHY_EXPAND,
+  TYPOGRAPHY_LABELED_TYPES,
   TYPOGRAPHY_ROOT,
+  TYPOGRAPHY_SR_HINT,
+  copyButtonLabel,
   decorationTags,
   ellipsisLook,
   ellipsisRows,
@@ -18,13 +24,13 @@ import {
   titleLevel,
 } from '@klaveriuzent/essential-ui-core/recipes/typography.js';
 import type { TitleLevel, TypographyPart, TypographyType } from '@klaveriuzent/essential-ui-core/recipes/typography.js';
-import { Check, Copy } from '../../lib/icons.tsx';
+import { Check, CircleAlert, Copy } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import Tooltip from '../Tooltip/Tooltip.tsx';
-import type { AnchorHTMLAttributes, CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from 'react';
+import type { AnchorHTMLAttributes, CSSProperties, HTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 
 export type { TitleLevel, TypographyPart, TypographyType };
 
@@ -34,9 +40,35 @@ const DEFAULT_LOCALE = {
   copyFailed: 'Could not copy',
   expand: 'more',
   collapse: 'less',
+  deleted: 'deleted:',
+  marked: 'highlighted:',
+  successLabel: 'Success:',
+  warningLabel: 'Warning:',
+  dangerLabel: 'Important:',
 };
 
-const ICONS = { Check, Copy };
+const ICONS = { Check, CircleAlert, Copy };
+
+/** Marks text only screen readers hear, so copying leaves it out. */
+const SR_HINT_ATTR = 'data-typography-sr';
+
+/** The text of an element without the screen-reader-only hints. */
+function visibleText(el: HTMLElement | null): string {
+  if (!el) return '';
+  if (!el.querySelector(`[${SR_HINT_ATTR}]`)) return el.textContent ?? '';
+  const clone = el.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll(`[${SR_HINT_ATTR}]`).forEach((n) => n.remove());
+  return clone.textContent ?? '';
+}
+
+/** The plain text of React children (strings and numbers, also nested in elements). */
+function nodeText(node: ReactNode): string {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join('');
+  if (typeof node === 'object' && 'props' in node) return nodeText((node.props as { children?: ReactNode }).children);
+  return '';
+}
 
 /** Copy button settings (copyable={...}). */
 export interface TypographyCopyable {
@@ -93,6 +125,12 @@ interface TypographyCommon extends PartProps<TypographyPart> {
   strong?: boolean;
   /** Italic. @default false */
   italic?: boolean;
+  /**
+   * Says the meaning of a success / warning / danger type to screen readers (color alone is not enough):
+   * true reads locale.successLabel / warningLabel / dangerLabel before the text, a node reads that instead.
+   * @default false
+   */
+  typeLabel?: boolean | ReactNode;
   /** A copy button after the text. */
   copyable?: boolean | TypographyCopyable;
   /** Texts. */
@@ -118,7 +156,7 @@ export interface TitleProps extends TypographyCommon, Omit<HTMLAttributes<HTMLHe
 }
 
 export interface LinkProps
-  extends Omit<TypographyCommon, 'type' | 'mark' | 'keyboard' | 'code'>,
+  extends Omit<TypographyCommon, 'type' | 'typeLabel' | 'mark' | 'keyboard' | 'code'>,
     Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'className' | 'style' | 'children' | 'type'> {
   /** Cut to one line with "…". */
   ellipsis?: boolean | TextEllipsis;
@@ -136,11 +174,13 @@ interface BaseOptions {
   ellipsis?: boolean | TypographyEllipsis | TextEllipsis;
   /** Expanding allowed (Paragraph, Title). */
   multiline: boolean;
+  /** Color by meaning (read out with typeLabel). */
+  type?: TypographyType;
 }
 
 /** The shared body of Title / Text / Paragraph / Link. */
-function useBase(props: TypographyCommon, { tag, root, inline, rest, ellipsis: ellipsisProp, multiline }: BaseOptions): ReactNode {
-  const { mark, code, keyboard, underline, delete: del, strong, italic, copyable, locale: localeProp, className, style, classNames, styles, children } = props;
+function useBase(props: TypographyCommon, { tag, root, inline, rest, ellipsis: ellipsisProp, multiline, type }: BaseOptions): ReactNode {
+  const { mark, code, keyboard, underline, delete: del, strong, italic, copyable, typeLabel, locale: localeProp, className, style, classNames, styles, children } = props;
   const locale = useComponentLocale('Typography', DEFAULT_LOCALE, localeProp);
   const icons = useIcons(ICONS);
   const slot = slots('typography', { className, style, classNames, styles });
@@ -178,53 +218,130 @@ function useBase(props: TypographyCommon, { tag, root, inline, rest, ellipsis: e
 
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const mounted = useRef(true);
+  // "Copied" stays while the pointer is on the button or it has focus; it goes once both left after the time
+  const held = useRef({ hover: false, focus: false, expired: false });
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(timer.current);
+    };
+  }, []);
+  const releaseFeedback = () => {
+    const h = held.current;
+    if (h.expired && !h.hover && !h.focus) {
+      h.expired = false;
+      setCopyState('idle');
+    }
+  };
   const doCopy = async (e: MouseEvent<HTMLButtonElement>) => {
     e.persist?.();
     const source = copy?.text;
-    const text = typeof source === 'function' ? await source() : (source ?? contentRef.current?.textContent ?? '');
-    const ok = await copyText(String(text));
+    let ok = false;
+    try {
+      const text = typeof source === 'function' ? await source() : (source ?? visibleText(contentRef.current));
+      ok = await copyText(String(text ?? ''));
+    } catch {
+      ok = false;
+    }
+    if (!mounted.current) return;
     setCopyState(ok ? 'copied' : 'failed');
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopyState('idle'), 2000);
+    held.current.expired = false;
+    timer.current = setTimeout(() => {
+      held.current.expired = true;
+      releaseFeedback();
+    }, TYPOGRAPHY_COPY_FEEDBACK_MS);
     if (ok) copy?.onCopy?.(e);
   };
+  const holdOn = (key: 'hover' | 'focus') => () => {
+    held.current[key] = true;
+  };
+  const holdOff = (key: 'hover' | 'focus') => () => {
+    held.current[key] = false;
+    releaseFeedback();
+  };
 
+  // with a one-way "more" the button goes away once opened: focus moves to the opened text instead of the page
+  const focusAfterOpen = useRef(false);
   const toggle = (e: MouseEvent<HTMLElement>) => {
     const next = !expanded;
+    focusAfterOpen.current = next && ellipsis?.expandable !== 'collapsible';
     if (ellipsis?.expanded === undefined) setInnerExpanded(next);
     ellipsis?.onExpand?.(e, { expanded: next });
   };
+  useEffect(() => {
+    if (!focusAfterOpen.current) return;
+    focusAfterOpen.current = false;
+    if (expanded) contentRef.current?.focus({ preventScroll: true });
+  }, [expanded]);
 
-  // decorations as their own elements, outermost first
+  // decorations as their own elements, outermost first; del and mark say what they mean to screen readers
+  const srHint = (text: ReactNode) => (
+    <span className={TYPOGRAPHY_SR_HINT} {...{ [SR_HINT_ATTR]: '' }}>
+      {text}{' '}
+    </span>
+  );
   let body: ReactNode = children;
   for (const t of decorationTags({ mark, code, keyboard, underline, delete: del, strong, italic }).reverse()) {
-    body = createElement(t, { className: TYPOGRAPHY_DECORATION[t] }, body);
+    const hint = t === 'del' ? locale.deleted : t === 'mark' ? locale.marked : null;
+    body = createElement(t, { className: TYPOGRAPHY_DECORATION[t] }, hint ? srHint(hint) : null, body);
   }
 
+  const expandable = multiline && ellipsis?.expandable;
+  const tip = ellipsis && 'tooltip' in ellipsis ? ellipsis.tooltip : undefined;
+  const tipShown = cut && !!tip && overflow;
+  const focusTarget = expanded && expandable === true;
   const look = cut ? ellipsisLook(rows, inline) : null;
   let content: ReactNode = (
-    <span ref={contentRef} {...slot('content', look?.className, look?.style as CSSProperties | undefined)}>
+    <span
+      ref={contentRef}
+      // cut text with a tooltip takes Tab focus so the tooltip also opens from the keyboard
+      tabIndex={tipShown ? 0 : focusTarget ? -1 : undefined}
+      {...slot('content', cx(look?.className, tipShown && TYPOGRAPHY_CONTENT_FOCUSABLE, focusTarget && 'outline-none'), look?.style as CSSProperties | undefined)}
+    >
       {body}
     </span>
   );
-  const tip = ellipsis && 'tooltip' in ellipsis ? ellipsis.tooltip : undefined;
-  if (cut && tip && overflow) content = <Tooltip title={tip === true ? children : tip}>{content}</Tooltip>;
+  if (tipShown) content = <Tooltip title={tip === true ? children : tip}>{content}</Tooltip>;
 
-  const expandable = multiline && ellipsis?.expandable;
   const showExpand = expandable && (expanded ? expandable === 'collapsible' : overflow);
   const symbol = ellipsis?.symbol;
   const expandText = typeof symbol === 'function' ? symbol(expanded) : (symbol ?? (expanded ? locale.collapse : locale.expand));
 
   const copyTips = copy?.tooltips === false ? null : (copy?.tooltips ?? [locale.copy, locale.copied]);
-  const copyLabel = copyState === 'copied' ? locale.copied : copyState === 'failed' ? locale.copyFailed : locale.copy;
-  const copyIcon = copyState === 'copied' ? (copy?.icon?.[1] ?? <icons.Check aria-hidden="true" />) : (copy?.icon?.[0] ?? <icons.Copy aria-hidden="true" />);
+  // the label names what is copied, so several copy buttons on a page can be told apart
+  const copySource = copy?.text;
+  const copyLabel = copy ? copyButtonLabel(locale.copy, typeof copySource === 'string' ? copySource : nodeText(children)) : '';
+  const copyIcon =
+    copyState === 'copied'
+      ? (copy?.icon?.[1] ?? <icons.Check aria-hidden="true" />)
+      : copyState === 'failed'
+        ? <icons.CircleAlert aria-hidden="true" />
+        : (copy?.icon?.[0] ?? <icons.Copy aria-hidden="true" />);
   let copyButton: ReactNode = copy ? (
-    <button type="button" aria-label={copyLabel} onClick={doCopy} {...slot('copy', TYPOGRAPHY_COPY)}>
+    <button
+      type="button"
+      aria-label={copyLabel}
+      onClick={doCopy}
+      onMouseEnter={holdOn('hover')}
+      onMouseLeave={holdOff('hover')}
+      onFocus={holdOn('focus')}
+      onBlur={holdOff('focus')}
+      {...slot('copy', cx(TYPOGRAPHY_COPY, copyState === 'failed' && TYPOGRAPHY_COPY_FAILED))}
+    >
       {copyIcon}
     </button>
   ) : null;
-  if (copyButton && copyTips) copyButton = <Tooltip title={copyState === 'copied' ? copyTips[1] : copyTips[0]}>{copyButton}</Tooltip>;
+  if (copyButton && copyTips) {
+    const copyTip = copyState === 'copied' ? copyTips[1] : copyState === 'failed' ? locale.copyFailed : copyTips[0];
+    copyButton = <Tooltip title={copyTip}>{copyButton}</Tooltip>;
+  }
+
+  // the meaning of a type color, for screen readers
+  const typeHint =
+    typeLabel && type && TYPOGRAPHY_LABELED_TYPES.includes(type) ? srHint(typeLabel === true ? locale[`${type as 'success' | 'warning' | 'danger'}Label`] : typeLabel) : null;
 
   // a cut block keeps its buttons on the last line, next to the "…"
   const actionsBesideCut = cut && !inline && (showExpand || copy);
@@ -232,6 +349,7 @@ function useBase(props: TypographyCommon, { tag, root, inline, rest, ellipsis: e
     tag,
     { ...rest, ...slot('root', cx(root, actionsBesideCut && 'flex items-end')) },
     <>
+      {typeHint}
       {content}
       {showExpand && (
         <button type="button" aria-expanded={expanded} onClick={toggle} {...slot('expand', cx(TYPOGRAPHY_EXPAND, actionsBesideCut && 'shrink-0'))}>
@@ -247,7 +365,7 @@ function useBase(props: TypographyCommon, { tag, root, inline, rest, ellipsis: e
 }
 
 /** Keys of the shared props: they never reach the DOM element. */
-const COMMON_KEYS = ['type', 'disabled', 'mark', 'code', 'keyboard', 'underline', 'delete', 'strong', 'italic', 'copyable', 'ellipsis', 'locale', 'className', 'style', 'classNames', 'styles', 'children', 'level'];
+const COMMON_KEYS = ['type', 'typeLabel', 'disabled', 'mark', 'code', 'keyboard', 'underline', 'delete', 'strong', 'italic', 'copyable', 'ellipsis', 'locale', 'className', 'style', 'classNames', 'styles', 'children', 'level'];
 
 /** The props left for the DOM element. */
 function domRest(p: object): Record<string, unknown> {
@@ -258,27 +376,44 @@ function domRest(p: object): Record<string, unknown> {
 
 function Text(props: TextProps) {
   const p = useComponentProps('Typography.Text', props);
-  return useBase(p, { tag: 'span', root: textClass(p.type, p.disabled), inline: true, rest: { ...domRest(p), 'aria-disabled': p.disabled || undefined }, ellipsis: p.ellipsis, multiline: false });
+  return useBase(p, { tag: 'span', root: textClass(p.type, p.disabled), inline: true, rest: { ...domRest(p), 'aria-disabled': p.disabled || undefined }, ellipsis: p.ellipsis, multiline: false, type: p.type });
 }
 
 function Paragraph(props: ParagraphProps) {
   const p = useComponentProps('Typography.Paragraph', props);
-  return useBase(p, { tag: 'div', root: paragraphClass(p.type, p.disabled), inline: false, rest: { ...domRest(p), 'aria-disabled': p.disabled || undefined }, ellipsis: p.ellipsis, multiline: true });
+  return useBase(p, { tag: 'div', root: paragraphClass(p.type, p.disabled), inline: false, rest: { ...domRest(p), 'aria-disabled': p.disabled || undefined }, ellipsis: p.ellipsis, multiline: true, type: p.type });
 }
 
 function Title(props: TitleProps) {
   const p = useComponentProps('Typography.Title', props);
   const n = titleLevel(p.level ?? 1);
-  return useBase(p, { tag: `h${n}`, root: titleClass(n, p.type, p.disabled), inline: false, rest: { ...domRest(p), 'aria-disabled': p.disabled || undefined }, ellipsis: p.ellipsis, multiline: true });
+  return useBase(p, { tag: `h${n}`, root: titleClass(n, p.type, p.disabled), inline: false, rest: { ...domRest(p), 'aria-disabled': p.disabled || undefined }, ellipsis: p.ellipsis, multiline: true, type: p.type });
 }
 
 function Link(props: LinkProps) {
   const p = useComponentProps('Typography.Link', props);
-  const { href, onClick, ...rest } = domRest(p) as Record<string, unknown> & Pick<LinkProps, 'href' | 'onClick' | 'target' | 'rel'>;
+  const { href, onClick, ...rest } = domRest(p) as Record<string, unknown> & Pick<LinkProps, 'href' | 'onClick' | 'onKeyDown' | 'target' | 'rel' | 'role' | 'tabIndex'>;
   // a disabled link has no href (not followed, not in the tab order) and says so to screen readers
-  const linkRest = p.disabled
+  let linkRest: Record<string, unknown> = p.disabled
     ? { ...rest, role: 'link', 'aria-disabled': true, onClick: (e: MouseEvent<HTMLAnchorElement>) => e.preventDefault() }
     : { ...rest, href, onClick, rel: rest.target === '_blank' ? (rest.rel ?? 'noopener noreferrer') : rest.rel };
+  // an action without an address is a button: it gets Tab focus and works with Enter and Space
+  if (!p.disabled && !href && onClick) {
+    const { onKeyDown } = rest;
+    linkRest = {
+      ...linkRest,
+      role: rest.role ?? 'button',
+      tabIndex: rest.tabIndex ?? 0,
+      onKeyDown: (e: KeyboardEvent<HTMLAnchorElement>) => {
+        onKeyDown?.(e);
+        if (e.defaultPrevented || e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.currentTarget.click();
+        }
+      },
+    };
+  }
   return useBase(p, { tag: 'a', root: linkClass(p.disabled), inline: true, rest: linkRest, ellipsis: p.ellipsis, multiline: false });
 }
 

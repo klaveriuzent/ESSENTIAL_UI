@@ -12,26 +12,34 @@
  *
  * open / success / info / warning / error take { message (or title), description, type, placement
  * ('topLeft' | 'top' | 'topRight' (default) | 'bottomLeft' | 'bottom' | 'bottomRight'), duration
- * (seconds, default 4.5; 0 = stays open), key, icon (a DOM node or a built-in icon name), closable
+ * (seconds; 0 = stays open; default 10 for info / success, while errors, warnings and cards with buttons stay
+ * until closed), key, icon (a DOM node or a built-in icon name), closable
  * (default true), closeIcon (node or icon name; null hides the close button), btn / actions (a DOM node,
  * or a list of { label, type, danger, closeOnClick (default true), onClick } drawn as small buttons),
  * pauseOnHover (default true: the pointer over the card or focus inside it holds the timer),
  * showProgress (a bar that shrinks until it closes), onClick, onClose, className, style, classNames,
  * styles } and return a close function that is also awaitable. Texts are text (never HTML) or DOM nodes.
  *
- * The cards stack per corner inside one live region (aria-live="polite") in <body>; errors and warnings
- * have role="alert", the others role="status". The close button's name comes from the Notification
+ * The cards stack per corner inside one live region (aria-live="polite") in <body>; each corner is a region
+ * named "Notifications", with a "Close all" button once it holds more than two cards. Errors and warnings
+ * have role="alert", the others role="status". F8 moves focus to the newest card (and back), Escape closes
+ * the focused card, and when a focused card closes focus moves to the next card or back to where it was. The close button's name comes from the Notification
  * texts (configure({ locale }) or notification.config({ locale: { close } })). Cards slide in and out
  * (not with reduced motion). Parts: root, strip, icon, content, title, description, actions, close,
  * progress (data-slot="notification", "notification-strip", ...); notification.config({ classNames,
  * styles }) sets defaults under each card's own.
  */
 import {
+  NOTIFICATION_CLOSE_ALL_FROM,
   NOTIFICATION_DEFAULTS,
   NOTIFICATION_EXIT_MS,
+  NOTIFICATION_FOCUS_KEY,
   NOTIFICATION_PARTS,
   NOTIFICATION_TYPES,
+  focusFirst,
   notificationDescriptionClass,
+  notificationDuration,
+  notificationFocusAfterClose,
   notificationIconClass,
   notificationLook,
   notificationProgressClass,
@@ -85,7 +93,7 @@ export interface NotificationConfig {
   actions?: Node | NotificationAction[];
   /** screen corner. Default 'topRight' (or notification.config's) */
   placement?: NotificationPlacement;
-  /** seconds before it closes; 0 = stays open. Default 4.5 (or notification.config's) */
+  /** seconds before it closes; 0 = stays open. Default 10 (or notification.config's) for info / success; errors, warnings and cards with buttons stay open */
   duration?: number;
   /** a notification with the same key is updated in place */
   key?: NotificationKey;
@@ -116,18 +124,20 @@ export interface NotificationGlobalConfig {
   top?: number;
   /** distance from the bottom for bottom placements (px). Default 24 */
   bottom?: number;
-  /** default seconds before a card closes. Default 4.5 */
+  /** default seconds before an info / success card closes (errors, warnings and cards with buttons stay). Default 10 */
   duration?: number;
-  /** most cards shown at once (the oldest close); 0 = no limit */
+  /** most cards shown at once (the oldest that close by themselves go first); 0 = no limit. Default 5 */
   maxCount?: number;
+  /** key that moves focus to the newest card and back; false turns it off. Default 'F8' */
+  hotkey?: string | false;
   /** default close button icon; null hides it */
   closeIcon?: Node | string | null | false;
   /** default of each card's pauseOnHover. Default true */
   pauseOnHover?: boolean;
   /** default of each card's showProgress */
   showProgress?: boolean;
-  /** texts (the close button's name); over configure({ locale: { Notification } }) */
-  locale?: { close?: string };
+  /** texts (close button, "Close all", the corner's region name); over configure({ locale: { Notification } }) */
+  locale?: { close?: string; closeAll?: string; region?: string };
   className?: string;
   style?: Record<string, string | number>;
   classNames?: Record<string, string>;
@@ -149,7 +159,7 @@ export interface NotificationApi {
   error: NotificationMethod;
   /** closes one notification by key, or all of them */
   destroy: (key?: NotificationKey) => void;
-  /** global settings: { placement, top, bottom, duration, maxCount, closeIcon, pauseOnHover, showProgress, locale, className, style, classNames, styles } */
+  /** global settings: { placement, top, bottom, duration, maxCount, hotkey, closeIcon, pauseOnHover, showProgress, locale, className, style, classNames, styles } */
   config: (options: NotificationGlobalConfig) => void;
 }
 
@@ -162,7 +172,33 @@ type Item = ToastItem<NotificationConfig>;
 /** the progress bar of a card and its running animation */
 const bars = new WeakMap<Item, { el: HTMLSpanElement; run?: Animation }>();
 
+/** what had focus when each card appeared: the last place to send focus back to */
+const openers = new WeakMap<Item, Element | null>();
+/** where focus was before it went into the cards (to send it back there) */
+let returnTo: Element | null = null;
+
 const placementOf = (item: Item): NotificationPlacement => item.config.placement ?? settings.placement;
+
+/** A text of the Notification locale: notification.config's, then configure()'s, then English. */
+function text(name: 'close' | 'closeAll' | 'region'): string {
+  return settings.locale?.[name] ?? (getConfig().locale.Notification?.[name] as string | undefined) ?? notificationTexts[name];
+}
+
+const hasActions = (config: NotificationConfig): boolean => {
+  const actions = config.btn ?? config.actions;
+  return !!actions && (!Array.isArray(actions) || actions.length > 0);
+};
+
+const isClosable = (config: NotificationConfig): boolean => {
+  const closeIcon = config.closeIcon !== undefined ? config.closeIcon : settings.closeIcon;
+  return config.closable !== false && closeIcon !== null && closeIcon !== false;
+};
+
+/** The element that has focus now, unless it is the page itself or inside the cards. */
+function outsideFocus(): Element | null {
+  const el = document.activeElement;
+  return el && el !== document.body && !el.closest('[data-eui-notification]') ? el : null;
+}
 
 /** A DOM node, or a built-in icon by name. Settings-level nodes are shared, so they are copied. */
 const iconNode = (value: Node | string, shared = false): Node | null => (typeof value === 'string' ? builtInIcon(value) : shared ? value.cloneNode(true) : value);
@@ -171,7 +207,7 @@ const iconNode = (value: Node | string, shared = false): Node | null => (typeof 
 function stackOf(host: HTMLDivElement, placement: NotificationPlacement): HTMLDivElement {
   let stack = [...host.children].find((c) => c.getAttribute('data-placement') === placement) as HTMLDivElement | undefined;
   if (!stack) {
-    stack = h('div', { className: notificationStackClass(placement), attrs: { 'data-placement': placement } });
+    stack = h('div', { className: notificationStackClass(placement), attrs: { 'data-placement': placement, role: 'region', 'aria-label': text('region') } });
     host.append(stack);
     placeStack(stack, placement);
   }
@@ -180,6 +216,48 @@ function stackOf(host: HTMLDivElement, placement: NotificationPlacement): HTMLDi
 
 function placeStack(stack: HTMLDivElement, placement: NotificationPlacement): void {
   setStyle(stack, placement.startsWith('top') ? { top: settings.top } : { bottom: settings.bottom });
+  stack.setAttribute('aria-label', text('region'));
+}
+
+/** Each corner with more than two open cards gets a "Close all" button after them (others lose it). */
+function syncCloseAll(): void {
+  const host = toasts.host();
+  if (!host) return;
+  for (const stack of host.children) {
+    const open = [...stack.children].filter((c) => c.matches('[data-slot="notification"]:not([data-closing])'));
+    let button = stack.querySelector<HTMLButtonElement>(':scope > [data-slot="notification-close-all"]');
+    if (open.length <= NOTIFICATION_CLOSE_ALL_FROM) {
+      button?.remove();
+      continue;
+    }
+    if (!button) {
+      button = h('button', {
+        className: NOTIFICATION_PARTS.closeAll,
+        attrs: { type: 'button', 'data-slot': 'notification-close-all' },
+        on: {
+          click: (e) => {
+            const own = (e.currentTarget as HTMLElement).parentElement;
+            // the button goes away with the cards: send focus back first
+            focusFirst([returnTo]);
+            for (const item of [...toasts.items.values()]) if (!item.closing && item.el.parentElement === own) toasts.close(item.key);
+          },
+        },
+      });
+    }
+    button.textContent = text('closeAll');
+    if (stack.lastElementChild !== button) stack.append(button);
+  }
+}
+
+/** The hotkey (F8): focus the newest card; pressed inside a card, focus goes back to where it was. */
+function onFocusKey(e: KeyboardEvent): void {
+  const hotkey = settings.hotkey ?? NOTIFICATION_FOCUS_KEY;
+  if (!hotkey || e.key !== hotkey || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  const live = [...toasts.items.values()].filter((i) => !i.closing && i.el.isConnected);
+  if (!live.length) return;
+  e.preventDefault();
+  if (live.some((i) => i.el.contains(document.activeElement))) focusFirst([returnTo]);
+  else live[live.length - 1].el.focus();
 }
 
 function draw(item: Item): void {
@@ -194,12 +272,15 @@ function draw(item: Item): void {
   const host = toasts.host();
   if (host && el.parentElement && el.parentElement.getAttribute('data-placement') !== placement) stackOf(host, placement).prepend(el);
 
+  el.toggleAttribute('data-closing', item.closing);
+  // closing while focus is inside (close button, an action, Escape, destroy): move focus on before it goes
+  if (item.closing) notificationFocusAfterClose(el, returnTo, openers.get(item));
   applyPart(el, part('root', notificationLook({ placement, closing: item.closing, clickable: !!own.onClick })));
-  setAttrs(el, { role: notificationRole(type) });
+  setAttrs(el, { role: notificationRole(type), tabindex: own.onClick ? '0' : '-1' });
   const tone = notificationTone(type);
   const title = own.message ?? own.title;
   const closeIcon = own.closeIcon !== undefined ? own.closeIcon : settings.closeIcon;
-  const closable = own.closable !== false && closeIcon !== null && closeIcon !== false;
+  const closable = isClosable(own);
   const kids: Node[] = [];
 
   if (tone.strip) {
@@ -236,7 +317,7 @@ function draw(item: Item): void {
   kids.push(content);
 
   if (closable) {
-    const label = settings.locale?.close ?? (getConfig().locale.Notification?.close as string | undefined) ?? notificationTexts.close;
+    const label = text('close');
     const x = closeIcon ? iconNode(closeIcon, closeIcon === settings.closeIcon) : svgIcon(X);
     const button = h('button', {
       attrs: { type: 'button', 'aria-label': label },
@@ -288,23 +369,54 @@ function progress(item: Item, running: boolean): void {
   }
 }
 
+let listening = false;
+
 const toasts = createToasts<NotificationConfig>({
   prefix: 'notification',
   exitMs: NOTIFICATION_EXIT_MS,
-  makeHost: () => h('div', { attrs: { 'aria-live': 'polite', 'data-eui-notification': '' } }),
+  makeHost: () => {
+    if (!listening) {
+      listening = true;
+      document.addEventListener('keydown', onFocusKey);
+    }
+    return h('div', {
+      attrs: { 'aria-live': 'polite', 'data-eui-notification': '' },
+      on: {
+        // remember where focus came from when it enters the cards, to send it back there later
+        focusin: (e) => {
+          const from = e.relatedTarget as Element | null;
+          if (!(e.currentTarget as HTMLElement).contains(from)) returnTo = from;
+        },
+      },
+    });
+  },
   refresh: (host) => {
     for (const stack of host.children) placeStack(stack as HTMLDivElement, stack.getAttribute('data-placement') as NotificationPlacement);
   },
   // newest first: at the top of a top stack, nearest the bottom edge of a bottom one (flex-col-reverse)
-  place: (item, host) => stackOf(host, placementOf(item)).prepend(item.el),
-  draw,
-  duration: (config) => config.duration ?? settings.duration,
+  place: (item, host) => {
+    openers.set(item, outsideFocus());
+    item.el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.isComposing || item.closing || !isClosable(item.config)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toasts.close(item.key);
+    });
+    stackOf(host, placementOf(item)).prepend(item.el);
+    syncCloseAll();
+  },
+  draw: (item) => {
+    draw(item);
+    syncCloseAll();
+  },
+  duration: (config) => notificationDuration({ type: config.type, duration: config.duration, actions: hasActions(config), fallback: settings.duration }),
   maxCount: () => settings.maxCount,
   holdable: (config) => (config.pauseOnHover ?? settings.pauseOnHover) !== false,
   timer: progress,
   removed: (item) => {
     bars.get(item)?.run?.cancel();
     bars.delete(item);
+    syncCloseAll();
     // an empty corner leaves the page
     const host = toasts.host();
     if (host) for (const stack of [...host.children]) if (!stack.children.length) stack.remove();
@@ -326,5 +438,6 @@ export const notification: NotificationApi = {
   config: (options) => {
     settings = { ...settings, ...options };
     toasts.redraw();
+    syncCloseAll();
   },
 };

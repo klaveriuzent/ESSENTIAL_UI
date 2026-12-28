@@ -9,6 +9,9 @@ const ICONS = { CircleX };
 const CLEAR =
   'hidden shrink-0 cursor-pointer text-ink/65 group-hover/field:flex group-focus-within/field:flex hover:text-ink/70 dark:text-ink-dark/65 dark:hover:text-ink-dark/70 [@media(hover:none)]:flex [&_svg]:size-4';
 
+/** The error under the field (part message). */
+export const TIME_MESSAGE = 'mt-1 block text-sm text-danger dark:text-danger-light';
+
 /** Clear button inside the field box: shown on hover / focus (always on touch screens). `slot`: the field's part helper. */
 export function ClearButton({ onClick, label, slot }: { onClick: (e: MouseEvent<HTMLButtonElement>) => void; label: string; slot?: Slot<'clear'> }) {
   const { CircleX } = useIcons(ICONS);

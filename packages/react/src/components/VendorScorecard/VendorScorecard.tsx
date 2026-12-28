@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
-import { ArrowDownRight, ArrowUpRight } from '../../lib/icons.tsx';
+import { ArrowDownRight, ArrowUpRight, Star } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import Tiny from '../Chart/Tiny.tsx';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
-import { DEFAULT_GRADES, gradeOf, rankVendors, trendOf, weightShares, weightedScore } from '@klaveriuzent/essential-ui-core/VendorScorecard/scoreUtils.js';
+import { DEFAULT_GRADES, gradeBandsText, gradeOf, rankVendors, scoredCount, trendOf, weightShares, weightedScore } from '@klaveriuzent/essential-ui-core/VendorScorecard/scoreUtils.js';
 import type { PartProps, Slot } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocale, ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { HTMLAttributes, Key, ReactNode } from 'react';
@@ -31,7 +31,7 @@ export type VendorScorecardPart =
   | 'history';
 
 /** Parts of a VendorScorecard.Compare (data-slot="vendor-scorecard-compare-<part>"). */
-export type VendorScorecardComparePart = 'root' | 'table' | 'thead' | 'header-cell' | 'row' | 'cell' | 'best' | 'grade';
+export type VendorScorecardComparePart = 'root' | 'table' | 'caption' | 'thead' | 'header-cell' | 'row' | 'cell' | 'select' | 'best' | 'grade' | 'empty' | 'legend';
 
 /** A scoring criterion; weights in any unit (they are normalized), default 1 each. */
 export interface VendorCriterion extends ScoreCriterion {
@@ -75,7 +75,7 @@ export interface VendorScorecardProps extends Omit<HTMLAttributes<HTMLElement>, 
   grades?: GradeBand[];
   /** Content on the right of the header */
   extra?: ReactNode;
-  /** Texts: score, grade, weight, trend, vendor, rank, overall, notScored, best, change(d) */
+  /** Texts: score, grade, weight, trend, vendor, rank, overall, notScored, best, change(d), scoredOf(n, m) */
   locale?: ComponentLocaleProp<'VendorScorecard'>;
 }
 
@@ -90,8 +90,18 @@ export interface VendorScorecardCompareProps extends Omit<HTMLAttributes<HTMLDiv
   grades?: GradeBand[];
   /** Same as VendorScorecard */
   locale?: ComponentLocaleProp<'VendorScorecard'>;
-  /** Makes rows clickable / Enter */
+  /** Makes the vendor name a button (and the row clickable), e.g. to open that vendor's scorecard */
   onSelect?: { onSelect(vendor: RankedVendor<VendorScorecardCompareVendor>): void }['onSelect'];
+  /** Rank vendors that miss a criterion score too; false leaves them without a rank, after the others. @default true */
+  rankIncomplete?: boolean;
+  /** Table name (shown above the table); without it the table is still named by locale.tableLabel */
+  caption?: ReactNode;
+  /** Shows placeholder rows while the vendors load. @default false */
+  loading?: boolean;
+  /** Text when there are no vendors (default locale.empty) */
+  empty?: ReactNode;
+  /** Key of the best-value star and how the score is calculated, under the table. @default true */
+  legend?: boolean;
 }
 
 export interface VendorScorecardGradeProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'children'> {
@@ -102,7 +112,7 @@ export interface VendorScorecardGradeProps extends Omit<HTMLAttributes<HTMLSpanE
 }
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { ArrowDownRight, ArrowUpRight };
+const ICONS = { ArrowDownRight, ArrowUpRight, Star };
 
 const DEFAULT_LOCALE: ComponentLocale<'VendorScorecard'> = {
   score: 'Score',
@@ -117,7 +127,18 @@ const DEFAULT_LOCALE: ComponentLocale<'VendorScorecard'> = {
   // delta: the change as a number (for the sign); text: the same change formatted for the number locale
   change: (delta, text = String(delta)) => `${delta > 0 ? '+' : ''}${text} since last period`,
   of: (max) => `of ${max}`,
+  tableLabel: 'Vendor comparison',
+  open: (name) => `Open scorecard of ${name}`,
+  scoredOf: (scored, total) => `scored ${scored} of ${total}`,
+  notRanked: 'Not ranked: not fully scored',
+  tie: 'tie',
+  empty: 'No vendors to compare yet.',
+  loading: 'Loading vendor data…',
+  howCalculated: (max, bands) => `How it is calculated: overall = Σ(score ÷ ${max} × weight) ÷ Σ weight × 100; criteria not scored are left out. Grades: ${bands}.`,
+  trendSummary: (name, values, change) => `Trend ${name}: ${values} (${change})`,
 };
+
+const signed = (delta: number, text: string): string => `${delta > 0 ? '+' : ''}${text}`;
 
 // grade colors (with the letter itself always shown)
 const GRADE_TONE: Partial<Record<string, string>> = {
@@ -201,6 +222,8 @@ export default function VendorScorecard(props: VendorScorecardProps) {
   const shares = weightShares(criteria);
   const history: { period?: string; score: number }[] = (vendor.history ?? []).map((h) => (typeof h === 'number' ? { score: h } : h));
   const trend = trendOf(history);
+  const { scored, total } = scoredCount(vendor.scores, criteria);
+  const partial = score !== null && scored < total ? locale.scoredOf(scored, total) : null;
 
   return (
     <section
@@ -209,13 +232,14 @@ export default function VendorScorecard(props: VendorScorecardProps) {
       {...slot('root', 'rounded-lg border border-line bg-surface p-4 text-ink sm:p-5 dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark')}
     >
       <div {...slot('header', 'flex flex-wrap items-center gap-4')}>
-        <ScoreRing slot={slot} score={score} grade={grade} numberLocale={numberLocale} label={score === null ? locale.notScored : `${locale.score} ${numberText(score, numberLocale)} / 100, ${locale.grade} ${grade}`} />
+        <ScoreRing slot={slot} score={score} grade={grade} numberLocale={numberLocale} label={score === null ? locale.notScored : `${locale.score} ${numberText(score, numberLocale)} / 100, ${locale.grade} ${grade}${partial ? `, ${partial}` : ''}`} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h3 {...slot('name', 'truncate text-base font-semibold')}>{vendor.name}</h3>
             <GradeBadge grade={grade} {...slot('grade')} />
           </div>
           {vendor.description && <p {...slot('description', 'text-sm text-ink/65 dark:text-ink-dark/65')}>{vendor.description}</p>}
+          {partial && <p className="text-xs text-ink/65 dark:text-ink-dark/65">{partial}</p>}
           {trend.delta !== null && (
             <p
               {...slot(
@@ -253,7 +277,10 @@ export default function VendorScorecard(props: VendorScorecardProps) {
                     <span className="text-xs font-normal text-ink/65 dark:text-ink-dark/65"> / {max}</span>
                   </>
                 ) : (
-                  <span className="text-ink/65 dark:text-ink-dark/65">—</span>
+                  <span className="text-ink/65 dark:text-ink-dark/65">
+                    <span aria-hidden="true">—</span>
+                    <span className="sr-only">{locale.notScored}</span>
+                  </span>
                 )}
               </dd>
             </div>
@@ -269,7 +296,7 @@ export default function VendorScorecard(props: VendorScorecardProps) {
               {history[0].period} – {history[history.length - 1].period}
             </span>
           </div>
-          <Tiny.Area data={history.map((h) => h.score)} height={44} smooth aria-label={`${locale.trend}: ${history.map((h) => `${h.period ?? ''} ${h.score}`).join(', ')}`} />
+          <Tiny.Area data={history.map((h) => h.score)} height={44} smooth aria-label={`${locale.trend}: ${history.map((h) => `${h.period ?? ''} ${numberText(h.score, numberLocale)}`).join(', ')}`} />
         </div>
       )}
     </section>
@@ -282,88 +309,220 @@ export default function VendorScorecard(props: VendorScorecardProps) {
  *
  * @param {{ key, name, scores, history? }[]} vendors
  * @param {{ key, label, weight? }[]} criteria
- * @param {(vendor) => void} onSelect   makes rows clickable (e.g. open the vendor's scorecard)
- * @param {object} classNames / styles   class / style per part: root, table, thead, header-cell, row, cell, best, grade
+ * @param {(vendor) => void} onSelect   makes the vendor name a button and the row clickable (e.g. open the vendor's scorecard)
+ * @param {boolean} rankIncomplete       false: vendors missing a criterion score get no rank (default true)
+ * @param {ReactNode} caption            table name shown above it (else locale.tableLabel, read by screen readers only)
+ * @param {boolean} loading              placeholder rows while loading
+ * @param {ReactNode} empty              text when there are no vendors
+ * @param {boolean} legend               star key and how the score is calculated, under the table (default true)
+ * @param {object} classNames / styles   class / style per part: root, table, caption, thead, header-cell, row, cell, select, best,
+ *        grade, empty, legend
  *        (parts carry data-slot="vendor-scorecard-compare-<part>")
  * Defaults can come from <ConfigProvider components={{ 'VendorScorecard.Compare': {...} }}>.
  */
 function VendorScorecardCompare(props: VendorScorecardCompareProps) {
-  const { vendors = [], criteria = [], max = 5, grades = DEFAULT_GRADES, onSelect, locale: localeProp, className, style, classNames, styles, ...rest } = useComponentProps('VendorScorecard.Compare', props);
+  const {
+    vendors = [],
+    criteria = [],
+    max = 5,
+    grades = DEFAULT_GRADES,
+    onSelect,
+    rankIncomplete = true,
+    caption,
+    loading = false,
+    empty,
+    legend = true,
+    locale: localeProp,
+    className,
+    style,
+    classNames,
+    styles,
+    ...rest
+  } = useComponentProps('VendorScorecard.Compare', props);
   const slot = slots('vendor-scorecard-compare', { className, style, classNames, styles });
+  const { Star } = useIcons(ICONS);
   const locale = useComponentLocale('VendorScorecard', DEFAULT_LOCALE, localeProp);
   const { numberLocale } = useFormatLocale();
-  const rows = useMemo(() => rankVendors(vendors, criteria, { max, grades }), [vendors, criteria, max, grades]);
+  const rows = useMemo(() => rankVendors(vendors, criteria, { max, grades, rankIncomplete }), [vendors, criteria, max, grades, rankIncomplete]);
   const shares = weightShares(criteria);
+  const fmt = (v: number): string => numberText(v, numberLocale);
   // part props worked out once, not per cell
-  const rowProps = slot(
-    'row',
-    cx('border-b border-line last:border-b-0 dark:border-line-dark', onSelect && 'cursor-pointer outline-none hover:bg-black/[0.025] focus-visible:bg-primary/[0.06] dark:hover:bg-white/[0.04]')
-  );
+  const rowProps = slot('row', cx('border-b border-line last:border-b-0 dark:border-line-dark', onSelect && 'cursor-pointer hover:bg-black/[0.025] dark:hover:bg-white/[0.04]'));
   const cellCache: Record<string, string> = {};
   const cellCls = (base: string) => (cellCache[base] ??= slot.cls('cell', base));
   const cellSty = slot.sty('cell');
-  const bestProps = slot('best', 'bg-success/12 font-semibold text-success-strong dark:text-success-light');
+  const bestProps = slot('best', 'inline-flex items-center gap-1 bg-success/12 font-semibold text-success-strong dark:text-success-light');
+  const selectProps = slot(
+    'select',
+    'rounded-sm text-left font-medium text-primary-strong underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:text-primary-light dark:focus-visible:outline-primary-light'
+  );
+  // rank and vendor stay in view while the criteria scroll sideways on narrow screens
+  const stickyRank = 'sticky left-0 z-[1] w-12 min-w-12';
+  const stickyName = 'sticky left-12 z-[1]';
+  const cols = criteria.length + 5;
+  const anyBest = rows.some((r) => criteria.some((c) => r.best?.[c.key]));
+  const notScored = (
+    <span className="text-ink/65 dark:text-ink-dark/65">
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{locale.notScored}</span>
+    </span>
+  );
 
   return (
-    <div {...rest} {...slot('root', 'relative overflow-x-auto rounded-lg border border-line bg-surface text-ink dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark')}>
-      <table {...slot('table', 'w-full border-collapse text-sm')}>
-        <thead {...slot('thead', 'border-b border-line bg-page text-ink/70 dark:border-line-dark dark:bg-page-dark dark:text-ink-dark/70')}>
-          <tr>
-            <th {...slot('header-cell', 'w-12 px-3 py-2 text-center font-medium')}>{locale.rank}</th>
-            <th {...slot('header-cell', 'px-3 py-2 text-left font-medium')}>{locale.vendor}</th>
-            {criteria.map((c, i) => (
-              <th key={c.key} {...slot('header-cell', 'px-3 py-2 text-right font-medium whitespace-nowrap')}>
-                {c.label ?? c.key}
-                <div className="text-xs font-normal text-ink/65 dark:text-ink-dark/65">{shares[i]}%</div>
+    <div {...rest} {...slot('root', 'relative overflow-hidden rounded-lg border border-line bg-surface text-ink dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark')}>
+      <span className="sr-only" role="status">
+        {loading ? locale.loading : ''}
+      </span>
+      <div className="relative overflow-x-auto">
+        <table {...slot('table', 'w-full border-collapse text-sm')} aria-busy={loading || undefined}>
+          <caption {...slot('caption', caption ? 'caption-top px-3 py-2 text-left font-medium' : 'sr-only')}>{caption ?? locale.tableLabel}</caption>
+          <thead {...slot('thead', 'border-b border-line bg-page text-ink/70 dark:border-line-dark dark:bg-page-dark dark:text-ink-dark/70')}>
+            <tr>
+              <th scope="col" {...slot('header-cell', cx(stickyRank, 'bg-page px-3 py-2 text-center font-medium dark:bg-page-dark'))}>
+                {locale.rank}
               </th>
-            ))}
-            <th {...slot('header-cell', 'px-3 py-2 text-right font-medium')}>{locale.overall}</th>
-            <th {...slot('header-cell', 'px-3 py-2 text-center font-medium')}>{locale.grade}</th>
-            <th {...slot('header-cell', 'w-28 px-3 py-2 text-left font-medium')}>{locale.trend}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((v) => {
-            const history = (v.history ?? []).map((h) => (typeof h === 'number' ? h : h.score));
-            return (
-              <tr
-                key={v.key ?? v.name}
-                onClick={onSelect ? () => onSelect(v) : undefined}
-                onKeyDown={onSelect ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect(v)) : undefined}
-                tabIndex={onSelect ? 0 : undefined}
-                {...rowProps}
-              >
-                <td data-slot="vendor-scorecard-compare-cell" className={cellCls('px-3 py-2.5 text-center font-semibold text-ink/65 tabular-nums dark:text-ink-dark/65')} style={cellSty}>{v.rank ?? '—'}</td>
-                <th scope="row" data-slot="vendor-scorecard-compare-cell" className={cellCls('px-3 py-2.5 text-left font-medium')} style={cellSty}>
-                  {v.name}
-                  {v.description && <div className="text-xs font-normal text-ink/65 dark:text-ink-dark/65">{v.description}</div>}
+              <th scope="col" {...slot('header-cell', cx(stickyName, 'bg-page px-3 py-2 text-left font-medium dark:bg-page-dark'))}>
+                {locale.vendor}
+              </th>
+              {criteria.map((c, i) => (
+                <th scope="col" key={c.key} {...slot('header-cell', 'px-3 py-2 text-right font-medium whitespace-nowrap')}>
+                  {c.label ?? c.key}
+                  <div className="text-xs font-normal text-ink/65 dark:text-ink-dark/65">
+                    <span className="sr-only">{locale.weight} </span>
+                    {shares[i]}%
+                  </div>
                 </th>
-                {criteria.map((c) => {
-                  const val = v.scores?.[c.key];
-                  const best = v.best?.[c.key];
-                  return (
-                    <td key={c.key} data-slot="vendor-scorecard-compare-cell" className={cellCls('px-3 py-2.5 text-right tabular-nums')} style={cellSty}>
-                      {typeof val === 'number' && Number.isFinite(val) ? (
-                        <span {...(best ? { ...bestProps, className: tw('rounded px-1.5 py-0.5', bestProps.className) } : { className: 'rounded px-1.5 py-0.5' })} title={best ? locale.best : undefined}>
-                          {numberText(val, numberLocale, 1, true)}
-                          {best && <span className="sr-only"> ({locale.best})</span>}
-                        </span>
+              ))}
+              <th scope="col" {...slot('header-cell', 'px-3 py-2 text-right font-medium')}>
+                {locale.overall}
+              </th>
+              <th scope="col" {...slot('header-cell', 'px-3 py-2 text-center font-medium')}>
+                {locale.grade}
+              </th>
+              <th scope="col" {...slot('header-cell', 'w-36 min-w-32 px-3 py-2 text-left font-medium')}>
+                {locale.trend}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              [0, 1, 2].map((i) => (
+                <tr key={i} aria-hidden="true" className="border-b border-line last:border-b-0 dark:border-line-dark">
+                  <td colSpan={cols} className="px-3 py-3">
+                    <div className="h-4 rounded bg-black/[0.06] motion-safe:animate-pulse dark:bg-white/10" />
+                  </td>
+                </tr>
+              ))
+            ) : rows.length === 0 ? (
+              <tr>
+                <td colSpan={cols} {...slot('empty', 'px-3 py-8 text-center text-ink/65 dark:text-ink-dark/65')}>
+                  {empty ?? locale.empty}
+                </td>
+              </tr>
+            ) : (
+              rows.map((v) => {
+                const history = (v.history ?? []).map((h) => (typeof h === 'number' ? h : h.score));
+                const delta = history.length > 1 ? trendOf(history).delta : null;
+                const deltaText = delta === null ? '' : signed(delta, fmt(delta));
+                const name = v.name ?? String(v.key ?? '');
+                return (
+                  <tr key={v.key ?? v.name} onClick={onSelect ? () => onSelect(v) : undefined} {...rowProps}>
+                    <td
+                      data-slot="vendor-scorecard-compare-cell"
+                      className={cellCls(cx(stickyRank, 'bg-surface px-3 py-2.5 text-center font-semibold text-ink/65 tabular-nums dark:bg-surface-dark dark:text-ink-dark/65'))}
+                      style={cellSty}
+                    >
+                      {v.rank === null ? (
+                        <>
+                          <span aria-hidden="true">—</span>
+                          <span className="sr-only">{locale.notRanked}</span>
+                        </>
                       ) : (
-                        <span className="text-ink/65 dark:text-ink-dark/65">—</span>
+                        <>
+                          {v.rank}
+                          {v.tied && <span className="block text-[11px] font-normal">({locale.tie})</span>}
+                        </>
                       )}
                     </td>
-                  );
-                })}
-                <td data-slot="vendor-scorecard-compare-cell" className={cellCls('px-3 py-2.5 text-right font-semibold tabular-nums')} style={cellSty}>{v.score === null ? '—' : numberText(v.score, numberLocale)}</td>
-                <td data-slot="vendor-scorecard-compare-cell" className={cellCls('px-3 py-2.5 text-center')} style={cellSty}>
-                  <GradeBadge grade={v.grade} size="small" {...slot('grade')} />
-                </td>
-                <td data-slot="vendor-scorecard-compare-cell" className={cellCls('px-3 py-1')} style={cellSty}>{history.length > 1 ? <Tiny.Line data={history} height={28} tooltip={false} aria-label={`${locale.trend} ${v.name}`} /> : null}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                    <th scope="row" data-slot="vendor-scorecard-compare-cell" className={cellCls(cx(stickyName, 'bg-surface px-3 py-2.5 text-left font-medium dark:bg-surface-dark'))} style={cellSty}>
+                      {onSelect ? (
+                        <button
+                          type="button"
+                          aria-label={locale.open(name)}
+                          onClick={(e) => {
+                            // the row's own click would select it a second time
+                            e.stopPropagation();
+                            onSelect(v);
+                          }}
+                          {...selectProps}
+                        >
+                          {v.name}
+                        </button>
+                      ) : (
+                        v.name
+                      )}
+                      {v.description && <div className="text-xs font-normal text-ink/65 dark:text-ink-dark/65">{v.description}</div>}
+                    </th>
+                    {criteria.map((c) => {
+                      const val = v.scores?.[c.key];
+                      const best = v.best?.[c.key];
+                      return (
+                        <td key={c.key} data-slot="vendor-scorecard-compare-cell" className={cellCls('px-3 py-2.5 text-right tabular-nums')} style={cellSty}>
+                          {typeof val === 'number' && Number.isFinite(val) ? (
+                            <span {...(best ? { ...bestProps, className: tw('rounded px-1.5 py-0.5', bestProps.className) } : { className: 'rounded px-1.5 py-0.5' })} title={best ? locale.best : undefined}>
+                              {best && <Star className="size-3.5 shrink-0" fill="currentColor" aria-hidden="true" />}
+                              {numberText(val, numberLocale, 1, true)}
+                              {best && <span className="sr-only"> ({locale.best})</span>}
+                            </span>
+                          ) : (
+                            notScored
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td data-slot="vendor-scorecard-compare-cell" className={cellCls('px-3 py-2.5 text-right font-semibold tabular-nums')} style={cellSty}>
+                      {v.score === null ? (
+                        notScored
+                      ) : (
+                        <>
+                          {fmt(v.score)}
+                          {v.scored < v.total && <div className="text-xs font-normal whitespace-nowrap text-ink/65 dark:text-ink-dark/65">{locale.scoredOf(v.scored, v.total)}</div>}
+                        </>
+                      )}
+                    </td>
+                    <td data-slot="vendor-scorecard-compare-cell" className={cellCls('px-3 py-2.5 text-center')} style={cellSty}>
+                      <GradeBadge grade={v.grade} size="small" {...slot('grade')} />
+                    </td>
+                    <td data-slot="vendor-scorecard-compare-cell" className={cellCls('px-3 py-1')} style={cellSty}>
+                      {history.length > 1 ? (
+                        <div className="flex items-center gap-2">
+                          <div className="min-w-0 flex-1">
+                            <Tiny.Line data={history} height={28} tooltip={false} aria-label={locale.trendSummary(name, history.map(fmt).join(', '), deltaText)} />
+                          </div>
+                          <span className="text-xs text-ink/65 tabular-nums dark:text-ink-dark/65" aria-hidden="true">
+                            {deltaText}
+                          </span>
+                        </div>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+      {legend && !loading && rows.length > 0 && criteria.length > 0 && (
+        <div {...slot('legend', 'grid gap-1 border-t border-line px-3 py-2 text-xs text-ink/65 dark:border-line-dark dark:text-ink-dark/65')}>
+          {anyBest && (
+            <p className="inline-flex items-center gap-1">
+              <Star className="size-3.5 shrink-0 text-success-strong dark:text-success-light" fill="currentColor" aria-hidden="true" />
+              {locale.best}
+            </p>
+          )}
+          <p>{locale.howCalculated(fmt(max), gradeBandsText(grades, fmt))}</p>
+        </div>
+      )}
     </div>
   );
 }

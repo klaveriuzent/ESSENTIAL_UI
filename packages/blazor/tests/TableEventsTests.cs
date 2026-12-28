@@ -37,6 +37,18 @@ static class TableEventsTests
         check("table: ColumnWidths override the columns' widths by column key (unknown keys ignored)",
             html.Contains($"{Q}key{Q}:{Q}v{Q},{Q}width{Q}:240") && html.Contains($"{Q}dataIndex{Q}:{Q}amount{Q},{Q}width{Q}:120") && !html.Contains("90"), html);
 
+        // ---------- error state: a bare attribute, or the reason as a JSON string (so "404" stays text)
+        p = Base();
+        p["Error"] = true;
+        html = await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<EuiTable<Order>>(ParameterView.FromDictionary(p))).ToHtmlString());
+        check("table: Error writes a bare error attribute", html.Contains(" error ") || html.Contains(" error>"), html);
+        p = Base();
+        p["ErrorMessage"] = "404";
+        html = await renderer.Dispatcher.InvokeAsync(async () =>
+            (await renderer.RenderComponentAsync<EuiTable<Order>>(ParameterView.FromDictionary(p))).ToHtmlString());
+        check("table: ErrorMessage is written as a JSON string", html.Contains($"error=\"{Q}404{Q}\""), html);
+
         // ---------- ExportAsync while prerendering / on a static page: a clear error
         var host = new Dictionary<string, object?> { ["ChildContent"] = Table(Base()) };
         await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<Host>(ParameterView.FromDictionary(host)));

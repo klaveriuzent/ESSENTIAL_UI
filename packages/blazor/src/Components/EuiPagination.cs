@@ -68,7 +68,7 @@ public sealed class EuiPagination : EuiComponentBase
     /// <summary>Disabled.</summary>
     [Parameter] public bool Disabled { get; set; }
 
-    /// <summary>The item count text as a template: <c>{from}</c>, <c>{to}</c> and <c>{total}</c> are filled in, e.g. <c>"{from}-{to} of {total} items"</c>.</summary>
+    /// <summary>The item count text as a template: <c>{from}</c>, <c>{to}</c> and <c>{total}</c> are filled in, e.g. <c>"{from}-{to} of {total} items"</c>; <c>"true"</c> uses the locale's text ("1–10 of 230").</summary>
     [Parameter] public string? ShowTotalTemplate { get; set; }
 
     /// <summary>

@@ -5,7 +5,7 @@ import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useEscapeLayer } from '../../lib/overlay.ts';
 import { FIELD_SIZES, fieldBox, innerInput, useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
-import { filterOptions, nextEnabled, normalizeOptions, splitMatch } from '@klaveriuzent/essential-ui-core/AutoComplete/autoCompleteUtils.js';
+import { filterOptions, firstActive, nextEnabled, normalizeOptions, splitMatch, suggestionState } from '@klaveriuzent/essential-ui-core/AutoComplete/autoCompleteUtils.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { CSSProperties, ChangeEvent, FocusEventHandler, HTMLAttributes, KeyboardEvent, ReactNode } from 'react';
@@ -17,10 +17,16 @@ import type { FieldBaseProps } from '../Input/Input.tsx';
 const ICONS = { CircleX, Loader2 };
 
 const DEFAULT_LOCALE = {
-  notFound: 'No matches',
+  notFound: 'No suggestions. You can still use what you typed',
   loading: 'Searching…',
-  clear: 'Clear',
+  clear: 'Clear text',
+  count: (count: number) => (count === 1 ? '1 suggestion' : `${count} suggestions`),
+  error: 'Suggestions could not be loaded. Your text is kept.',
+  retry: 'Try again',
 };
+
+// a screen reader hears the list state once it settles, not on every key
+const ANNOUNCE_DELAY = 400;
 
 const iconSlot = 'flex shrink-0 items-center text-ink/65 dark:text-ink-dark/65 [&_svg]:size-4';
 
@@ -62,7 +68,7 @@ export type AutoCompleteOptionType = {
 export type AutoCompleteItem<O extends AutoCompleteOptionType = AutoCompleteOptionType> = O | { value: string | number; label: string | number; description?: undefined; disabled?: undefined };
 
 /** Parts of an AutoComplete (data-slot="auto-complete-<part>"). */
-export type AutoCompletePart = 'root' | 'prefix' | 'input' | 'loading' | 'clear' | 'popup' | 'list' | 'option' | 'label' | 'description' | 'empty';
+export type AutoCompletePart = 'root' | 'prefix' | 'input' | 'loading' | 'clear' | 'popup' | 'list' | 'option' | 'label' | 'description' | 'empty' | 'error' | 'retry';
 
 export interface AutoCompleteProps<O extends AutoCompleteOptionType = AutoCompleteOptionType>
   extends Omit<HTMLAttributes<HTMLSpanElement>, 'defaultValue' | 'onChange' | 'onSelect' | 'onFocus' | 'onBlur' | 'placeholder' | 'prefix' | 'className' | 'style'>,
@@ -82,14 +88,22 @@ export interface AutoCompleteProps<O extends AutoCompleteOptionType = AutoComple
   onSearch?: (text: string) => void;
   /** true: label contains the text; false: show options as given (server results). @default true */
   filterOption?: boolean | { f(input: string, option: AutoCompleteItem<O>): boolean }['f'];
-  /** Spinner while results are on the way. @default false */
+  /** Spinner while results are on the way; old results stay dimmed under a "Searching…" row. @default false */
   loading?: boolean;
+  /** Suggestions failed to load: the list shows this message (true = the built-in one) and a retry button instead of "no suggestions". The typed text stays */
+  error?: boolean | ReactNode;
+  /** The retry button of `error` (also Enter in the field). Default: calls onSearch again with the typed text */
+  onRetry?: (text: string) => void;
   /** Up / down fill the field with the highlighted suggestion; Esc brings back the typed text. @default false */
   backfill?: boolean;
   /** Bold the matching text in string labels. @default true */
   highlight?: boolean;
-  /** Enter picks the first suggestion right away. @default true */
+  /** Enter picks the first suggestion where the typed text starts a word, without moving to it first; other free text stays as typed. @default true */
   defaultActiveFirstOption?: boolean;
+  /** Esc while the list is closed empties the field. @default false */
+  clearOnEscape?: boolean;
+  /** The list opens when the field gets focus (with suggestions to show). false = only on typing, click or arrow down. @default true */
+  openOnFocus?: boolean;
   /** Clear button. @default false */
   allowClear?: boolean;
   /** Icon at the start */
@@ -100,7 +114,7 @@ export interface AutoCompleteProps<O extends AutoCompleteOptionType = AutoComple
   notFoundContent?: ReactNode;
   /** Max list height (px). @default 256 */
   listHeight?: number;
-  /** Texts: notFound, loading, clear */
+  /** Texts: notFound, loading, clear, count, error, retry */
   locale?: ComponentLocaleProp<'AutoComplete'>;
   /** Content of a suggestion row; query = the typed text */
   optionRender?: { f(option: AutoCompleteItem<O>, info: { active: boolean; index: number; query: string }): ReactNode }['f'];
@@ -114,6 +128,8 @@ export interface AutoCompleteProps<O extends AutoCompleteOptionType = AutoComple
   name?: string;
   /** Name of the field and the list for screen readers */
   'aria-label'?: string;
+  /** Id of the element that names the field and the list. Default inside Form.Item: its label */
+  'aria-labelledby'?: string;
   /** Focus of the input */
   onFocus?: FocusEventHandler<HTMLInputElement>;
   /** Blur of the input */
@@ -132,12 +148,15 @@ export interface AutoCompleteProps<O extends AutoCompleteOptionType = AutoComple
  * @param {boolean|(input, option) => boolean} filterOption   true (default): label contains the text;
  *                                false: show options as given (they come from onSearch already filtered)
  * @param {boolean} loading       a spinner while onSearch results are on the way
+ * @param {boolean|ReactNode} error   loading failed: message + retry button (onRetry, default onSearch again)
  * @param {boolean} backfill      moving through the list with the arrow keys fills the field
  * @param {boolean} allowClear
  * @param {boolean} highlight     bold the typed text inside each suggestion (default true)
  * @param {React.ReactNode} prefix
  * @param {number} listHeight     max height of the list
- * @param {boolean} defaultActiveFirstOption   Enter picks the first suggestion without moving to it first
+ * @param {boolean} defaultActiveFirstOption   Enter picks the first suggestion where the typed text starts a word
+ * @param {boolean} clearOnEscape  Esc with the list closed empties the field
+ * @param {boolean} openOnFocus    the list opens on focus (default true)
  * @param {(option, { active, index, query }) => ReactNode} optionRender   content of a suggestion row
  * @param {(menu: ReactNode) => ReactNode} popupRender   wrap the list, e.g. to add a footer
  * @param {string} popupClassName / {object} popupStyle   same as classNames.popup / styles.popup
@@ -158,6 +177,10 @@ export default function AutoComplete<O extends AutoCompleteOptionType = AutoComp
     onBlur,
     filterOption = true,
     loading = false,
+    error,
+    onRetry,
+    clearOnEscape = false,
+    openOnFocus = true,
     backfill = false,
     allowClear = false,
     highlight = true,
@@ -182,6 +205,7 @@ export default function AutoComplete<O extends AutoCompleteOptionType = AutoComp
     styles,
     name,
     'aria-label': ariaLabel,
+    'aria-labelledby': ariaLabelledbyProp,
     ...rest // data-* and other attributes reach the outer box
   } = useComponentProps('AutoComplete', props);
   const slot = slots('auto-complete', {
@@ -193,7 +217,7 @@ export default function AutoComplete<O extends AutoCompleteOptionType = AutoComp
   const { CircleX, Loader2 } = useIcons(ICONS);
   const locale = useComponentLocale('AutoComplete', DEFAULT_LOCALE, localeProp);
   const preset = useFieldPreset('AutoComplete');
-  const { size, disabled, status, id, variant } = useFieldProps({ size: props.size, disabled: props.disabled, status: statusProp, id: idProp, variant: props.variant, preset });
+  const { size, disabled, status, id, variant, labelId } = useFieldProps({ size: props.size, disabled: props.disabled, status: statusProp, id: idProp, variant: props.variant, preset });
   const [rawValue, setValue] = useControlled<string | null>(valueProp, defaultValue);
   const text = rawValue ?? '';
   const s = FIELD_SIZES[size];
@@ -202,18 +226,27 @@ export default function AutoComplete<O extends AutoCompleteOptionType = AutoComp
   const [active, setActive] = useState(-1);
   const [typed, setTyped] = useState(text); // what the user typed (backfill may show another text)
   const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
-  useEscapeLayer(open);
+  const [said, setSaid] = useState(''); // text of the live region
 
   const boxRef = useRef<HTMLSpanElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const optionId = (i: number) => `${listId}-o${i}`;
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const ariaLabelledby = ariaLabelledbyProp ?? (ariaLabel ? undefined : labelId);
 
   // plain strings / numbers become { value, label } (options never hold null)
   const options = useMemo((): AutoCompleteItem<O>[] => normalizeOptions(optionsProp), [optionsProp]);
   const shown = useMemo(() => filterOptions(options, typed, filterOption), [options, typed, filterOption]);
   const query = highlight ? typed : '';
+  const failed = error !== undefined && error !== null && error !== false && error !== '';
+  const canRetry = !!(onRetry || onSearch);
+  const state = suggestionState({ loading, error: failed, count: shown.length, typed });
+  // the list shows the results, a status row, or both (old results dimmed while searching); notFoundContent null = closed
+  const listOpen = !!(open && pos && (state === 'count' || state === 'loading' || state === 'error' || (state === 'notFound' && notFoundContent !== null)));
+  const showList = listOpen && state !== 'error' && shown.length > 0;
+  useEscapeLayer(listOpen);
 
   const place = useCallback(() => {
     const r = boxRef.current?.getBoundingClientRect();
@@ -264,11 +297,37 @@ export default function AutoComplete<O extends AutoCompleteOptionType = AutoComp
     if (!open) setTyped(text);
   }, [text, open]);
 
-  // the first suggestion is ready for Enter as soon as the list changes
+  // the first suggestion that starts a word with the typed text is ready for Enter as soon as the list changes
   useEffect(() => {
     if (!open) return;
-    setActive(defaultActiveFirstOption ? nextEnabled(shown, -1, 1) : -1);
-  }, [shown, open, defaultActiveFirstOption]);
+    setActive(defaultActiveFirstOption ? firstActive(shown, typed) : -1);
+  }, [shown, typed, open, defaultActiveFirstOption]);
+
+  // what a screen reader hears: searching, N suggestions, nothing found or the error, once it settles
+  const errorText = typeof error === 'string' ? error : locale.error;
+  const message = !listOpen
+    ? ''
+    : state === 'error'
+      ? errorText
+      : state === 'loading'
+        ? locale.loading
+        : state === 'count'
+          ? typeof locale.count === 'function'
+            ? locale.count(shown.length)
+            : String(shown.length)
+          : state === 'notFound'
+            ? typeof notFoundContent === 'string'
+              ? notFoundContent
+              : locale.notFound
+            : '';
+  useEffect(() => {
+    if (!message) {
+      setSaid('');
+      return undefined;
+    }
+    const t = setTimeout(() => setSaid(message), ANNOUNCE_DELAY);
+    return () => clearTimeout(t);
+  }, [message]);
 
   useLayoutEffect(() => {
     if (open && active >= 0) listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -297,6 +356,7 @@ export default function AutoComplete<O extends AutoCompleteOptionType = AutoComp
   };
 
   const move = (dir: number) => {
+    if (!showList) return;
     const next = nextEnabled(shown, active, dir);
     if (next === -1) return;
     setActive(next);
@@ -314,17 +374,54 @@ export default function AutoComplete<O extends AutoCompleteOptionType = AutoComp
       if (!open) return show();
       move(e.key === 'ArrowDown' ? 1 : -1);
     } else if (e.key === 'Enter') {
-      if (open && active >= 0 && shown[active]) {
+      if (showList && active >= 0 && shown[active]) {
         e.preventDefault();
         choose(shown[active]);
+      } else if (listOpen && state === 'error' && canRetry) {
+        e.preventDefault();
+        retry();
       }
     } else if (e.key === 'Escape') {
-      if (open) {
+      if (listOpen) {
         e.preventDefault();
         if (backfill && text !== typed) setText(typed); // undo the backfilled text
         close();
+      } else {
+        if (open) close();
+        if (clearOnEscape && text !== '') {
+          // second Esc: empty the field; a Modal around it stays open
+          e.preventDefault();
+          e.stopPropagation();
+          clear();
+        }
       }
-    } else if (e.key === 'Tab') close();
+    } else if (e.key === 'Tab') {
+      // Tab reaches the retry button of a failed search; otherwise it leaves and closes the list
+      if (!e.shiftKey && listOpen && state === 'error' && retryRef.current) {
+        e.preventDefault();
+        retryRef.current.focus();
+      } else close();
+    }
+  };
+
+  const retry = () => {
+    inputRef.current?.focus(); // the button goes away once a new search starts
+    if (onRetry) onRetry(typed);
+    else onSearch?.(typed);
+  };
+
+  const onRetryKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      inputRef.current?.focus();
+    } else if (e.key === 'Tab') {
+      // back to the field (the popup sits at the end of the page); a second Tab moves on
+      e.preventDefault();
+      if (!e.shiftKey) close();
+      inputRef.current?.focus();
+    }
   };
 
   const clear = () => {
@@ -334,53 +431,87 @@ export default function AutoComplete<O extends AutoCompleteOptionType = AutoComp
     inputRef.current?.focus();
   };
 
-  const listOpen = open && pos && (shown.length > 0 || loading || (typed.trim() !== '' && notFoundContent !== null));
+  const statusRow = 'flex items-center justify-center gap-2 px-3 py-3 text-center text-ink/65 dark:text-ink-dark/65';
 
-  // built only while the list is open
+  // built only while the list is open; rows that are not options sit outside the listbox
   const menu = listOpen && (
-    <ul id={listId} role="listbox" aria-label={ariaLabel} {...slot('list', 'overflow-auto p-1 [scrollbar-width:thin]', { maxHeight: (pos?.maxHeight ?? listHeight) - 2 })}>
-      {shown.length === 0 ? (
-        <li {...slot('empty', 'flex items-center justify-center gap-2 px-3 py-3 text-ink/65 dark:text-ink-dark/65')}>
-          {loading ? (
-            <>
-              <Loader2 className="size-4 animate-spin" />
-              {locale.loading}
-            </>
-          ) : (
-            (notFoundContent ?? locale.notFound)
+    <>
+      {state === 'error' && (
+        <div {...slot('error', 'flex flex-col items-center gap-2 px-3 py-3 text-center text-danger dark:text-danger-light')}>
+          <span>{failed && error !== true ? error : locale.error}</span>
+          {canRetry && (
+            <button
+              ref={retryRef}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={retry}
+              onKeyDown={onRetryKeyDown}
+              {...slot(
+                'retry',
+                'inline-flex min-h-8 cursor-pointer items-center justify-center rounded-md border border-line px-3 text-sm font-medium text-ink pointer-coarse:min-h-11 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-line-dark dark:text-ink-dark dark:hover:bg-white/10'
+              )}
+            >
+              {locale.retry}
+            </button>
           )}
-        </li>
-      ) : (
-        shown.map((o, i) => (
-          <li
-            key={`${String(o.value)}-${i}`}
-            id={optionId(i)}
-            data-index={i}
-            role="option"
-            aria-selected={i === active}
-            aria-disabled={o.disabled || undefined}
-            onMouseEnter={() => !o.disabled && setActive(i)}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => choose(o)}
-            {...slot(
-              'option',
-              cx('flex flex-col rounded-md px-3 py-1.5', o.disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer', i === active && !o.disabled && 'bg-black/5 dark:bg-white/10')
-            )}
-          >
-            {optionRender ? (
-              optionRender(o, { active: i === active, index: i, query: typed })
-            ) : (
-              <>
-                <span {...slot('label', 'truncate')}>
-                  <Highlight text={o.label} query={query} />
-                </span>
-                {o.description && <span {...slot('description', 'truncate text-xs text-ink/65 dark:text-ink-dark/65')}>{o.description}</span>}
-              </>
-            )}
-          </li>
-        ))
+        </div>
       )}
-    </ul>
+      {state === 'loading' && (
+        <div {...slot('empty', cx(statusRow, shown.length > 0 && 'border-b border-line py-2 dark:border-line-dark'))}>
+          <span aria-hidden="true" className="flex">
+            <Loader2 className="size-4 animate-spin" />
+          </span>
+          {locale.loading}
+        </div>
+      )}
+      {state === 'notFound' && <div {...slot('empty', statusRow)}>{notFoundContent ?? locale.notFound}</div>}
+      {showList && (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledby}
+          aria-busy={loading || undefined}
+          {...slot('list', cx('overflow-auto p-1 [scrollbar-width:thin]', loading && 'opacity-60'), { maxHeight: (pos?.maxHeight ?? listHeight) - 2 })}
+        >
+          {shown.map((o, i) => (
+            <li
+              key={`${String(o.value)}-${i}`}
+              id={optionId(i)}
+              data-index={i}
+              role="option"
+              aria-selected={i === active}
+              aria-disabled={o.disabled || undefined}
+              onMouseEnter={() => !o.disabled && setActive(i)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(o)}
+              {...slot(
+                'option',
+                cx(
+                  'flex flex-col justify-center rounded-md px-3 py-1.5 pointer-coarse:min-h-11',
+                  o.disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer',
+                  // the active row: a tint plus a primary bar at the start (not just a grey)
+                  i === active &&
+                    !o.disabled &&
+                    'bg-primary/10 shadow-[inset_2px_0_0_var(--color-primary)] forced-colors:outline forced-colors:outline-1 dark:bg-primary-light/15 dark:shadow-[inset_2px_0_0_var(--color-primary-light)]'
+                )
+              )}
+            >
+              {optionRender ? (
+                optionRender(o, { active: i === active, index: i, query: typed })
+              ) : (
+                <>
+                  <span {...slot('label', 'min-w-0 [overflow-wrap:anywhere]')}>
+                    <Highlight text={o.label} query={query} />
+                  </span>
+                  {o.description && <span {...slot('description', 'min-w-0 text-xs [overflow-wrap:anywhere] text-ink/65 dark:text-ink-dark/65')}>{o.description}</span>}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 
   return (
@@ -402,15 +533,16 @@ export default function AutoComplete<O extends AutoCompleteOptionType = AutoComp
           spellCheck={false}
           role="combobox"
           aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledbyProp}
           aria-autocomplete="list"
-          aria-expanded={!!listOpen}
-          aria-controls={listId}
-          aria-activedescendant={listOpen && active >= 0 ? optionId(active) : undefined}
+          aria-expanded={listOpen}
+          aria-controls={showList ? listId : undefined}
+          aria-activedescendant={showList && active >= 0 ? optionId(active) : undefined}
           aria-invalid={status === 'error' || undefined}
           onChange={onInput}
           onKeyDown={onKeyDown}
           onFocus={(e) => {
-            if (options.length) show();
+            if (openOnFocus && (options.length || failed)) show();
             onFocus?.(e);
           }}
           onBlur={onBlur}
@@ -418,15 +550,23 @@ export default function AutoComplete<O extends AutoCompleteOptionType = AutoComp
           {...slot('input', innerInput)}
         />
         {loading && (
-          <span {...slot('loading', iconSlot)}>
+          <span aria-hidden="true" {...slot('loading', iconSlot)}>
             <Loader2 className="animate-spin" />
           </span>
         )}
         {allowClear && text !== '' && !disabled && (
-          <button type="button" aria-label={locale.clear} onClick={clear} {...slot('clear', cx(iconSlot, 'cursor-pointer hover:text-ink/70 dark:hover:text-ink-dark/70'))}>
+          <button
+            type="button"
+            aria-label={locale.clear}
+            onClick={clear}
+            {...slot('clear', cx(iconSlot, '-mx-1 size-6 cursor-pointer justify-center rounded hover:text-ink/70 focus-visible:outline-2 focus-visible:outline-primary dark:hover:text-ink-dark/70'))}
+          >
             <CircleX />
           </button>
         )}
+        <span role="status" className="sr-only">
+          {said}
+        </span>
       </span>
 
       {listOpen &&

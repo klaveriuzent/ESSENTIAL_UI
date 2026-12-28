@@ -85,6 +85,10 @@ export const STEPS_PARTS = {
   rowText: 'min-w-0 flex-1',
   rowTitleLine: 'flex items-start gap-3',
   rowTitle: 'min-w-0 break-words',
+  /** the status in words after the title ("Finished", "Failed", ...), for screen readers */
+  status: 'sr-only',
+  /** bar type: the cross before the caption of a failed step, so it differs from a finished one without color */
+  barErrorIcon: 'mr-1 inline-block size-3 align-[-2px]',
 };
 
 /** The status of step `i`: its own, else finish before the current one, `status` on it, wait after. */
@@ -110,9 +114,13 @@ export const stepActionClass = ({ clickable = false, disabled = false, bar = fal
 /** The box around the icon / circle / dot. */
 export const stepIconBoxClass = (small: boolean): string => cx('flex shrink-0 items-center justify-center', small ? 'size-6' : 'size-8');
 
-/** A dot (progressDot). */
+/** A dot (progressDot). A failed step's dot is a diamond, so it differs from a finished one without color. */
 export const stepDotClass = (status: StepStatus): string =>
-  cx('block rounded-full transition-all duration-300 delay-[var(--eui-step-delay,0ms)]', status === 'process' ? 'size-2.5' : 'size-2', status === 'error' ? 'bg-danger' : status === 'wait' ? 'bg-black/20 dark:bg-white/25' : 'bg-primary');
+  cx(
+    'block transition-all duration-300 delay-[var(--eui-step-delay,0ms)]',
+    status === 'error' ? 'size-2.5 rotate-45 rounded-[1px]' : cx('rounded-full', status === 'process' ? 'size-2.5' : 'size-2'),
+    status === 'error' ? 'bg-danger' : status === 'wait' ? 'bg-black/20 dark:bg-white/25' : 'bg-primary'
+  );
 
 /** A custom icon in place of the circle. */
 export const stepCustomIconClass = (status: StepStatus, small: boolean): string =>
@@ -176,4 +184,5 @@ export const stepBarFillClass = (status: StepStatus, percent = false): string =>
 export const stepBarLabelClass = (status: StepStatus): string =>
   cx('mt-2 block text-xs font-medium tracking-wide uppercase', STEP_FADE, status === 'error' ? 'text-danger dark:text-danger-light' : status === 'wait' ? 'text-ink/65 dark:text-ink-dark/65' : 'text-primary dark:text-primary-light');
 
-export const stepBarTitleClass = (status: StepStatus, small: boolean): string => cx('block truncate', STEP_FADE, small ? 'text-sm' : 'text-base', STEP_TITLE[status]);
+/** The bar title wraps (a long title is read whole, not cut off). */
+export const stepBarTitleClass = (status: StepStatus, small: boolean): string => cx('block break-words', STEP_FADE, small ? 'text-sm' : 'text-base', STEP_TITLE[status]);

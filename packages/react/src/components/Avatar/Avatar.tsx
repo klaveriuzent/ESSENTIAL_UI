@@ -1,10 +1,12 @@
 import { Children, cloneElement, isValidElement, useState } from 'react';
+import { useComponentLocale } from '../ConfigProvider/context.ts';
 import Popover from '../Popover/Popover.tsx';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { SOLID_COLORS } from '@klaveriuzent/essential-ui-core/colors.js';
 import { AVATAR_GRADIENTS, initialsOf as coreInitials, pickGradient } from '@klaveriuzent/essential-ui-core/recipes/avatar.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
+import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { PopoverProps } from '../Popover/Popover.tsx';
 import type { CSSProperties, HTMLAttributes, ReactElement, ReactNode } from 'react';
 
@@ -41,8 +43,13 @@ export interface AvatarProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'clas
   gradient?: AvatarGradientName | [string, string];
   /** Text that picks the gradient when children is not plain text */
   seed?: string;
-  /** Image alt text. @default '' */
+  /** Image alt text; also the avatar's name when the image fails to load. @default '' */
   alt?: string;
+  /**
+   * The person's (or thing's) name. Screen readers read it instead of the initials, and with no image, icon or
+   * children the initials are made from it ("Rina Wati" -> "RW")
+   */
+  name?: string;
   /** When the image fails to load; icon / children show instead unless this returns false */
   onError?: () => boolean | void;
   /** Background color: a theme color or any CSS color. @default 'secondary' */
@@ -70,7 +77,11 @@ export interface AvatarGroupProps extends Omit<HTMLAttributes<HTMLSpanElement>, 
   shape?: AvatarShape;
   /** The avatars */
   children?: ReactNode;
+  /** Texts: more(n), the name of the "+N" button */
+  locale?: ComponentLocaleProp<'Avatar'>;
 }
+
+const DEFAULT_LOCALE = { more: (n: number) => (n === 1 ? '1 more person' : `${n} more people`) };
 
 const SIZES: Partial<Record<string, string>> = {
   small: 'size-6 text-xs [&_svg]:size-3.5',
@@ -99,6 +110,9 @@ const SOLID_BY_NAME: Partial<Record<string, string>> = SOLID_COLORS;
  *                                       lagoon, berry, slate) or two CSS colors
  * @param {string} seed                  text that picks the gradient when children is not plain text
  * @param {string} color                 background: a theme color ('primary' | 'success' | ...) or any CSS color
+ * @param {string} name                  the person's name: read by screen readers instead of the initials
+ *                                       (role="img"); without image, icon or children the initials come from it
+ * @param {string} alt                   image alt text; the avatar's name once the image fails to load
  * @param {object} classNames / styles   class / style per part: root, image, text (data-slot="avatar-<part>")
  * Defaults for every Avatar can come from <ConfigProvider components={{ Avatar: {...} }}>.
  */
@@ -106,6 +120,7 @@ export default function Avatar(props: AvatarProps) {
   const {
     src,
     alt = '',
+    name,
     icon,
     size = 'default',
     shape = 'circle',
@@ -129,7 +144,7 @@ export default function Avatar(props: AvatarProps) {
     variant === 'gradient'
       ? Array.isArray(gradient)
         ? gradient
-        : ((gradient === undefined ? undefined : GRADIENT_BY_NAME[gradient]) ?? pickGradient(seed ?? (typeof children === 'string' ? children : alt)))
+        : ((gradient === undefined ? undefined : GRADIENT_BY_NAME[gradient]) ?? pickGradient(seed ?? (typeof children === 'string' ? children : name || alt)))
       : null;
   const themed = color && !pair ? SOLID_BY_NAME[color] : undefined;
   // any other color is a CSS color, e.g. '#7c3aed'
@@ -141,13 +156,21 @@ export default function Avatar(props: AvatarProps) {
     typeof size === 'number' ? '[&_svg]:size-1/2' : (SIZES[size] ?? SIZES.default),
     shape === 'square' ? 'rounded-md' : 'rounded-full'
   );
-  const content = icon ?? children;
+  const content = icon ?? children ?? (name ? coreInitials(name) : undefined);
+  // a name for the whole avatar: `name`, or the alt text once the image failed (the initials alone say little)
+  const label = name || (!showImage && alt) || undefined;
   return (
-    <span {...slot('root', classes, sized)} {...rest}>
+    <span {...slot('root', classes, sized)} {...(label ? { role: 'img', 'aria-label': label } : null)} {...rest}>
       {showImage ? (
-        <img src={src} alt={alt} onError={() => onError?.() !== false && setFailedSrc(src)} {...slot('image', 'size-full object-cover')} />
+        <img src={src} alt={name ? '' : alt} onError={() => onError?.() !== false && setFailedSrc(src)} {...slot('image', 'size-full object-cover')} />
       ) : (
-        content !== undefined && content !== null && content !== false && <span {...slot('text', 'inline-flex items-center justify-center')}>{content}</span>
+        content !== undefined &&
+        content !== null &&
+        content !== false && (
+          <span aria-hidden={label ? true : undefined} {...slot('text', 'inline-flex items-center justify-center')}>
+            {content}
+          </span>
+        )
       )}
     </span>
   );
@@ -162,12 +185,15 @@ export default function Avatar(props: AvatarProps) {
  *        render(count, hidden) gives own content for the "+N" avatar
  * @param {'large'|'default'|'small'|number} size     for avatars that don't set their own
  * @param {'circle'|'square'} shape
+ * @param {object} locale     texts: more(n), the name of the "+N" button ("3 more people")
  * @param {object} classNames / styles   class / style per part: root, item, more (data-slot="avatar-group-<part>")
  * Defaults can come from <ConfigProvider components={{ 'Avatar.Group': {...} }}>.
  */
 function AvatarGroup(props: AvatarGroupProps) {
-  const { max, size = 'default', shape = 'circle', className, style, classNames, styles, children, ...restProps } = useComponentProps('Avatar.Group', props);
+  const { max, size = 'default', shape = 'circle', locale: localeProp, className, style, classNames, styles, children, ...restProps } = useComponentProps('Avatar.Group', props);
   const slot = slots('avatar-group', { className, style, classNames, styles });
+  const locale = useComponentLocale('Avatar', DEFAULT_LOCALE, localeProp);
+  const [openState, setOpenState] = useState(false);
   const all = Children.toArray(children).filter((c): c is ReactElement<AvatarProps> => isValidElement(c));
   const limit = max?.count ?? all.length;
   const shown = all.slice(0, limit);
@@ -180,27 +206,55 @@ function AvatarGroup(props: AvatarGroupProps) {
     </span>
   );
   const sized = (el: ReactElement<AvatarProps>) => cloneElement(el, { size: el.props.size ?? size, shape: el.props.shape ?? shape });
+  const moreLabel = locale.more(rest.length);
   const more = rest.length > 0 && (
     <Avatar
       size={size}
       shape={shape}
       data-slot="avatar-group-more"
+      aria-hidden={max?.popover === false ? undefined : true}
+      aria-label={max?.popover === false ? moreLabel : undefined}
+      role={max?.popover === false ? 'img' : undefined}
       className={slot.cls('more')}
       style={slot.sty('more', { background: 'var(--color-secondary)', ...max?.style })}
     >
       {max?.render ? max.render(rest.length, rest) : `+${rest.length}`}
     </Avatar>
   );
+  const pop = max?.popover === false ? null : (max?.popover ?? {});
+  const triggers = ([] as string[]).concat(pop?.trigger ?? 'hover');
+  // the list opens on hover (as before) and also with Enter / Space on the "+N" button; Escape closes it and
+  // focus stays on the button. Keyboard focus alone does not open it.
+  const ownClick = !triggers.includes('click');
+  const open = pop?.open ?? openState;
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    pop?.onOpenChange?.(next);
+  };
   return (
     <span {...restProps} {...slot('root', 'inline-flex items-center')}>
       {shown.map((el, i) => ring(sized(el), i))}
       {more &&
         ring(
-          max?.popover === false ? (
+          !pop ? (
             more
           ) : (
-            <Popover {...max?.popover} content={<span className="flex max-w-56 flex-wrap gap-1.5">{rest.map((el, i) => <span key={el.key ?? i}>{sized(el)}</span>)}</span>}>
-              <span className="inline-flex cursor-default">{more}</span>
+            <Popover
+              {...pop}
+              open={open}
+              onOpenChange={setOpen}
+              content={<span className="flex max-w-56 flex-wrap gap-1.5">{rest.map((el, i) => <span key={el.key ?? i}>{sized(el)}</span>)}</span>}
+            >
+              <button
+                type="button"
+                aria-label={moreLabel}
+                aria-expanded={open}
+                onFocus={triggers.includes('focus') ? undefined : (e) => e.stopPropagation()}
+                onClick={ownClick ? () => setOpen(!open) : undefined}
+                className={cx('inline-flex cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2', corner)}
+              >
+                {more}
+              </button>
             </Popover>
           ),
           shown.length

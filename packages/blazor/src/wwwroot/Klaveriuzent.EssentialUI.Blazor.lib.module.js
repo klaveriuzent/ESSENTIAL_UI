@@ -17,7 +17,7 @@
 import { message, modal, notification, setDarkMode as setDark } from './essential-ui-wc.js';
 
 // keep in step with EventHandlers in EuiEvents.cs
-const EVENTS = ['change', 'input', 'open-change', 'close', 'after-close', 'search', 'tab-click', 'edit', 'ok', 'cancel', 'selection-change', 'select', 'row-click', 'collapse', 'reload', 'after-open-change', 'press-enter', 'send', 'retry', 'load-more', 'copied', 'navigate', 'hold-start', 'hold-cancel', 'hold-progress', 'show-size-change', 'expand', 'column-resize', 'confirm'];
+const EVENTS = ['change', 'input', 'open-change', 'close', 'after-close', 'search', 'tab-click', 'edit', 'ok', 'cancel', 'selection-change', 'select', 'row-click', 'collapse', 'reload', 'after-open-change', 'press-enter', 'send', 'retry', 'load-more', 'stop', 'copied', 'navigate', 'hold-start', 'hold-cancel', 'hold-progress', 'show-size-change', 'expand', 'column-resize', 'confirm', 'action', 'delete'];
 
 /** The detail as plain JSON data: DOM nodes and functions are left out. */
 function plain(detail) {

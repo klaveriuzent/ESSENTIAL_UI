@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
-import { compareClip, compareKey, comparePercent, pointerPercent } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
+import { compareClip, compareIsTap, compareKey, compareName, comparePercent, compareTapIgnored, compareValueText, pointerPercent } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
 import type { CompareLayout } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
 import { COMPARE_AFTER, COMPARE_BEFORE, COMPARE_ROOT, compareDividerClass, compareHandleClass, compareLabelClass, compareLabelHidden, compareMotion } from '@klaveriuzent/essential-ui-core/recipes/compare.js';
 import type { ComparePart } from '@klaveriuzent/essential-ui-core/recipes/compare.js';
@@ -26,7 +26,7 @@ export interface CompareProps extends Omit<HTMLAttributes<HTMLDivElement>, 'clas
   onChange?: (value: number) => void;
   /** horizontal: before on the left, after on the right; vertical: before on top. @default 'horizontal' */
   layout?: CompareLayout;
-  /** drag: move the divider by its handle (the content stays usable, e.g. a map); hover: the divider follows the pointer. @default 'drag' */
+  /** drag: move the divider by its handle, or tap / click the area to move it there (links, buttons and fields inside stay usable); hover: the divider follows the pointer. @default 'drag' */
   trigger?: 'drag' | 'hover';
   /** Step of the arrow keys (percent). @default 1 */
   step?: number;
@@ -42,7 +42,7 @@ export interface CompareProps extends Omit<HTMLAttributes<HTMLDivElement>, 'clas
   locale?: Partial<typeof DEFAULT_LOCALE>;
 }
 
-const DEFAULT_LOCALE = { label: 'Comparison position' };
+const DEFAULT_LOCALE = { label: 'Comparison position', before: 'Before', after: 'After' };
 const ICONS = { ChevronDown, ChevronLeft, ChevronRight, ChevronUp };
 
 /**
@@ -81,6 +81,8 @@ export default function Compare(props: CompareProps) {
   const [dragging, setDragging] = useState(false);
   // read by pointermove: a move right after the press comes before the re-render
   const held = useRef(false);
+  // where a press on the area started: released close by, it is a tap that moves the divider there
+  const press = useRef<{ id: number; x: number; y: number } | null>(null);
   const value = valueProp === undefined ? inner : comparePercent(valueProp);
 
   const move = (next: number) => {
@@ -105,8 +107,18 @@ export default function Compare(props: CompareProps) {
     held.current = false;
     setDragging(false);
   };
+  const onAreaDown = (e: PointerEvent<HTMLDivElement>) => {
+    rest.onPointerDown?.(e);
+    press.current = e.button === 0 && !compareTapIgnored(e.target, root.current) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+  };
+  const onAreaUp = (e: PointerEvent<HTMLDivElement>) => {
+    rest.onPointerUp?.(e);
+    const p = press.current;
+    press.current = null;
+    if (p && p.id === e.pointerId && compareIsTap(p.x, p.y, e.clientX, e.clientY)) fromPointer(e);
+  };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const next = compareKey(e.key, value, step);
+    const next = compareKey(e.key, value, step, layout);
     if (next === null) return;
     e.preventDefault();
     move(next);
@@ -128,6 +140,12 @@ export default function Compare(props: CompareProps) {
       {...rest}
       {...slot('root', COMPARE_ROOT, height != null ? { height } : undefined)}
       onPointerMove={trigger === 'hover' ? fromPointer : undefined}
+      onPointerDown={onAreaDown}
+      onPointerUp={onAreaUp}
+      onPointerCancel={(e) => {
+        rest.onPointerCancel?.(e);
+        press.current = null;
+      }}
     >
       <div {...slot('after', COMPARE_AFTER)}>{after}</div>
       <div {...slot('before', cx(COMPARE_BEFORE, motion), { clipPath: compareClip(value, layout) })}>{before}</div>
@@ -137,12 +155,12 @@ export default function Compare(props: CompareProps) {
         <div
           role="slider"
           tabIndex={0}
-          aria-label={locale.label}
+          aria-label={compareName(locale.label, beforeLabel, afterLabel)}
           aria-orientation={vertical ? 'vertical' : 'horizontal'}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(value)}
-          aria-valuetext={`${Math.round(value)}%`}
+          aria-valuetext={compareValueText(value, beforeLabel, afterLabel, locale)}
           onPointerDown={onHandleDown}
           onPointerMove={(e) => {
             if (!held.current) return;

@@ -118,8 +118,20 @@ public sealed class EuiTable<TItem> : EuiComponentBase
     /// <summary>The first selection (uncontrolled).</summary>
     [Parameter] public IReadOnlyList<string>? DefaultSelectedRowKeys { get; set; }
 
-    /// <summary>Shows a loading overlay.</summary>
+    /// <summary>Shows that data is loading: placeholder rows while there are no rows yet, a spinner over the rows otherwise.</summary>
     [Parameter] public bool Loading { get; set; }
+
+    /// <summary>
+    /// The data could not be loaded: the body shows "The data could not be loaded" and a Reload button
+    /// (firing <see cref="OnRetry"/>) instead of the rows; filters and sorting stay.
+    /// </summary>
+    [Parameter] public bool Error { get; set; }
+
+    /// <summary>The reason shown under the title of the error state; setting it also turns <see cref="Error"/> on.</summary>
+    [Parameter] public string? ErrorMessage { get; set; }
+
+    /// <summary>The Reload button of the error state was pressed: load the data again.</summary>
+    [Parameter] public EventCallback OnRetry { get; set; }
 
     /// <summary>Row height. Default: large.</summary>
     [Parameter] public EuiSize? Size { get; set; }
@@ -229,7 +241,7 @@ public sealed class EuiTable<TItem> : EuiComponentBase
     [Inject] private IServiceProvider Services { get; set; } = default!;
 
     /// <inheritdoc />
-    protected override IEnumerable<string> OwnEvents => ["euichange", "euiselectionchange", "euirowclick", "euiexpand", "euicolumnresize"];
+    protected override IEnumerable<string> OwnEvents => ["euichange", "euiselectionchange", "euirowclick", "euiexpand", "euicolumnresize", "euiretry"];
 
     private JsonTypeInfo<TItem> TypeInfo => EuiJson.Resolve(ItemTypeInfo, nameof(ItemTypeInfo));
 
@@ -263,6 +275,8 @@ public sealed class EuiTable<TItem> : EuiComponentBase
         else a.AddJson("pagination", Pagination?.ToJson());
         a.AddJson("row-selection", RowSelectionJson());
         a.Add("loading", Loading);
+        if (!string.IsNullOrEmpty(ErrorMessage)) a.AddJsonString("error", ErrorMessage);
+        else a.Add("error", Error);
         a.Add("size", Size);
         a.Add("bordered", Bordered);
         a.Add("striped", Striped);
@@ -303,9 +317,15 @@ public sealed class EuiTable<TItem> : EuiComponentBase
         // the templates follow the browser's page: its change events are needed even without OnChange
         if (OnChange.HasDelegate || HasTemplates) AddHandler(a, "euichange", HandleChange);
         if (SelectedRowKeysChanged.HasDelegate || OnSelectionChange.HasDelegate) AddHandler(a, "euiselectionchange", HandleSelection);
-        if (OnRowClick.HasDelegate) AddHandler(a, "euirowclick", HandleRowClick);
+        if (OnRowClick.HasDelegate)
+        {
+            // rows act as buttons: pointer, keyboard focus, Enter / Space fire the click
+            a.Add("clickable-rows", true);
+            AddHandler(a, "euirowclick", HandleRowClick);
+        }
         if (ExpandedRowKeysChanged.HasDelegate || OnExpand.HasDelegate) AddHandler(a, "euiexpand", HandleExpand);
         if (ColumnWidthsChanged.HasDelegate || OnColumnResize.HasDelegate) AddHandler(a, "euicolumnresize", HandleColumnResize);
+        if (OnRetry.HasDelegate) AddHandler(a, "euiretry", _ => OnRetry.InvokeAsync());
     }
 
     /// <summary>

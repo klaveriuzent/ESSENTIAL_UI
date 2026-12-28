@@ -57,13 +57,13 @@ public sealed class EuiTabs : EuiComponentBase
     /// <summary>Hides the + button of <see cref="TabsType.EditableCard"/>.</summary>
     [Parameter] public bool HideAdd { get; set; }
 
-    /// <summary>Takes the content of inactive panels out of the page (it comes back when its tab is chosen again).</summary>
+    /// <summary>Takes the content of inactive panels out of the page (it is kept, with what was typed, and comes back when its tab is chosen again).</summary>
     [Parameter] public bool DestroyOnHidden { get; set; }
 
     /// <summary>The active-tab indicator: size, alignment, or hidden.</summary>
     [Parameter] public TabsIndicator? Indicator { get; set; }
 
-    /// <summary>Texts, e.g. <c>{ "add": "Tambah", "close": "Tutup", "tab": "Tab" }</c>.</summary>
+    /// <summary>Texts, e.g. <c>{ "add": "Tambah", "close": "Tutup", "tab": "Tab", "scrollBack": "...", "scrollForward": "...", "error": "...", "dirty": "..." }</c>.</summary>
     [Parameter] public JsonObject? Locale { get; set; }
 
     /// <summary>Content right of the tab bar (rendered as <c>&lt;span slot="extra"&gt;</c>).</summary>
@@ -78,7 +78,7 @@ public sealed class EuiTabs : EuiComponentBase
     /// <summary>An enabled tab was clicked (also the active one): its key.</summary>
     [Parameter] public EventCallback<string> OnTabClick { get; set; }
 
-    /// <summary>The + or × of an editable tab bar was pressed; the app adds or removes the item.</summary>
+    /// <summary>The + or × of an editable tab bar was pressed (or Delete on a tab); the app adds or removes the item. Focus then goes to the active tab, or the + button when no tab is left.</summary>
     [Parameter] public EventCallback<TabsEditEventArgs> OnEdit { get; set; }
 
     /// <inheritdoc />
@@ -165,8 +165,12 @@ public sealed record TabItem(string Key, string? Label = null)
 {
     /// <summary>A built-in icon by name before the label.</summary>
     public string? Icon { get; init; }
-    /// <summary>Cannot be chosen.</summary>
+    /// <summary>Cannot be chosen (the tab stays readable to screen readers).</summary>
     public bool Disabled { get; init; }
+    /// <summary>Why the tab is disabled: shown on hover and read by screen readers.</summary>
+    public string? DisabledReason { get; init; }
+    /// <summary>A dot on the tab for errors or unsaved changes in its panel (screen readers hear it too).</summary>
+    public TabItemStatus? Status { get; init; }
     /// <summary>Shows a × on an editable tab bar (default true there); false hides it.</summary>
     public bool? Closable { get; init; }
     /// <summary>Plain-text panel content, used when there is no <see cref="EuiTabPane"/> for the key.</summary>
@@ -183,6 +187,8 @@ public sealed record TabItem(string Key, string? Label = null)
         if (Label is not null) o["label"] = Label;
         if (Icon is not null) o["icon"] = Icon;
         if (Disabled) o["disabled"] = true;
+        if (DisabledReason is not null) o["disabledReason"] = DisabledReason;
+        if (Status is TabItemStatus st) o["status"] = EuiEnum.ToAttribute(st);
         if (Closable is bool c) o["closable"] = c;
         if (Text is not null) o["children"] = Text;
         if (TabClass is not null || PanelClass is not null)
@@ -194,6 +200,15 @@ public sealed record TabItem(string Key, string? Label = null)
         }
         return o;
     }
+}
+
+/// <summary>A mark on a tab of <see cref="EuiTabs"/> for its panel's content.</summary>
+public enum TabItemStatus
+{
+    /// <summary>The panel has errors (red dot).</summary>
+    Error,
+    /// <summary>The panel has changes not saved yet (amber dot).</summary>
+    Dirty,
 }
 
 /// <summary>The active-tab indicator of <see cref="EuiTabs"/>.</summary>

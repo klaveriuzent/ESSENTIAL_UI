@@ -49,6 +49,13 @@ static class ParityTests
         html = await Render<CascadingValue<EditContext>>(new() { ["Value"] = ctx, ["IsFixed"] = false, ["ChildContent"] = Group });
         check("parity: checkbox group in an EditForm shows status=\"error\" with messages", html.Contains("status=\"error\""), html);
 
+        // ---------- EuiSelect load error, max tag count, aria-describedby
+        html = await Render<EuiSelect<SelectOption>>(new() { ["LoadFailed"] = true, ["MaxTagCount"] = 2, ["AriaDescribedBy"] = "hint" });
+        check("parity: select LoadFailed / MaxTagCount / AriaDescribedBy",
+            html.Contains("load-error=\"true\"") && html.Contains("max-tag-count=\"2\"") && html.Contains("aria-describedby=\"hint\""), html);
+        html = await Render<EuiSelect<SelectOption>>(new() { ["LoadFailed"] = true, ["LoadError"] = "Server sibuk" });
+        check("parity: select LoadError text wins over LoadFailed", html.Contains("load-error=\"Server sibuk\""), html);
+
         // ---------- EuiPagination item count text
         html = await Render<EuiPagination>(new() { ["Total"] = 45, ["ShowTotalTemplate"] = "{from}-{to} of {total}" });
         check("parity: pagination ShowTotalTemplate passed to the element", html.Contains("show-total=\"{from}-{to} of {total}\""), html);

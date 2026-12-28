@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
-import { useFormatLocale } from '../ConfigProvider/context.ts';
+import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import { ChartFrame, ChartPart, ChartTooltip, DataTable, PlotClip, fieldMeta, keyboardProps, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { alignedAxis, axisOptions, scaleOf, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
@@ -8,6 +8,7 @@ import { formatLocaleNumber } from '@klaveriuzent/essential-ui-core/Chart/chartL
 import { barPath, colorAt, groupSeries, labelStep, linePath, textWidth } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartAxisRange, ChartBarAxisRange, ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ReactNode } from 'react';
+import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 
 /** Parts of a DualAxes chart (classNames / styles keys; data-slot="chart-<part>"). */
 export type DualAxesPart = ChartPartName;
@@ -31,7 +32,13 @@ export interface DualAxesProps<T extends object = Record<string, unknown>> exten
   yAxis?: readonly [ChartBarAxisRange | null | undefined, ChartAxisRange | null | undefined];
   /** Chart height (px). @default 300 */
   height?: number;
+  /** Texts: notFromZero */
+  locale?: ComponentLocaleProp<'DualAxes'>;
 }
+
+const DEFAULT_LOCALE = {
+  notFromZero: 'Axis does not start at 0',
+};
 
 /**
  * Columns on the left axis and a line on the right axis, for two related measures of a different
@@ -70,12 +77,14 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
   style,
   classNames,
   styles,
+  locale: localeProp,
   'aria-label': ariaLabel = 'Dual axes chart',
   ...rest // id, data-* reach the root element
   } = useComponentProps('DualAxes', props);
   // the [] default only guards untyped callers: the type requires both fields
   const [leftField, rightField] = yField as readonly [ChartField<T>, ChartField<T>];
   const { numberLocale } = useFormatLocale();
+  const t = useComponentLocale('DualAxes', DEFAULT_LOCALE, localeProp);
   const left = useMemo(() => groupSeries(data, xField, leftField), [data, xField, leftField]);
   const right = useMemo(() => groupSeries(data, xField, rightField), [data, xField, rightField]);
   const categories = left.categories.length >= right.categories.length ? left.categories : right.categories;
@@ -97,12 +106,14 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
   const position = legend !== false;
   const [leftAxis, rightAxis] = Array.isArray(yAxis) ? yAxis : [];
   const clipId = `chart-clip${useId().replace(/[^\w-]/g, '')}`;
+  // columns: 0 stays on the axis and a set min / max only widens it, rounded to the shared gridlines
+  const lo = axisOptions(leftAxis);
+  const axisL = valueAxis([...leftValues, lo.min, lo.max], null, { baseline: true });
+  const axisR = alignedAxis(rightValues, rightAxis, axisL.ticks.length);
+  // a right axis without 0 exaggerates changes: the axis gets a break mark and its caption a note
+  const rightCut = showR && (axisR.min > 0 || axisR.max < 0);
 
   const draw = (width: number) => {
-    // columns: 0 stays on the axis and a set min / max only widens it, rounded to the shared gridlines
-    const lo = axisOptions(leftAxis);
-    const axisL = valueAxis([...leftValues, lo.min, lo.max], null, { baseline: true });
-    const axisR = alignedAxis(rightValues, rightAxis, axisL.ticks.length);
     const lt = axisL.ticks;
     const rt = axisR.ticks;
     const compactL = Math.max(...lt.map(Math.abs)) >= 10000;
@@ -181,6 +192,17 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
                 </text>
               )
             )}
+            {/* each axis line in its series' color ties the numbers to the series, even when the captions wrap */}
+            {showL && <line x1={padL} x2={padL} y1={top} y2={top + plotH} strokeWidth={2} style={{ stroke: colLeft }} data-axis="left" />}
+            {showR && <line x1={padL + plotW} x2={padL + plotW} y1={top} y2={top + plotH} strokeWidth={2} style={{ stroke: colRight }} data-axis="right" />}
+            {rightCut && (
+              <path
+                d={`M${padL + plotW - 5} ${top + plotH - 10}l10 -4M${padL + plotW - 5} ${top + plotH - 5}l10 -4`}
+                strokeWidth={2}
+                className="stroke-ink/70 dark:stroke-ink-dark/70"
+                data-axis-break=""
+              />
+            )}
           </ChartPart>
           {showL &&
             leftValues.map((v, i) => {
@@ -231,36 +253,48 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
   };
 
   // the legend doubles as the axis captions: the column series over the left axis, the line over the right
-  const item = (name: string, swatch: ReactNode) => {
+  const item = (name: string, swatch: ReactNode, end = false) => {
     const off = hidden.has(name);
+    const note = end && rightCut && (
+      <span className="block text-ink/65 dark:text-ink-dark/65" data-axis-note="">
+        {t.notFromZero}
+      </span>
+    );
     if (!position)
       return (
-        <ChartPart as="li" part="legend-item" key={name} className="inline-flex items-center gap-1.5 px-0.5 text-ink/70 dark:text-ink-dark/70">
-          {swatch}
-          {name}
+        <ChartPart as="li" part="legend-item" key={name} className={cx('px-0.5 text-ink/70 dark:text-ink-dark/70', end && 'text-right')}>
+          <span className={cx('inline-flex items-center gap-1.5', end && 'flex-row-reverse')}>
+            {swatch}
+            {name}
+          </span>
+          {note}
         </ChartPart>
       );
     return (
-      <ChartPart as="li" part="legend-item" key={name}>
+      <ChartPart as="li" part="legend-item" key={name} className={cx(end && 'text-right')}>
         <button
           type="button"
           aria-pressed={!off}
           onClick={() => toggle(name)}
           className={cx(
-            'inline-flex items-center gap-1.5 rounded px-0.5 text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:text-ink-dark/70 dark:hover:text-ink-dark',
+            'inline-flex items-center gap-1.5 rounded px-0.5 text-left text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:text-ink-dark/70 dark:hover:text-ink-dark',
+            end && 'flex-row-reverse text-right',
             off && 'opacity-40'
           )}
         >
           {swatch}
           <span className={cx(off && 'line-through')}>{name}</span>
         </button>
+        {note}
       </ChartPart>
     );
   };
+  // two fixed columns: the left caption stays over the left axis and the right one over the right axis,
+  // also on a narrow screen (a long name wraps inside its own column instead of moving the other one)
   const legendNode = (
-    <ChartPart as="ul" part="legend" className="mb-2 flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs">
+    <ChartPart as="ul" part="legend" className="mb-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
       {item(`${lm.name}`, <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm" style={{ background: colLeft }} />)}
-      {item(`${rm.name}`, <span aria-hidden="true" className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: colRight }} />)}
+      {item(`${rm.name}`, <span aria-hidden="true" className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: colRight }} />, true)}
     </ChartPart>
   );
 

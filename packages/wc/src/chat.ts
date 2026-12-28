@@ -15,7 +15,10 @@
  * show-avatar (default true), show-name (default: when more than one other person writes), gap (ms that
  * still joins messages of one sender, default 300000), height (number of pixels or any CSS length,
  * default 480; '100%' fills the parent), disabled (composer turned off), read-only (no composer),
- * placeholder, locale (JSON texts).
+ * placeholder, locale (JSON texts), loading (the first messages are still loading: placeholder bubbles),
+ * stoppable (while a message has streaming: true, the send button becomes Stop and fires `stop`).
+ * A message with streaming: true keeps the log busy, so its growing text is read once when it is done.
+ * attachment may hold maxSize (bytes): a file too large or of another type shows why and blocks sending.
  * Slots: slot="extra" (header buttons).
  * Parts: root, header, title, description, extra, list, more, day, unread, message, avatar, author, bubble,
  * quote, attachment, meta, actions, system, typing, jump, editor, reply-preview, empty
@@ -24,16 +27,20 @@
  * Events:
  *   `send`       detail { text, files, fileNames, replyTo?, waitUntil(promise) }: the composer sent a
  *                message. Without waitUntil the text clears at once; with it the send button waits, and
- *                a rejected promise keeps the text and files so they can be sent again:
+ *                a rejected promise keeps the text and files so they can be sent again, and a
+ *                "Message not sent" line shows above the composer:
  *                chat.addEventListener('send', (e) => e.detail.waitUntil(save(e.detail.text)))
  *   `retry`      detail { key, message }: Retry was pressed on one of your failed messages
  *   `load-more`  detail { waitUntil(promise) }: "Load earlier messages" was pressed. Put the older
- *                messages in front; the view keeps its place.
+ *                messages in front; the view keeps its place. A rejected promise shows "could not be
+ *                loaded" with Retry.
+ *   `stop`       (no detail): Stop was pressed while a message was streaming (needs stoppable)
  */
-import { authorName, clockTime, dayLabel, groupMessages, linkSegments } from '@klaveriuzent/essential-ui-core/Chat/chatUtils.js';
+import { anyStreaming, authorName, chatFileProblem, clockTime, dayLabel, groupMessages, linkSegments } from '@klaveriuzent/essential-ui-core/Chat/chatUtils.js';
+import { formatBytes } from '@klaveriuzent/essential-ui-core/Upload/uploadUtils.js';
 import { fullTime } from '@klaveriuzent/essential-ui-core/time.js';
 import type { DateInput } from '@klaveriuzent/essential-ui-core/time.js';
-import { ArrowDown, Check, CheckCheck, CircleAlert, Clock, File as FileShape, Loader2, MessagesSquare, Paperclip, Reply, Send, X } from '@klaveriuzent/essential-ui-core/icons.js';
+import { ArrowDown, Check, CheckCheck, CircleAlert, Clock, Eye, File as FileShape, Loader2, MessagesSquare, Paperclip, Reply, Send, X } from '@klaveriuzent/essential-ui-core/icons.js';
 import {
   CHAT_PARTS,
   chatBubbleClass,
@@ -45,6 +52,7 @@ import {
   chatJumpClass,
   chatLinkClass,
   chatMessageClass,
+  chatPickedFileClass,
   chatQuoteClass,
   chatQuoteTextClass,
   chatQuoteWhoClass,
@@ -81,6 +89,8 @@ export interface ChatMessage {
   status?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
   attachments?: ChatAttachment[];
   replyTo?: string | number;
+  /** the text is still coming in (a streamed answer) */
+  streaming?: boolean;
 }
 
 /** detail of the send event */
@@ -129,6 +139,33 @@ function settle(waits: PromiseLike<unknown>[]): Promise<boolean> {
   );
 }
 
+/**
+ * Brings `from` in line with `to` in place: attributes, text and children, replacing only what differs.
+ * A row that changes (a new tick, a flash) is then not added to the log again, so it is not read out again.
+ */
+function morph(from: Element, to: Element): void {
+  for (const a of [...from.attributes]) if (!to.hasAttribute(a.name)) from.removeAttribute(a.name);
+  for (const a of [...to.attributes]) {
+    if (from.getAttribute(a.name) === a.value) continue;
+    // style through CSSOM, which a strict Content Security Policy still allows
+    if (a.name === 'style' && from instanceof HTMLElement && to instanceof HTMLElement) from.style.cssText = to.style.cssText;
+    else from.setAttribute(a.name, a.value);
+  }
+  const olds = [...from.childNodes];
+  const news = [...to.childNodes];
+  news.forEach((next, i) => {
+    const old = olds[i];
+    if (!old) from.appendChild(next);
+    else if (old instanceof Text && next instanceof Text) {
+      if (old.data !== next.data) old.data = next.data;
+    } else if (old instanceof Element && next instanceof Element && old.tagName === next.tagName) morph(old, next);
+    else from.replaceChild(next, old);
+  });
+  for (let i = news.length; i < olds.length; i++) olds[i].remove();
+}
+
+let hintCount = 0;
+
 /** A cached row and the signature it was drawn from. */
 interface CachedRow {
   el: HTMLElement;
@@ -143,6 +180,7 @@ export class EuiChat extends EuiElement {
     send: "import('./chat.js').ChatSendDetail",
     retry: "import('./chat.js').ChatRetryDetail",
     'load-more': "import('./chat.js').ChatLoadMoreDetail",
+    stop: 'null',
   } satisfies EventDefs;
   static override props = {
     messages: { type: 'json', default: [], tsType: "import('./chat.js').ChatMessage[]" },
@@ -150,7 +188,7 @@ export class EuiChat extends EuiElement {
     title: { type: 'string', consume: true },
     description: { type: 'string' },
     avatar: { type: 'json', tsType: 'string | false' },
-    attachment: { type: 'json', default: false, tsType: 'boolean | { accept?: string; multiple?: boolean }' },
+    attachment: { type: 'json', default: false, tsType: 'boolean | { accept?: string; multiple?: boolean; maxSize?: number }' },
     typing: { type: 'json', default: [], tsType: "import('./chat.js').ChatPerson[]" },
     hasMore: { type: 'boolean', attribute: 'has-more', default: false },
     unreadFrom: { type: 'string', attribute: 'unread-from' },
@@ -163,6 +201,8 @@ export class EuiChat extends EuiElement {
     readOnly: { type: 'boolean', attribute: 'read-only', default: false },
     placeholder: { type: 'string' },
     locale: { type: 'json', tsType: 'Record<string, unknown>' },
+    loading: { type: 'boolean', default: false },
+    stoppable: { type: 'boolean', default: false },
   } satisfies PropDefs;
 
   // Props (accessors made by define(); see button.ts). title is an HTMLElement member: not declared.
@@ -170,7 +210,7 @@ export class EuiChat extends EuiElement {
   declare currentUser: ChatPerson | undefined;
   declare description: string | undefined;
   declare avatar: string | false | undefined;
-  declare attachment: boolean | { accept?: string; multiple?: boolean };
+  declare attachment: boolean | { accept?: string; multiple?: boolean; maxSize?: number };
   declare typing: ChatPerson[];
   declare hasMore: boolean;
   declare unreadFrom: string | undefined;
@@ -183,6 +223,8 @@ export class EuiChat extends EuiElement {
   declare readOnly: boolean;
   declare placeholder: string | undefined;
   declare locale: Record<string, unknown> | undefined;
+  declare loading: boolean;
+  declare stoppable: boolean;
 
   // Internal state
   declare _root: HTMLDivElement | undefined;
@@ -227,6 +269,20 @@ export class EuiChat extends EuiElement {
   declare _flashTimer: ReturnType<typeof setTimeout> | undefined;
   declare _clock: ReturnType<typeof setInterval> | undefined;
   declare _resize: ResizeObserver | undefined;
+  declare _moreError: HTMLDivElement;
+  declare _moreErrorText: Text;
+  declare _moreRetry: HTMLButtonElement;
+  declare _skeleton: HTMLDivElement;
+  declare _status: HTMLSpanElement;
+  declare _sendError: HTMLDivElement;
+  declare _sendErrorText: HTMLSpanElement;
+  declare _hint: HTMLDivElement;
+  declare _loadError: boolean;
+  declare _moreBusy: boolean;
+  declare _announce: string;
+  declare _sendFailed: boolean;
+  declare _stopMode: boolean;
+  declare _busyTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     super();
@@ -243,6 +299,11 @@ export class EuiChat extends EuiElement {
     this._flash = null;
     this._headerAvatar = null;
     this._headerAvatarSig = '';
+    this._loadError = false;
+    this._moreBusy = false;
+    this._announce = '';
+    this._sendFailed = false;
+    this._stopMode = false;
   }
 
   override connected(): void {
@@ -261,6 +322,8 @@ export class EuiChat extends EuiElement {
     clearInterval(this._clock);
     this._clock = undefined;
     clearTimeout(this._flashTimer);
+    clearTimeout(this._busyTimer);
+    this._moreBusy = false;
     this._resize?.disconnect();
   }
 
@@ -369,12 +432,48 @@ export class EuiChat extends EuiElement {
     const waits: PromiseLike<unknown>[] = [];
     this.emit('load-more', { waitUntil: (p: PromiseLike<unknown>) => p && typeof p.then === 'function' && waits.push(p) } satisfies ChatLoadMoreDetail);
     if (!waits.length) return;
+    const before = this._messages.length;
     this._loadingMore = true;
+    this._loadError = false;
+    this._moreBusy = true;
+    this._announce = '';
     this.requestUpdate();
-    settle(waits).then(() => {
+    settle(waits).then((ok) => {
       this._loadingMore = false;
+      this._loadError = !ok;
       this.requestUpdate();
+      // after the new rows are drawn: end the busy state and say once how many came in
+      clearTimeout(this._busyTimer);
+      this._busyTimer = setTimeout(() => {
+        this._moreBusy = false;
+        const added = this._messages.length - before;
+        if (ok && added > 0) this._announce = (this._texts(this.prop('locale')).loadedMore as (n: number) => string)(added);
+        this.requestUpdate();
+      }, 100);
     });
+  }
+
+  /** Retry on a failed message: the button goes away once it is sent again, so focus moves to the composer (else the log). */
+  _retry(key: string | number, fallback: ChatMessage): void {
+    const message = this._messages.find((x) => same(x.key, key)) ?? fallback;
+    this.emit('retry', { key: message.key, message } satisfies ChatRetryDetail);
+    if (this._composer && this._textarea && !this.prop('disabled')) this._textarea.focus();
+    else this._list.focus();
+  }
+
+  _stop(): void {
+    this.emit('stop');
+    this._textarea.focus();
+  }
+
+  _fileProblem(f: File): string | null {
+    const attach = this.prop('attachment');
+    const options: { accept?: string; maxSize?: number } = typeof attach === 'object' && attach ? attach : {};
+    const problem = chatFileProblem(f, options);
+    if (!problem) return null;
+    const texts = this._texts(this.prop('locale'));
+    if (problem === 'type') return String(texts.fileWrongType);
+    return (texts.fileTooLarge as (max: string) => string)(formatBytes(options.maxSize ?? 0, texts.lang === 'id' ? ',' : '.'));
   }
 
   _liveReply(messages: ChatMessage[]): ChatMessage | undefined {
@@ -382,7 +481,8 @@ export class EuiChat extends EuiElement {
   }
 
   _canSend(): boolean {
-    return !this.prop('disabled') && !this._busy && (this._textarea.value.trim() !== '' || this._files.length > 0);
+    // a file that is too large or of another type has to go first (its chip says why)
+    return !this.prop('disabled') && !this._busy && !this._stopMode && (this._textarea.value.trim() !== '' || this._files.length > 0) && !this._files.some((f) => this._fileProblem(f));
   }
 
   _submit(): void {
@@ -409,6 +509,7 @@ export class EuiChat extends EuiElement {
       this._autosize();
       requestAnimationFrame(() => this._toBottom());
     };
+    this._sendFailed = false;
     if (!waits.length) {
       clear();
       this.requestUpdate();
@@ -418,6 +519,8 @@ export class EuiChat extends EuiElement {
     this.requestUpdate();
     settle(waits).then((ok) => {
       if (ok) clear();
+      // a rejection keeps the text and files and says so above the composer
+      this._sendFailed = !ok;
       this._busy = false;
       this.requestUpdate();
       this._textarea.focus();
@@ -442,7 +545,16 @@ export class EuiChat extends EuiElement {
     this._extra = h('div');
     this._list = h('div', { attrs: { role: 'log', 'aria-live': 'polite', tabindex: '0' }, on: { scroll: () => this._onScroll() } });
     this._moreButton = h('button', { attrs: { type: 'button' }, on: { click: () => this._loadMore() } });
+    this._moreErrorText = document.createTextNode('');
+    this._moreRetry = h('button', { attrs: { type: 'button' }, on: { click: () => this._loadMore() } });
+    this._moreError = h('div', { className: CHAT_PARTS.moreError }, [svgIcon(CircleAlert), this._moreErrorText, this._moreRetry]);
     this._more = h('div', {}, [this._moreButton]);
+    this._skeleton = h(
+      'div',
+      { className: CHAT_PARTS.skeleton, attrs: { 'aria-hidden': 'true', 'data-slot': 'chat-skeleton' } },
+      ['w-2/5 self-start', 'w-1/2 self-end', 'w-1/3 self-start', 'w-2/5 self-end'].map((w) => h('span', { className: `${CHAT_PARTS.skeletonBubble} ${w}` }))
+    );
+    this._status = h('span', { className: 'sr-only', attrs: { role: 'status' } });
     this._empty = h('div');
     this._typingText = document.createTextNode('');
     this._typingEl = h('div', {}, [
@@ -488,7 +600,7 @@ export class EuiChat extends EuiElement {
       on: {
         input: () => {
           this._autosize();
-          this._sendButton.disabled = !this._canSend();
+          if (!this._stopMode) this._sendButton.disabled = !this._canSend();
         },
         keydown: (e) => {
           // isComposing / 229: the Enter that confirms a word of an input method is not a send
@@ -503,8 +615,17 @@ export class EuiChat extends EuiElement {
         },
       },
     });
-    this._sendButton = h('button', { attrs: { type: 'button' }, on: { click: () => this._submit() } });
-    this._editor = h('div', {}, [this._replyBox, this._picked, h('div', { className: CHAT_PARTS.row }, [this._fileInput, this._attachButton, this._textarea, this._sendButton])]);
+    this._sendButton = h('button', { attrs: { type: 'button' }, on: { click: () => (this._stopMode ? this._stop() : this._submit()) } });
+    const id = `eui-chat-${++hintCount}`;
+    this._sendErrorText = h('span');
+    this._sendError = h('div', { className: CHAT_PARTS.sendError, attrs: { id: `${id}-error`, role: 'alert', 'data-slot': 'chat-send-error' } }, [svgIcon(CircleAlert), this._sendErrorText]);
+    this._hint = h('div', { className: CHAT_PARTS.hint, attrs: { id: `${id}-hint` } });
+    this._editor = h('div', {}, [
+      this._replyBox,
+      this._picked,
+      h('div', { className: CHAT_PARTS.row }, [this._fileInput, this._attachButton, this._textarea, this._sendButton]),
+      this._hint,
+    ]);
     this.own(this._root);
     this._resize?.observe(this._list);
   }
@@ -524,7 +645,8 @@ export class EuiChat extends EuiElement {
     if (m.replyTo != null) {
       const original = o.byKey.get(String(m.replyTo));
       const who = original ? (this._isMine(original) ? texts.you : nameOf(original.author)) : '';
-      const quote = h('button', { attrs: { type: 'button' }, on: { click: () => original && this._showMessage(original.key) } }, [
+      // resolved on click: the row may be kept (updated in place) while the messages change
+      const quote = h('button', { attrs: { type: 'button' }, on: { click: () => this._showMessage(m.replyTo as string | number) } }, [
         who ? h('span', { className: chatQuoteWhoClass(mine), text: who }) : null,
         h('span', { className: chatQuoteTextClass(mine), text: this._snippet(original, texts.attachment) }),
       ]);
@@ -560,7 +682,9 @@ export class EuiChat extends EuiElement {
       const meta = h('span', {}, [h('time', { className: chatTimeClass(mine), attrs: { title: fullTime(m.time, texts.lang) }, text: clockTime(m.time, texts.lang) })]);
       if (mine && m.status && m.status !== 'failed') {
         const label = texts[m.status];
-        meta.append(h('span', { className: chatStatusClass(m.status === 'read'), attrs: { title: label } }, [svgIcon(m.status === 'sending' ? Clock : m.status === 'sent' ? Check : CheckCheck, { label })]));
+        // read has its own shape (an eye), so it does not depend on colour
+        const shape = m.status === 'sending' ? Clock : m.status === 'sent' ? Check : m.status === 'read' ? Eye : CheckCheck;
+        meta.append(h('span', { className: chatStatusClass(m.status === 'read'), attrs: { title: label } }, [svgIcon(shape, { label })]));
       }
       this.applyPart(meta, part('meta', CHAT_PARTS.meta));
       bubble.append(meta);
@@ -580,7 +704,7 @@ export class EuiChat extends EuiElement {
     } else column.append(h('span', { className: 'sr-only', text: `${mine ? texts.you : name}: ` }));
     column.append(line);
     if (mine && failed) {
-      const retry = h('button', { className: CHAT_PARTS.retry, attrs: { type: 'button' }, text: texts.retry, on: { click: () => this.emit('retry', { key: m.key, message: m } satisfies ChatRetryDetail) } });
+      const retry = h('button', { className: CHAT_PARTS.retry, attrs: { type: 'button' }, text: texts.retry, on: { click: () => this._retry(m.key, m) } });
       column.append(h('span', { className: CHAT_PARTS.failed }, [svgIcon(CircleAlert), texts.failed, ' · ', retry]));
     }
     if (!mine && o.showAvatar) {
@@ -594,6 +718,12 @@ export class EuiChat extends EuiElement {
     }
     row.append(column);
     return row;
+  }
+
+  /** Updates a kept row in place from a freshly drawn one and returns the kept row. */
+  _keep(kept: HTMLElement, fresh: HTMLElement): HTMLElement {
+    morph(kept, fresh);
+    return kept;
   }
 
   _snippet(m: ChatMessage | undefined, attachmentText: string): string {
@@ -618,6 +748,8 @@ export class EuiChat extends EuiElement {
     const others = new Set(messages.filter((m) => m.type !== 'system' && !this._isMine(m)).map((m) => nameOf(m.author)));
     const namesOn = p.showName ?? others.size > 1;
     const reply = !!p.allowReply && composer && !disabled;
+    const streaming = anyStreaming(messages);
+    this._stopMode = !!p.stoppable && streaming && composer;
     const now = Date.now();
     const title = p.title;
 
@@ -646,11 +778,18 @@ export class EuiChat extends EuiElement {
 
     // list
     this.applyPart(this._list, part('list', CHAT_PARTS.list));
-    setAttrs(this._list, { 'aria-label': title || null });
+    setAttrs(this._list, { 'aria-label': title || null, 'aria-busy': !!p.loading || this._moreBusy || streaming ? 'true' : null });
     this.applyPart(this._more, part('more', CHAT_PARTS.more));
     const look = buttonLook({ type: 'text', size: 'small', loading: this._loadingMore });
     this._moreButton.className = look.className;
     this._moreButton.replaceChildren(...(this._loadingMore ? [h('span', { className: BUTTON_PARTS.spinner }, [svgIcon(Loader2)])] : []), texts.loadMore);
+    // a failed load: the reason and Retry instead of the button
+    const moreFailed = this._loadError && !this._loadingMore;
+    this._moreErrorText.data = `${texts.loadMoreFailed} `;
+    this._moreRetry.className = buttonLook({ type: 'link', size: 'small' }).className;
+    this._moreRetry.textContent = String(texts.retry);
+    const moreKid = moreFailed ? this._moreError : this._moreButton;
+    if (this._more.firstChild !== moreKid || this._more.childNodes.length !== 1) this._more.replaceChildren(moreKid);
     const rowEls: HTMLElement[] = [];
     const used = new Set<string>();
     for (const row of groupMessages(messages, { gap: p.gap, unreadFrom: p.unreadFrom })) {
@@ -665,6 +804,7 @@ export class EuiChat extends EuiElement {
         else {
           el = h('div', {}, [h('span', { className: CHAT_PARTS.dayPill, text: label })]);
           this.applyPart(el, part('day', CHAT_PARTS.day));
+          if (cached) el = this._keep(cached.el, el);
         }
       } else if (row.type === 'unread') {
         sig = `${texts.unread}|${JSON.stringify(p.classNames?.unread ?? '')}`;
@@ -673,6 +813,7 @@ export class EuiChat extends EuiElement {
         else {
           el = h('div', { text: texts.unread });
           this.applyPart(el, part('unread', CHAT_PARTS.unread));
+          if (cached) el = this._keep(cached.el, el);
         }
       } else if (row.message.type === 'system') {
         const m = row.message;
@@ -683,13 +824,19 @@ export class EuiChat extends EuiElement {
           el = h('div', { attrs: { 'data-key': String(m.key) }, text: String(m.content ?? '') });
           if (m.time != null) el.append(h('span', { className: 'sr-only', text: ` · ${clockTime(m.time, texts.lang)}` }));
           this.applyPart(el, part('system', CHAT_PARTS.system));
+          if (cached) el = this._keep(cached.el, el);
         }
       } else {
         const m = row.message;
         const replied = m.replyTo != null ? byKey.get(String(m.replyTo)) : undefined;
         sig = JSON.stringify([m, row.first, row.last, this._isMine(m), namesOn, p.showAvatar, reply, this._flash === String(m.key), replied?.content, replied?.author, p.classNames, p.styles, texts.lang]);
         const cached = this._rows.get(key);
-        el = cached?.sig === sig ? cached.el : this._messageEl(m, row.first, row.last, { namesOn, showAvatar: !!p.showAvatar, reply, byKey, part, texts });
+        if (cached?.sig === sig) el = cached.el;
+        else {
+          el = this._messageEl(m, row.first, row.last, { namesOn, showAvatar: !!p.showAvatar, reply, byKey, part, texts });
+          // a changed message (tick, flash, failed) is updated in place, not added again
+          if (cached) el = this._keep(cached.el, el);
+        }
       }
       this._rows.set(key, { el, sig });
       used.add(key);
@@ -704,7 +851,15 @@ export class EuiChat extends EuiElement {
     if (!this._empty.firstChild) this._empty.append(svgIcon(MessagesSquare), document.createTextNode(''));
     (this._empty.lastChild as Text).data = texts.empty;
 
-    const listKids = [p.hasMore ? this._more : null, ...rowEls, typingNames.length ? this._typingEl : null, !rowEls.length && !typingNames.length ? this._empty : null].filter((x): x is HTMLElement => !!x);
+    const skeleton = !!p.loading && !rowEls.length;
+    const listKids = [
+      p.hasMore ? this._more : null,
+      ...rowEls,
+      typingNames.length ? this._typingEl : null,
+      skeleton ? this._skeleton : null,
+      !rowEls.length && !typingNames.length && !skeleton ? this._empty : null,
+    ].filter((x): x is HTMLElement => !!x);
+    this._status.textContent = skeleton ? String(texts.loading) : this._announce;
     for (const child of [...this._list.children]) if (!listKids.includes(child as HTMLElement)) child.remove();
     listKids.forEach((k, i) => {
       if (this._list.children[i] !== k) this._list.insertBefore(k, this._list.children[i] ?? null);
@@ -722,11 +877,20 @@ export class EuiChat extends EuiElement {
         setAttrs(this._replyCancel, { 'aria-label': texts.cancelReply, title: texts.cancelReply });
       }
       this._replyBox.hidden = !liveReply;
+      this._sendErrorText.textContent = String(texts.sendFailed);
+      if (this._sendFailed !== this._sendError.isConnected) {
+        if (this._sendFailed) this._editor.prepend(this._sendError);
+        else this._sendError.remove();
+      }
+      const sep = texts.lang === 'id' ? ',' : '.';
       this._picked.replaceChildren(
-        ...this._files.map((f) =>
-          h('li', { className: CHAT_PARTS.pickedFile }, [
+        ...this._files.map((f) => {
+          const problem = this._fileProblem(f);
+          return h('li', { className: chatPickedFileClass(!!problem) }, [
             svgIcon(Paperclip, { className: CHAT_PARTS.pickedIcon }),
-            h('span', { className: 'truncate', text: f.name }),
+            h('span', { className: CHAT_PARTS.pickedName, text: f.name }),
+            typeof f.size === 'number' ? h('span', { className: CHAT_PARTS.pickedSize, text: formatBytes(f.size, sep) }) : null,
+            problem ? h('span', { className: CHAT_PARTS.pickedError, text: problem }) : null,
             h(
               'button',
               {
@@ -741,8 +905,8 @@ export class EuiChat extends EuiElement {
               },
               [svgIcon(X)]
             ),
-          ])
-        )
+          ]);
+        })
       );
       this._picked.hidden = !this._files.length;
       const attach = p.attachment;
@@ -752,11 +916,19 @@ export class EuiChat extends EuiElement {
       setAttrs(this._fileInput, { accept: fileOptions.accept, multiple: fileOptions.multiple ?? true });
       setAttrs(this._attachButton, { 'aria-label': texts.attach, title: texts.attach, disabled });
       const placeholder = p.placeholder ?? texts.placeholder;
-      setAttrs(this._textarea, { placeholder, 'aria-label': placeholder, disabled });
-      const send = buttonLook({ type: 'primary', iconOnly: true, loading: this._busy });
+      this._hint.textContent = String(texts.hint);
+      this._hint.hidden = disabled;
+      const describedBy = [this._sendFailed ? this._sendError.id : '', disabled ? '' : this._hint.id].filter(Boolean).join(' ');
+      setAttrs(this._textarea, { placeholder, 'aria-label': placeholder, 'aria-describedby': describedBy || null, disabled });
+      const send = buttonLook({ type: 'primary', iconOnly: true, loading: this._busy && !this._stopMode });
       this._sendButton.className = tw(send.className, 'shrink-0');
-      setAttrs(this._sendButton, { 'aria-label': texts.send, title: texts.send, disabled: !this._canSend() });
-      this._sendButton.replaceChildren(this._busy ? h('span', { className: BUTTON_PARTS.spinner }, [svgIcon(Loader2)]) : svgIcon(Send));
+      if (this._stopMode) {
+        setAttrs(this._sendButton, { 'aria-label': texts.stop, title: texts.stop, disabled: false });
+        this._sendButton.replaceChildren(h('span', { className: CHAT_PARTS.stopIcon }));
+      } else {
+        setAttrs(this._sendButton, { 'aria-label': texts.send, title: texts.send, disabled: !this._canSend() });
+        this._sendButton.replaceChildren(this._busy ? h('span', { className: BUTTON_PARTS.spinner }, [svgIcon(Loader2)]) : svgIcon(Send));
+      }
     }
 
     // jump button
@@ -767,7 +939,7 @@ export class EuiChat extends EuiElement {
 
     const root = this._root as HTMLDivElement;
     this.applyPart(root, part('root', CHAT_PARTS.root));
-    const rootKids = [hasHeader ? this._header : null, this._list, this._unseen > 0 ? this._jump : null, composer ? this._editor : null].filter((x): x is HTMLDivElement | HTMLButtonElement => !!x);
+    const rootKids = [hasHeader ? this._header : null, this._list, this._status, this._unseen > 0 ? this._jump : null, composer ? this._editor : null].filter((x): x is HTMLElement => !!x);
     if (rootKids.length !== root.children.length || rootKids.some((k, i) => root.children[i] !== k)) root.replaceChildren(...rootKids);
 
     // scrolling after the rows changed; a count change shows or hides the jump button on the next render

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import { ChartFrame, ChartPart } from './ChartFrame.tsx';
@@ -37,11 +37,21 @@ export interface GaugeProps extends Omit<ChartCommonProps<GaugePart>, 'color' | 
   height?: number;
   /** Value arc color without ranges. @default 'var(--color-primary)' */
   color?: string;
-  /** Texts: target */
+  /** Texts: name, target, noData */
   locale?: ComponentLocaleProp<'Gauge'>;
 }
 
-const DEFAULT_LOCALE = { target: 'Target' };
+const DEFAULT_LOCALE = { name: 'Gauge', target: 'Target', noData: 'No data yet' };
+
+// developer warnings, once per message per page
+const warned = new Set<string>();
+function warnOnce(message: string) {
+  if (warned.has(message) || typeof console === 'undefined') return;
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.NODE_ENV;
+  if (env === 'production') return;
+  warned.add(message);
+  console.warn(`essential-ui Gauge: ${message}`);
+}
 
 /**
  * Gauge: one value against its range, e.g. the share of a budget already used. Optional colored
@@ -77,7 +87,7 @@ export default function Gauge(props: GaugeProps) {
   style,
   classNames,
   styles,
-  'aria-label': ariaLabel = 'Gauge',
+  'aria-label': ariaLabelProp,
   ...rest // id, data-* reach the root element
   } = useComponentProps('Gauge', props);
   const locale = useComponentLocale('Gauge', DEFAULT_LOCALE, localeProp);
@@ -86,10 +96,18 @@ export default function Gauge(props: GaugeProps) {
   const height = heightProp ?? (small ? 140 : 220);
   const bands = useMemo(() => gaugeBands(ranges, min, max), [ranges, min, max]);
   const band = bandOf(bands, value);
+  const ariaLabel = ariaLabelProp ?? locale.name;
+  // a band without a label is told apart by its color alone: a developer mistake
+  const unlabeled = (ranges ?? []).some((r) => r && Number.isFinite(r.to) && !r.label?.trim());
+  useEffect(() => {
+    if (unlabeled) warnOnce('give every range a label (e.g. { to: 90, color: "warning", label: "Watch" }), so its state is not told by color alone.');
+  }, [unlabeled]);
+  // the band's bounds in words, e.g. "70–90", so the zones need not be remembered
+  const bandRange = band ? `${formatLocaleNumber(band.from, numberLocale)}–${formatLocaleNumber(band.to, numberLocale)}` : '';
   const valueColor = band?.color ? statusColor(band.color) : (color ?? 'var(--color-primary)');
   const text = (v: number): ReactNode => (formatter ? formatter(v) : formatLocaleNumber(v, numberLocale));
   const has = value != null && Number.isFinite(value);
-  const valueText = has ? text(value!) : '–';
+  const valueText = has ? text(value!) : locale.noData;
 
   const draw = (width: number) => {
     const pad = 6;
@@ -123,20 +141,23 @@ export default function Gauge(props: GaugeProps) {
             const [x1, y1, x2, y2] = tick(ta, r0 - 3, r1 + 3);
             return <line x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={2.5} strokeLinecap="round" className="stroke-ink dark:stroke-ink-dark" />;
           })()}
-        <text x={cxp + (r1 - t / 2) * Math.sin(GAUGE_START)} y={endY + (small ? 14 : 18)} textAnchor="middle" className="fill-ink/50 text-[11px] tabular-nums dark:fill-ink-dark/50">
+        <text x={cxp + (r1 - t / 2) * Math.sin(GAUGE_START)} y={endY + (small ? 14 : 18)} textAnchor="middle" className="fill-ink/65 text-[11px] tabular-nums dark:fill-ink-dark/65">
           {text(min)}
         </text>
-        <text x={cxp + (r1 - t / 2) * Math.sin(GAUGE_END)} y={endY + (small ? 14 : 18)} textAnchor="middle" className="fill-ink/50 text-[11px] tabular-nums dark:fill-ink-dark/50">
+        <text x={cxp + (r1 - t / 2) * Math.sin(GAUGE_END)} y={endY + (small ? 14 : 18)} textAnchor="middle" className="fill-ink/65 text-[11px] tabular-nums dark:fill-ink-dark/65">
           {text(max)}
         </text>
         <foreignObject x={cxp - r0} y={cyp - r0 * 0.62} width={r0 * 2} height={r0 * 1.25}>
           <div className="flex h-full flex-col items-center justify-center text-center">
-            <div className={cx('leading-tight font-semibold tabular-nums', small ? 'text-lg' : 'text-3xl')}>{valueText}</div>
+            <div className={cx('leading-tight tabular-nums', has ? 'font-semibold' : 'text-ink/65 dark:text-ink-dark/65', has ? (small ? 'text-lg' : 'text-3xl') : small ? 'text-xs' : 'text-sm')}>
+              {valueText}
+            </div>
             {title != null && <div className={cx('mt-0.5 leading-tight text-ink/65 dark:text-ink-dark/65', small ? 'text-[11px]' : 'text-sm')}>{title}</div>}
-            {band?.label && (
-              <div className={cx('mt-1 inline-flex items-center gap-1.5 font-medium', small ? 'text-[11px]' : 'text-xs')}>
-                <span aria-hidden="true" className="size-2 rounded-full" style={{ background: valueColor }} />
-                {band.label}
+            {band && (
+              <div className={cx('mt-1 inline-flex items-center gap-1.5', small ? 'text-[11px]' : 'text-xs')}>
+                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: valueColor }} />
+                {band.label && <span className="font-medium">{band.label}</span>}
+                <span className="text-ink/65 tabular-nums dark:text-ink-dark/65">{bandRange}</span>
               </div>
             )}
           </div>
@@ -145,7 +166,15 @@ export default function Gauge(props: GaugeProps) {
     );
   };
 
-  const valueText2 = [has ? (typeof valueText === 'string' || typeof valueText === 'number' ? String(valueText) : String(value)) : '', band?.label, target != null ? `${locale.target} ${text(target)}` : null]
+  const plainText = (v: number): string => {
+    const out = text(v);
+    return typeof out === 'string' || typeof out === 'number' ? String(out) : formatLocaleNumber(v, numberLocale);
+  };
+  const valueText2 = [
+    has ? plainText(value!) : locale.noData,
+    band ? (band.label ? `${band.label} (${bandRange})` : bandRange) : null,
+    target != null ? `${locale.target} ${plainText(target)}` : null,
+  ]
     .filter(Boolean)
     .join(' · ');
 

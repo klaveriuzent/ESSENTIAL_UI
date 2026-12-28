@@ -69,7 +69,7 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'ref'> {
   color?: string;
   /** Stroke width (default 2) */
   strokeWidth?: number | string;
-  /** Tooltip text; also makes the icon visible to screen readers */
+  /** Name of a meaningful icon, rendered as its <title> (also a tooltip); adds role="img" like aria-label does */
   title?: string;
 }
 
@@ -90,10 +90,12 @@ interface IconBaseProps extends IconProps {
 }
 
 const Icon = forwardRef<SVGSVGElement, IconBaseProps>(function Icon(
-  { node, size = 24, color = 'currentColor', strokeWidth = 2, className, children, ...rest },
+  { node, size = 24, color = 'currentColor', strokeWidth = 2, className, title, children, ...rest },
   ref,
 ) {
-  const labelled = children || rest['aria-label'] || rest['aria-labelledby'] || rest.title || rest.role;
+  // a name (aria-label, aria-labelledby or title) makes it a meaningful image; without one it is decoration
+  const named = !!(rest['aria-label'] || rest['aria-labelledby'] || title);
+  const labelled = named || children || rest.role;
   return createElement(
     'svg',
     {
@@ -109,8 +111,11 @@ const Icon = forwardRef<SVGSVGElement, IconBaseProps>(function Icon(
       strokeLinejoin: 'round',
       className,
       'aria-hidden': labelled ? undefined : 'true',
+      role: named ? 'img' : undefined,
       ...rest,
     },
+    // title becomes the SVG's own <title> child: its name and, in browsers, its tooltip
+    title ? createElement('title', { key: 'title' }, title) : null,
     // a shape is [tag, attributes]; the core data is typed loosely (string | attributes per entry)
     ...node.map(([tag, attrs], i) => createElement(tag as string, { key: i, ...(attrs as Record<string, string>) })),
     children,

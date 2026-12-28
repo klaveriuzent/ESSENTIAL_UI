@@ -35,13 +35,14 @@ export const compareHandleClass = (layout: CompareLayout, dragging: boolean, han
   handle
     ? cx(
         'pointer-events-auto absolute top-1/2 left-1/2 flex size-9 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border border-black/10 bg-white text-ink shadow-md outline-none transition-transform',
-        'focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 [&_svg]:size-4',
+        'focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-white [&_svg]:size-4',
         layout === 'vertical' ? 'cursor-ns-resize flex-col' : 'cursor-ew-resize',
         dragging && 'scale-110'
       )
     : cx(
-        'pointer-events-auto absolute touch-none outline-none transition-colors hover:bg-white/25 focus-visible:bg-primary/40',
-        layout === 'vertical' ? 'inset-x-0 top-1/2 h-4 -translate-y-1/2 cursor-ns-resize' : 'inset-y-0 left-1/2 w-4 -translate-x-1/2 cursor-ew-resize',
+        // 24 px to grab; the focus ring is white then primary, so it shows on light and dark content alike
+        'pointer-events-auto absolute touch-none outline-none transition-colors hover:bg-white/25 focus-visible:bg-primary/40 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-white',
+        layout === 'vertical' ? 'inset-x-0 top-1/2 h-6 -translate-y-1/2 cursor-ns-resize' : 'inset-y-0 left-1/2 w-6 -translate-x-1/2 cursor-ew-resize',
         dragging && 'bg-white/25'
       );
 

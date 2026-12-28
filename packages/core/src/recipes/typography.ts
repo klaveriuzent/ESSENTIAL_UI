@@ -57,7 +57,8 @@ export const paragraphClass = (type?: TypographyType | null, disabled?: boolean)
 export const linkClass = (disabled?: boolean): string =>
   disabled
     ? 'cursor-not-allowed text-ink/40 dark:text-ink-dark/40'
-    : 'text-primary underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light';
+    : // primary-strong: the plain primary is just under 4.5:1 on white and on the page grey
+      'cursor-pointer text-primary-strong underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light';
 
 /** The wrapper (Typography): body text that reads well, with room between blocks. */
 export const TYPOGRAPHY_ROOT = 'text-ink dark:text-ink-dark';
@@ -94,13 +95,45 @@ export function decorationTags(d: {
   return tags;
 }
 
-/** The copy button next to the text. */
+/** The copy button next to the text: a 24 px target that does not make the line taller. */
 export const TYPOGRAPHY_COPY =
-  'ms-1 inline-flex size-5 cursor-pointer items-center justify-center rounded align-[-0.2em] text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light [:where(&)_svg]:size-3.5';
+  'ms-0.5 -my-1 inline-flex size-6 cursor-pointer items-center justify-center rounded align-middle text-primary-strong hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light [:where(&)_svg]:size-3.5';
+
+/** Extra classes of the copy button after copying failed. */
+export const TYPOGRAPHY_COPY_FAILED = 'text-danger-strong dark:text-danger-light';
 
 /** The "more" / "less" button of an expandable ellipsis. */
 export const TYPOGRAPHY_EXPAND =
-  'ms-1 cursor-pointer text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light';
+  'ms-1 cursor-pointer text-primary-strong hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light';
+
+/** Cut text that shows its full text in a tooltip: reachable with Tab, with a focus ring. */
+export const TYPOGRAPHY_CONTENT_FOCUSABLE = 'focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-primary';
+
+/** Text only screen readers hear (meaning of a type, del, mark); left out when copying. */
+export const TYPOGRAPHY_SR_HINT = 'sr-only select-none';
+
+/** How long "Copied" / "Could not copy" stays (ms); it also stays while the button has the pointer or focus. */
+export const TYPOGRAPHY_COPY_FEEDBACK_MS = 5000;
+
+/** The longest copied text named in the copy button's label. */
+export const COPY_LABEL_MAX = 40;
+
+/** The text named in a copy button's label: spaces folded, cut with "…" when long. */
+export function copyLabelText(text: unknown, max: number = COPY_LABEL_MAX): string {
+  const s = String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return s.length > max ? `${s.slice(0, Math.max(1, max - 1)).trimEnd()}…` : s;
+}
+
+/** The label of a copy button: "Copy" plus the text it copies. */
+export const copyButtonLabel = (copy: string, text: unknown): string => {
+  const named = copyLabelText(text);
+  return named ? `${copy} ${named}` : copy;
+};
+
+/** The types that carry a meaning a screen reader should hear (secondary is only a softer color). */
+export const TYPOGRAPHY_LABELED_TYPES: readonly TypographyType[] = ['success', 'warning', 'danger'];
 
 export interface EllipsisOptions {
   /** Lines shown before the cut. */

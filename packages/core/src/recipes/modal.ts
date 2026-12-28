@@ -25,6 +25,11 @@ export interface ModalLookOptions {
   /** the footer is hidden */
   noFooter?: boolean;
   width?: number | string;
+  /**
+   * Below the sm breakpoint (phones, or a page zoomed to 200%) the panel fills the screen: no margin,
+   * the body scrolls, the header and the footer stay in view. Off for the small confirm dialogs.
+   */
+  fullScreenOnMobile?: boolean;
 }
 
 /** What modalLook() returns. */
@@ -43,12 +48,14 @@ export interface ModalLook {
 /**
  * Classes per part and the panel's inline style.
  */
-export function modalLook({ visible = true, centered = false, variant = 'sectioned', hasTitle = false, showClose = true, noFooter = false, width = 520 }: ModalLookOptions = {}): ModalLook {
+export function modalLook({ visible = true, centered = false, variant = 'sectioned', hasTitle = false, showClose = true, noFooter = false, width = 520, fullScreenOnMobile = true }: ModalLookOptions = {}): ModalLook {
   const classic = variant === 'classic';
+  const fs = fullScreenOnMobile;
   return {
     root: cx(
       'relative mx-auto rounded-lg bg-surface',
       centered && 'my-auto',
+      fs && 'max-sm:my-0 max-sm:flex max-sm:min-h-full max-sm:w-full! max-sm:flex-col max-sm:rounded-none',
       'text-ink shadow-xl outline-none transition-[opacity,transform,translate,scale] duration-250 ease-out dark:bg-surface-dark dark:text-ink-dark',
       visible ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-4 scale-95 opacity-0'
     ),
@@ -56,24 +63,37 @@ export function modalLook({ visible = true, centered = false, variant = 'section
     mask: cx('absolute inset-0 bg-black/45 transition-opacity duration-250', visible ? 'opacity-100' : 'opacity-0'),
     // centered uses my-auto on the panel, not items-center: a tall panel then scrolls from its top
     // instead of overflowing above the scroll box where it cannot be reached
-    wrapper: cx('absolute inset-0 overflow-y-auto px-4', centered ? 'flex py-8' : 'pt-[100px] pb-8'),
+    wrapper: cx('absolute inset-0 overflow-y-auto px-4', centered ? 'flex py-8' : 'pt-[100px] pb-8', fs && 'max-sm:px-0 max-sm:pt-0 max-sm:pb-0'),
     close: cx(
       'absolute flex cursor-pointer items-center justify-center text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark',
-      classic ? 'top-3.5 right-3.5 size-7 rounded' : 'top-3 right-3 size-8 rounded-md'
+      classic ? 'top-3.5 right-3.5 size-7 rounded' : 'top-3 right-3 size-8 rounded-md',
+      fs && 'max-sm:z-20' // above the header that stays in view
     ),
-    header: classic ? cx('pt-5 pb-2 pl-6', showClose ? 'pr-12' : 'pr-6') : cx('border-b border-line py-4 pl-6 dark:border-line-dark', showClose ? 'pr-14' : 'pr-6'),
+    header: cx(
+      classic ? cx('pt-5 pb-2 pl-6', showClose ? 'pr-12' : 'pr-6') : cx('border-b border-line py-4 pl-6 dark:border-line-dark', showClose ? 'pr-14' : 'pr-6'),
+      fs && 'max-sm:sticky max-sm:top-0 max-sm:z-10 max-sm:bg-surface max-sm:dark:bg-surface-dark'
+    ),
     title: 'text-base font-semibold',
     body: cx(
       'text-sm leading-relaxed',
       !hasTitle && showClose ? (classic ? 'pr-12 pl-6' : 'pr-14 pl-6') : 'px-6',
-      classic ? cx(hasTitle ? 'pt-3' : 'pt-6', noFooter ? 'pb-6' : 'pb-3') : cx(hasTitle ? 'pt-5' : 'pt-6', noFooter ? 'pb-6' : 'pb-5')
+      classic ? cx(hasTitle ? 'pt-3' : 'pt-6', noFooter ? 'pb-6' : 'pb-3') : cx(hasTitle ? 'pt-5' : 'pt-6', noFooter ? 'pb-6' : 'pb-5'),
+      fs && 'max-sm:flex-1'
     ),
-    footer: cx('flex justify-end gap-2', classic ? 'px-6 pt-2 pb-5' : 'rounded-b-lg border-t border-line bg-page px-6 py-3 dark:border-line-dark dark:bg-page-dark'),
+    // buttons wrap onto a second line instead of running out of a narrow panel
+    footer: cx(
+      'flex flex-wrap justify-end gap-2',
+      classic ? 'px-6 pt-2 pb-5' : 'rounded-b-lg border-t border-line bg-page px-6 py-3 dark:border-line-dark dark:bg-page-dark',
+      fs && cx('max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:rounded-none', classic && 'max-sm:bg-surface max-sm:dark:bg-surface-dark')
+    ),
   };
 }
 
 /** Classes of the close icon inside the close button. */
 export const MODAL_CLOSE_ICON = 'size-4';
+
+/** The "still working" hint under the body of a modal (role="status"); no space while empty. */
+export const MODAL_NOTICE = 'px-6 pb-3 text-sm text-ink/70 empty:pb-0 dark:text-ink-dark/70';
 
 // ---- confirm / info / success / warning / error
 
@@ -109,8 +129,8 @@ const TEXT_BY_NAME: Partial<Record<string, string>> = CONFIRM_TEXT;
 export const CONFIRM_WIDTH = 416;
 
 /**
- * Classes of the content of a confirm dialog: the row, the icon box, the text column, the title and
- * the content.
+ * Classes of the content of a confirm dialog: the row, the icon box, the text column, the title, the
+ * content, the failure message and the "still working" hint.
  */
 export function confirmLook({ type = 'confirm', variant = 'sectioned', hasContent = false }: { type?: ConfirmType | (string & {}); variant?: 'sectioned' | 'classic'; hasContent?: boolean } = {}): {
   row: string;
@@ -119,6 +139,10 @@ export function confirmLook({ type = 'confirm', variant = 'sectioned', hasConten
   text: string;
   title: string;
   content: string;
+  /** the message shown when the OK action failed (role="alert"); no space while empty */
+  error: string;
+  /** the "still working" hint (role="status"); no space while empty */
+  notice: string;
 } {
   const classic = variant === 'classic';
   return {
@@ -130,5 +154,7 @@ export function confirmLook({ type = 'confirm', variant = 'sectioned', hasConten
     text: cx('min-w-0', !classic && 'self-center'),
     title: cx('text-base font-semibold', hasContent && (classic ? 'mb-2' : 'mb-1')),
     content: 'text-ink/80 dark:text-ink-dark/80',
+    error: 'mt-3 text-sm font-medium text-danger-strong empty:mt-0 dark:text-danger-light',
+    notice: 'mt-2 text-sm text-ink/70 empty:mt-0 dark:text-ink-dark/70',
   };
 }

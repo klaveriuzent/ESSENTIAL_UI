@@ -78,3 +78,17 @@ export function stepIndex(index: number, step: number, count: number, loop = fal
   if (loop) return ((next % count) + count) % count;
   return Math.min(count - 1, Math.max(0, next));
 }
+
+/**
+ * Offset after one keyboard / button pan step: `dx` / `dy` are -1, 0 or 1 (1 shows more of the right / bottom, so the
+ * image moves the other way); a step is `fraction` of the viewport. Clamp the result with clampOffset.
+ */
+export function panOffset(
+  { x, y }: { x: number; y: number },
+  dx: number,
+  dy: number,
+  viewport: { width: number; height: number },
+  fraction = 0.1,
+): { x: number; y: number } {
+  return { x: x - dx * viewport.width * fraction, y: y - dy * viewport.height * fraction };
+}

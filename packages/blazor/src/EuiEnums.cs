@@ -863,6 +863,7 @@ public static class EuiEnum
         TabsIndicatorAlign a => a switch { TabsIndicatorAlign.Start => "start", TabsIndicatorAlign.End => "end", _ => "center" },
         DatePickerMode m => m switch { DatePickerMode.Week => "week", DatePickerMode.Month => "month", DatePickerMode.Time => "time", _ => "date" },
         FieldStatus s => s switch { FieldStatus.Warning => "warning", _ => "error" },
+        TabItemStatus s => s switch { TabItemStatus.Dirty => "dirty", _ => "error" },
         FieldVariant v => v switch { FieldVariant.Filled => "filled", FieldVariant.Borderless => "borderless", FieldVariant.Underlined => "underlined", _ => "outlined" },
         RangePresetName n => n switch
         {

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { checkPdfSource, documentKind, fileNameOf, formatFileSize, nextZoom, pdfSourceKnown, previewable } from '@klaveriuzent/essential-ui-core/DocumentViewer/viewer.js';
-import type { DocumentKind } from '@klaveriuzent/essential-ui-core/DocumentViewer/viewer.js';
+import { documentKind, fileNameOf, formatFileSize, isDataUrl, nextZoom, pdfSourceKnown, previewable, readPdfSource } from '@klaveriuzent/essential-ui-core/DocumentViewer/viewer.js';
+import type { DocumentKind, PdfSourceResult } from '@klaveriuzent/essential-ui-core/DocumentViewer/viewer.js';
 import {
   DOCUMENT_VIEWER_ACTIONS,
   DOCUMENT_VIEWER_BODY,
@@ -11,6 +11,7 @@ import {
   DOCUMENT_VIEWER_FALLBACK_TEXT,
   DOCUMENT_VIEWER_FRAME,
   DOCUMENT_VIEWER_IMAGE,
+  DOCUMENT_VIEWER_LOADING,
   DOCUMENT_VIEWER_META,
   DOCUMENT_VIEWER_NAME,
   DOCUMENT_VIEWER_SEP,
@@ -31,6 +32,7 @@ import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import Button from '../Button/Button.tsx';
+import Spin from '../Spin/Spin.tsx';
 import Tooltip from '../Tooltip/Tooltip.tsx';
 import type { CSSProperties, HTMLAttributes, KeyboardEvent, ReactNode } from 'react';
 
@@ -52,6 +54,8 @@ export interface DocumentViewerFile {
   type?: DocumentKind | string;
   /** Size in bytes, shown next to the name. */
   size?: number;
+  /** Text read by screen readers for a picture (what it shows). @default the name */
+  alt?: string;
 }
 
 export interface DocumentViewerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'style' | 'onChange'>, PartProps<DocumentViewerPart> {
@@ -78,18 +82,26 @@ export interface DocumentViewerProps extends Omit<HTMLAttributes<HTMLDivElement>
 const DEFAULT_LOCALE = {
   label: 'Document preview',
   files: 'Files',
+  toolbar: 'Document tools',
   previous: 'Previous file',
   next: 'Next file',
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
   fit: 'Fit to view',
+  zoomLabel: (percent: number) => `Zoom ${percent}%, fit to view`,
+  zoomStatus: (percent: number) => `Zoom ${percent}%`,
+  zoomOutLimit: 'Already the smallest size',
+  zoomInLimit: 'Already the largest size',
+  firstFile: 'This is the first file',
+  lastFile: 'This is the last file',
+  loading: 'Loading file…',
   rotate: 'Rotate',
   download: 'Download',
   open: 'Open in new tab',
   fullscreen: 'Full screen',
   exitFullscreen: 'Exit full screen',
   noPreview: 'No preview for this file type. Download it to open it.',
-  loadError: 'The file could not be shown.',
+  loadError: 'The file could not be loaded. It may be damaged or no longer available; try downloading it.',
   blocked: 'This address cannot be shown.',
   empty: 'No file',
   position: (n: number, total: number) => `${n} of ${total}`,
@@ -143,24 +155,43 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
   const src = file && allowed ? String(safeUrl(file.url, 'resource')) : undefined;
   // download / open-in-tab links: not for data: URLs (browsers refuse to navigate to them)
   const linkable = allowed && !isUnsafeUrl(file.url, 'link');
+  // a data: picture / PDF is still downloadable, through a blob made on click
+  const dataDownload = allowed && !linkable && isDataUrl(file.url);
+  const saveData = () => {
+    if (!src || typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return;
+    void fetch(src)
+      .then((r) => r.blob())
+      .then((blob) => {
+        const href = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 1000);
+      })
+      .catch(() => {});
+  };
 
   // a blob: "PDF" may really be a page (a file named .pdf): read it first, and show it unsandboxed only when
   // it is a PDF. http(s) files cannot be read from another site; their server's Content-Type decides.
   const pdfSrc = kind === 'pdf' ? src : undefined;
   const pdfKnown = pdfSrc ? pdfSourceKnown(pdfSrc) : true;
-  const [pdfChecked, setPdfChecked] = useState<{ src: string; ok: boolean } | null>(null);
+  const [pdfChecked, setPdfChecked] = useState<{ src: string; result: PdfSourceResult } | null>(null);
   useEffect(() => {
     if (!pdfSrc || pdfKnown !== null) return;
     let live = true;
-    void checkPdfSource(pdfSrc).then((ok) => {
-      if (live) setPdfChecked({ src: pdfSrc, ok });
+    void readPdfSource(pdfSrc).then((result) => {
+      if (live) setPdfChecked({ src: pdfSrc, result });
     });
     return () => {
       live = false;
     };
   }, [pdfSrc, pdfKnown]);
-  // true: a PDF; false: not one; undefined: still being read
-  const pdfOk = pdfKnown ?? (pdfChecked && pdfChecked.src === pdfSrc ? pdfChecked.ok : undefined);
+  // 'pdf', 'other' (not one), 'failed' (could not be read), undefined: still being read
+  const pdfRead: PdfSourceResult | undefined = pdfKnown !== null ? (pdfKnown ? 'pdf' : 'other') : pdfChecked && pdfChecked.src === pdfSrc ? pdfChecked.result : undefined;
+  const pdfOk = pdfRead === undefined ? undefined : pdfRead === 'pdf';
   const openable = linkable && (kind !== 'pdf' || pdfOk === true);
 
   // picture view: zoom (null = fit), rotation, load error; reset for every file
@@ -168,6 +199,8 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
   const [turn, setTurn] = useState(0);
   const [failed, setFailed] = useState(false);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  // the zoom said to screen readers after a zoom button was used (focus stays on the button)
+  const [zoomSaid, setZoomSaid] = useState('');
   const fileKey = file ? keyOf(file) : '';
   // reset while rendering the new file, not in an effect after it was painted: the new picture must not
   // show one frame with the old file's size, and a cached picture may load (onLoad) before such an
@@ -179,6 +212,7 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
     setTurn(0);
     setFailed(false);
     setNatural(null);
+    setZoomSaid('');
   }
 
   // the size of the view, for "fit"
@@ -217,11 +251,30 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
   const show = toolbar === false ? null : { download: true, open: true, fullscreen: true, zoom: true, rotate: true, ...(toolbar === true ? {} : toolbar) };
   const isImage = kind === 'image' && allowed && !failed;
 
-  const tool = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
+  // at a limit (smallest / largest zoom, first / last file) a button is aria-disabled with the reason, not
+  // disabled: a disabled button drops the keyboard focus to the page
+  const tool = (label: string, icon: ReactNode, onClick: () => void, limit?: string) => (
     <Tooltip title={label}>
-      <Button type="text" size="small" icon={icon} aria-label={label} disabled={disabled} onClick={onClick} />
+      <Button type="text" size="small" icon={icon} aria-label={label} disabled={!!limit} disabledReason={limit} onClick={onClick} />
     </Tooltip>
   );
+  const zoomTo = (next: number | null) => {
+    setZoom(next);
+    setZoomSaid(locale.zoomStatus(Math.round((next ?? Math.max(0.05, fit)) * 100)));
+  };
+
+  // the toolbar: left / right arrows move between its buttons and links
+  const onToolbarKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+    const target = e.target as HTMLElement;
+    if (!target.matches('button, a[href]')) return; // a field in `extra` keeps its own arrow keys
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')).filter((el) => el.tabIndex >= 0);
+    const at = items.indexOf(target);
+    if (at < 0 || !items.length) return;
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (at + (e.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length;
+    e.preventDefault();
+    items[to].focus();
+  };
 
   // the tab strip: arrow keys move between files
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -237,6 +290,12 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
   const kindIcon = (k: DocumentKind, size: number) =>
     k === 'image' ? <icons.Image size={size} aria-hidden="true" /> : k === 'pdf' || k === 'text' ? <icons.FileText size={size} aria-hidden="true" /> : <icons.File size={size} aria-hidden="true" />;
 
+  const loader = (
+    <div className={DOCUMENT_VIEWER_LOADING}>
+      <Spin tip={locale.loading} delay={150} />
+    </div>
+  );
+
   const fallback = (text: string) => (
     <div {...slot('fallback', DOCUMENT_VIEWER_FALLBACK)}>
       <span className={DOCUMENT_VIEWER_FALLBACK_ICON}>{kindIcon(kind, 28)}</span>
@@ -244,6 +303,11 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
       <span className={DOCUMENT_VIEWER_FALLBACK_TEXT}>{text}</span>
       {linkable && (
         <Button size="small" icon={<icons.Download aria-hidden="true" />} href={file?.url} download={name} className="mt-2">
+          {locale.download}
+        </Button>
+      )}
+      {dataDownload && (
+        <Button size="small" icon={<icons.Download aria-hidden="true" />} onClick={saveData} className="mt-2">
           {locale.download}
         </Button>
       )}
@@ -266,16 +330,23 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
           <img
             key={fileKey}
             src={src}
-            alt={name}
+            alt={file.alt ?? name}
             draggable={false}
             onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth || 1, h: e.currentTarget.naturalHeight || 1 })}
             onError={() => setFailed(true)}
             {...slot('image', DOCUMENT_VIEWER_IMAGE, imgStyle)}
           />
         </div>
+        {!natural && loader}
       </div>
     );
-  } else if (kind === 'pdf' && pdfOk === undefined) content = <div className={DOCUMENT_VIEWER_STAGE} aria-busy="true" />;
+  } else if (kind === 'pdf' && pdfRead === undefined)
+    content = (
+      <div className={DOCUMENT_VIEWER_STAGE} aria-busy="true">
+        {loader}
+      </div>
+    );
+  else if (kind === 'pdf' && pdfRead === 'failed') content = fallback(locale.loadError);
   else if (kind === 'pdf' && !pdfOk) content = fallback(locale.noPreview);
   else if (kind === 'pdf' || kind === 'text') {
     // text files get a sandbox: a page served as text/html must not run script as the app.
@@ -295,14 +366,14 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
       {...slot('root', documentViewerRootClass(bordered && !full), { height: full ? '100%' : height })}
     >
       {show && (
-        <div {...slot('toolbar', DOCUMENT_VIEWER_TOOLBAR)}>
+        <div role="toolbar" aria-label={locale.toolbar} onKeyDown={onToolbarKey} {...slot('toolbar', DOCUMENT_VIEWER_TOOLBAR)}>
           {many && (
             <>
-              {tool(locale.previous, <icons.ChevronLeft aria-hidden="true" />, () => choose(index - 1), index === 0)}
+              {tool(locale.previous, <icons.ChevronLeft aria-hidden="true" />, () => choose(index - 1), index === 0 ? locale.firstFile : undefined)}
               <span className={DOCUMENT_VIEWER_META} aria-live="polite">
                 {locale.position(index + 1, files.length)}
               </span>
-              {tool(locale.next, <icons.ChevronRight aria-hidden="true" />, () => choose(index + 1), index === files.length - 1)}
+              {tool(locale.next, <icons.ChevronRight aria-hidden="true" />, () => choose(index + 1), index === files.length - 1 ? locale.lastFile : undefined)}
             </>
           )}
           <div {...slot('title', DOCUMENT_VIEWER_TITLE)}>
@@ -315,12 +386,21 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
           <div {...slot('actions', DOCUMENT_VIEWER_ACTIONS)}>
             {isImage && show.zoom && (
               <>
-                {tool(locale.zoomOut, <icons.ZoomOut aria-hidden="true" />, () => setZoom(nextZoom(scale, -1)), scale <= 0.25 + 1e-6)}
-                <button type="button" className={`${DOCUMENT_VIEWER_ZOOM} cursor-pointer rounded-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:hover:text-ink-dark`} onClick={() => setZoom(null)} aria-label={locale.fit}>
+                {tool(locale.zoomOut, <icons.ZoomOut aria-hidden="true" />, () => zoomTo(nextZoom(scale, -1)), scale <= 0.25 + 1e-6 ? locale.zoomOutLimit : undefined)}
+                <button
+                  type="button"
+                  className={`${DOCUMENT_VIEWER_ZOOM} cursor-pointer rounded-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:hover:text-ink-dark`}
+                  onClick={() => zoomTo(null)}
+                  // the name starts with the percent that is shown, so voice control finds it by what it says
+                  aria-label={natural || zoom !== null ? locale.zoomLabel(Math.round(scale * 100)) : locale.fit}
+                >
                   {/* hidden until the picture has loaded: its fitted size is not known yet */}
                   <span className={natural || zoom !== null ? undefined : 'invisible'}>{Math.round(scale * 100)}%</span>
                 </button>
-                {tool(locale.zoomIn, <icons.ZoomIn aria-hidden="true" />, () => setZoom(nextZoom(scale, 1)), scale >= 4 - 1e-6)}
+                {tool(locale.zoomIn, <icons.ZoomIn aria-hidden="true" />, () => zoomTo(nextZoom(scale, 1)), scale >= 4 - 1e-6 ? locale.zoomInLimit : undefined)}
+                <span className="sr-only" aria-live="polite">
+                  {zoomSaid}
+                </span>
               </>
             )}
             {isImage && show.rotate && tool(locale.rotate, <icons.RotateCw aria-hidden="true" />, () => setTurn((t) => (t + 90) % 360))}
@@ -330,6 +410,7 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
                 <Button type="text" size="small" icon={<icons.Download aria-hidden="true" />} aria-label={locale.download} href={file.url} download={name} />
               </Tooltip>
             )}
+            {file && dataDownload && show.download && tool(locale.download, <icons.Download aria-hidden="true" />, saveData)}
             {file && openable && show.open && (
               <Tooltip title={locale.open}>
                 <Button type="text" size="small" icon={<icons.ExternalLink aria-hidden="true" />} aria-label={locale.open} href={file.url} target="_blank" rel="noopener noreferrer" />

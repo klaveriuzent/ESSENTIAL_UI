@@ -5,5 +5,7 @@ export default {
   copy: 'Copy code',
   copied: 'Copied',
   copyFailed: 'Could not copy',
+  copyFailedHelp: 'Could not copy. Select the code and press Ctrl+C.',
+  region: 'Code',
   tabs: 'Languages',
 } satisfies NonNullable<LocalePack['CodeBlock']>;

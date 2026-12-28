@@ -19,16 +19,39 @@
  * date, so a native post sends name=START&name=END (bind to a string[] / List<string>, or use
  * name="period[]" in PHP); both are empty when there is no range. `required` blocks submitting while
  * empty; `form` and `disabled` pass through.
- * Keys, like React: ArrowDown / Enter open; arrows move the keyboard day; PageUp / PageDown change the
- * month (Shift: the year); Enter picks the day (the first pick moves to the end input); Esc closes and
+ * The fields show the dates in the locale's format (locale.format, e.g. 'DD/MM/YYYY') and read loose
+ * typing (25/12/2026, 25-12-26, 2026-12-25); a typed date that does not exist or may not be picked stays
+ * with a message under the field (part message, aria-invalid). disabledDate (property) blocks days.
+ * The field is a group named by aria-label (else the locale's rangeLabel); each input is named.
+ * Keys, like React: ArrowDown / Enter open; arrows move the keyboard day; Home / End go to the start /
+ * end of the week; PageUp / PageDown change the month (Shift: the year); Enter picks the day (the first pick moves to the end input); Esc closes and
  * undoes the typing; Tab from the end input (or Shift+Tab) keeps valid typed dates and closes.
  * Content: slot="footer" (or renderExtraFooter) adds content under the months; cellRender draws a day.
  * Parts (data-slot="range-picker-<part>"): root, input, separator, suffix, clear, popup, presets,
- * preset, panel, header, body, weekday, cell, extra, footer. popup-class-name / popup-style alias popup.
+ * preset, panel, header, body, weekday, cell, extra, footer, message. popup-class-name / popup-style alias popup.
  * Texts: the RangePicker locale and the `locale` prop. Presets: configure({ components: { 'DatePicker.RangePicker': {...} } }).
  */
 import { RANGE_PICKER_PARTS, pickerNav, pickerRoot, pickerSuffix, popupPlacement, rangeBand, rangeCell, rangePanel, rangePreset } from '@klaveriuzent/essential-ui-core/recipes/date-picker.js';
-import { DEFAULT_PRESETS, addDays, addMonths, isPreset, monthGrid, orderRange, parseISO, presetRange, startOfToday, toISO } from '@klaveriuzent/essential-ui-core/DatePicker/dates.js';
+import {
+  DEFAULT_PRESETS,
+  addDays,
+  addMonths,
+  dateBlocked,
+  dayLabel,
+  formatDate,
+  isPreset,
+  monthGrid,
+  orderRange,
+  parseDate,
+  parseISO,
+  presetRange,
+  readTypedDate,
+  startOfToday,
+  startOfWeek,
+  toISO,
+  weekOrder,
+} from '@klaveriuzent/essential-ui-core/DatePicker/dates.js';
+import type { DateRules } from '@klaveriuzent/essential-ui-core/DatePicker/dates.js';
 import { Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleX } from '@klaveriuzent/essential-ui-core/icons.js';
 import { themeVars } from '@klaveriuzent/essential-ui-core/theme.js';
 import type { Slot } from '@klaveriuzent/essential-ui-core/slots.js';
@@ -52,8 +75,13 @@ const daysBetween = (a: string, b: string): number => Math.round((Number(parseIS
 export type RangePickerLocale = Partial<ComponentTextsMap['RangePicker']>;
 
 export type DaySlot = { out: HTMLElement; day: HTMLElement; band: HTMLElement; btn: HTMLElement; nodes: Node[] };
-/** The elements of one month of the popup. */
-export type MonthBox = { panel: HTMLElement; header: HTMLElement; title: HTMLElement; navs: HTMLElement[]; body: HTMLElement; weekdays: HTMLElement[]; slots: DaySlot[]; days: Date[] };
+/** The elements of one month of the popup; rows: the 6 week rows (role="row") of the grid. */
+export type MonthBox = { panel: HTMLElement; header: HTMLElement; title: HTMLElement; navs: HTMLElement[]; body: HTMLElement; weekdays: HTMLElement[]; rows: HTMLElement[]; slots: DaySlot[]; days: Date[] };
+
+let uid = 0;
+
+/** Whether both months show (the second hides below the sm breakpoint, 640px). */
+const twoMonths = (): boolean => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 640px)').matches : true);
 
 /** The elements of the open popup. */
 type RangePopupParts = { presets: HTMLUListElement; main: HTMLDivElement; months: MonthBox[]; extra: HTMLDivElement; footer: HTMLDivElement };
@@ -79,6 +107,7 @@ export class EuiRangePicker extends EuiElement {
     },
     min: { type: 'string' },
     max: { type: 'string' },
+    disabledDate: { type: 'json', attribute: false, tsType: '(date: string) => boolean | string | null | undefined' },
     allowClear: { type: 'boolean', attribute: 'allow-clear', default: true },
     placeholder: { type: 'json', tsType: '[string, string]' },
     size: { type: 'string', tsType: "'large' | 'middle' | 'small'" },
@@ -107,6 +136,7 @@ export class EuiRangePicker extends EuiElement {
   declare presets: boolean | (string | { label: string; value: [string, string] | ((today: Date) => [string | Date, string | Date]) })[] | undefined;
   declare min: string | undefined;
   declare max: string | undefined;
+  declare disabledDate: ((date: string) => boolean | string | null | undefined) | undefined;
   declare allowClear: boolean;
   declare placeholder: [string, string] | undefined;
   declare size: 'large' | 'middle' | 'small' | undefined;
@@ -145,6 +175,15 @@ export class EuiRangePicker extends EuiElement {
   /** the value the texts were last taken from */
   declare _seen: string | undefined;
   declare _pos: { top: number; left: number } | null;
+  /** a typed date that cannot be used: shown under the field */
+  declare _error: string | null;
+  /** why a chosen day cannot be picked: read out in the footer */
+  declare _notice: string;
+  /** base of the element ids */
+  declare _uid: string;
+  /** the format hint (screen readers) and the error message */
+  declare _hint: HTMLSpanElement;
+  declare _msg: HTMLSpanElement;
   declare _extraNodes: Node[];
   declare _presetButtons: HTMLButtonElement[];
   declare _presetList: RangePresetItem[];
@@ -178,6 +217,9 @@ export class EuiRangePicker extends EuiElement {
     this._view = firstOfMonth(this._cursor);
     this._seen = undefined;
     this._pos = null;
+    this._error = null;
+    this._notice = '';
+    this._uid = `eui-range-picker-${++uid}`;
     this._extraNodes = [];
     this._presetButtons = [];
     this._presetList = [];
@@ -215,9 +257,36 @@ export class EuiRangePicker extends EuiElement {
     return Array.isArray(v) && v[0] && v[1] ? [String(v[0]), String(v[1])] : null;
   }
 
+  _localeTexts(): RangePickerTexts {
+    return this.texts('RangePicker', (this.props as RangePickerProps).locale) as RangePickerTexts;
+  }
+
+  /** The display format of the fields (values stay 'YYYY-MM-DD'). */
+  _format(): string {
+    return this._localeTexts().format || 'YYYY-MM-DD';
+  }
+
+  _show(v: string | null | undefined): string {
+    return formatDate(v, this._format());
+  }
+
+  /** The value as the two fields show it. */
+  _shown(value: [string, string] | null): [string, string] {
+    return [this._show(value?.[0]), this._show(value?.[1])];
+  }
+
+  _rules(): DateRules {
+    const { min, max, disabledDate } = this.props as RangePickerProps;
+    return { min, max, disabledDate };
+  }
+
+  /** Why a day cannot be picked, or null. */
+  _blocked(iso: string): string | null {
+    return dateBlocked(iso, this._rules(), this._localeTexts(), this._format());
+  }
+
   _allowed(iso: string): boolean {
-    const { min, max } = this.props as RangePickerProps;
-    return (!min || iso >= min) && (!max || iso <= max);
+    return !this._blocked(iso);
   }
 
   _change(range: [string, string] | null): void {
@@ -243,6 +312,7 @@ export class EuiRangePicker extends EuiElement {
     this._view = firstOfMonth(which === 1 && value ? addMonths(start, -1) : start);
     this._draft = null;
     this._hover = null;
+    this._notice = '';
     this._pos = null;
     this._open = true;
     this._off = popupListeners({
@@ -270,17 +340,27 @@ export class EuiRangePicker extends EuiElement {
     if (notify) this.emit('open-change', { open: false } satisfies OpenChangeDetail);
   }
 
-  /** Keep typed dates when both are valid and allowed; otherwise go back to the value. */
+  /**
+   * Keep typed dates when both are valid and allowed; a date that is wrong stays with a message.
+   * Only one filled (a pick left halfway) goes back to the value.
+   */
   _applyTexts(): void {
     const [a, b] = this._texts;
     const value = this._current();
-    if (a === '' && b === '') {
+    this._error = null;
+    if (a.trim() === '' && b.trim() === '') {
       if (value) this._change(null);
-    } else if (parseISO(a) && parseISO(b) && this._allowed(a) && this._allowed(b)) {
-      const next = orderRange(a, b);
-      if (next[0] !== value?.[0] || next[1] !== value?.[1]) this._change(next);
-      else this._texts = next;
-    } else this._texts = [value?.[0] ?? '', value?.[1] ?? ''];
+      this._texts = ['', ''];
+    } else if (a.trim() === '' || b.trim() === '') this._texts = this._shown(value);
+    else {
+      const texts = this._localeTexts();
+      const [ra, rb] = [readTypedDate(a, this._format(), this._rules(), texts), readTypedDate(b, this._format(), this._rules(), texts)];
+      if (ra.iso && rb.iso) {
+        const next = orderRange(ra.iso, rb.iso);
+        if (next[0] !== value?.[0] || next[1] !== value?.[1]) this._change(next);
+        this._texts = this._shown(next);
+      } else this._error = ra.error ?? rb.error;
+    }
     this.requestUpdate();
   }
 
@@ -291,20 +371,27 @@ export class EuiRangePicker extends EuiElement {
 
   _commit(range: [string, string]): void {
     this._change(range);
-    this._texts = [range[0], range[1]];
+    this._texts = this._shown(range);
+    this._error = null;
     this._close();
   }
 
   _pick(d: Date): void {
     const iso = toISO(d);
-    if (!this._allowed(iso)) return;
+    const why = this._blocked(iso);
+    if (why) {
+      this._notice = why;
+      this.requestUpdate();
+      return;
+    }
+    this._notice = '';
     this._cursor = d;
     const value = this._current();
     if (this._draft) this._commit(orderRange(this._draft, iso));
     else if (this._active === 1 && value) this._commit(orderRange(value[0], iso)); // changing only the end
     else {
       this._draft = iso;
-      this._texts = [iso, ''];
+      this._texts = [this._show(iso), ''];
       this._active = 1;
       this.requestUpdate();
     }
@@ -313,7 +400,8 @@ export class EuiRangePicker extends EuiElement {
   _onText(which: number): void {
     const t = this._inputs?.[which].value ?? '';
     this._texts = which === 0 ? [t, this._texts[1]] : [this._texts[0], t];
-    const d = parseISO(t);
+    this._error = null;
+    const d = parseISO(parseDate(t, this._format()).iso);
     if (d) {
       this._cursor = d;
       this._showMonthOf(d);
@@ -331,9 +419,14 @@ export class EuiRangePicker extends EuiElement {
       return;
     }
     const moves: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-    if (moves[e.key]) {
+    const weekStart = Number(this._localeTexts().weekStart) || 0;
+    const target = (c: Date): Date | null =>
+      moves[e.key] ? addDays(c, moves[e.key]) : e.key === 'Home' ? startOfWeek(c, weekStart) : e.key === 'End' ? addDays(startOfWeek(c, weekStart), 6) : null;
+    const next = target(this._cursor);
+    if (next) {
       e.preventDefault();
-      const d = addDays(this._cursor, moves[e.key]);
+      const d = next;
+      this._notice = '';
       this._cursor = d;
       this._hover = toISO(d);
       this._showMonthOf(d);
@@ -347,17 +440,24 @@ export class EuiRangePicker extends EuiElement {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const [a, b] = this._texts;
-      const value = this._current();
-      if (parseISO(a) && parseISO(b) && (a !== value?.[0] || b !== value?.[1])) this._finish();
-      else {
-        const toEnd = !this._draft && !(this._active === 1 && value);
+      const shown = this._shown(this._current());
+      const format = this._format();
+      const changed = a !== shown[0] || b !== shown[1];
+      if (changed && parseDate(a, format).iso && parseDate(b, format).iso) this._finish();
+      else if (changed && !this._draft && a.trim() && b.trim()) {
+        // a typed date that is not a date: say so, keep the text
+        const texts = this._localeTexts();
+        this._error = readTypedDate(a, format, this._rules(), texts).error ?? readTypedDate(b, format, this._rules(), texts).error;
+        this.requestUpdate();
+      } else {
+        const toEnd = !this._draft && !(this._active === 1 && this._current());
         this._pick(this._cursor);
         if (toEnd) this._inputs?.[1].focus();
       }
     } else if (e.key === 'Escape') {
       this._close();
-      const value = this._current();
-      this._texts = [value?.[0] ?? '', value?.[1] ?? ''];
+      this._texts = this._shown(this._current());
+      this._error = null;
       this.requestUpdate();
     } else if (e.key === 'Tab' && (which === 1 || e.shiftKey)) {
       this._finish();
@@ -414,6 +514,7 @@ export class EuiRangePicker extends EuiElement {
             e.stopPropagation();
             this._change(null);
             this._texts = ['', ''];
+            this._error = null;
             this._close();
           },
         },
@@ -421,19 +522,23 @@ export class EuiRangePicker extends EuiElement {
       [svgIcon(CircleX)]
     );
     this._proxies = [formProxy(() => this._inputs?.[0]), formProxy(() => this._inputs?.[1])];
-    root.append(this._boxes[0], this._separator, this._boxes[1], this._suffix, this._proxies[0], this._proxies[1]);
+    this._hint = h('span', { className: RANGE_PICKER_PARTS.hint, attrs: { id: `${this._uid}-hint` } });
+    this._msg = h('span', { attrs: { id: `${this._uid}-error`, role: 'alert' } });
+    root.append(this._boxes[0], this._separator, this._boxes[1], this._hint, this._suffix, this._proxies[0], this._proxies[1]);
     this.own(root);
   }
 
   override render(p: RangePickerProps): void {
     if (!this._root) this._build();
     const value = this._current();
-    const key = value ? value.join('|') : '';
+    const texts = this.texts('RangePicker', p.locale) as RangePickerTexts;
+    const format = texts.format || 'YYYY-MM-DD';
+    const key = `${value ? value.join('|') : ''}|${format}`;
     if (key !== this._seen) {
       this._seen = key;
-      this._texts = [value?.[0] ?? '', value?.[1] ?? ''];
+      this._texts = [formatDate(value?.[0], format), formatDate(value?.[1], format)];
+      this._error = null;
     }
-    const texts = this.texts('RangePicker', p.locale);
     const part = this.parts(withPopupAlias(p));
     const size = p.size ?? this.config.componentSize ?? 'middle';
     const disabled = !!p.disabled;
@@ -441,15 +546,28 @@ export class EuiRangePicker extends EuiElement {
     const inputs = this._inputs as HTMLInputElement[];
     const clearable = !!(p.allowClear && (value || this._texts[0] || this._texts[1]) && !disabled);
 
-    this.applyPart(root, part('root', pickerRoot({ size, status: p.status, disabled, variant: p.variant, active: this._open })));
+    const error = this._error;
+    const invalid = p.status === 'error' || !!error;
+    // the keyboard day has a cell only while its month shows (one month on a narrow screen)
+    const cursor = this._cursor;
+    const cursorShown = cursor >= this._view && cursor < addMonths(this._view, this._open && twoMonths() ? 2 : 1);
+    this.applyPart(root, part('root', pickerRoot({ size, status: invalid ? 'error' : p.status, disabled, variant: p.variant, active: this._open })));
+    setAttrs(root, { role: 'group', 'aria-label': p.label ?? texts.rangeLabel });
+    const hintText = texts.formatHint(format);
+    if (this._hint.textContent !== hintText) this._hint.textContent = hintText;
     inputs.forEach((input, which) => {
       const placeholder = Array.isArray(p.placeholder) ? p.placeholder[which] : undefined;
+      const name = which === 0 ? texts.startPlaceholder : texts.endPlaceholder;
       setAttrs(input, {
-        placeholder: placeholder ?? (which === 0 ? texts.startPlaceholder : texts.endPlaceholder),
+        placeholder: placeholder ?? name,
         disabled,
         'aria-expanded': this._open ? 'true' : 'false',
-        'aria-invalid': p.status === 'error' ? 'true' : null,
-        'aria-label': which === 0 ? (p.label ?? null) : null,
+        'aria-invalid': invalid ? 'true' : null,
+        'aria-label': placeholder ?? name,
+        'aria-controls': this._open ? `${this._uid}-panel` : null,
+        // focus stays in the input: name the day the arrow keys moved to
+        'aria-activedescendant': this._open && this._active === which && cursorShown ? `${this._uid}-${toISO(cursor)}` : null,
+        'aria-describedby': error ? `${this._uid}-hint ${this._uid}-error` : `${this._uid}-hint`,
       });
       if (input.value !== this._texts[which]) input.value = this._texts[which];
       this.applyPart(input, part('input', RANGE_PICKER_PARTS.input));
@@ -469,6 +587,14 @@ export class EuiRangePicker extends EuiElement {
     } else clear.remove();
     this._proxies.forEach((proxy, i) => syncProxy(proxy, { name: p.name, value: value?.[i] ?? '', required: p.required, disabled, form: p.form }));
 
+    // the message under the field
+    const msg = this._msg;
+    if (error) {
+      if (msg.textContent !== error) msg.textContent = error;
+      this.applyPart(msg, part('message', RANGE_PICKER_PARTS.message));
+      if (msg.parentNode !== this || msg.previousSibling !== root) this.own(msg, root.nextSibling);
+    } else this.drop(msg);
+
     if (this._open) this._renderPopup(p, part, texts, value);
   }
 
@@ -484,7 +610,9 @@ export class EuiRangePicker extends EuiElement {
     const header = h('div', {}, second ? [title, ...navs] : [navs[0], navs[1], title, navs[2], navs[3]]);
     const body = h('div', { attrs: { role: 'grid' } });
     const weekdays = Array.from({ length: 7 }, () => h('span', { attrs: { role: 'columnheader' } }));
-    const box: MonthBox = { panel: h('div', {}, [header, body]), header, title, navs, body, weekdays, slots: [], days: [] };
+    const row = () => h('div', { className: RANGE_PICKER_PARTS.row, attrs: { role: 'row' } });
+    const rows = Array.from({ length: 6 }, row);
+    const box: MonthBox = { panel: h('div', {}, [header, body]), header, title, navs, body, weekdays, rows, slots: [], days: [] };
     box.slots = Array.from({ length: 42 }, (_, i) => {
       const band = h('span', { attrs: { 'aria-hidden': 'true' } });
       const btn = h('button', {
@@ -502,12 +630,14 @@ export class EuiRangePicker extends EuiElement {
       });
       return { out: h('span', { attrs: { 'aria-hidden': 'true' } }), day: h('div', { className: RANGE_PICKER_PARTS.day }, [btn]), band, btn, nodes: [] };
     });
-    body.append(...weekdays);
+    const head = row();
+    head.append(...weekdays);
+    body.append(head, ...rows);
     return box;
   }
 
   _makePopup(): void {
-    const pop = h('div', { attrs: { 'data-popup': '', role: 'dialog' }, on: { mousedown: (e) => e.preventDefault() } });
+    const pop = h('div', { attrs: { 'data-popup': '', role: 'dialog', id: `${this._uid}-panel` }, on: { mousedown: (e) => e.preventDefault() } });
     const presets = h('ul');
     const months = [this._makeMonth(false), this._makeMonth(true)];
     const monthRow = h('div', {
@@ -535,6 +665,9 @@ export class EuiRangePicker extends EuiElement {
     if (!this._popup) this._makePopup();
     const pop = this._popup as HTMLDivElement;
     const x = this._pp as RangePopupParts;
+    const format = texts.format || 'YYYY-MM-DD';
+    const weekStart = Number(texts.weekStart) || 0;
+    setAttrs(pop, { 'aria-label': p.label ?? texts.rangeLabel });
 
     // quick ranges
     const presets = p.presets === undefined && this.getAttribute('presets') === '' ? true : p.presets;
@@ -551,7 +684,7 @@ export class EuiRangePicker extends EuiElement {
             attrs: { type: 'button' },
             on: {
               mouseenter: () => {
-                const range = presetRange(this._presetList[i]);
+                const range = presetRange(this._presetList[i], undefined, Number(this._localeTexts().weekStart) || 0);
                 if (!this._draft && range) {
                   this._hover = range;
                   this.requestUpdate();
@@ -564,7 +697,7 @@ export class EuiRangePicker extends EuiElement {
                 }
               },
               click: () => {
-                const range = presetRange(this._presetList[i]);
+                const range = presetRange(this._presetList[i], undefined, Number(this._localeTexts().weekStart) || 0);
                 if (range) this._commit(range);
               },
             },
@@ -574,10 +707,10 @@ export class EuiRangePicker extends EuiElement {
       }
       list.forEach((item, i) => {
         const btn = this._presetButtons[i];
-        const range = presetRange(item);
+        const range = presetRange(item, undefined, weekStart);
         btn.textContent = label(item) ?? '';
         btn.disabled = !range || !this._allowed(range[0]) || !this._allowed(range[1]);
-        this.applyPart(btn, part('preset', rangePreset(isPreset(value, item))));
+        this.applyPart(btn, part('preset', rangePreset(isPreset(value, item, undefined, weekStart))));
       });
     } else x.presets.remove();
 
@@ -601,24 +734,29 @@ export class EuiRangePicker extends EuiElement {
       });
       setAttrs(m.body, { 'aria-label': title });
       this.applyPart(m.body, part('body', RANGE_PICKER_PARTS.body));
+      const short = weekOrder(texts.weekdays, weekStart);
+      const long = weekOrder(texts.weekdaysLong, weekStart);
       m.weekdays.forEach((w, i) => {
-        w.textContent = texts.weekdays[i] ?? '';
+        w.textContent = short[i] ?? '';
+        setAttrs(w, { 'aria-label': long[i] ?? null });
         this.applyPart(w, part('weekday', RANGE_PICKER_PARTS.weekday));
       });
-      m.days = monthGrid(first);
+      m.days = monthGrid(first, weekStart);
       const [a, b] = preview ?? [];
       m.days.forEach((d, i) => {
         const s = m.slots[i];
         const iso = toISO(d);
-        const at = m.body.childNodes[7 + i] ?? null;
+        const row = m.rows[Math.floor(i / 7)];
+        const at = row.childNodes[i % 7] ?? null;
         if (d.getMonth() !== first.getMonth()) {
-          if (at !== s.out) m.body.insertBefore(s.out, at);
+          if (at !== s.out) row.insertBefore(s.out, at);
           s.day.remove();
           return;
         }
-        if (at !== s.day) m.body.insertBefore(s.day, at);
+        if (at !== s.day) row.insertBefore(s.day, at);
         s.out.remove();
-        const ok = this._allowed(iso);
+        const why = this._blocked(iso);
+        const ok = !why;
         const isStart = iso === a;
         const isEnd = iso === b;
         const within = !!(a && b && iso > a && iso < b);
@@ -626,7 +764,13 @@ export class EuiRangePicker extends EuiElement {
           s.band.className = rangeBand(isStart, isEnd);
           if (s.band.parentNode !== s.day) s.day.insertBefore(s.band, s.btn);
         } else s.band.remove();
-        setAttrs(s.btn, { 'aria-selected': isStart || isEnd || within ? 'true' : null, 'aria-disabled': ok ? null : 'true', 'aria-current': iso === todayISO ? 'date' : null });
+        setAttrs(s.btn, {
+          id: `${this._uid}-${iso}`,
+          'aria-label': dayLabel(d, texts, { today: iso === todayISO, selected: isStart || isEnd, note: why }),
+          'aria-selected': isStart || isEnd || within ? 'true' : null,
+          'aria-disabled': ok ? null : 'true',
+          'aria-current': iso === todayISO ? 'date' : null,
+        });
         this.applyPart(s.btn, part('cell', rangeCell({ allowed: ok, end: isStart || isEnd, today: iso === todayISO, cursor: iso === cursorISO })));
         if (p.cellRender) {
           if (!s.nodes.length) s.btn.textContent = '';
@@ -637,8 +781,6 @@ export class EuiRangePicker extends EuiElement {
           if (s.btn.textContent !== text || s.btn.childNodes.length !== 1) s.btn.textContent = text;
         }
       });
-      // drop what is left over from the previous month
-      while (m.body.childNodes.length > 49) m.body.lastChild?.remove();
     });
 
     // extra: slot="footer" content and / or renderExtraFooter()
@@ -649,10 +791,11 @@ export class EuiRangePicker extends EuiElement {
     } else x.extra.remove();
 
     this.applyPart(x.footer, part('footer', RANGE_PICKER_PARTS.footer));
-    if (this._draft) x.footer.replaceChildren(h('span', { text: texts.pickEnd }));
+    if (this._notice) x.footer.replaceChildren(h('span', { text: this._notice }));
+    else if (this._draft) x.footer.replaceChildren(h('span', { text: texts.pickEnd }));
     else if (preview) {
       x.footer.replaceChildren(
-        h('span', { className: RANGE_PICKER_PARTS.footerRange, text: `${preview[0]} → ${preview[1]}` }),
+        h('span', { className: RANGE_PICKER_PARTS.footerRange, text: `${formatDate(preview[0], format)} → ${formatDate(preview[1], format)}` }),
         h('span', { className: RANGE_PICKER_PARTS.footerDays, text: texts.days(daysBetween(preview[0], preview[1])) })
       );
     } else x.footer.replaceChildren(h('span', { text: ' ' }));

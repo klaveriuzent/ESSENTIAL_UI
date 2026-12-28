@@ -19,6 +19,10 @@ export const PAGINATION_PARTS = {
   jumpIcon: 'hidden size-4 text-primary dark:text-primary-light group-hover/jump:block group-focus-visible/jump:block',
   /** the chevron in prev / next */
   arrow: 'size-4',
+  /** "Page 4 of 20" for screen readers, read out when the page changes (the minimal variant shows it) */
+  live: 'sr-only',
+  /** the message under a page field when the typed page is out of range */
+  jumpError: 'text-xs text-danger dark:text-danger-light',
 };
 
 /** variant="minimal": outlined Previous / Next buttons with a label next to the arrow */
@@ -45,7 +49,8 @@ export function paginationLook({ size = 'default', variant = 'outlined', simple 
   prev: string;
   next: string;
 } {
-  const box = size === 'small' ? 'h-6 min-w-6 text-sm' : 'h-8 min-w-8 text-sm';
+  // 44px buttons on touch screens (coarse pointer), whatever the size
+  const box = cx(size === 'small' ? 'h-6 min-w-6 text-sm' : 'h-8 min-w-8 text-sm', 'pointer-coarse:h-11 pointer-coarse:min-w-11');
   const pills = variant === 'pills';
   const minimal = variant === 'minimal' && !simple;
   const buttonBase = cx(

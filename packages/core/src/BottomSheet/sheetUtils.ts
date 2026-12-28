@@ -57,3 +57,12 @@ export function stepSnap(index: number, dir: number, count: number, { dismissibl
   if (next < 0) return dismissible ? -1 : 0;
   return next;
 }
+
+/**
+ * Space an on-screen keyboard covers at the bottom of the window (px), from the window height and the
+ * visual viewport. A pinch zoom (scale above 1) also shrinks the visual viewport, so it counts as no keyboard.
+ */
+export function keyboardInset(windowHeight: number, viewportHeight: number, offsetTop = 0, scale = 1): number {
+  if (!(windowHeight > 0) || !(viewportHeight > 0) || scale > 1.01) return 0;
+  return Math.max(0, Math.round(windowHeight - viewportHeight - Math.max(0, offsetTop)));
+}

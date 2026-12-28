@@ -16,4 +16,8 @@ export default {
   // accessible names of the <nav> and of the simple form's page field
   ariaLabel: 'Pagination',
   pageLabel: 'Page',
+  // showTotal={true}: the item count, "1–10 of 230"
+  totalText: (from: number, to: number, total: number) => `${from}–${to} of ${total}`,
+  // under a page field when the typed page does not exist
+  jumpInvalid: (count: number) => `Pages 1–${count} only`,
 } satisfies NonNullable<LocalePack['Pagination']>;

@@ -7,4 +7,9 @@ export default {
   copyFailed: 'Could not copy',
   expand: 'more',
   collapse: 'less',
+  deleted: 'deleted:',
+  marked: 'highlighted:',
+  successLabel: 'Success:',
+  warningLabel: 'Warning:',
+  dangerLabel: 'Important:',
 } satisfies NonNullable<LocalePack['Typography']>;

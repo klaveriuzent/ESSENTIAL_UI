@@ -85,3 +85,26 @@ export function searchPaths<O extends CascaderOption>(
   }
   return out;
 }
+
+/** A stable key for a value path, e.g. to tell which lazily loaded option a load belongs to. */
+export const pathKey = (values: readonly unknown[] = []): string => JSON.stringify(values ?? []);
+
+/** True when two value paths hold the same values in the same order. */
+export const samePath = (a: readonly unknown[] = [], b: readonly unknown[] = []): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/**
+ * Type-ahead: index of the next enabled option whose label starts with `query` (ignoring case), searching after
+ * `from` and wrapping around. A one-letter query skips the current row so pressing the same letter cycles. -1: none.
+ */
+export function findByPrefix<O extends CascaderOption>(list: readonly O[] = [], query: string, from = -1): number {
+  const q = String(query ?? '').toLowerCase();
+  const n = list.length;
+  if (!q || !n) return -1;
+  const start = q.length === 1 ? from + 1 : Math.max(0, from);
+  for (let k = 0; k < n; k++) {
+    const i = (((start + k) % n) + n) % n;
+    const o = list[i];
+    if (!o.disabled && textOf(o.label ?? o.value).toLowerCase().startsWith(q)) return i;
+  }
+  return -1;
+}

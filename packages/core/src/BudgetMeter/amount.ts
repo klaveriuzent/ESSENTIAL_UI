@@ -35,12 +35,15 @@ export function formatAmount(
   }
 }
 
-/** Percentage text, e.g. 0.4567 -> "45.7%" (one decimal below 10%, none above).
+/** Percentage text, e.g. 0.4567 -> "46%" (one decimal below 10%, none above). Between 99% and 100% it keeps
+ * one decimal, rounded down, so an amount short of the whole never reads "100%" (0.996 -> "99.6%").
  */
 export function formatPercent(ratio: number, numberLocale?: string): string {
   if (!Number.isFinite(ratio)) return '';
-  const pct = ratio * 100;
-  const digits = Math.abs(pct) < 10 && pct !== 0 ? 1 : 0;
+  let pct = ratio * 100;
+  const nearFull = pct >= 99 && pct < 100;
+  if (nearFull) pct = Math.floor(pct * 10) / 10;
+  const digits = nearFull || (Math.abs(pct) < 10 && pct !== 0) ? 1 : 0;
   try {
     return `${new Intl.NumberFormat(numberLocale, { maximumFractionDigits: digits }).format(pct)}%`;
   } catch {

@@ -5,7 +5,7 @@ import type { HTMLAttributes, ReactNode, RefObject } from 'react';
 
 /** Text style of a Watermark. */
 export interface WatermarkFont {
-  /** Text color. @default faint black, or faint white in dark mode */
+  /** Text color; keep it faint (alpha about 0.1 or less) so the content under it stays readable. @default faint black, or faint white in dark mode */
   color?: string;
   /** Font size (px). @default 16 */
   fontSize?: number;
@@ -23,6 +23,8 @@ export type WatermarkPart = 'root' | 'layer';
 export interface WatermarkProps extends Omit<HTMLAttributes<HTMLDivElement>, 'content' | 'className' | 'style' | 'children'>, PartProps<WatermarkPart> {
   /** Mark text; an array gives one line per item */
   content?: string | string[];
+  /** What the mark means, read once by screen readers before the content; '' reads nothing. @default the content text */
+  label?: string;
   /** Image URL instead of text (transparent PNG / SVG) */
   image?: string;
   /** Width of one mark (px). @default the text size; image 120 */
@@ -139,9 +141,12 @@ function drawTile({ lines, img, width, height, rotate, gap, font, color, family 
 /**
  * Repeats a faint, tilted text or image over its children, e.g. "RAHASIA" or the viewer's name and
  * the date over a document, so screenshots can be traced back. The layer ignores the mouse, and
- * comes back when someone deletes or hides it with the browser's developer tools.
+ * comes back when someone deletes or hides it with the browser's developer tools. It is a light
+ * deterrent, not protection: keep secret data on the server. Screen readers hear the meaning once
+ * (`label`, by default the content text), and the marks are printed too.
  *
  * @param {string|string[]} content   text; an array gives one line per item
+ * @param {string} label              read by screen readers before the content (default: the content text; '' for none)
  * @param {string} image              image URL instead of text (use a transparent PNG / SVG)
  * @param {number} width / height     size of one mark in px (default: the text size, or 120 x 64 for an image)
  * @param {number} rotate             degrees (default -22)
@@ -158,6 +163,7 @@ export default function Watermark(props: WatermarkProps) {
   const {
   children,
   content,
+  label,
   image,
   width,
   height,
@@ -181,7 +187,9 @@ export default function Watermark(props: WatermarkProps) {
   const [ox, oy] = offset;
 
   const lines = content == null ? [] : (Array.isArray(content) ? content : [content]).map(String);
-  const color = font.color ?? (dark ? 'rgba(255, 255, 255, 0.13)' : 'rgba(0, 0, 0, 0.11)');
+  // faint enough that dim text under the marks keeps its contrast
+  const color = font.color ?? (dark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)');
+  const srText = label ?? lines.join(', ');
   const key = JSON.stringify([lines, !!img, image, width, height, rotate, gap, font, color]);
 
   useEffect(() => {
@@ -212,6 +220,7 @@ export default function Watermark(props: WatermarkProps) {
 
   return (
     <div {...rest} ref={boxRef} {...slot('root', 'relative')}>
+      {srText && <span className="sr-only">{srText}</span>}
       {children}
       {tile && (
         <div
@@ -223,6 +232,9 @@ export default function Watermark(props: WatermarkProps) {
             backgroundRepeat: 'repeat',
             backgroundSize: `${tile.w}px ${tile.h}px`,
             backgroundPosition: `${ox}px ${oy}px`,
+            // browsers drop background images when printing unless told otherwise
+            printColorAdjust: 'exact',
+            WebkitPrintColorAdjust: 'exact',
           })}
         />
       )}

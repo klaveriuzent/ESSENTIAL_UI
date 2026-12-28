@@ -45,45 +45,60 @@ export const FIELD_SIZES: Record<FieldSize, FieldSizeClasses> = {
  */
 export function fieldBox({ status, disabled, active = false, rounded = 'rounded-md', variant = 'outlined' }: FieldBoxOptions): string {
   const ring = (c: string) => `focus-within:ring-2 ${c}`;
+  // Lines and focus marks are at least 3:1 against the surface (WCAG 1.4.11): fields use the darker
+  // line-field token, warning lines use amber-700 in light mode (the warning yellow is about 1.6:1 on
+  // white). With a status the focus still changes the look: the status line gets twice as thick.
   if (variant === 'underlined') {
-    // one bottom line that changes color; no box, no ring
+    // one bottom line that changes color; no box, no ring. Focus doubles the line (an inset shadow, so
+    // the height stays the same).
     return cx(
-      'rounded-none border border-transparent bg-transparent text-ink transition-[color,border-color] dark:text-ink-dark',
+      'rounded-none border border-transparent bg-transparent text-ink transition-[color,border-color,box-shadow] dark:text-ink-dark',
       disabled
         ? 'cursor-not-allowed border-b-line opacity-60 dark:border-b-line-dark'
         : status === 'error'
-          ? 'border-b-danger'
+          ? 'border-b-danger focus-within:shadow-[inset_0_-1px_0_0_var(--color-danger)]'
           : status === 'warning'
-            ? 'border-b-warning'
+            ? 'border-b-amber-700 focus-within:shadow-[inset_0_-1px_0_0_var(--color-amber-700)] dark:border-b-warning dark:focus-within:shadow-[inset_0_-1px_0_0_var(--color-warning)]'
             : active
-              ? 'border-b-primary'
-              : 'border-b-line hover:border-b-primary focus-within:border-b-primary dark:border-b-line-dark'
+              ? 'border-b-primary shadow-[inset_0_-1px_0_0_var(--color-primary)]'
+              : 'border-b-line-field hover:border-b-primary focus-within:border-b-primary focus-within:shadow-[inset_0_-1px_0_0_var(--color-primary)] dark:border-b-line-field-dark'
     );
   }
   if (variant === 'borderless') {
+    // no line at rest; focus (and an open popup) shows a solid ring, a status shows its colored border
     return cx(
-      'border border-transparent bg-transparent text-ink dark:text-ink-dark',
+      'border border-transparent bg-transparent text-ink transition-[color,border-color,box-shadow] dark:text-ink-dark',
       rounded,
-      disabled && 'cursor-not-allowed opacity-60',
-      status === 'error' && 'text-danger',
-      status === 'warning' && 'text-amber-700 dark:text-warning'
+      disabled
+        ? 'cursor-not-allowed opacity-60'
+        : status === 'error'
+          ? 'border-danger text-danger focus-within:ring-1 focus-within:ring-danger'
+          : status === 'warning'
+            ? 'border-amber-700 text-amber-700 focus-within:ring-1 focus-within:ring-amber-700 dark:border-warning dark:text-warning dark:focus-within:ring-warning'
+            : active
+              ? 'ring-2 ring-primary dark:ring-primary-light'
+              : 'focus-within:ring-2 focus-within:ring-primary dark:focus-within:ring-primary-light'
     );
   }
   if (variant === 'filled') {
-    // grey until focused / opened, then a normal white field with the primary ring
+    // grey with a bottom line until focused / opened, then a normal white field with the primary ring
     return cx(
       'border text-ink transition-[color,border-color,box-shadow,background-color] dark:text-ink-dark',
       rounded,
       disabled
         ? 'cursor-not-allowed border-transparent bg-black/[0.04] opacity-60 dark:bg-white/[0.06]'
         : status === 'error'
-          ? cx('border-transparent bg-danger/10 focus-within:border-danger focus-within:bg-surface dark:focus-within:bg-surface-dark', ring('focus-within:ring-danger/20'))
+          ? 'border-transparent border-b-danger bg-danger/10 focus-within:border-danger focus-within:bg-surface focus-within:ring-1 focus-within:ring-danger dark:focus-within:bg-surface-dark'
           : status === 'warning'
-            ? cx('border-transparent bg-warning/15 focus-within:border-warning focus-within:bg-surface dark:focus-within:bg-surface-dark', ring('focus-within:ring-warning/30'))
+            ? cx(
+                'border-transparent border-b-amber-700 bg-warning/15 focus-within:border-amber-700 focus-within:bg-surface focus-within:ring-1 focus-within:ring-amber-700',
+                'dark:border-b-warning dark:focus-within:border-warning dark:focus-within:bg-surface-dark dark:focus-within:ring-warning'
+              )
             : active
               ? 'border-primary bg-surface ring-2 ring-primary/20 dark:bg-surface-dark'
               : cx(
-                  'border-transparent bg-black/[0.04] hover:bg-black/[0.07] focus-within:border-primary focus-within:bg-surface dark:bg-white/[0.06] dark:hover:bg-white/10 dark:focus-within:bg-surface-dark',
+                  'border-transparent border-b-line-field bg-black/[0.04] hover:bg-black/[0.07] focus-within:border-primary focus-within:bg-surface',
+                  'dark:border-b-line-field-dark dark:bg-white/[0.06] dark:hover:bg-white/10 dark:focus-within:border-primary dark:focus-within:bg-surface-dark',
                   ring('focus-within:ring-primary/20')
                 )
     );
@@ -95,12 +110,12 @@ export function fieldBox({ status, disabled, active = false, rounded = 'rounded-
     disabled
       ? 'cursor-not-allowed border-line opacity-60 dark:border-line-dark'
       : status === 'error'
-        ? 'border-danger focus-within:ring-2 focus-within:ring-danger/20'
+        ? 'border-danger focus-within:ring-1 focus-within:ring-danger'
         : status === 'warning'
-          ? 'border-warning focus-within:ring-2 focus-within:ring-warning/30'
+          ? 'border-amber-700 focus-within:ring-1 focus-within:ring-amber-700 dark:border-warning dark:focus-within:ring-warning'
           : active
             ? 'border-primary ring-2 ring-primary/20'
-            : 'border-line hover:border-primary focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 dark:border-line-dark'
+            : 'border-line-field hover:border-primary focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 dark:border-line-field-dark dark:hover:border-primary dark:focus-within:border-primary'
   );
 }
 

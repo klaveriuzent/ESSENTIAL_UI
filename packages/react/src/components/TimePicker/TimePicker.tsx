@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Clock } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
@@ -7,7 +7,7 @@ import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { formatTime, parseValue } from '@klaveriuzent/essential-ui-core/TimePicker/time.js';
 import TimeInput from './TimeInput.tsx';
-import { ClearButton, clockClass, withPopup } from './shared.tsx';
+import { ClearButton, TIME_MESSAGE, clockClass, withPopup } from './shared.tsx';
 import TimeRangePicker, { DEFAULT_LOCALE } from './TimeRangePicker.tsx';
 import type { InputHTMLAttributes } from 'react';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -18,7 +18,8 @@ export type { TimePickerBaseProps, TimePickerRangePickerProps, TimeRangePickerPa
 const ICONS = { Clock };
 
 /** Parts of a TimePicker (data-slot="time-picker-<part>"). */
-export type TimePickerPart = 'root' | 'input' | 'suffix' | 'clear' | 'popup' | 'columns' | 'column' | 'column-title' | 'cell' | 'extra' | 'footer' | 'now' | 'ok';
+/** message: the error under the field (a typed time that is not a time or may not be picked). */
+export type TimePickerPart = 'root' | 'input' | 'suffix' | 'clear' | 'popup' | 'columns' | 'column' | 'column-title' | 'cell' | 'extra' | 'footer' | 'now' | 'ok' | 'message';
 
 export interface TimePickerProps
   extends Omit<
@@ -98,6 +99,8 @@ function TimePicker(props: TimePickerProps) {
   const s = FIELD_SIZES[size];
   const boxRef = useRef<HTMLSpanElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const errorId = `${useId()}-error`;
 
   const change = (next: string | null) => {
     setValue(next);
@@ -107,10 +110,11 @@ function TimePicker(props: TimePickerProps) {
   const clearable = allowClear && value && !disabled && !readOnly;
 
   return (
+    <>
     <span
       ref={boxRef}
       onClick={() => inputRef.current?.focus()}
-      {...slot('root', cx('group/field flex w-full cursor-text items-center gap-2', s.h, s.px, s.text, fieldBox({ status, disabled, variant, rounded: 'rounded-md' })))}
+      {...slot('root', cx('group/field flex w-full cursor-text items-center gap-2', s.h, s.px, s.text, fieldBox({ status: error ? 'error' : status, disabled, variant, rounded: 'rounded-md' })))}
     >
       <TimeInput
         value={value}
@@ -133,6 +137,8 @@ function TimePicker(props: TimePickerProps) {
         slot={slot}
         renderExtraFooter={renderExtraFooter}
         inputProps={{ 'aria-invalid': status === 'error' || undefined, ...rest }}
+        onError={setError}
+        errorId={errorId}
       />
       <Clock aria-hidden="true" {...slot('suffix', clockClass(clearable))} />
       {clearable && (
@@ -148,6 +154,12 @@ function TimePicker(props: TimePickerProps) {
         />
       )}
     </span>
+    {error && (
+      <span id={errorId} role="alert" {...slot('message', TIME_MESSAGE)}>
+        {error}
+      </span>
+    )}
+    </>
   );
 }
 

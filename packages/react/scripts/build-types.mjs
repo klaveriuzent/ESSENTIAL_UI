@@ -27,8 +27,8 @@ for (const file of readdirSync(out, { recursive: true }).map(String)) {
   const src = readFileSync(path, 'utf8');
   const next = src.replace(SPEC, (_, lead, q, spec) => `${lead}${q}${spec}.js${q}`);
   if (next !== src) writeFileSync(path, next);
-  // comments may say "any"; code may not
-  const code = next.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  // comments and string literal types ('all' | 'any') may say "any"; code may not
+  const code = next.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').replace(/'[^'\n]*'|"[^"\n]*"/g, "''");
   if (/\bany\b/.test(code)) problems.push(`${relative(root, path)}: names \`any\``);
   // a type that tsc could only name through the core package's source files would break in apps
   if (/essential-ui-core\/src\//.test(code)) problems.push(`${relative(root, path)}: points into the core package's src/`);

@@ -55,7 +55,11 @@ export function ringPath(cx: number, cy: number, r: number, n: number, shape: Ra
  * labelWidth: the widest label (px; capped, longer labels are cut).
  */
 export function radarLayout(width: number, height: number, categories: readonly string[], maxLabel = 128): { cx: number; cy: number; radius: number; labelWidth: number } {
-  const labelWidth = Math.min(maxLabel, Math.max(0, ...categories.map((c) => textWidth(c))));
+  // on narrow boxes the labels are cut rather than shrinking the circle: it keeps at least 60% of
+  // the radius it would have without side labels (at least 40 px for a label)
+  const room = Math.max(0, Math.min(width / 2 - 14, height / 2 - 26));
+  const cap = Math.max(40, width / 2 - 14 - room * 0.6);
+  const labelWidth = Math.min(maxLabel, cap, Math.max(0, ...categories.map((c) => textWidth(c))));
   const radius = Math.max(0, Math.min(width / 2 - labelWidth - 14, height / 2 - 26));
   return { cx: width / 2, cy: height / 2, radius, labelWidth };
 }
@@ -77,3 +81,31 @@ export function nearestSpoke(x: number, y: number, cx: number, cy: number, n: nu
   if (a < 0) a += Math.PI * 2;
   return Math.round(a / ((Math.PI * 2) / n)) % n;
 }
+
+/**
+ * Runs of spokes that have a value, for drawing a shape with gaps: [[1, 2, 3], [5]] means spokes 1-3
+ * are joined and 5 stands alone (go round: a run may wrap past the last spoke). Every spoke with a
+ * value: one run of all spokes (closed: true). No values: no runs.
+ */
+export function radarRuns(values: readonly (number | null | undefined)[]): { runs: number[][]; closed: boolean } {
+  const n = values.length;
+  const has = (i: number) => values[i % n] != null;
+  const gap = values.findIndex((v) => v == null);
+  if (gap < 0) return { runs: n ? [values.map((_, i) => i)] : [], closed: n > 0 };
+  const runs: number[][] = [];
+  let run: number[] = [];
+  for (let k = 1; k <= n; k++) {
+    const i = (gap + k) % n;
+    if (has(i)) run.push(i);
+    else if (run.length) {
+      runs.push(run);
+      run = [];
+    }
+  }
+  if (run.length) runs.push(run);
+  return { runs, closed: false };
+}
+
+/** Dash pattern of series i (the first solid), so series differ by more than color. */
+export const RADAR_DASHES = ['', '6 3', '2 3', '8 3 2 3', '1 4', '10 4', '4 2 1 2', '12 3 3 3'];
+export const radarDash = (i: number): string | undefined => RADAR_DASHES[i % RADAR_DASHES.length] || undefined;

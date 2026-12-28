@@ -5,6 +5,8 @@
  */
 import { dayBucket, toDate } from '../time.ts';
 import type { DateInput } from '../time.ts';
+import { matchesAccept } from '../Upload/uploadUtils.ts';
+import type { PickedFile } from '../Upload/uploadUtils.ts';
 
 /** The fields of a message these helpers read. */
 export interface ChatMessageLike {
@@ -197,3 +199,14 @@ export function countText(count: number | undefined, max = 99): string {
   if (!count || count <= 0) return '';
   return count > max ? `${max}+` : String(count);
 }
+
+/** Why a picked file cannot be sent: 'size' (over maxSize bytes), 'type' (not in accept), or null when it can. */
+export function chatFileProblem(file: PickedFile, options: { accept?: string; maxSize?: number } = {}): 'size' | 'type' | null {
+  if (!matchesAccept(file, options.accept)) return 'type';
+  const { maxSize } = options;
+  if (typeof maxSize === 'number' && maxSize >= 0 && (file.size ?? 0) > maxSize) return 'size';
+  return null;
+}
+
+/** True while any message is still being written (a streamed answer). */
+export const anyStreaming = (messages: readonly { streaming?: boolean }[] | null | undefined): boolean => !!messages?.some((m) => m?.streaming);

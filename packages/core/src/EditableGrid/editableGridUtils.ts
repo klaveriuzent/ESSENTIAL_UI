@@ -316,11 +316,27 @@ export function parseTsv(text: unknown): string[][] {
   return rows;
 }
 
+/** What a paste did: cells written, of those the ones with a problem, and cells / columns skipped (read-only or past the last column). */
+export interface PasteResult<R extends GridRow = GridRow> {
+  rows: R[];
+  /** the cells written (top-left to bottom-right) */
+  range: CellRange;
+  /** cells written */
+  written: number;
+  /** written cells whose value has a problem (cannot be read, out of range, required but empty, ...) */
+  invalid: number;
+  /** pasted cells that were not written */
+  skipped: number;
+  /** pasted columns that were not written at all (read-only or past the last column) */
+  skippedColumns: number;
+}
+
 /**
  * Rows after pasting a matrix of texts with its top-left at `start` ({ r, c }). New rows are added
  * (createRow()) when the paste runs past the end; read-only columns and columns past the last are skipped.
  * A single value pasted over a larger selection fills the whole selection.
- * Returns { rows, range } (range = the cells written).
+ * Returns { rows, range, written, invalid, skipped, skippedColumns } (range = the cells written), so the
+ * caller can tell the person what happened.
  */
 export function pasteMatrix<R extends GridRow>(
   rows: readonly R[],
@@ -328,7 +344,7 @@ export function pasteMatrix<R extends GridRow>(
   start: CellPos,
   matrix: readonly (readonly string[])[],
   { createRow = () => ({}) as R, selection, numbers }: { createRow?: () => R; selection?: CellRange | null; numbers?: NumberSeparators } = {},
-): { rows: R[]; range: CellRange } {
+): PasteResult<R> {
   let cells = matrix;
   let target = start;
   if (selection && matrix.length === 1 && matrix[0].length === 1) {
@@ -339,19 +355,35 @@ export function pasteMatrix<R extends GridRow>(
   }
   const next = rows.slice();
   let right = target.c;
+  let written = 0;
+  let invalid = 0;
+  let skipped = 0;
+  const skippedCols = new Set<number>();
+  const writtenCols = new Set<number>();
   cells.forEach((line, i) => {
     const r = target.r + i;
     if (r >= next.length) next.push(createRow());
     const row: GridRow = { ...next[r] };
+    const touched: GridColumn<never>[] = [];
     line.forEach((text, j) => {
       const column = columns[target.c + j];
-      if (!column || column.readOnly) return;
+      if (!column || column.readOnly) {
+        skipped++;
+        skippedCols.add(j);
+        return;
+      }
       row[column.key] = parseCell(column, text, numbers).value;
+      touched.push(column);
+      writtenCols.add(j);
       right = Math.max(right, target.c + j);
     });
+    written += touched.length;
+    // checked once the whole line is in, so rules that read other cells of the row see the pasted values
+    invalid += touched.filter((column) => validateCell(column as GridColumn<GridRow>, row[column.key], row)).length;
     next[r] = row as R;
   });
-  return { rows: next, range: { top: target.r, left: target.c, bottom: target.r + cells.length - 1, right } };
+  const skippedColumns = [...skippedCols].filter((j) => !writtenCols.has(j)).length;
+  return { rows: next, range: { top: target.r, left: target.c, bottom: target.r + cells.length - 1, right }, written, invalid, skipped, skippedColumns };
 }
 
 /** Rows after copying the top row of the range down through the rest of it (Ctrl+D). */
@@ -400,4 +432,27 @@ export function isDirty(original: GridRow | null | undefined, row: GridRow, key:
   const a = original[key] ?? null;
   const b = row[key] ?? null;
   return a !== b;
+}
+
+/** Cells with a problem ("row:key" keys of validateRows) as positions, row by row, left to right. */
+export function problemCells(errors: Iterable<string> | Map<string, unknown>, columns: readonly Pick<GridColumn<never>, 'key'>[]): CellPos[] {
+  const keys = errors instanceof Map ? errors.keys() : errors;
+  const out: CellPos[] = [];
+  for (const k of keys) {
+    const at = k.indexOf(':');
+    const r = Number(k.slice(0, at));
+    const c = columns.findIndex((col) => col.key === k.slice(at + 1));
+    if (Number.isInteger(r) && c >= 0) out.push({ r, c });
+  }
+  return out.sort((a, b) => a.r - b.r || a.c - b.c);
+}
+
+/** The next (step 1) or previous (step -1) problem cell after `from`, wrapping around; null when there is none. */
+export function nextProblemCell(cells: readonly CellPos[], from: CellPos, step: 1 | -1 = 1): CellPos | null {
+  if (!cells.length) return null;
+  const after = (p: CellPos) => p.r > from.r || (p.r === from.r && p.c > from.c);
+  const before = (p: CellPos) => p.r < from.r || (p.r === from.r && p.c < from.c);
+  if (step === 1) return cells.find(after) ?? cells[0];
+  for (let i = cells.length - 1; i >= 0; i--) if (before(cells[i])) return cells[i];
+  return cells[cells.length - 1];
 }

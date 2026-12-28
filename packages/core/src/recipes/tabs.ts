@@ -14,6 +14,13 @@ export interface TabKeyItem {
   key: string;
   disabled?: boolean;
 }
+/** A mark on a tab for its panel's content: errors in it, or changes not saved yet. */
+export type TabStatus = 'error' | 'dirty';
+/** Which ends of a scrolling tab strip have tabs out of view. */
+export interface TabsOverflow {
+  start: boolean;
+  end: boolean;
+}
 /** The active tab's measured box (the ink bar's position and size). */
 export interface TabsInkBox {
   left?: number;
@@ -44,11 +51,20 @@ const SEGMENTED_ACTIVE = 'bg-surface shadow-sm ring-1 ring-black/5 dark:bg-surfa
 
 /** Classes of the fixed inner parts. */
 export const TABS_PARTS = {
-  remove: 'mr-2 flex size-5 cursor-pointer items-center justify-center rounded text-ink/65 dark:text-ink-dark/65 hover:bg-black/5 hover:text-ink dark:hover:text-ink-dark dark:hover:bg-white/10',
+  // 24 px: the smallest target size for a pointer
+  remove: 'mr-1.5 flex size-6 cursor-pointer items-center justify-center rounded text-ink/65 dark:text-ink-dark/65 hover:bg-black/5 hover:text-ink dark:hover:text-ink-dark dark:hover:bg-white/10',
   removeIcon: 'size-3',
   addIcon: 'size-4',
   panel: 'outline-none',
+  /** the dot of a tab with a status (errors / unsaved changes) */
+  status: 'size-1.5 shrink-0 rounded-full',
+  statusError: 'bg-danger',
+  statusDirty: 'bg-warning',
+  scrollIcon: 'size-4',
 };
+
+/** The status dot of a tab. */
+export const tabsStatusClass = (status: TabStatus): string => cx(TABS_PARTS.status, status === 'error' ? TABS_PARTS.statusError : TABS_PARTS.statusDirty);
 
 /**
  * What the type means for the look.
@@ -148,7 +164,7 @@ export function tabsTabClass({
   const pills = type === 'pills';
   const segmented = type === 'segmented';
   return cx(
-    'flex cursor-pointer items-center gap-2 whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:size-4',
+    'flex cursor-pointer items-center gap-2 whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 [&_svg]:size-4',
     pills || segmented ? cx(BOX_SIZES[size] ?? BOX_SIZES.middle, 'rounded-md') : (SIZES[size] ?? SIZES.middle),
     closable && 'pr-1',
     pills
@@ -171,7 +187,7 @@ export function tabsTabClass({
 export function tabsIndicatorClass(tabPosition: TabPosition): string {
   const vertical = tabPosition === 'left' || tabPosition === 'right';
   return cx(
-    'pointer-events-none absolute bg-primary transition-all duration-300',
+    'pointer-events-none absolute bg-primary transition-all duration-300 motion-reduce:transition-none',
     vertical ? cx('w-0.5', tabPosition === 'left' ? 'right-0' : 'left-0') : cx('h-0.5', tabPosition === 'bottom' ? 'top-0' : 'bottom-0')
   );
 }
@@ -231,6 +247,83 @@ export function tabsKeyTarget<T extends TabKeyItem>(items: T[], activeKey: strin
   if (key === 'End') return enabled.at(-1);
   return undefined;
 }
+
+/**
+ * Whether tab `item` of a Tabs of `type` can be closed (it has a × and the Delete key closes it).
+ */
+export const tabsClosable = (type: TabsType, item: { closable?: boolean } | undefined): boolean => type === 'editable-card' && !!item && item.closable !== false;
+
+/**
+ * Which ends of the tab strip have tabs out of view (works for right-to-left strips too, where
+ * scrollLeft is negative).
+ */
+export function tabsOverflow(list: HTMLElement | null | undefined, vertical: boolean): TabsOverflow {
+  if (!list) return { start: false, end: false };
+  const pos = Math.abs(vertical ? list.scrollTop : list.scrollLeft);
+  const view = vertical ? list.clientHeight : list.clientWidth;
+  const full = vertical ? list.scrollHeight : list.scrollWidth;
+  if (!view || full - view < 2) return { start: false, end: false };
+  return { start: pos > 1, end: pos + view < full - 1 };
+}
+
+/** Whether two overflow states are the same. */
+export const tabsOverflowSame = (a: TabsOverflow, b: TabsOverflow): boolean => a.start === b.start && a.end === b.end;
+
+/**
+ * Scrolls the tab strip one step (80 % of its visible length) toward its start (-1) or end (1).
+ */
+export function tabsScrollBy(list: HTMLElement | null | undefined, dir: -1 | 1, vertical: boolean): void {
+  if (!list) return;
+  const step = Math.max(40, Math.round((vertical ? list.clientHeight : list.clientWidth) * 0.8)) * dir;
+  if (vertical) list.scrollTop += step;
+  else list.scrollLeft += step;
+}
+
+/**
+ * Brings tab `el` into view inside the tab strip only (scrollIntoView would also scroll the page).
+ */
+export function tabsScrollIntoList(list: HTMLElement | null | undefined, el: HTMLElement | null | undefined, vertical: boolean): void {
+  if (!list || !el) return;
+  const a = el.getBoundingClientRect();
+  const b = list.getBoundingClientRect();
+  if (vertical) {
+    if (a.top < b.top) list.scrollTop -= b.top - a.top;
+    else if (a.bottom > b.bottom) list.scrollTop += a.bottom - b.bottom;
+  } else if (a.left < b.left) list.scrollLeft -= b.left - a.left;
+  else if (a.right > b.right) list.scrollLeft += a.right - b.right;
+}
+
+// fades the edge of the tab strip that has tabs out of view
+const FADE = {
+  x: {
+    start: '[mask-image:linear-gradient(to_right,transparent,black_24px)]',
+    end: '[mask-image:linear-gradient(to_left,transparent,black_24px)]',
+    both: '[mask-image:linear-gradient(to_right,transparent,black_24px,black_calc(100%-24px),transparent)]',
+  },
+  y: {
+    start: '[mask-image:linear-gradient(to_bottom,transparent,black_24px)]',
+    end: '[mask-image:linear-gradient(to_top,transparent,black_24px)]',
+    both: '[mask-image:linear-gradient(to_bottom,transparent,black_24px,black_calc(100%-24px),transparent)]',
+  },
+};
+
+/**
+ * Class that fades the ends of the tab strip that have tabs out of view; '' when all tabs fit.
+ */
+export function tabsFadeClass(overflow: TabsOverflow, vertical: boolean): string {
+  const f = FADE[vertical ? 'y' : 'x'];
+  return overflow.start && overflow.end ? f.both : overflow.start ? f.start : overflow.end ? f.end : '';
+}
+
+/**
+ * The scroll buttons at the ends of a tab strip whose tabs do not fit (scroll part). They are for the
+ * pointer only: the arrow keys already reach every tab.
+ */
+export const tabsScrollClass = (vertical: boolean): string =>
+  cx(
+    'flex shrink-0 cursor-pointer items-center justify-center rounded-md text-ink/65 hover:bg-black/5 hover:text-ink disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark',
+    vertical ? 'h-6 w-full' : 'size-8'
+  );
 
 /**
  * The tab that becomes active when tab `key` is closed: its enabled neighbour (next, else previous).

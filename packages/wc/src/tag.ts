@@ -7,11 +7,13 @@
  *
  * <eui-tag>
  *   Props: color (preset name or any CSS color), variant, bordered, shape, icon (built-in icon name),
- *   closable, close-icon (built-in icon name), locale (JSON, { close }).
+ *   closable, close-icon (built-in icon name), locale (JSON, { close, remove(text), removed(text) }).
+ *   The × button is named "Remove <text>".
  *   Slots: default (the label), slot="icon", slot="close-icon".
  *   Parts: root, dot, icon, label, close (data-slot="tag", "tag-dot", "tag-icon", ...).
  *   Events: `close` (detail { event }), cancelable: call preventDefault() to keep the tag visible,
- *   like e.preventDefault() in React's onClose. Otherwise the tag hides.
+ *   like e.preventDefault() in React's onClose. Otherwise the tag hides, focus moves to the next (or previous)
+ *   tag, never to the page body, and screen readers hear "<text> removed".
  *
  * <eui-checkable-tag>
  *   Props: checked, shape, icon (built-in icon name). Slots: default, slot="icon".
@@ -28,6 +30,8 @@ import type { CloseDetail, ElementProps, EventDefs, PropDefs } from './base.ts';
 import { h, setAttrs, svgIcon } from './dom.ts';
 import { icon as builtInIcon } from './icons.ts';
 import tagTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Tag.js';
+import { announce } from '@klaveriuzent/essential-ui-core/Button/a11y.js';
+import { focusAfterRemove } from '@klaveriuzent/essential-ui-core/Tag/remove.js';
 
 /** detail of the change event of a checkable tag: the checked state it asks for (cancelable) */
 export interface CheckableTagChangeDetail {
@@ -61,7 +65,7 @@ export class EuiTag extends EuiElement {
     icon: { type: 'string' },
     closable: { type: 'boolean', default: false },
     closeIcon: { type: 'string', attribute: 'close-icon' },
-    locale: { type: 'json', tsType: '{ close?: string }' },
+    locale: { type: 'json', tsType: '{ close?: string; remove?: (tag: string) => string; removed?: (tag: string) => string }' },
   } satisfies PropDefs;
 
   // Props (accessors made by define(); see button.ts)
@@ -72,7 +76,7 @@ export class EuiTag extends EuiElement {
   declare icon: string | undefined;
   declare closable: boolean;
   declare closeIcon: string | undefined;
-  declare locale: { close?: string } | undefined;
+  declare locale: { close?: string; remove?: (tag: string) => string; removed?: (tag: string) => string } | undefined;
 
   // Internal state
   /** set once the tag was closed: it renders nothing from then on */
@@ -139,15 +143,31 @@ export class EuiTag extends EuiElement {
     if (hasLabel) this.applyPart(this._label, part('label', TAG_PARTS.label));
     if (hasClose) {
       this.applyPart(this._close, part('close', TAG_PARTS.close));
-      setAttrs(this._close, { type: 'button', 'aria-label': this.texts('Tag', p.locale).close });
+      const t = this.texts('Tag', p.locale);
+      const text = this._text();
+      // an own locale with only `close` (a JSON attribute cannot hold functions) still names the tag: "Tutup A"
+      const label = !text ? t.close : p.locale?.close && !p.locale.remove ? `${t.close} ${text}` : t.remove(text);
+      setAttrs(this._close, { type: 'button', 'aria-label': label });
     }
   }
 
   _onClose(e: MouseEvent): void {
     e.stopPropagation();
     if (!this.emit('close', { event: e } satisfies CloseDetail<MouseEvent>, { cancelable: true })) return;
+    const text = this._text();
+    // before the tag goes: focus to the next / previous tag (never lost to the page), then say what went
+    focusAfterRemove(this);
+    if (text) announce(this.texts('Tag', this.prop('locale') as Record<string, unknown> | undefined).removed(text), this);
     this._closed = true;
     this.drop(this._root);
+  }
+
+  /** The tag's label text, for the close button's name. */
+  _text(): string {
+    return this.slotted('default')
+      .map((n) => n.textContent ?? '')
+      .join('')
+      .trim();
   }
 }
 

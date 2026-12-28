@@ -19,15 +19,18 @@
  *
  * The bubble renders into <body> (data-popup) and takes the theme of the surrounding
  * <eui-config-provider>. Esc closes it (only the popover, also inside a modal); with a click or
- * contextmenu trigger a press outside closes it. Accessibility: with a click / contextmenu trigger and
- * something focusable inside, the bubble is role="dialog" (labelled by its title), the wrapped element
- * gets aria-haspopup / aria-expanded / aria-controls and focus moves to the first focusable element
- * inside on opening; otherwise it is role="tooltip" and linked with aria-describedby. Focus inside it
- * goes back to the wrapped element when it closes.
+ * contextmenu trigger a press outside closes it. Accessibility: with something focusable inside, the
+ * bubble is role="dialog" (labelled by its title) and the wrapped element gets aria-haspopup /
+ * aria-expanded / aria-controls; a click / contextmenu opening moves focus to the first focusable
+ * element inside. Otherwise it is role="tooltip" and linked with aria-describedby. Tab on the wrapped
+ * element of an open bubble moves into it, Tab past its last element goes on after the wrapped element.
+ * Focus inside it goes back to the wrapped element when it closes. A hover-only popover with focusable
+ * content warns in development: use trigger="click" for interactive content.
  * Events: open-change (detail { open }) whenever it asks to open or close; without `open` the element
  * follows itself.
  */
 import { POPOVER_PARTS, POPOVER_Z_INDEX, popoverTitleClass } from '@klaveriuzent/essential-ui-core/recipes/popover.js';
+import { warnHoverInteractive } from '@klaveriuzent/essential-ui-core/Popover/keyboard.js';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
 import { EuiBubble, PLACEMENT_TYPE } from './bubble.ts';
 import type { BubblePlacement } from './bubble.ts';
@@ -85,10 +88,13 @@ export class EuiPopover extends EuiBubble {
     return !!p.title || !!p.content || this.hasSlotted('title') || this.hasSlotted('content');
   }
 
-  /** A dialog when a click / right click opens it and it holds something focusable; otherwise a tooltip. */
+  /** A dialog when it holds something focusable (reachable with Tab, see _tabBridge); otherwise a tooltip. */
   override _role(): string {
-    const t = this._triggers();
-    return (t.includes('click') || t.includes('contextMenu')) && this._focusable() ? 'dialog' : 'tooltip';
+    return this._focusable() ? 'dialog' : 'tooltip';
+  }
+
+  override _tabBridge(): boolean {
+    return true;
   }
 
   override _opened(): void {
@@ -98,6 +104,8 @@ export class EuiPopover extends EuiBubble {
       if (!this._popup.isOpen) return;
       this.requestUpdate();
       const p = this.props as ElementProps<typeof EuiPopover>;
+      const t = this._triggers();
+      if (this._focusable() && !t.includes('click') && !t.includes('contextMenu')) warnHoverInteractive();
       if (this._role() === 'dialog' && ['click', 'contextmenu'].includes(this._via)) {
         this._link(p, true);
         this._panel.setAttribute('role', 'dialog');

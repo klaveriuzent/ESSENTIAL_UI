@@ -119,3 +119,134 @@ export function selectPopupPosition(
     maxHeight: Math.max(80, Math.min(listHeight, room)),
   };
 }
+
+/** An option that may be disabled (what the keyboard helpers below read). */
+type Pickable = { disabled?: boolean; label?: unknown } | null | undefined;
+
+/**
+ * Index of the first (dir 1) or last (dir -1) option that can be chosen; -1 when there is none.
+ */
+export function edgeIndex(list: readonly Pickable[], dir: 1 | -1): number {
+  const n = list.length;
+  for (let k = 0; k < n; k++) {
+    const i = dir === 1 ? k : n - 1 - k;
+    if (!list[i]?.disabled) return i;
+  }
+  return -1;
+}
+
+/**
+ * The next option that can be chosen from `from` in direction dir (wraps around, skips disabled ones);
+ * `from` itself when every other option is disabled.
+ */
+export function stepIndex(list: readonly Pickable[], from: number, dir: 1 | -1): number {
+  const n = list.length;
+  if (n === 0) return 0;
+  let i = from;
+  for (let k = 0; k < n; k++) {
+    i = (((i + dir) % n) + n) % n;
+    if (!list[i]?.disabled) return i;
+  }
+  return from;
+}
+
+/** What the type-ahead remembers between key presses. */
+export interface TypeAheadState {
+  text: string;
+  at: number;
+}
+
+/** Pause (ms) after which type-ahead starts a new word. */
+export const TYPE_AHEAD_PAUSE = 700;
+
+/**
+ * A key that types a character (no Ctrl / Meta / Alt): what type-ahead reads.
+ */
+export const isTypeAheadKey = (e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }): boolean =>
+  e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
+
+/**
+ * Type-ahead in a list that cannot be searched: the typed text (a new word after a pause) and the
+ * index of the first option that can be chosen whose label starts with it, looking from the active one
+ * onwards; pressing the same letter again moves to the next match. index -1: nothing matches.
+ */
+export function typeAhead(
+  list: readonly Pickable[],
+  state: TypeAheadState,
+  key: string,
+  active: number,
+  now: number
+): { state: TypeAheadState; index: number } {
+  const text = now - state.at > TYPE_AHEAD_PAUSE ? key : state.text + key;
+  const q = text.toLowerCase();
+  // "aaa" (one letter repeated) cycles through the options starting with "a"
+  const cycle = q.length > 1 && [...q].every((c) => c === q[0]);
+  const want = cycle ? q[0] : q;
+  const n = list.length;
+  // a new word or a repeated letter looks after the active option; a longer word may stay on it
+  const start = text.length === 1 || cycle ? active + 1 : active;
+  for (let k = 0; k < n; k++) {
+    const i = (((start + k) % n) + n) % n;
+    const o = list[i];
+    if (!o?.disabled && textOf(o?.label).trim().toLowerCase().startsWith(want)) return { state: { text, at: now }, index: i };
+  }
+  return { state: { text, at: now }, index: -1 };
+}
+
+/**
+ * Chosen values split for maxTagCount: the ones shown as tags and the rest (shown as "+n").
+ * Without a count (undefined / null / negative) every value is shown.
+ */
+export function splitTags<V>(values: readonly V[], maxTagCount: number | null | undefined): { shown: V[]; rest: V[] } {
+  if (maxTagCount === null || maxTagCount === undefined || !Number.isFinite(maxTagCount) || maxTagCount < 0) return { shown: [...values], rest: [] };
+  const n = Math.floor(maxTagCount);
+  return { shown: values.slice(0, n), rest: values.slice(n) };
+}
+
+/** A run of options in the list: under one group title, or (group undefined) outside any group. */
+export interface OptionRun<O> {
+  /** the group's title; undefined for options without a group */
+  group: unknown;
+  grouped: boolean;
+  /** index of the first option of the run in the list */
+  start: number;
+  options: O[];
+}
+
+/**
+ * The (filtered) list cut into runs of options that share a group, so each group can be drawn as one
+ * element (role="group", named by its title).
+ */
+export function optionRuns<O>(list: readonly O[], groupOf: Map<O, unknown>): OptionRun<O>[] {
+  const runs: OptionRun<O>[] = [];
+  list.forEach((o, i) => {
+    const grouped = groupOf.has(o);
+    const group = groupOf.get(o);
+    const last = runs.at(-1);
+    if (last && last.grouped === grouped && last.group === group) last.options.push(o);
+    else runs.push({ group, grouped, start: i, options: [o] });
+  });
+  return runs;
+}
+
+/** Texts the live region of a Select reads from. */
+export interface SelectStatusTexts {
+  loading: string;
+  results: (n: number) => string;
+  noMatch: (search: string) => string;
+}
+
+/**
+ * What the live region says about the list while it is open: loading, the load error, or (while
+ * searching) the number of results; '' when there is nothing to say.
+ */
+export function selectStatusText(
+  { open, loading, error, search, count }: { open: boolean; loading?: boolean; error?: string; search: string; count: number },
+  t: SelectStatusTexts
+): string {
+  if (!open) return '';
+  if (loading) return t.loading;
+  if (error) return error;
+  if (!search) return '';
+  return count > 0 ? t.results(count) : t.noMatch(search);
+}

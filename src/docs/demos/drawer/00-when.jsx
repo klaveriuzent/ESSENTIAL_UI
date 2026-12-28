@@ -14,7 +14,7 @@ const rows = [
 ];
 
 const columns = [
-  { title: 'Pakai', dataIndex: 'use', render: (text, row) => (row.href ? <a href={row.href} className="text-primary hover:underline">{text}</a> : text) },
+  { title: 'Pakai', dataIndex: 'use', render: (text, row) => (row.href ? <a href={row.href} className="text-primary hover:underline dark:text-primary-light">{text}</a> : text) },
   { title: 'Kapan', dataIndex: 'when' },
   { title: 'Contoh', dataIndex: 'example' },
 ];

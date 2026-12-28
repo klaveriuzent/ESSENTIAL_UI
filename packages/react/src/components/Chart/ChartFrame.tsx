@@ -676,7 +676,7 @@ export function ChartFrame({
               aria-expanded={tableShown}
               aria-controls={tableShown ? tableId : undefined}
               onClick={() => setTableShown((v) => !v)}
-              className="mt-2 rounded px-1 text-xs text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+              className="mt-2 rounded px-1 text-xs text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light dark:focus-visible:outline-primary-light"
             >
               {tableShown ? locale.hideTable : locale.showTable}
             </button>

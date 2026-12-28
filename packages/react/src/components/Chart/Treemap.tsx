@@ -269,7 +269,7 @@ export default function Treemap(props: TreemapProps): ReactNode {
                   e.currentTarget.closest('[data-slot="chart"]')?.querySelector<HTMLElement>('[aria-roledescription="chart"]')?.focus();
                   up(i);
                 }}
-                className="rounded px-1 py-0.5 text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+                className="rounded px-1 py-0.5 text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light dark:focus-visible:outline-primary-light">
                 {name}
               </button>
             ) : (

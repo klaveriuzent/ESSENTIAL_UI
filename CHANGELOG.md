@@ -2275,6 +2275,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 - CommandPalette trigger, LineItems error summary, PullToRefresh refresh button and failed message: darker
   text in the light theme, so it keeps at least 4.5:1 contrast.
+- Charts: the "Show table" button and the Treemap path links use the lighter primary color in the dark theme
+  (contrast was 3.4:1).
 - FloatButton: a badge count was partly covered by the next button of a group (e.g. the shape="square"
   strip); it now sits above its neighbours. Checked across every docs example with a badge (62): no count is
   covered any more.

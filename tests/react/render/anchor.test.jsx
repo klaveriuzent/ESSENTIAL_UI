@@ -30,6 +30,15 @@ const scroll = async (next) => {
   });
 };
 
+// Sets the address without an event, as browsers do: happy-dom also fires a late hashchange for replaceState.
+const setAddress = async (hash) => {
+  const swallow = (e) => e.stopImmediatePropagation();
+  window.addEventListener('hashchange', swallow, { capture: true });
+  window.history.replaceState(null, '', hash);
+  await new Promise((r) => setTimeout(r, 20));
+  window.removeEventListener('hashchange', swallow, { capture: true });
+};
+
 beforeEach(() => {
   window.history.replaceState(null, '', window.location.pathname);
   tops = { vendor: 0, lines: 800, tax: 1200 };
@@ -162,14 +171,15 @@ describe('Anchor', () => {
   });
 
   it('the hash on load and after Back scrolls to its section (updateHash on only)', async () => {
-    window.history.replaceState(null, '', '#lines');
+    await setAddress('#lines');
     const { unmount } = render(<Anchor items={items} offsetTop={10} />);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 40));
     });
     expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 800 - 10, behavior: 'auto' });
     expect(screen.getByRole('link', { name: 'Lines' }).getAttribute('aria-current')).toBe('location');
-    window.history.replaceState(null, '', '#tax');
+    await setAddress('#tax');
+    expect(window.scrollTo).toHaveBeenCalledTimes(1);
     await act(async () => {
       window.dispatchEvent(new PopStateEvent('popstate'));
       window.dispatchEvent(new HashChangeEvent('hashchange'));

@@ -120,7 +120,8 @@ try {
   mkdirSync(tarballs);
   const packed = await npm(['pack', ...PACKAGES.flatMap((p) => ['--workspace', `packages/${p.dir}`]), '--pack-destination', tarballs, '--json', '--ignore-scripts'], root);
   if (packed.code !== 0) throw new Error(`npm pack failed:\n${packed.stderr}`);
-  const packInfo = JSON.parse(packed.stdout.slice(packed.stdout.indexOf('[')));
+  // npm 12 prints an object keyed by package name, older versions an array
+  const packInfo = Object.values(JSON.parse(packed.stdout.slice(packed.stdout.search(/^[[{]/m))));
   for (const p of PACKAGES) {
     const info = packInfo.find((i) => i.name === p.name);
     if (!info) throw new Error(`npm pack did not pack ${p.name}`);

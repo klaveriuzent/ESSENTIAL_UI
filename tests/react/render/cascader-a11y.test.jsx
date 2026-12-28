@@ -38,7 +38,8 @@ describe('Cascader lazy loading', () => {
     render(<Lazy loader={loader} />);
     await user.click(screen.getByRole('combobox', { name: 'Area' }));
     await user.click(screen.getByRole('option', { name: /Sumatera/ }));
-    expect(await screen.findByText('Could not load Sumatera.')).toBeInTheDocument();
+    // shown in the popup and announced in the live region: the same text twice
+    await waitFor(() => expect(document.querySelector('[data-slot="cascader-status"]')).toHaveTextContent('Could not load Sumatera.'));
     await waitFor(() => expect(status()).toHaveTextContent('Could not load Sumatera.'));
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('option', { name: 'Medan' })).toBeInTheDocument();

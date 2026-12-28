@@ -20,13 +20,17 @@
  *   aria-ref   aria-labelledby / aria-describedby pointing at an id that does not exist
  *   role       an unknown role value
  *   contrast   text below WCAG AA (4.5:1, or 3:1 for large text) against its background
+ *   focus-contrast  the same for the text and placeholder of a text field while it has the focus: a
+ *              focus-within:bg-* without its dark: partner only shows then. Also checks the search box
+ *              of the docs site itself (id "docs-site").
  * Warnings:
  *   aria-controls to a missing id (often a closed popup), text over images or gradients
- *   (contrast not measured), clickable-looking elements without a role.
+ *   (contrast not measured), clickable-looking elements without a role, a text field that did not
+ *   take the focus.
  */
 import { writeFileSync } from 'node:fs';
 import process from 'node:process';
-import { eachWithPages, launchBrowser, listDemos, openDemo, parseArgs, startServer } from './browser.mjs';
+import { eachWithPages, launchBrowser, listDemos, openDemo, parseArgs, stableScript, startServer } from './browser.mjs';
 
 const args = parseArgs();
 const theme = args.theme ?? 'light';
@@ -40,6 +44,63 @@ const NAMED_ROLES = new Set([
 ]);
 // roles where a missing name is only a warning (a container usually named by its content / context)
 const SOFT_NAME = new Set(['table', 'grid', 'tabpanel', 'separator', 'option', 'listbox', 'tree', 'radiogroup', 'progressbar', 'meter']);
+
+/** Runs inside the page: color helpers shared by domChecks and focusChecks, kept on globalThis.__contrast. */
+function contrastTools() {
+  const ctx = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+  const cache = new Map();
+  const rgba = (color) => {
+    if (cache.has(color)) return cache.get(color);
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = '#000';
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    const v = [r, g, b, a / 255];
+    cache.set(color, v);
+    return v;
+  };
+  const over = (top, under) => {
+    const a = top[3];
+    return [top[0] * a + under[0] * (1 - a), top[1] * a + under[1] * (1 - a), top[2] * a + under[2] * (1 - a), 1];
+  };
+  const lum = ([r, g, b]) => {
+    const f = (c) => {
+      c /= 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const ratio = (a, b) => {
+    const [l1, l2] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (l1 + 0.05) / (l2 + 0.05);
+  };
+  const hex = (c) => `#${c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  // out of a shadow root to its host, so Web Components see the background of the page
+  const parentOf = (n) => n.parentElement ?? n.getRootNode().host ?? null;
+  const page = rgba(getComputedStyle(document.body).backgroundColor);
+  const pageBg = page[3] ? over(page, [255, 255, 255, 1]) : rgba(getComputedStyle(document.documentElement).backgroundColor)[3] ? over(rgba(getComputedStyle(document.documentElement).backgroundColor), [255, 255, 255, 1]) : [255, 255, 255, 1];
+  /** Background behind el: layers of background colors up the tree; null when an image / gradient is in the way. */
+  const backgroundOf = (el) => {
+    const layers = [];
+    for (let n = el; n && n !== document.documentElement; n = parentOf(n)) {
+      const s = getComputedStyle(n);
+      if (s.backgroundImage && s.backgroundImage !== 'none') return null;
+      const c = rgba(s.backgroundColor);
+      if (c[3] > 0) layers.push(c);
+      if (c[3] >= 1) break;
+    }
+    let bg = pageBg;
+    for (const c of layers.reverse()) bg = over(c, bg);
+    return bg;
+  };
+  const opacityOf = (el) => {
+    let o = 1;
+    for (let n = el; n && n !== document.documentElement; n = parentOf(n)) o *= Number(getComputedStyle(n).opacity);
+    return o;
+  };
+  globalThis.__contrast = { rgba, over, ratio, hex, backgroundOf, opacityOf };
+}
 
 /** Runs inside the page: DOM-level checks. Returns [{ rule, level, message, html }]. */
 function domChecks() {
@@ -110,55 +171,7 @@ function domChecks() {
   }
 
   // contrast
-  const ctx = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
-  const cache = new Map();
-  const rgba = (color) => {
-    if (cache.has(color)) return cache.get(color);
-    ctx.clearRect(0, 0, 1, 1);
-    ctx.fillStyle = '#000';
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, 1, 1);
-    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
-    const v = [r, g, b, a / 255];
-    cache.set(color, v);
-    return v;
-  };
-  const over = (top, under) => {
-    const a = top[3];
-    return [top[0] * a + under[0] * (1 - a), top[1] * a + under[1] * (1 - a), top[2] * a + under[2] * (1 - a), 1];
-  };
-  const lum = ([r, g, b]) => {
-    const f = (c) => {
-      c /= 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-  };
-  const ratio = (a, b) => {
-    const [l1, l2] = [lum(a), lum(b)].sort((x, y) => y - x);
-    return (l1 + 0.05) / (l2 + 0.05);
-  };
-  const page = rgba(getComputedStyle(document.body).backgroundColor);
-  const pageBg = page[3] ? over(page, [255, 255, 255, 1]) : rgba(getComputedStyle(document.documentElement).backgroundColor)[3] ? over(rgba(getComputedStyle(document.documentElement).backgroundColor), [255, 255, 255, 1]) : [255, 255, 255, 1];
-  /** Background behind el: layers of background colors up the tree; null when an image / gradient is in the way. */
-  const backgroundOf = (el) => {
-    const layers = [];
-    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
-      const s = getComputedStyle(n);
-      if (s.backgroundImage && s.backgroundImage !== 'none') return null;
-      const c = rgba(s.backgroundColor);
-      if (c[3] > 0) layers.push(c);
-      if (c[3] >= 1) break;
-    }
-    let bg = pageBg;
-    for (const c of layers.reverse()) bg = over(c, bg);
-    return bg;
-  };
-  const opacityOf = (el) => {
-    let o = 1;
-    for (let n = el; n && n !== document.documentElement; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
-    return o;
-  };
+  const { rgba, over, ratio, hex, backgroundOf, opacityOf } = globalThis.__contrast;
   const checked = new Set();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let unmeasured = 0;
@@ -190,12 +203,100 @@ function domChecks() {
     const need = large ? 3 : 4.5;
     const r = ratio(fg, bg);
     if (r < need) {
-      const hex = (c) => `#${c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
       add('contrast', 'error', `contrast ${r.toFixed(2)}:1 (needs ${need}:1) — text ${hex(fg)} on ${hex(bg)}, ${size}px: "${t.textContent.trim().slice(0, 40)}"`, el);
     }
   }
   if (unmeasured) out.push({ rule: 'contrast-unmeasured', level: 'warning', message: `${unmeasured} text element(s) over an image or gradient: contrast not measured`, html: '' });
   return out;
+}
+
+/**
+ * Runs inside the page: focuses every text field (also inside shadow roots) and measures its text and
+ * placeholder against the background it has at that moment. Needs focus emulation, see checkFocus.
+ */
+async function focusChecks() {
+  const { rgba, over, ratio, hex, backgroundOf, opacityOf } = globalThis.__contrast;
+  const out = [];
+  let focused = 0;
+  const NOT_TEXT = new Set(['checkbox', 'radio', 'range', 'file', 'color', 'hidden', 'submit', 'button', 'reset', 'image']);
+  const fields = [];
+  const walk = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.matches('input, textarea, select, [contenteditable=""], [contenteditable="true"]') && !NOT_TEXT.has(el.type)) fields.push(el);
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  walk(document);
+  for (const el of fields) {
+    const box = el.getBoundingClientRect();
+    // gone after an earlier focus, not shown, visually hidden, or not usable
+    if (!el.isConnected || box.width <= 1 || box.height <= 1 || el.disabled || el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]')) continue;
+    if (getComputedStyle(el).visibility === 'hidden') continue;
+    const html = el.outerHTML.replace(/\s+/g, ' ').slice(0, 160);
+    const root = el.getRootNode();
+    el.focus({ preventScroll: true });
+    await new Promise((ok) => setTimeout(ok, 30)); // let the component render its focus state
+    // the no-transition style of the preview does not reach into shadow roots
+    for (const a of [...document.getAnimations(), ...(root === document ? [] : root.getAnimations())]) {
+      try {
+        a.finish();
+      } catch {
+        // endless animation
+      }
+    }
+    if (root.activeElement !== el) {
+      out.push({ rule: 'focus-contrast', level: 'warning', message: 'the text field did not keep the focus: not measured', html });
+      continue;
+    }
+    focused++;
+    const opacity = opacityOf(el);
+    const bg = backgroundOf(el);
+    if (!bg || opacity < 0.05) {
+      el.blur();
+      continue;
+    }
+    const measure = (what, style, extra = 1) => {
+      const size = parseFloat(style.fontSize);
+      const need = size >= 24 || (Number(style.fontWeight) >= 700 && size >= 18.66) ? 3 : 4.5;
+      const c = rgba(style.color);
+      const fg = over([c[0], c[1], c[2], c[3] * opacity * extra], bg);
+      const value = ratio(fg, bg);
+      if (value < need) out.push({ rule: 'focus-contrast', level: 'error', message: `${what} of a focused field: contrast ${value.toFixed(2)}:1 (needs ${need}:1) — ${hex(fg)} on ${hex(bg)}`, html });
+    };
+    const style = getComputedStyle(el);
+    // a transparent text color means the component draws the text itself, on top or below
+    if (rgba(style.color)[3] > 0) measure('text', style);
+    if (el.placeholder) {
+      const ph = getComputedStyle(el, '::placeholder');
+      if (rgba(ph.color)[3] > 0) measure('placeholder', ph, Number(ph.opacity));
+    }
+    el.blur();
+  }
+  return { findings: out, focused };
+}
+
+/** focusChecks with this tab acting as the active one, so :focus styles work in several tabs at once. */
+async function checkFocus(page) {
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  try {
+    const result = await page.evaluate(focusChecks);
+    fieldsFocused += result.focused;
+    return result;
+  } finally {
+    await page.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  }
+}
+
+/** The search box in the header of the docs site: it is not part of any demo. */
+async function checkDocsSite(page) {
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await page.beforeLoad(stableScript());
+  await page.goto(server.url);
+  if (!(await page.waitFor(() => !!document.querySelector('header input[role="combobox"]')))) throw new Error('no search box in the header of the docs site');
+  await page.evaluate(contrastTools);
+  const { findings, focused } = await checkFocus(page);
+  if (!focused) throw new Error('the search box of the docs site did not take the focus');
+  return findings;
 }
 
 /** Accessibility-tree check: interactive and landmark-ish roles without a name. */
@@ -227,6 +328,7 @@ const server = await startServer({ url: args.url, port: Number(args.port ?? 5217
 const browser = await launchBrowser({ port: Number(args['cdp-port'] ?? 9357), width: Number(args.width ?? 1024), height: Number(args.height ?? 768) });
 const report = []; // { id, status, findings }
 let done = 0;
+let fieldsFocused = 0;
 try {
   await eachWithPages(browser, demos, concurrency, async (id, page) => {
     const opened = await openDemo(page, server.url, id, { theme });
@@ -238,7 +340,10 @@ try {
     }
     let findings = [];
     try {
-      findings = [...(await axChecks(page)), ...(await page.evaluate(domChecks))];
+      const ax = await axChecks(page);
+      await page.evaluate(contrastTools);
+      // the focus checks come last: a focused field may open its popup
+      findings = [...ax, ...(await page.evaluate(domChecks)), ...(await checkFocus(page)).findings];
     } catch (e) {
       report.push({ id, status: 'skipped', reason: e.message.split('\n')[0], findings: [] });
       return;
@@ -250,6 +355,12 @@ try {
     const errors = findings.filter((f) => f.level === 'error').length;
     process.stdout.write(`[${done}/${demos.length}] ${id}: ${errors ? `${errors} error(s)` : 'ok'}\n`);
   });
+  if (!args.filter || 'docs-site'.includes(args.filter)) {
+    const page = await browser.newPage();
+    const findings = await checkDocsSite(page);
+    report.push({ id: 'docs-site', status: 'checked', findings });
+    process.stdout.write(`docs-site: ${findings.some((f) => f.level === 'error') ? 'error(s)' : 'ok'}\n`);
+  }
 } finally {
   await browser.close();
   server.close();
@@ -273,6 +384,6 @@ if (skipped.length) {
   console.log(`\nSkipped (did not load):`);
   for (const r of skipped) console.log(`  ${r.id}: ${r.reason}`);
 }
-console.log(`\n${report.length - skipped.length} demos checked (${theme}), ${errors} error(s), ${warnings} warning(s)${showWarnings ? '' : ' (use --warnings to list them)'}, ${skipped.length} skipped.`);
+console.log(`\n${report.length - skipped.length} pages checked (${theme}), ${fieldsFocused} text fields focused, ${errors} error(s), ${warnings} warning(s)${showWarnings ? '' : ' (use --warnings to list them)'}, ${skipped.length} skipped.`);
 if (args.json) writeFileSync(args.json, JSON.stringify({ theme, report }, null, 2));
 process.exit(errors ? 1 : 0);

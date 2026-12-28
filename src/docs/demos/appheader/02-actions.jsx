@@ -21,7 +21,7 @@ export default function Demo() {
         >
           <label className="hidden items-center gap-2 rounded-md border border-line px-2 sm:flex">
             <SearchIcon className="size-4 text-ink/65 dark:text-ink-dark/65" />
-            <input type="search" placeholder="Cari..." aria-label="Cari" className="h-8 w-40 bg-transparent text-sm outline-none" />
+            <input type="search" placeholder="Cari..." aria-label="Cari" className="h-8 w-40 bg-transparent text-sm outline-none placeholder:text-ink/65 dark:placeholder:text-ink-dark/65" />
           </label>
         </AppHeader>
       }

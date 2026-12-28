@@ -174,7 +174,7 @@ export default function Search({ currentPageId }) {
           aria-expanded={open}
           aria-controls="docs-search-results"
           aria-autocomplete="list"
-          className="min-w-0 flex-1 bg-transparent text-gray-800 dark:text-gray-200 outline-none placeholder:text-gray-400 dark:placeholder:text-gray-500"
+          className="min-w-0 flex-1 bg-transparent text-gray-800 dark:text-gray-200 outline-none placeholder:text-gray-500 dark:placeholder:text-gray-400"
         />
         <kbd className="hidden shrink-0 rounded border border-gray-200 dark:border-white/10 bg-white dark:bg-surface-dark px-1.5 font-sans text-[11px] text-gray-400 dark:text-gray-500 sm:block">Ctrl K</kbd>
       </label>

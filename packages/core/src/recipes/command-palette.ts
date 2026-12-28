@@ -18,7 +18,7 @@ export function commandPalettePanelClass(visible: boolean): string {
 }
 
 export const COMMAND_PALETTE_SEARCH = 'flex items-center gap-2 border-b border-line px-4 dark:border-line-dark [:where(&)>svg]:size-4 [:where(&)>svg]:shrink-0 [:where(&)>svg]:text-ink/50 dark:[:where(&)>svg]:text-ink-dark/50';
-export const COMMAND_PALETTE_INPUT = 'h-12 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink/50 dark:text-ink-dark dark:placeholder:text-ink-dark/50';
+export const COMMAND_PALETTE_INPUT = 'h-12 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink/65 dark:text-ink-dark dark:placeholder:text-ink-dark/65';
 export const COMMAND_PALETTE_LIST = 'min-h-0 flex-1 overflow-y-auto overscroll-contain p-2';
 export const COMMAND_PALETTE_GROUP = 'not-first:mt-2';
 export const COMMAND_PALETTE_GROUP_TITLE = 'px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider text-ink/60 uppercase dark:text-ink-dark/60';

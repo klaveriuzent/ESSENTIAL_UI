@@ -49,7 +49,7 @@ npm run test:blazor      # builds WC + Blazor, runs the Blazor tests
 npm run build:lib        # core + React package
 npm run build -w packages/wc
 npm run size             # gzip budgets (after build:lib and the WC build)
-npm run a11y             # accessibility check in headless Chrome
+npm run a11y             # accessibility check in headless Chrome, also of focused text fields (--theme dark for the dark theme)
 npm run visual           # screenshot comparison, local only (baselines are not in the repository)
 ```
 

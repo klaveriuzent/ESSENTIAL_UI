@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- `npm run a11y` also focuses every text field of every demo, and the search box of the docs site, and measures the
+  contrast of the text and the placeholder in that state (rule `focus-contrast`).
+
+### Fixed
+- CommandPalette: the placeholder of the search field has enough contrast (4.5:1) in both themes.
+- Docs site: the placeholder of the search box has enough contrast in both themes.
+
 ## [0.8.0] - 2026-12-28
 
 ### Upgrading

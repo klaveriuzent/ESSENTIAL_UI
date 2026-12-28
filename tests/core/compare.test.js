@@ -1,7 +1,7 @@
 // Compare core: percent, clip, pointer position, keys, label fading.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { compareClip, compareKey, comparePercent, pointerPercent } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
+import { compareClip, compareIsTap, compareKey, compareName, comparePercent, compareTapIgnored, compareValueText, pointerPercent } from '@klaveriuzent/essential-ui-core/Compare/compare.js';
 import { compareDividerClass, compareHandleClass, compareMotion, compareLabelClass, compareLabelHidden } from '@klaveriuzent/essential-ui-core/recipes/compare.js';
 
 describe('Compare core', () => {
@@ -35,8 +35,12 @@ describe('Compare core', () => {
   it('compareKey: arrows, pages, ends, other keys', () => {
     assert.equal(compareKey('ArrowRight', 50), 51);
     assert.equal(compareKey('ArrowLeft', 50, 5), 45);
-    assert.equal(compareKey('ArrowUp', 50), 49);
-    assert.equal(compareKey('ArrowDown', 50), 51);
+    assert.equal(compareKey('ArrowUp', 50), 51);
+    assert.equal(compareKey('ArrowDown', 50), 49);
+    assert.equal(compareKey('ArrowUp', 50, 1, 'vertical'), 49);
+    assert.equal(compareKey('ArrowDown', 50, 1, 'vertical'), 51);
+    assert.equal(compareKey('PageUp', 50, 1, 'vertical'), 40);
+    assert.equal(compareKey('PageDown', 50, 1, 'vertical'), 60);
     assert.equal(compareKey('PageUp', 50), 60);
     assert.equal(compareKey('PageDown', 5), 0);
     assert.equal(compareKey('ArrowRight', 100), 100);
@@ -64,5 +68,22 @@ describe('Compare core', () => {
     assert.equal(compareLabelHidden('before', 50), false);
     assert.equal(compareLabelHidden('after', 90), true);
     assert.equal(compareLabelHidden('after', 50), false);
+  });
+
+  it('taps, ignored targets, screen reader name and value', () => {
+    assert.equal(compareIsTap(10, 10, 14, 12), true);
+    assert.equal(compareIsTap(10, 10, 30, 10), false);
+    assert.equal(compareTapIgnored(null, null), true);
+    const el = (hit) => ({ closest: () => hit });
+    const root = { contains: () => true };
+    assert.equal(compareTapIgnored(el(null), root), false);
+    assert.equal(compareTapIgnored(el({}), root), true);
+    assert.equal(compareTapIgnored(el(root), root), false);
+    assert.equal(compareTapIgnored(el({}), { contains: () => false }), false);
+    assert.equal(compareValueText(30.4, '2024', '2026'), '2024 30%, 2026 70%');
+    assert.equal(compareValueText(30, null, '', { before: 'Sebelum', after: 'Sesudah' }), 'Sebelum 30%, Sesudah 70%');
+    assert.equal(compareValueText(30, { type: 'b' }, 2026), 'Before 30%, 2026 70%');
+    assert.equal(compareName('Posisi', '2024', '2026'), 'Posisi: 2024 / 2026');
+    assert.equal(compareName('Posisi', '2024', undefined), 'Posisi');
   });
 });

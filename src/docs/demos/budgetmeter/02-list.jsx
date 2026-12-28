@@ -1,8 +1,8 @@
 /**
  * title: Banyak cost center
  * title.en: Several cost centers
- * description: BudgetMeter.List menampilkan beberapa cost center sebagai kartu dalam grid (columns), dengan showTotal untuk ringkasan semuanya di atas. size="small" membuat versi tipis satu baris untuk sel tabel.
- * description.en: BudgetMeter.List shows several cost centers as cards in a grid (columns), with showTotal for a summary of all of them on top. size="small" makes a thin one-line version for table cells.
+ * description: BudgetMeter.List menampilkan beberapa cost center sebagai kartu dalam grid (columns), dengan showTotal untuk ringkasan semuanya di atas. size="small" membuat versi tipis satu baris untuk sel tabel: lewat dan hampir habis ditandai ikon dan kata ("Lewat", "Hampir habis"), dan title memberi setiap bar nama sendiri untuk pembaca layar ("Budget CC-101-20 · Operasional").
+ * description.en: BudgetMeter.List shows several cost centers as cards in a grid (columns), with showTotal for a summary of all of them on top. size="small" makes a thin one-line version for table cells: over and nearly used up are marked with an icon and a word, and title gives every bar its own name for screen readers ("Budget CC-101-20 · Operasional").
  */
 import { BudgetMeter, Table } from '@/components';
 
@@ -24,7 +24,7 @@ const columns = [
     title: 'Pemakaian',
     dataIndex: 'key',
     width: 260,
-    render: (_, { budget, actual, committed, request }) => <BudgetMeter size="small" budget={budget} actual={actual} committed={committed} request={request} formatter={juta} />,
+    render: (_, { title, budget, actual, committed, request }) => <BudgetMeter size="small" title={title} budget={budget} actual={actual} committed={committed} request={request} formatter={juta} />,
   },
 ];
 

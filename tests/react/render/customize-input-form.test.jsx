@@ -40,7 +40,8 @@ describe('Input', () => {
     expect(input.className).toContain('text-right');
     // rest still reaches the native input
     expect(input.getAttribute('name')).toBe('amount');
-    expect(input.getAttribute('aria-describedby')).toBe('hint');
+    // the app's description comes first; the count in words (showCount) is added after it
+    expect(input.getAttribute('aria-describedby').split(' ')[0]).toBe('hint');
     expect(input.getAttribute('autocomplete')).toBe('off');
     expect(part(container, 'input-prefix').className).toContain('text-primary');
     expect(part(container, 'input-suffix').style.color).toBe('red');

@@ -45,8 +45,8 @@ describe('<eui-input-number> format', () => {
     const seen = [];
     el.addEventListener('change', (e) => seen.push(e.detail.value));
     type(input, '9876543.2');
-    // a typed "." becomes the decimal separator in place
-    expect(input.value).toBe('9876543,2');
+    // the typed text stays as typed ("1.000" may be digit groups); a lone "." with 1 decimal is read as the decimal
+    expect(input.value).toBe('9876543.2');
     input.dispatchEvent(new Event('blur'));
     await settle(el);
     expect(input.value).toBe('9.876.543,2');

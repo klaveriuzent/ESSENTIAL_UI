@@ -280,19 +280,22 @@ describe('<eui-select>', () => {
   it('renders a combobox with the placeholder; options from the JSON attribute open in <body>', async () => {
     const el = await mount(`<eui-select aria-label="Vendor" placeholder="Choose" options='${json(VENDORS)}'></eui-select>`);
     const root = slot(el, 'select');
-    expect(root.getAttribute('role')).toBe('combobox');
-    expect(root.getAttribute('aria-expanded')).toBe('false');
-    expect(root.getAttribute('aria-label')).toBe('Vendor');
-    expect(root.getAttribute('tabindex')).toBe('0');
+    // the combobox is an inner span, so the clear button is not inside it
+    expect(root.hasAttribute('role')).toBe(false);
+    const combo = root.querySelector('[role="combobox"]');
+    expect(combo.getAttribute('aria-expanded')).toBe('false');
+    expect(combo.getAttribute('aria-label')).toBe('Vendor');
+    expect(combo.getAttribute('tabindex')).toBe('0');
+    expect(combo.hasAttribute('aria-controls')).toBe(false); // only while open
     expect(slot(el, 'select-placeholder').textContent).toBe('Choose');
     root.click();
     await settle(el);
-    expect(root.getAttribute('aria-expanded')).toBe('true');
+    expect(combo.getAttribute('aria-expanded')).toBe('true');
     const popup = document.querySelector('[data-popup]');
     expect(popup.parentElement).toBe(document.body);
     expect(popup.getAttribute('data-slot')).toBe('select-popup');
     const list = popup.querySelector('[role="listbox"]');
-    expect(root.getAttribute('aria-controls')).toBe(list.id);
+    expect(combo.getAttribute('aria-controls')).toBe(list.id);
     expect([...list.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual(VENDORS.map((v) => v.label));
     expect(list.querySelector('[aria-disabled="true"]').textContent).toBe('PT Gama Sentosa');
   });
@@ -303,7 +306,7 @@ describe('<eui-select>', () => {
     const onOpen = vi.fn();
     el.addEventListener('change', onChange);
     el.addEventListener('open-change', onOpen);
-    const root = slot(el, 'select');
+    const root = el.querySelector('[role="combobox"]');
     key(root, 'ArrowDown');
     await settle(el);
     expect(onOpen.mock.calls[0][0].detail).toEqual({ open: true });
@@ -358,7 +361,7 @@ describe('<eui-select>', () => {
     await settle(el);
     expect(el.value).toBe('alfa');
     const clear = slot(el, 'select-clear');
-    expect(clear.getAttribute('aria-label')).toBe('Clear');
+    expect(clear.getAttribute('aria-label')).toBe('Clear selection');
     clear.click();
     await settle(el);
     expect(onChange.mock.calls.at(-1)[0].detail).toEqual({ value: undefined, option: undefined });
@@ -389,7 +392,7 @@ describe('<eui-select>', () => {
     expect(el.value).toBe('beta');
     type(input, 'zzz');
     await settle(el);
-    expect(document.querySelector('[data-slot="select-empty"]').textContent).toBe('No data');
+    expect(document.querySelector('[data-slot="select-empty"]').textContent).toBe('Nothing matches "zzz"');
   });
 
   it('mode="multiple": tags with remove buttons, Backspace removes the last, aria-multiselectable', async () => {
@@ -460,8 +463,8 @@ describe('<eui-select>', () => {
     el.disabled = true;
     await settle(el);
     expect(new FormData(form).has('vendor')).toBe(false);
-    expect(slot(el, 'select').getAttribute('aria-disabled')).toBe('true');
-    expect(slot(el, 'select').getAttribute('tabindex')).toBe('-1');
+    expect(el.querySelector('[role="combobox"]').getAttribute('aria-disabled')).toBe('true');
+    expect(el.querySelector('[role="combobox"]').getAttribute('tabindex')).toBe('-1');
   });
 
   it('numeric values from attributes match the options', async () => {

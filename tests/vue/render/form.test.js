@@ -50,6 +50,10 @@ describe('Vue form', () => {
     expect(root.querySelector('eui-switch').checked).toBe(true);
     type(input, '');
     await settle();
+    // checked when the user leaves the field, not while typing
+    expect(root.querySelector('[data-slot="form-item-help"]')).toBeNull();
+    input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
     expect(root.querySelector('[data-slot="form-item-help"]').textContent).toBe('Vendor is required');
   });
 

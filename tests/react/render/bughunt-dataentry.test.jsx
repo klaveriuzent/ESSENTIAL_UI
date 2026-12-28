@@ -25,14 +25,13 @@ describe('CurrencyInput', () => {
     expect(input).toHaveValue('1.250.000');
   });
 
-  it('leaves a paste without cents ("1.250.000") and a precision-2 field to the normal formatting', () => {
+  it('keeps the cents of a pasted "Rp 1.250.000,50" in a precision-2 field', () => {
     const onChange = vi.fn();
     render(<CurrencyInput aria-label="Nilai" precision={2} onChange={onChange} />);
     const input = screen.getByRole('textbox', { name: 'Nilai' });
-    const evt = fireEvent.paste(input, { clipboardData: { getData: () => 'Rp 1.250.000,50' } });
-    expect(evt).toBe(true); // not prevented: the browser inserts it and onChange formats it
-    fireEvent.change(input, { target: { value: 'Rp 1.250.000,50' } });
+    fireEvent.paste(input, { clipboardData: { getData: () => 'Rp 1.250.000,50' } });
     expect(onChange).toHaveBeenLastCalledWith(1250000.5);
+    expect(input).toHaveValue('1.250.000,50');
   });
 });
 
@@ -78,10 +77,10 @@ describe('IME composition', () => {
       </>
     );
     imeEnter(screen.getByRole('textbox', { name: 'A' }));
-    imeEnter(screen.getByRole('textbox', { name: 'B' }));
+    imeEnter(screen.getByRole('searchbox', { name: 'B' }));
     expect(onPressEnter).not.toHaveBeenCalled();
     expect(onSearch).not.toHaveBeenCalled();
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'B' }), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'B' }), { key: 'Enter' });
     expect(onSearch).toHaveBeenCalledTimes(1);
   });
 });

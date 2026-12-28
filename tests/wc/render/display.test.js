@@ -64,7 +64,7 @@ describe('<eui-tag>', () => {
     const el = await mount('<eui-tag closable>Office chairs</eui-tag>');
     const btn = el.querySelector('[data-slot="tag-close"]');
     expect(btn.getAttribute('type')).toBe('button');
-    expect(btn.getAttribute('aria-label')).toBe('Close');
+    expect(btn.getAttribute('aria-label')).toBe('Remove Office chairs');
     expect(btn.querySelector('svg')).not.toBeNull();
     const onClose = vi.fn();
     const parentClick = vi.fn();
@@ -88,7 +88,7 @@ describe('<eui-tag>', () => {
   it('close-icon by name or slot, locale for the label', async () => {
     const el = await mount(`<eui-tag close-icon="trash" locale='{"close":"Tutup"}'>A</eui-tag>`);
     const btn = el.querySelector('[data-slot="tag-close"]');
-    expect(btn.getAttribute('aria-label')).toBe('Tutup');
+    expect(btn.getAttribute('aria-label')).toBe('Tutup A');
     const el2 = await mount('<eui-tag><i slot="close-icon" data-test="mine"></i>B</eui-tag>');
     const btn2 = el2.querySelector('[data-slot="tag-close"]');
     expect(btn2.querySelector('[data-test="mine"]')).not.toBeNull();
@@ -223,20 +223,59 @@ describe('<eui-badge>', () => {
 });
 
 describe('<eui-alert>', () => {
-  it('message and description attributes; role alert; accent stripe; default icon off', async () => {
+  it('message and description attributes; role status; accent stripe; icon and hidden type prefix by default', async () => {
     const el = await mount('<eui-alert type="success" message="Saved" description="Order sent to PT Alfa Jaya"></eui-alert>');
     const root = el.querySelector('[data-slot="alert"]');
-    expect(root.getAttribute('role')).toBe('alert');
+    expect(root.getAttribute('role')).toBe('status');
     expect(root.className).toContain('grid-rows-[1fr]');
     const box = el.querySelector('[data-slot="alert-box"]');
-    expect(box.parentElement.className).toBe('overflow-hidden');
+    expect(box.parentElement.className).not.toContain('overflow-hidden');
     expect(box.className).toContain('border-l-4');
     expect(box.style.borderLeftColor).toBe('var(--color-success)');
     expect(el.querySelector('[data-slot="alert-message"]').textContent).toBe('Saved');
     expect(el.querySelector('[data-slot="alert-message"]').className).toContain('font-medium');
     expect(el.querySelector('[data-slot="alert-description"]').textContent).toBe('Order sent to PT Alfa Jaya');
-    expect(el.querySelector('[data-slot="alert-icon"]')).toBeNull();
+    expect(el.querySelector('[data-slot="alert-icon"] svg')).not.toBeNull();
+    expect(el.querySelector('[data-slot="alert-content"] .sr-only').textContent).toBe('Success: ');
     expect(el.querySelector('[data-slot="alert-close"]')).toBeNull();
+    const off = await mount('<eui-alert show-icon="false" message="A"></eui-alert>');
+    expect(off.querySelector('[data-slot="alert-icon"]')).toBeNull();
+  });
+
+  it('role: alert for errors, role attribute moves off the host, role="" sets none', async () => {
+    const err = await mount('<eui-alert type="error" message="Failed"></eui-alert>');
+    expect(err.querySelector('[data-slot="alert"]').getAttribute('role')).toBe('alert');
+    const own = await mount('<eui-alert type="error" role="status" message="A"></eui-alert>');
+    expect(own.hasAttribute('role')).toBe(false);
+    expect(own.querySelector('[data-slot="alert"]').getAttribute('role')).toBe('status');
+    const none = await mount('<eui-alert role="" message="A"></eui-alert>');
+    expect(none.querySelector('[data-slot="alert"]').hasAttribute('role')).toBe(false);
+  });
+
+  it('close button: 24 px with a wider hit area, named and described by the message; focus moves on after closing', async () => {
+    const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{ width: 1, height: 1 }]);
+    try {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = '<eui-alert message="Saved" closable></eui-alert><button id="next">Next</button>';
+      document.body.append(wrap);
+      const el = wrap.firstElementChild;
+      await settle(el);
+      const btn = el.querySelector('[data-slot="alert-close"]');
+      expect(btn.className).toContain('size-6');
+      expect(btn.className).toContain('before:-inset-2.5');
+      expect(btn.getAttribute('aria-label')).toBe('Close message');
+      expect(document.getElementById(btn.getAttribute('aria-describedby')).textContent).toBe('Saved');
+      btn.focus();
+      btn.click();
+      expect(document.activeElement.id).toBe('next');
+      const el2 = await mount('<eui-alert message="B" closable return-focus="false"></eui-alert>');
+      const btn2 = el2.querySelector('[data-slot="alert-close"]');
+      btn2.focus();
+      btn2.click();
+      expect(document.activeElement).toBe(btn2);
+    } finally {
+      rects.mockRestore();
+    }
   });
 
   it('banner: warning, soft, icon shown; title as message is taken off the host', async () => {
@@ -282,7 +321,7 @@ describe('<eui-alert>', () => {
     el.addEventListener('close', onClose);
     el.addEventListener('after-close', after);
     const btn = el.querySelector('[data-slot="alert-close"]');
-    expect(btn.getAttribute('aria-label')).toBe('Close');
+    expect(btn.getAttribute('aria-label')).toBe('Close message');
     btn.click();
     await el.updateComplete;
     expect(onClose.mock.calls[0][0].detail.event).toBeInstanceOf(Event);
@@ -315,5 +354,42 @@ describe('<eui-alert>', () => {
   it('host class is mirrored onto the root', async () => {
     const el = await mount('<eui-alert class="mb-4" message="A"></eui-alert>');
     expect(el.querySelector('[data-slot="alert"]').className).toContain('mb-4');
+  });
+});
+
+describe('<eui-tag> and <eui-badge> for screen readers and keyboards', () => {
+  it('after closing a tag, focus goes to the next tag, then the previous one, then the box', async () => {
+    const box = document.createElement('div');
+    box.innerHTML = '<eui-tag closable>A</eui-tag><eui-tag closable>B</eui-tag><eui-tag closable>C</eui-tag>';
+    document.body.append(box);
+    const [a, b, c] = box.querySelectorAll('eui-tag');
+    for (const el of [a, b, c]) await settle(el);
+    const btn = (el) => el.querySelector('[data-slot="tag-close"]');
+    expect(btn(b).getAttribute('aria-label')).toBe('Remove B');
+    btn(b).focus();
+    btn(b).click();
+    expect(document.activeElement).toBe(btn(c));
+    btn(c).click();
+    expect(document.activeElement).toBe(btn(a));
+    btn(a).click();
+    expect(document.activeElement).toBe(box);
+    expect(box.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('the count is read as words that describe the one wrapped element; the bare number is hidden', async () => {
+    const el = await mount('<eui-badge count="5"><button type="button">Notifikasi</button></eui-badge>');
+    const sr = el.querySelector('.sr-only');
+    expect(sr.textContent).toBe('5 new');
+    expect(el.querySelector('button').getAttribute('aria-describedby')).toBe(sr.id);
+    expect(el.querySelector('[data-slot="badge-count"]').getAttribute('aria-hidden')).toBe('true');
+    el.label = '5 belum dibaca';
+    await settle(el);
+    expect(sr.textContent).toBe('5 belum dibaca');
+    el.count = 0;
+    await settle(el);
+    expect(el.querySelector('button').hasAttribute('aria-describedby')).toBe(false);
+    const dot = await mount('<eui-badge dot><span>A</span></eui-badge>');
+    expect(dot.querySelector('.sr-only').textContent).toBe('New items');
+    expect(dot.querySelector('[data-slot="badge-dot"]').getAttribute('aria-hidden')).toBe('true');
   });
 });

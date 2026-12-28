@@ -1,8 +1,8 @@
 /**
  * title: Jenis dan ikon
  * title.en: Types and icons
- * description: type tersedia success, info, warning, dan error. showIcon menampilkan ikon; description menambah penjelasan di bawah pesan dan membuat kotak lebih besar.
- * description.en: type can be success, info, warning, or error. showIcon shows an icon; description adds an explanation below the message and makes the box larger.
+ * description: type tersedia success, info, warning, dan error. Ikon jenis tampil sebagai bawaan (showIcon={false} menyembunyikannya), dan pembaca layar membaca awalan seperti "Peringatan:" sebelum pesan, jadi jenis pesan tidak hanya dibedakan lewat warna. Galat memakai role alert (langsung dibacakan), jenis lain role status; role bisa diganti, misalnya role="" untuk catatan yang sudah ada sejak halaman dimuat. description menambah penjelasan di bawah pesan dan membuat kotak lebih besar.
+ * description.en: type can be success, info, warning, or error. The type's icon shows by default (showIcon={false} hides it), and screen readers read a prefix such as "Warning:" before the message, so the type is not told by color alone. Errors use role alert (read out at once), the other types role status; role can be changed, e.g. role="" for a note that is there from page load. description adds an explanation below the message and makes the box larger.
  */
 import { Alert } from '@/components';
 

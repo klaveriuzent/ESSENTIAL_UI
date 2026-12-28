@@ -21,17 +21,22 @@ describe('SCurve', () => {
     expect(container.textContent).toContain('Behind by 12%');
     const chart = screen.getByRole('group', { name: /^Progress: Actual 28%, Plan 40%, Behind by 12%/ });
     expect(chart).toBeTruthy();
-    expect([...container.querySelectorAll('svg text')].map((t) => t.textContent)).toEqual(expect.arrayContaining(['Today', '100%', '0%']));
+    // without today the line marks the last report and says so (no "Today"), also in the summary and the label
+    const texts = [...container.querySelectorAll('svg text')].map((t) => t.textContent);
+    expect(texts).toEqual(expect.arrayContaining(['Data to W2', '100%', '0%']));
+    expect(texts).not.toContain('Today');
+    expect(container.textContent).toContain('Data to W2');
+    expect(chart.getAttribute('aria-label')).toMatch(/, Data to W2$/);
     // plan and actual lines, actual points only where there is an actual
     expect(container.querySelectorAll('svg circle')).toHaveLength(2);
     const rows = [...container.querySelectorAll('tbody tr')].map((r) => r.textContent);
     expect(rows[1]).toBe('W2402840%28%');
     expect(rows[3]).toBe('W4100100%');
     fireEvent.focus(chart);
-    expect(screen.getByRole('presentation').textContent).toContain('W1');
+    expect(container.querySelector('[data-slot="chart-tooltip"]').textContent).toContain('W1');
     fireEvent.keyDown(chart, { key: 'ArrowRight' });
-    expect(screen.getByRole('presentation').textContent).toContain('−12%');
-  });
+    expect(container.querySelector('[data-slot="chart-tooltip"]').textContent).toContain('−12%');
+  }, 20000); // the first render warms up; slow when every test file runs at once
 
   it('ahead, amounts on the axis, no summary or today line on request', () => {
     const ahead = [{ period: 'A', plan: 10, actual: 30 }, { period: 'B', plan: 90 }];
@@ -41,6 +46,22 @@ describe('SCurve', () => {
     expect([...container.querySelectorAll('svg text')].map((t) => t.textContent)).toContain('100');
     rerender(<SCurve data={ahead} summary={false} />);
     expect(container.textContent).not.toContain('Ahead by');
+  });
+
+  it('says "Today" only when today is given and found', () => {
+    const { container, rerender } = render(<SCurve data={data} today="W3" />);
+    const texts = () => [...container.querySelectorAll('svg text')].map((t) => t.textContent);
+    expect(texts()).toContain('Today');
+    expect(texts()).not.toContain('Data to W2');
+    expect(container.textContent).not.toContain('Data to');
+    rerender(<SCurve data={data} today="W9" />);
+    expect(texts()).not.toContain('Today');
+  });
+
+  it('draws the plan in a grey with at least 3:1 contrast', () => {
+    const { container } = render(<SCurve data={data} />);
+    const plan = [...container.querySelectorAll('svg path')].find((p) => p.getAttribute('stroke-dasharray') === '6 4');
+    expect(plan.style.stroke).toBe('var(--color-gray-500)');
   });
 
   it('shows the empty state without data', () => {

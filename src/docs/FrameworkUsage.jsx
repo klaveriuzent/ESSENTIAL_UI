@@ -48,7 +48,7 @@ export default function FrameworkUsage({ id }) {
         items={items}
         activeKey={active}
         onChange={setTab}
-        locale={{ tabs: t(UI.tabs), copy: t({ id: 'Salin kode', en: 'Copy code' }), copied: t({ id: 'Tersalin', en: 'Copied' }), copyFailed: t({ id: 'Gagal menyalin', en: 'Could not copy' }) }}
+        locale={{ tabs: t(UI.tabs), copy: t({ id: 'Salin kode', en: 'Copy code' }), copied: t({ id: 'Tersalin', en: 'Copied' }), copyFailed: t({ id: 'Gagal menyalin', en: 'Could not copy' }), copyFailedHelp: t({ id: 'Gagal menyalin. Pilih kode lalu tekan Ctrl+C.', en: 'Could not copy. Select the code and press Ctrl+C.' }), region: t({ id: 'Kode', en: 'Code' }) }}
       />
     </div>
   );

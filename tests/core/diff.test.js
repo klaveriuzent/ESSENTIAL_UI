@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { countChanges, diffFields, diffRows, diffSeq, foldRows, pairLines, splitLines, tokenize, wordDiff } from '@klaveriuzent/essential-ui-core/DiffViewer/diffUtils.js';
+import { changeStarts, countChanges, diffFields, formatDiffValue, diffRows, diffSeq, foldRows, pairLines, splitLines, tokenize, wordDiff } from '@klaveriuzent/essential-ui-core/DiffViewer/diffUtils.js';
 
 const types = (ops) => ops.map((o) => o.type[0]).join('');
 
@@ -104,5 +104,27 @@ describe('diff size limits', () => {
       [0, 0],
       [1, 1],
     ]);
+  });
+
+  it('finds the first row of every change block', () => {
+    const t = (str) => [...str].map((c) => ({ type: c === 'e' ? 'equal' : c === 'a' ? 'add' : 'remove' }));
+    assert.deepEqual(changeStarts(t('')), []);
+    assert.deepEqual(changeStarts(t('eee')), []);
+    assert.deepEqual(changeStarts(t('raeearra')), [0, 4]);
+    assert.deepEqual(changeStarts(t('erea')), [1, 3]);
+  });
+
+  it('formats record values: numbers grouped, dates local, empty as nothing', () => {
+    assert.equal(formatDiffValue(12450000), '12.450.000');
+    assert.equal(formatDiffValue(1234.5, 'en-US'), '1,234.5');
+    assert.equal(formatDiffValue(Infinity), 'Infinity');
+    assert.equal(formatDiffValue(new Date(2026, 11, 23)), '23 Desember 2026');
+    assert.match(formatDiffValue(new Date(2026, 11, 23, 14, 30)), /23 Desember 2026.*14.30/);
+    assert.equal(formatDiffValue(new Date('x')), 'Invalid Date');
+    assert.equal(formatDiffValue({ a: 1 }), '{"a":1}');
+    assert.equal(formatDiffValue('Pcs'), 'Pcs');
+    assert.equal(formatDiffValue(null), '');
+    assert.equal(formatDiffValue(''), '');
+    assert.equal(formatDiffValue(5, 'not a locale!'), '5');
   });
 });

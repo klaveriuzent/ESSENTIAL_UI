@@ -9,9 +9,9 @@ import { Rate } from '@/components';
 export default function Demo() {
   return (
     <div className="flex flex-col gap-4">
-      <Rate aria-label="Delivery" defaultValue={3} classNames={{ item: 'px-1' }} color="#16a34a" tooltips={['Poor', 'Fair', 'Good', 'Very good', 'Excellent']} />
+      <Rate aria-label="Pengiriman" defaultValue={3} classNames={{ item: 'px-1' }} color="#16a34a" tooltips={['Buruk', 'Kurang', 'Cukup', 'Baik', 'Sangat baik']} />
       <Rate
-        aria-label="Quality"
+        aria-label="Kualitas"
         defaultValue={2}
         count={4}
         character={({ index }) => <span className="block w-[1em] text-center font-bold">{index + 1}</span>}

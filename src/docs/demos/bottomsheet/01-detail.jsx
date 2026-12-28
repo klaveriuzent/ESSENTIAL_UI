@@ -1,8 +1,8 @@
 /**
  * title: Detail dokumen
  * title.en: Document details
- * description: Ketuk sebuah PO untuk membuka detailnya di sheet bawah. Sheet berhenti di titik snapPoints (di sini 45% dan 92%): seret pegangan atau judulnya ke atas untuk memperbesar, lempar ke bawah untuk menutup. Isinya baru bisa digulir saat sheet sudah di titik tertinggi. Pegangan juga tombol: klik atau tekan panah atas/bawah untuk pindah titik; Esc menutup. getContainer={false} membuat sheet tampil di dalam bingkai HP ini, bukan di seluruh layar.
- * description.en: Tap a PO to open its details in a bottom sheet. The sheet rests at the snapPoints (here 45% and 92%): drag the handle or title up to enlarge, fling down to close. The content scrolls once the sheet is at its highest point. The handle is a button too: click it or press the up / down arrows to change point; Esc closes. getContainer={false} keeps the sheet inside this phone frame instead of the whole screen.
+ * description: Ketuk sebuah PO untuk membuka detailnya di sheet bawah. Sheet berhenti di titik snapPoints (di sini 45% dan 92%): seret pegangan atau judulnya ke atas untuk memperbesar, lempar ke bawah untuk menutup. Di titik yang lebih rendah, seret jari pada isi mengubah tinggi sheet, sedangkan roda mouse dan keyboard tetap menggulir isinya; di titik tertinggi jari juga menggulir isi. Pegangan juga tombol: klik atau tekan panah atas/bawah untuk pindah titik (panah tidak pernah menutup sheet); Esc menutup. getContainer={false} membuat sheet tampil di dalam bingkai HP ini, bukan di seluruh layar.
+ * description.en: Tap a PO to open its details in a bottom sheet. The sheet rests at the snapPoints (here 45% and 92%): drag the handle or title up to enlarge, fling down to close. At a lower point a finger drag on the content resizes the sheet, while the mouse wheel and the keyboard still scroll it; at the highest point a finger scrolls the content too. The handle is a button too: click it or press the up / down arrows to change point (the arrows never close the sheet); Esc closes. getContainer={false} keeps the sheet inside this phone frame instead of the whole screen.
  * control: snap = 45% + 92% | 30% + 60% + 100%
  */
 import { useState } from 'react';
@@ -43,7 +43,7 @@ export default function Demo({ snap = '45% + 92%' }) {
         snapPoints={SNAPS[snap]}
         getContainer={false}
         title={doc?.id}
-        locale={{ close: 'Tutup', resize: 'Ubah tinggi', dialog: 'Detail' }}
+        locale={{ close: 'Tutup', resize: 'Ubah tinggi', resizeHint: 'Panah atas dan bawah mengubah tinggi.', dialog: 'Detail' }}
         footer={
           <div className="grid grid-cols-2 gap-2">
             <Button danger onClick={() => setDoc(null)}>

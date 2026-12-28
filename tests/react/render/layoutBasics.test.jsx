@@ -1,6 +1,6 @@
 // Divider, Flex, Segmented, List, Affix and Typography in React.
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Affix from '@/components/Affix/Affix.tsx';
 import Divider from '@/components/Divider/Divider.tsx';
 import Flex from '@/components/Flex/Flex.tsx';
@@ -68,6 +68,8 @@ describe('Segmented', () => {
   });
 
   it('uncontrolled with defaultValue; icon-only options take their title as name; size from ConfigProvider', () => {
+    // the first group without a name in this file: a development warning (once per page)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { container } = render(
       <ConfigProvider componentSize="large">
         <Segmented options={[{ value: 'list', icon: <svg />, title: 'Daftar' }, 'board']} defaultValue="board" />
@@ -79,6 +81,63 @@ describe('Segmented', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Daftar' }));
     expect(screen.getByRole('radio', { name: 'Daftar' }).checked).toBe(true);
     expect(container.querySelector('[data-slot="segmented-item"]').className).toContain('min-h-10');
+    expect(warn.mock.calls.map((c) => String(c[0])).join('\n')).toMatch(/aria-label or aria-labelledby/);
+  });
+
+  it('a disabled option tells why; its reason is the description, not part of the name', () => {
+    render(<Segmented aria-label="Filter" options={['Semua', { value: 'arsip', label: 'Arsip', disabled: true, disabledReason: 'Hanya untuk admin' }]} />);
+    const radio = screen.getByRole('radio', { name: 'Arsip' });
+    expect(radio.disabled).toBe(true);
+    const id = radio.getAttribute('aria-describedby');
+    expect(document.getElementById(id).textContent).toBe('Hanya untuk admin');
+    expect(radio.closest('label').getAttribute('title')).toBe('Hanya untuk admin');
+    expect(screen.getByRole('radio', { name: 'Semua' }).getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('Home / End choose the first / last enabled option', () => {
+    const onChange = vi.fn();
+    render(<Segmented aria-label="Periode" options={[{ value: 'x', disabled: true }, 'a', 'b', 'c']} defaultValue="b" onChange={onChange} />);
+    const b = screen.getByRole('radio', { name: 'b' });
+    b.focus();
+    fireEvent.keyDown(b, { key: 'End' });
+    expect(onChange).toHaveBeenLastCalledWith('c');
+    expect(screen.getByRole('radio', { name: 'c' }).checked).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'c' }));
+    fireEvent.keyDown(document.activeElement, { key: 'Home' });
+    expect(onChange).toHaveBeenLastCalledWith('a');
+    expect(screen.getByRole('radio', { name: 'a' }).checked).toBe(true);
+  });
+
+  it('Home / End do nothing when the group is disabled; the app onKeyDown still runs', () => {
+    const onChange = vi.fn();
+    const onKeyDown = vi.fn();
+    render(<Segmented aria-label="Periode" disabled options={['a', 'b']} onChange={onChange} onKeyDown={onKeyDown} />);
+    fireEvent.keyDown(screen.getByRole('radio', { name: 'a' }), { key: 'End' });
+    expect(onKeyDown).toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('warns in development when an icon has no name; it is then named by its value', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<Segmented aria-label="Tampilan" options={[{ value: 'grid-view', icon: <svg /> }, 'list']} />);
+    expect(screen.getByRole('radio', { name: 'grid-view' })).toBeTruthy();
+    const messages = warn.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(messages).toMatch(/without a title \(grid-view\)/);
+  });
+
+  it('block labels wrap instead of being cut off', () => {
+    const { container } = render(<Segmented aria-label="Status" block options={['Menunggu persetujuan atasan', 'Disetujui']} />);
+    const label = container.querySelector('[data-slot="segmented-label"]');
+    expect(label.className).not.toContain('truncate');
+    expect(container.querySelector('[data-slot="segmented-item"]').className).toContain('whitespace-normal');
+  });
+
+  it('a row that scrolls sideways reveals the chosen option and fades its hidden edge', () => {
+    const { container } = render(<Segmented aria-label="Bulan" options={['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun']} defaultValue="Jun" />);
+    const root = container.querySelector('[data-slot="segmented"]');
+    expect(root.className).toContain('overflow-x-auto');
+    // happy-dom has no layout, so the row fits and no mask is set
+    expect(root.style.maskImage || '').toBe('');
   });
 });
 
@@ -120,7 +179,8 @@ describe('List', () => {
   });
 
   it('grid: columns as a CSS grid', () => {
-    const { container } = render(<List grid={{ column: 3, gutter: [8, 12] }} dataSource={data} renderItem={(d) => <List.Item>{d.name}</List.Item>} />);
+    // the test window is phone-sized (xs): `column` alone gives one column there, an explicit xs wins
+    const { container } = render(<List grid={{ column: 3, xs: 3, gutter: [8, 12] }} dataSource={data} renderItem={(d) => <List.Item>{d.name}</List.Item>} />);
     const items = part(container, 'list-items');
     expect(items.style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))');
     expect(items.style.columnGap).toBe('8px');
@@ -196,7 +256,8 @@ describe('Typography', () => {
       </>
     );
     const buttons = screen.getAllByRole('button');
-    expect(buttons[0].getAttribute('aria-label')).toBe('Salin');
+    expect(buttons[0].getAttribute('aria-label')).toBe('Salin PR-9');
+    expect(buttons[1].getAttribute('aria-label')).toBe('Copy lain');
     await act(async () => {
       fireEvent.click(buttons[0]);
     });
@@ -206,6 +267,104 @@ describe('Typography', () => {
     });
     expect(writeText).toHaveBeenLastCalledWith('lain');
     expect(onCopy).toHaveBeenCalled();
+  });
+
+  it('a failed copy shows its own icon and text and announces it', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const execCommand = document.execCommand;
+    document.execCommand = () => false;
+    try {
+      const { container } = render(<Typography.Text copyable={{ text: () => Promise.reject(new Error('x')) }}>PR-9</Typography.Text>);
+      const button = screen.getByRole('button', { name: 'Copy PR-9' });
+      await act(async () => {
+        fireEvent.click(button);
+      });
+      expect(button.className).toContain('text-danger-strong');
+      expect(container.querySelector('[aria-live="polite"]').textContent).toBe('Could not copy');
+      fireEvent.mouseEnter(button.parentElement);
+      expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', 'Could not copy');
+    } finally {
+      document.execCommand = execCommand;
+    }
+  });
+
+  it('"Copied" stays for 5 seconds and while the button has focus', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      const { container } = render(<Typography.Text copyable={{ tooltips: false }}>PR-9</Typography.Text>);
+      const live = () => container.querySelector('[aria-live="polite"]').textContent;
+      const button = screen.getByRole('button');
+      fireEvent.focus(button);
+      await act(async () => {
+        fireEvent.click(button);
+      });
+      expect(live()).toBe('Copied');
+      act(() => vi.advanceTimersByTime(6000));
+      expect(live()).toBe('Copied');
+      act(() => fireEvent.blur(button));
+      expect(live()).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('del, mark and typeLabel are read out; copying leaves those words out', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { container } = render(
+      <Typography.Text type="danger" typeLabel delete copyable>
+        Rp 100
+      </Typography.Text>
+    );
+    expect(container.textContent).toContain('Important:');
+    expect(container.querySelector('del').textContent).toBe('deleted: Rp 100');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button'));
+    });
+    expect(writeText).toHaveBeenCalledWith('Rp 100');
+    const { container: plain } = render(<Typography.Text type="danger">Rp 5</Typography.Text>);
+    expect(plain.textContent).not.toContain('Important:');
+  });
+
+  it('a link with only onClick acts as a button from the keyboard', () => {
+    const onClick = vi.fn();
+    render(<Typography.Link onClick={onClick}>Muat ulang</Typography.Link>);
+    const link = screen.getByRole('button', { name: 'Muat ulang' });
+    expect(link.getAttribute('tabindex')).toBe('0');
+    fireEvent.keyDown(link, { key: 'Enter' });
+    fireEvent.keyDown(link, { key: ' ' });
+    expect(onClick).toHaveBeenCalledTimes(2);
+  });
+
+  it('cut text with a tooltip takes focus; a one-way "more" moves focus to the opened text', async () => {
+    const sh = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => 100 });
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => 1000 });
+    try {
+      const { container } = render(
+        <>
+          <Typography.Text ellipsis={{ tooltip: true }}>Pompa sentrifugal panjang</Typography.Text>
+          <Typography.Paragraph ellipsis={{ rows: 2, expandable: true }}>Teks panjang</Typography.Paragraph>
+        </>
+      );
+      const [cutText, cutParagraph] = container.querySelectorAll('[data-slot="typography-content"]');
+      expect(cutText.getAttribute('tabindex')).toBe('0');
+      fireEvent.focus(cutText);
+      expect(await screen.findByRole('tooltip')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'more' }));
+      expect(screen.queryByRole('button', { name: 'more' })).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(cutParagraph));
+      expect(cutParagraph.getAttribute('tabindex')).toBe('-1');
+    } finally {
+      if (sh) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', sh);
+      else delete HTMLElement.prototype.scrollHeight;
+      if (sw) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', sw);
+      else delete HTMLElement.prototype.scrollWidth;
+    }
   });
 
   it('ellipsis clamps; expandable opens when the text overflows', () => {

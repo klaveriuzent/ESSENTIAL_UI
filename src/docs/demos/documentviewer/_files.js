@@ -55,7 +55,7 @@ export function sampleFiles() {
     const xlsx = new Blob([new Uint8Array(2048)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     return [
       { key: 'po', name: 'PO-2026-0418.pdf', url: URL.createObjectURL(po), type: 'pdf', size: po.size },
-      { key: 'sj', name: 'Surat jalan (scan).svg', url: URL.createObjectURL(scan), type: 'image', size: scan.size },
+      { key: 'sj', name: 'Surat jalan (scan).svg', url: URL.createObjectURL(scan), type: 'image', size: scan.size, alt: 'Surat jalan SJ-2026-0418 berisi daftar barang, sudah ditandatangani penerima' },
       { key: 'csv', name: 'Rincian barang.csv', url: URL.createObjectURL(csv), type: 'text', size: csv.size },
       { key: 'xlsx', name: 'Perbandingan harga.xlsx', url: URL.createObjectURL(xlsx), size: 48_300 },
     ];

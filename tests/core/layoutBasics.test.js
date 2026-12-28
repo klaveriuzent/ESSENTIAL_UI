@@ -3,10 +3,20 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { dividerLook, dividerMargin, dividerPlacement } from '@klaveriuzent/essential-ui-core/recipes/divider.js';
 import { flexGap, flexLook, flexWrap } from '@klaveriuzent/essential-ui-core/recipes/flex.js';
-import { segmentedItemClass, segmentedOptions, segmentedValue } from '@klaveriuzent/essential-ui-core/recipes/segmented.js';
+import {
+  segmentedEdgeMask,
+  segmentedEdgeValue,
+  segmentedIconName,
+  segmentedItemClass,
+  segmentedLabelClass,
+  segmentedOptions,
+  segmentedRevealLeft,
+  segmentedThumbClass,
+  segmentedValue,
+} from '@klaveriuzent/essential-ui-core/recipes/segmented.js';
 import { listPageRange } from '@klaveriuzent/essential-ui-core/recipes/list.js';
 import { affixState } from '@klaveriuzent/essential-ui-core/Affix/affix.js';
-import { decorationTags, ellipsisLook, ellipsisRows, titleLevel, typographyColor } from '@klaveriuzent/essential-ui-core/recipes/typography.js';
+import { copyButtonLabel, copyLabelText, decorationTags, ellipsisLook, ellipsisRows, linkClass, titleLevel, typographyColor } from '@klaveriuzent/essential-ui-core/recipes/typography.js';
 
 describe('divider', () => {
   it('placement: left / right are start / end, anything else center', () => {
@@ -98,6 +108,63 @@ describe('segmented', () => {
     assert.match(segmentedItemClass({ size: 'large' }), /min-h-10/);
     assert.match(segmentedItemClass({ disabled: true }), /cursor-not-allowed/);
   });
+
+  it('the chosen option shows by a ring (not only the fill) and by the system highlight in high contrast', () => {
+    assert.match(segmentedThumbClass(), /ring-1 ring-black\/50/);
+    assert.match(segmentedThumbClass(), /dark:ring-white\/50/);
+    assert.match(segmentedThumbClass(), /forced-colors:bg-\[Highlight\]/);
+    assert.match(segmentedThumbClass(), /motion-reduce:transition-none/);
+    assert.match(segmentedItemClass({ active: true }), /ring-1/);
+    assert.match(segmentedItemClass({ active: true, thumbReady: true }), /forced-colors:text-\[HighlightText\]/);
+  });
+
+  it('44px targets on touch screens; block labels wrap instead of being cut off', () => {
+    assert.match(segmentedItemClass({ size: 'small' }), /pointer-coarse:min-h-11/);
+    assert.match(segmentedItemClass(), /pointer-coarse:min-w-11/);
+    assert.match(segmentedItemClass({ block: true }), /whitespace-normal/);
+    assert.match(segmentedItemClass(), /whitespace-nowrap/);
+    assert.doesNotMatch(segmentedLabelClass({ block: true }), /truncate/);
+    assert.match(segmentedLabelClass(), /truncate/);
+    assert.match(segmentedLabelClass({ block: true, vertical: true }), /truncate/);
+  });
+
+  it('disabledReason only on disabled options with text; icon-only names', () => {
+    const opts = segmentedOptions([
+      { value: 'a', disabled: true, disabledReason: 'Hanya admin' },
+      { value: 'b', disabledReason: 'ignored' },
+      { value: 'c', disabled: true, disabledReason: '  ' },
+      { value: 'd', icon: 'i' },
+      { value: 'e', icon: 'i', title: 'Papan' },
+      { value: 'f', icon: 'i', label: 'Daftar' },
+    ]);
+    assert.deepEqual(
+      opts.map((o) => o.disabledReason),
+      ['Hanya admin', undefined, undefined, undefined, undefined, undefined]
+    );
+    assert.deepEqual(
+      opts.slice(3).map((o) => segmentedIconName(o)),
+      ['d', 'Papan', undefined]
+    );
+  });
+
+  it('Home / End go to the first / last enabled option', () => {
+    const opts = segmentedOptions([{ value: 'x', disabled: true }, 'y', 'z', { value: 'w', disabled: true }]);
+    assert.equal(segmentedEdgeValue(opts, 'Home'), 'y');
+    assert.equal(segmentedEdgeValue(opts, 'End'), 'z');
+    assert.equal(segmentedEdgeValue(opts, 'ArrowLeft'), undefined);
+    assert.equal(segmentedEdgeValue(segmentedOptions([{ value: 'x', disabled: true }]), 'Home'), undefined);
+  });
+
+  it('scrolling row: reveal the chosen option and fade the hidden edges', () => {
+    assert.equal(segmentedRevealLeft(0, 200, 50, 60), 0);
+    assert.equal(segmentedRevealLeft(0, 200, 300, 60), 184);
+    assert.equal(segmentedRevealLeft(300, 200, 310, 60), 286);
+    assert.equal(segmentedRevealLeft(100, 200, 10, 60), 0);
+    assert.equal(segmentedEdgeMask(0, 200, 200), '');
+    assert.match(segmentedEdgeMask(0, 400, 200), /^linear-gradient\(to right, #000, .*transparent\)$/);
+    assert.match(segmentedEdgeMask(100, 400, 200), /^linear-gradient\(to right, transparent, .*transparent\)$/);
+    assert.match(segmentedEdgeMask(200, 400, 200), /^linear-gradient\(to right, transparent, .*#000\)$/);
+  });
 });
 
 describe('list paging', () => {
@@ -144,5 +211,16 @@ describe('typography', () => {
     assert.deepEqual(decorationTags({}), []);
     assert.match(ellipsisLook(1, true).className, /truncate/);
     assert.deepEqual(ellipsisLook(3, false).style, { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3 });
+  });
+
+  it('copy labels name the text, cut when long; links use the stronger primary', () => {
+    assert.equal(copyButtonLabel('Salin', 'PO-2026-00123'), 'Salin PO-2026-00123');
+    assert.equal(copyButtonLabel('Salin', '  '), 'Salin');
+    assert.equal(copyButtonLabel('Copy', undefined), 'Copy');
+    assert.equal(copyLabelText('a\n  b'), 'a b');
+    const long = copyLabelText('x'.repeat(100));
+    assert.equal(long.length, 40);
+    assert.ok(long.endsWith('…'));
+    assert.match(linkClass(), /text-primary-strong/);
   });
 });

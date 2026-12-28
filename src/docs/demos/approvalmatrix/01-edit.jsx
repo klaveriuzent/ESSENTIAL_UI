@@ -1,13 +1,13 @@
 /**
  * title: Mengatur matriks PR
  * title.en: Editing a PR matrix
- * description: Setiap baris adalah rentang nilai (lebih dari … sampai dengan …; batas atas kosong berarti tanpa batas), dan di kanannya langkah approval yang berjalan berurutan. Isi jabatan dan nama approver per langkah; dengan dua approver atau lebih, centang "Cukup salah satu" bila tidak semuanya harus menyetujui. Tambah, hapus, dan urutkan rentang atau langkah dengan tombolnya. Celah, tumpang tindih, dan batas yang terbalik langsung tampil di bawah rentangnya (aktifkan "problems" untuk melihat contohnya). onChange mengirim nilai JSON yang bisa langsung disimpan.
- * description.en: Each row is an amount band (over … up to …; an empty upper limit means no limit), with the approval steps that run one after another on its right. Fill in the role and the approver names per step; with two or more approvers, tick "Any one of them" when not all of them have to approve. Add, remove and reorder bands or steps with their buttons. Gaps, overlaps and reversed limits show right under the band (turn on "problems" for an example). onChange sends a JSON value that can be saved as is.
+ * description: Setiap baris adalah rentang nilai (lebih dari … sampai dengan …; batas atas kosong berarti tanpa batas), dan di kanannya langkah approval yang berjalan berurutan. Isi jabatan dan nama approver per langkah; dengan dua approver atau lebih, centang "Cukup salah satu" bila tidak semuanya harus menyetujui. Tambah dan hapus rentang atau langkah dengan tombolnya; langkah bisa dimajukan atau dimundurkan, sedangkan rentang selalu mengikuti nilainya (bila urutannya kacau, ada tombol "Urutkan menurut nilai"). Setelah menghapus, "Urungkan" muncul beberapa detik dan fokus pindah ke rentang atau langkah berikutnya. Celah, tumpang tindih, dan batas yang terbalik tampil di bawah rentangnya dan dibacakan pembaca layar (aktifkan "problems" untuk melihat contohnya); langkah baru tidak langsung ditandai merah, tetapi setelah ditinggalkan. onChange mengirim nilai JSON beserta daftar masalahnya, jadi tombol Simpan bisa ditahan selama masih ada kesalahan.
+ * description.en: Each row is an amount band (over … up to …; an empty upper limit means no limit), with the approval steps that run one after another on its right. Fill in the role and the approver names per step; with two or more approvers, tick "Any one of them" when not all of them have to approve. Add and remove bands or steps with their buttons; steps can be moved earlier or later, while bands always follow their amounts (when they get out of order, a "Sort by amount" button shows). After a removal, "Undo" shows for a few seconds and focus moves to the next band or step. Gaps, overlaps and reversed limits show under the band and are read by screen readers (turn on "problems" for an example); a new step is only marked once it is left. onChange sends the JSON value with its problems, so a Save button can be held back while there are errors.
  * control: problems = boolean
  * control: readOnly = boolean
  */
 import { useState } from 'react';
-import { ApprovalMatrix } from '@/components';
+import { ApprovalMatrix, Button, validateApprovalMatrix } from '@/components';
 import { LOCALE } from './_data.js';
 
 const JT = 1_000_000;
@@ -68,16 +68,30 @@ const bad = {
 
 export default function Demo({ problems = false, readOnly = false }) {
   const [value, setValue] = useState(problems ? bad : good);
+  const [errors, setErrors] = useState(() => validateApprovalMatrix(problems ? bad : good).filter((x) => x.level === 'error').length);
   const [shown, setShown] = useState(problems);
   if (shown !== problems) {
     // the control switches between the two samples
     setShown(problems);
     setValue(problems ? bad : good);
+    setErrors(validateApprovalMatrix(problems ? bad : good).filter((x) => x.level === 'error').length);
   }
+  const change = (next, issues) => {
+    setValue(next);
+    setErrors(issues.filter((x) => x.level === 'error').length);
+  };
 
   return (
     <>
-      <ApprovalMatrix value={value} onChange={setValue} readOnly={readOnly} locale={LOCALE} />
+      <ApprovalMatrix value={value} onChange={change} readOnly={readOnly} locale={LOCALE} />
+      {!readOnly && (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button type="primary" disabled={errors > 0} disabledReason={errors > 0 ? `Perbaiki ${errors} kesalahan dulu` : undefined}>
+            Simpan
+          </Button>
+          {errors > 0 && <span className="text-sm text-ink/65 dark:text-ink-dark/65">{errors} kesalahan perlu diperbaiki sebelum menyimpan</span>}
+        </div>
+      )}
       <details className="mt-3 text-sm">
         <summary className="cursor-pointer text-ink/65 dark:text-ink-dark/65">onChange (JSON)</summary>
         <pre className="mt-2 max-h-64 overflow-auto rounded-md bg-page p-3 text-xs dark:bg-page-dark">{JSON.stringify(value, null, 2)}</pre>

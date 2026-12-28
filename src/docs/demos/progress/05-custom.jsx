@@ -9,11 +9,11 @@ import { Progress, Space } from '@/components';
 export default function Demo() {
   return (
     <Space direction="vertical" className="w-full">
-      <Progress percent={64} strokeWidth={14} classNames={{ rail: 'rounded-sm', track: 'rounded-sm', text: 'text-primary' }} aria-label="Budget used" />
-      <Progress percent={50} steps={6} strokeWidth={12} classNames={{ step: 'rounded-full' }} aria-label="Approval steps" />
+      <Progress percent={64} strokeWidth={14} classNames={{ rail: 'rounded-sm', track: 'rounded-sm', text: 'text-primary' }} aria-label="Anggaran terpakai" />
+      <Progress percent={50} steps={6} strokeWidth={12} classNames={{ step: 'rounded-full' }} aria-label="Tahap persetujuan" />
       <Space>
-        <Progress type="circle" percent={75} strokeWidth={4} size={96} styles={{ text: { fontWeight: 700 } }} aria-label="Items received" />
-        <Progress type="dashboard" percent={40} strokeWidth={14} size={96} strokeColor={{ from: '#0ea5e9', to: '#6366f1' }} aria-label="Invoices paid" />
+        <Progress type="circle" percent={75} strokeWidth={4} size={96} styles={{ text: { fontWeight: 700 } }} aria-label="Barang diterima" />
+        <Progress type="dashboard" percent={40} strokeWidth={14} size={96} strokeColor={{ from: '#0ea5e9', to: '#6366f1' }} aria-label="Faktur dibayar" />
       </Space>
     </Space>
   );

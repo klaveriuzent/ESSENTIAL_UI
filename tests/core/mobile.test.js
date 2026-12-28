@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { allowedOffset, gestureAxis, isFullSwipe, resist, settle, velocityOf } from '@klaveriuzent/essential-ui-core/SwipeAction/swipeUtils.js';
-import { dragHeight, settleSnap, snapHeights, stepSnap } from '@klaveriuzent/essential-ui-core/BottomSheet/sheetUtils.js';
+import { allowedOffset, gestureAxis, isFullSwipe, resist, resolveFullSwipe, settle, velocityOf } from '@klaveriuzent/essential-ui-core/SwipeAction/swipeUtils.js';
+import { dragHeight, keyboardInset, settleSnap, snapHeights, stepSnap } from '@klaveriuzent/essential-ui-core/BottomSheet/sheetUtils.js';
 import { pullDistance, pullProgress, pullState } from '@klaveriuzent/essential-ui-core/PullToRefresh/pullUtils.js';
 
 describe('swipe action math', () => {
@@ -31,6 +31,14 @@ describe('swipe action math', () => {
     assert.deepEqual(settle(300, 0, { ...g, fullSwipe: { right: true } }), { type: 'open', side: 'left' });
     assert.equal(isFullSwipe(-230, g), true);
     assert.equal(isFullSwipe(-100, g), false);
+  });
+
+  it('leaves a danger outer action out of the long swipe unless fullSwipe is set', () => {
+    assert.deepEqual(resolveFullSwipe(undefined, { left: 'success', right: 'danger' }), { left: true, right: false });
+    assert.deepEqual(resolveFullSwipe(undefined), { left: true, right: true });
+    assert.deepEqual(resolveFullSwipe(true, { right: 'danger' }), { left: true, right: true });
+    assert.deepEqual(resolveFullSwipe('right', { right: 'danger' }), { right: true });
+    assert.deepEqual(resolveFullSwipe(false), {});
   });
 
   it('tells a swipe from a scroll', () => {
@@ -76,6 +84,15 @@ describe('bottom sheet math', () => {
     assert.equal(stepSnap(2, 1, 3), 2);
     assert.equal(stepSnap(0, -1, 3), -1);
     assert.equal(stepSnap(0, -1, 3, { dismissible: false }), 0);
+  });
+
+  it('measures the space an on-screen keyboard covers', () => {
+    assert.equal(keyboardInset(800, 800), 0);
+    assert.equal(keyboardInset(800, 500), 300);
+    assert.equal(keyboardInset(800, 500, 120), 180); // visual viewport panned down
+    assert.equal(keyboardInset(800, 400, 0, 2), 0); // pinch zoom, no keyboard
+    assert.equal(keyboardInset(800, 900), 0);
+    assert.equal(keyboardInset(0, 0), 0);
   });
 });
 

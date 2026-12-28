@@ -33,7 +33,7 @@ describe('Alert', () => {
     const root = part(container, 'alert');
     expect(root.id).toBe('a1');
     expect(root.dataset.x).toBe('1');
-    expect(root.getAttribute('role')).toBe('alert');
+    expect(root.getAttribute('role')).toBe('status');
     expect(root.className).toContain('mb-4');
     expect(root.style.maxWidth).toBe('400px');
     const box = part(container, 'alert-box');
@@ -290,7 +290,7 @@ describe('Skeleton', () => {
 
 describe('LoadingBar', () => {
   it('with percent: a determinate progressbar that follows the real value', () => {
-    const { container } = render(<LoadingBar loading percent={40} />);
+    const { container } = render(<LoadingBar loading delay={0} percent={40} />);
     const root = part(container, 'loading-bar');
     expect(root.getAttribute('aria-valuemin')).toBe('0');
     expect(root.getAttribute('aria-valuemax')).toBe('100');
@@ -299,13 +299,13 @@ describe('LoadingBar', () => {
   });
 
   it('without percent: no aria-valuenow (indeterminate)', () => {
-    const { container } = render(<LoadingBar loading />);
+    const { container } = render(<LoadingBar loading delay={0} />);
     expect(part(container, 'loading-bar').hasAttribute('aria-valuenow')).toBe(false);
   });
 
   it('marks bar and glow; className / style / rest reach the root', () => {
     const { container } = render(
-      <LoadingBar loading id="l1" className="z-10" style={{ top: 56 }} classNames={{ bar: 'rounded-full' }} styles={{ glow: { display: 'none' } }} />
+      <LoadingBar loading delay={0} id="l1" className="z-10" style={{ top: 56 }} classNames={{ bar: 'rounded-full' }} styles={{ glow: { display: 'none' } }} />
     );
     const root = part(container, 'loading-bar');
     expect(root.id).toBe('l1');
@@ -319,7 +319,7 @@ describe('LoadingBar', () => {
 
   it('takes defaults from ConfigProvider components; own props still win', () => {
     const { container } = render(
-      <ConfigProvider components={{ LoadingBar: { height: 5, fixed: false } }}>
+      <ConfigProvider components={{ LoadingBar: { height: 5, fixed: false, delay: 0 } }}>
         <LoadingBar loading />
         <LoadingBar loading height={2} />
       </ConfigProvider>

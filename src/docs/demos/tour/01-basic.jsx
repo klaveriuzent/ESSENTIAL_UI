@@ -1,8 +1,8 @@
 /**
  * title: Dasar
  * title.en: Basic
- * description: Tour menunjuk bagian halaman satu per satu. Setiap langkah punya target (ref, elemen, atau fungsi), title, dan description. Bagian lain diredupkan dan sorotannya bergeser halus antar langkah; panel otomatis pindah sisi bila tidak muat. Pakai tombol, panah kiri/kanan, atau Esc untuk menutup; fokus tetap di panel dan kembali ke tombol pembuka setelah selesai.
- * description.en: Tour points at parts of the page one by one. Each step has a target (ref, element, or function), title, and description. The rest is dimmed and the highlight glides between steps; the panel switches sides when it does not fit. Use the buttons, the left / right arrows, or Esc to close; focus stays in the panel and returns to the opening button afterwards.
+ * description: Tour menunjuk bagian halaman satu per satu. Setiap langkah punya target (ref, elemen, atau fungsi), title, dan description. Bagian lain diredupkan dan sorotannya bergeser halus antar langkah; panel otomatis pindah sisi bila tidak muat. Pakai tombol, panah kiri/kanan, Lewati, atau Esc untuk menutup; selama halaman diredupkan fokus tetap di panel, lalu kembali ke tombol pembuka setelah selesai. Hitungan "Langkah 2 dari 4" ikut dibacakan pembaca layar.
+ * description.en: Tour points at parts of the page one by one. Each step has a target (ref, element, or function), title, and description. The rest is dimmed and the highlight glides between steps; the panel switches sides when it does not fit. Use the buttons, the left / right arrows, Skip, or Esc to close; while the page is dimmed focus stays in the panel, and it returns to the opening button afterwards. The "Step 2 of 4" count is read out by screen readers.
  */
 import { useRef, useState } from 'react';
 import { Button, FilterIcon, Input, PlusIcon, Tour } from '@/components';

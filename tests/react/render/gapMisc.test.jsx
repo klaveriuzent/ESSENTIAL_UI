@@ -24,11 +24,17 @@ describe('KanbanBoard keyboard', () => {
     card.focus();
     await user.keyboard('{Enter}');
     expect(onItemClick).toHaveBeenCalledWith(expect.objectContaining({ key: 'a' }));
-    expect(card).not.toHaveAttribute('aria-pressed');
+    expect(card).not.toHaveAttribute('data-kanban-held');
 
     await user.keyboard(' ');
-    expect(card).toHaveAttribute('aria-pressed', 'true');
+    expect(card).toHaveAttribute('data-kanban-held');
     await user.keyboard('{ArrowRight}');
+    // onChange only once the card is dropped
+    expect(onChange).not.toHaveBeenCalled();
+    const moved = await screen.findByText('Card A');
+    moved.closest('[data-kanban-card]').focus();
+    await user.keyboard(' ');
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith(expect.any(Array), expect.objectContaining({ from: 'todo', to: 'done' }));
     expect(onItemClick).toHaveBeenCalledTimes(1);
   });
@@ -39,9 +45,9 @@ describe('KanbanBoard keyboard', () => {
     const card = screen.getByText('Card B').closest('[data-kanban-card]');
     card.focus();
     await user.keyboard('{Enter}');
-    expect(card).toHaveAttribute('aria-pressed', 'true');
+    expect(card).toHaveAttribute('data-kanban-held');
     await user.keyboard('{Escape}');
-    expect(card).not.toHaveAttribute('aria-pressed');
+    expect(card).not.toHaveAttribute('data-kanban-held');
   });
 });
 
@@ -49,7 +55,7 @@ describe('LineItems stacked layout', () => {
   it('shows each line as a block with its fields and the totals', () => {
     render(<LineItems layout="stacked" defaultValue={[{ key: '1', item: 'Safety helmet with a long name', qty: 2, unit: 'Pcs', price: 1000 }]} units={['Pcs']} taxRate={0.1} currency="" />);
     expect(screen.queryByRole('table')).toBeNull();
-    expect(screen.getByRole('textbox', { name: 'Item' })).toHaveValue('Safety helmet with a long name');
+    expect(screen.getByRole('textbox', { name: 'Item, row 1' })).toHaveValue('Safety helmet with a long name');
     expect(screen.getByText('Total').nextSibling).toHaveTextContent('2.200');
   });
 });

@@ -1,8 +1,8 @@
 /**
  * title: Grid 24 kolom dan gutter
  * title.en: 24-column grid and gutter
- * description: Satu baris dibagi 24 kolom; span menentukan lebar Col. gutter memberi jarak antar kolom dalam px, atau [horizontal, vertikal] bila kolom turun ke baris berikutnya.
- * description.en: A row is split into 24 columns; span sets the width of a Col. gutter adds space between columns in px, or [horizontal, vertical] when columns wrap to the next line.
+ * description: Satu baris dibagi 24 kolom; span menentukan lebar Col. gutter memberi jarak antar kolom dalam px, atau [horizontal, vertikal] bila kolom turun ke baris berikutnya. Baris melebar setengah gutter ke kiri dan kanan, jadi taruh di wadah ber-padding minimal sebesar itu supaya halaman tidak tergeser ke samping. order, push, dan pull hanya mengubah tampilan: Tab dan pembaca layar tetap mengikuti urutan di kode.
+ * description.en: A row is split into 24 columns; span sets the width of a Col. gutter adds space between columns in px, or [horizontal, vertical] when columns wrap to the next line. The row reaches out by half the gutter on each side, so put it in a container with at least that much padding, or the page can scroll sideways. order, push and pull change the look only: Tab and screen readers still follow the source order.
  */
 import { Col, Row } from '@/components';
 

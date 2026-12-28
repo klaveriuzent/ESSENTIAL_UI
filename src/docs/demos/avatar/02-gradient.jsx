@@ -19,7 +19,7 @@ export default function Demo({ size = 'large' }) {
           </Avatar>
         ))}
         <Avatar variant="gradient" size={size} seed="vendor" shape="square" icon={<Building2Icon />} />
-        <Avatar variant="gradient" size={size} gradient={['#22c55e', '#0ea5e9']} icon={<UserIcon />} />
+        <Avatar variant="gradient" size={size} gradient={['#15803d', '#0369a1']} icon={<UserIcon />} />
       </div>
       <div className="flex flex-wrap items-center gap-3 text-xs text-ink/65 dark:text-ink-dark/65">
         {Object.keys(AVATAR_GRADIENTS).map((g) => (

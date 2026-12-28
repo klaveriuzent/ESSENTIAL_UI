@@ -152,7 +152,7 @@ describe('Radio', () => {
     expect(a.className).toContain('px-6');
     expect(b.className).toContain('px-2');
     expect(b.className).not.toContain('px-6');
-    expect(x.className).toContain('h-5');
+    expect(x.className).toContain('min-h-6');
     expect(part(a, 'radio-control').className).toContain('sr-only');
   });
 });
@@ -194,7 +194,9 @@ describe('Switch', () => {
     expect(part(seg, 'switch-option').className).toContain('uppercase');
     expect(part(pill, 'switch-thumb')).not.toBeNull();
     expect(pill).toHaveAttribute('aria-busy', 'true');
-    expect(pill).toBeDisabled();
+    // loading keeps focus: aria-disabled instead of the native disabled
+    expect(pill).toHaveAttribute('aria-disabled', 'true');
+    expect(pill).not.toBeDisabled();
   });
 });
 

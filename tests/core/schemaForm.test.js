@@ -7,7 +7,9 @@ import {
   fieldRules,
   formatDate,
   isDisabled,
+  isRequired,
   isVisible,
+  labelText,
   normalizeSchema,
   optionsOf,
   safeFieldProps,
@@ -218,6 +220,36 @@ describe('checkbox rules', () => {
     await rule.validator(rule, true);
     const [custom] = fieldRules({ name: 'a', type: 'checkbox', required: true, requiredMessage: 'Centang' });
     await assert.rejects(custom.validator(custom, false), /Centang/);
+    assert.equal(rule.message, 'Agree must be checked', 'an untouched box gets the same text');
+  });
+
+  it('a label that is not text uses labelText or the name, never "[object Object]"', async () => {
+    const [byName] = fieldRules({ name: 'agree', label: { type: 'b' }, type: 'checkbox', required: true });
+    await assert.rejects(byName.validator(byName, false), /^Error: agree must be checked$/);
+    const [byText] = fieldRules({ name: 'agree', label: { type: 'b' }, labelText: 'Terms', type: 'checkbox', required: true }, {}, (l) => `${l} wajib dicentang`);
+    assert.equal(byText.message, 'Terms wajib dicentang');
+  });
+});
+
+describe('labelText / isRequired', () => {
+  it('labelText: labelText, a text or number label, else the name', () => {
+    assert.equal(labelText({ name: 'a', label: 'Amount' }), 'Amount');
+    assert.equal(labelText({ name: 'a', label: 12 }), '12');
+    assert.equal(labelText({ name: 'a', label: { type: 'b' } }), 'a');
+    assert.equal(labelText({ name: 'a', label: { type: 'b' }, labelText: 'Amount' }), 'Amount');
+    assert.equal(labelText({}), '');
+    assert.equal(labelText(null), '');
+  });
+
+  it('isRequired follows required, requiredWhen and required rules', () => {
+    assert.equal(isRequired({ name: 'a', required: true }), true);
+    assert.equal(isRequired({ name: 'a' }), false);
+    assert.equal(isRequired({ name: 'a', rules: [{ required: true }] }), true);
+    const when = { name: 'b', requiredWhen: { field: 'urgent', truthy: true } };
+    assert.equal(isRequired(when, { urgent: true }), true);
+    assert.equal(isRequired(when, { urgent: false }), false);
+    assert.equal(isRequired({ ...when, rules: [{ required: true }] }, { urgent: false }), false, 'requiredWhen wins over a required rule');
+    assert.equal(isRequired(null), false);
   });
 });
 

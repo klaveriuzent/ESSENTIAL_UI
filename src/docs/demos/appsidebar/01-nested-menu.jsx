@@ -1,8 +1,8 @@
 /**
  * title: Menu bertingkat
  * title.en: Nested menu
- * description: items berisi key, label, icon, children untuk sub-menu, type 'group' untuk grup berjudul, type 'divider' untuk garis, dan extra untuk isi di kanan (mis. Badge). Sub-menu yang berisi menu terpilih otomatis terbuka.
- * description.en: items hold key, label, icon, children for submenus, type 'group' for titled groups, type 'divider' for a line, and extra for content on the right (e.g. a Badge). The submenu containing the selected item opens automatically.
+ * description: items berisi key, label, icon, children untuk sub-menu, type 'group' untuk grup berjudul, type 'divider' untuk garis, extra untuk isi di kanan (mis. Badge), dan disabledReason untuk alasan menu nonaktif. Sub-menu yang berisi menu terpilih otomatis terbuka.
+ * description.en: items hold key, label, icon, children for submenus, type 'group' for titled groups, type 'divider' for a line, extra for content on the right (e.g. a Badge), and disabledReason to say why an item is disabled. The submenu containing the selected item opens automatically.
  * iframe: 440
  */
 import { useState } from 'react';
@@ -36,7 +36,7 @@ const menu = [
     children: [
       { key: 'reports', label: 'Reports', icon: <FileChartColumnIcon />, extra: <Badge count="New" color="success" /> },
       { type: 'divider' },
-      { key: 'help', label: 'Help', icon: <LifeBuoyIcon />, disabled: true },
+      { key: 'help', label: 'Help', icon: <LifeBuoyIcon />, disabled: true, disabledReason: 'Pusat bantuan sedang dalam perbaikan' },
     ],
   },
 ];

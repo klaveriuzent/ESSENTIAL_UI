@@ -37,7 +37,8 @@ describe('<eui-compare>', () => {
     const slider = part(el, 'compare-handle');
     expect(slider.getAttribute('role')).toBe('slider');
     expect(slider.getAttribute('aria-valuenow')).toBe('50');
-    expect(slider.getAttribute('aria-label')).toBe('Comparison position');
+    expect(slider.getAttribute('aria-label')).toBe('Comparison position: 2024 / 2026');
+    expect(slider.getAttribute('aria-valuetext')).toBe('2024 50%, 2026 50%');
     // by default only the line; handle adds the round handle with arrows
     expect(slider.querySelectorAll('svg').length).toBe(0);
     expect(slider.className).not.toContain('rounded-full');
@@ -99,5 +100,45 @@ describe('<eui-compare>', () => {
     el.value = 80;
     await settle(el);
     expect(slider.getAttribute('aria-valuenow')).toBe('80');
+  });
+
+  it('a tap on the area moves the divider there with one change; taps on buttons inside and drags do not', async () => {
+    const el = await mount('<eui-compare><p slot="before">Lama</p><div slot="after"><p>Baru</p><button type="button">Detail</button></div></eui-compare>');
+    box(part(el, 'compare'));
+    const seen = [];
+    el.addEventListener('change', (e) => seen.push(e.detail.value));
+    const down = (t, id, x, button = 0) => t.dispatchEvent(new PointerEvent('pointerdown', { button, pointerId: id, clientX: x, bubbles: true }));
+    const up = (t, id, x, button = 0) => t.dispatchEvent(new PointerEvent('pointerup', { button, pointerId: id, clientX: x, bubbles: true }));
+    const p = el.querySelector('[slot="after"] p');
+    down(p, 3, 40);
+    up(p, 3, 42);
+    await settle(el);
+    expect(seen).toEqual([21]);
+    expect(part(el, 'compare-handle').getAttribute('aria-valuenow')).toBe('21');
+    down(p, 4, 40);
+    up(p, 4, 140);
+    const button = el.querySelector('button');
+    down(button, 5, 150);
+    up(button, 5, 150);
+    down(p, 6, 150, 2);
+    up(p, 6, 150, 2);
+    await settle(el);
+    expect(seen).toEqual([21]);
+  });
+
+  it('Up and PageUp go the same way per layout', async () => {
+    const el = await mount('<eui-compare></eui-compare>');
+    const slider = part(el, 'compare-handle');
+    key(slider, 'ArrowUp');
+    key(slider, 'PageUp');
+    await settle(el);
+    expect(slider.getAttribute('aria-valuenow')).toBe('61');
+    expect(slider.getAttribute('aria-valuetext')).toBe('Before 61%, After 39%');
+    const v = await mount('<eui-compare layout="vertical"></eui-compare>');
+    const vs = part(v, 'compare-handle');
+    key(vs, 'ArrowUp');
+    key(vs, 'PageUp');
+    await settle(v);
+    expect(vs.getAttribute('aria-valuenow')).toBe('39');
   });
 });

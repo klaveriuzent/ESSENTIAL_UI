@@ -8,12 +8,14 @@ import {
   formatNumber,
   isBlankRow,
   isDirty,
+  nextProblemCell,
   normalizeRange,
   parseCell,
   parseDate,
   parseNumber,
   parseTsv,
   pasteMatrix,
+  problemCells,
   rangeToTsv,
   requiredProblem,
   summarize,
@@ -187,5 +189,37 @@ describe('editable grid: cell status', () => {
     assert.equal(cellStatusOf(diff, 0, {}, 0), null);
     assert.equal(cellStatusOf(diff, 3, {}, 9), null);
     assert.equal(cellStatusOf({ key: 'plain' }, 3, {}, 0), null);
+  });
+});
+
+describe('editable grid: paste result and problem order', () => {
+  const rows = [
+    { item: 'Kertas', qty: 2 },
+    { item: 'Toner', qty: 1 },
+  ];
+
+  it('counts written, invalid and skipped cells of a paste', () => {
+    // item, qty, price, uom, date, total (read-only), then two columns past the last
+    const res = pasteMatrix(rows, cols, { r: 0, c: 0 }, [['Pulpen', 'x', '1.000', 'PCS', '01/02/2026', '5', 'a', 'b']]);
+    assert.equal(res.written, 5);
+    assert.equal(res.invalid, 1, 'qty "x" is not a number');
+    assert.equal(res.skipped, 3);
+    assert.equal(res.skippedColumns, 3);
+    // a column skipped on one line but written on none counts once; empty required cells count as invalid
+    const two = pasteMatrix(rows, cols, { r: 0, c: 5 }, [['1'], ['2']]);
+    assert.equal(two.written, 0);
+    assert.equal(two.skippedColumns, 1);
+    const empty = pasteMatrix(rows, cols, { r: 0, c: 0 }, [['', '0']]);
+    assert.equal(empty.invalid, 2, 'item required, qty below min');
+  });
+
+  it('lists problem cells row by row and finds the next / previous one, wrapping around', () => {
+    const cells = problemCells(new Map([['1:qty', {}], ['0:uom', {}], ['0:item', {}], ['2:gone', {}]]), cols);
+    assert.deepEqual(cells, [{ r: 0, c: 0 }, { r: 0, c: 3 }, { r: 1, c: 1 }]);
+    assert.deepEqual(nextProblemCell(cells, { r: 0, c: 0 }), { r: 0, c: 3 });
+    assert.deepEqual(nextProblemCell(cells, { r: 1, c: 1 }), { r: 0, c: 0 });
+    assert.deepEqual(nextProblemCell(cells, { r: 0, c: 3 }, -1), { r: 0, c: 0 });
+    assert.deepEqual(nextProblemCell(cells, { r: 0, c: 0 }, -1), { r: 1, c: 1 });
+    assert.equal(nextProblemCell([], { r: 0, c: 0 }), null);
   });
 });

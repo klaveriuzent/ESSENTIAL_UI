@@ -1,8 +1,8 @@
 /**
  * title: Huruf, sembunyi & pemisah
  * title.en: Letters, masked & separator
- * description: type="alphanumeric" menerima huruf dan angka, formatter mengubah tiap karakter (di sini jadi huruf besar), separator menaruh pemisah setelah kotak tertentu, dan mask menyembunyikan isinya seperti password. variant, size, status, dan disabled sama seperti field lain, termasuk mengikuti Form.
- * description.en: type="alphanumeric" accepts letters and digits, formatter changes each character (here to upper case), separator puts a divider after given boxes, and mask hides the characters like a password. variant, size, status, and disabled work like other fields, including inheriting them from a Form.
+ * description: type="alphanumeric" menerima huruf dan angka, formatter mengubah tiap karakter (di sini jadi huruf besar), separator menaruh pemisah setelah kotak tertentu, dan mask menyembunyikan isinya: mask={true} memakai kotak password dengan titik bawaan browser, mask berupa karakter (mis. "*") memakai kotak teks yang menampilkan karakter itu. Karakter aslinya tidak pernah ada di halaman. variant, size, status, dan disabled sama seperti field lain, termasuk mengikuti Form.
+ * description.en: type="alphanumeric" accepts letters and digits, formatter changes each character (here to upper case), separator puts a divider after given boxes, and mask hides the characters: mask={true} uses password boxes with the browser's own dot, a mask character (e.g. "*") uses text boxes showing that character. The real character is never in the page. variant, size, status, and disabled work like other fields, including inheriting them from a Form.
  * control: variant = outlined | filled | underlined
  */
 import { InputOTP } from '@/components';

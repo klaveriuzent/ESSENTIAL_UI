@@ -1,10 +1,10 @@
 /**
  * title: Ukuran, warna, dan tebal garis
  * title.en: Size, color, and stroke
- * description: Ukuran bisa lewat size atau class Tailwind (size-4). Warna mengikuti warna teks di sekitarnya, jadi cukup class text-success; di mode gelap pasangkan dengan dark:text-success-light (versi lebih terang yang tetap terbaca). Untuk warna inline, color="var(--fg-danger)" berganti sendiri di mode gelap. strokeWidth mengatur tebal garis. Beri aria-label bila ikon berdiri sendiri tanpa teks, mis. di tombol ikon.
- * description.en: Set the size with size or a Tailwind class (size-4). The color follows the surrounding text, so a text-success class is enough; in dark mode pair it with dark:text-success-light (a lighter shade that stays readable). For an inline color, color="var(--fg-danger)" switches by itself in dark mode. strokeWidth sets the line weight. Add an aria-label when an icon stands alone without text, e.g. in an icon button.
+ * description: Ukuran bisa lewat size atau class Tailwind (size-4). Warna mengikuti warna teks di sekitarnya, jadi cukup class text-success; di mode gelap pasangkan dengan dark:text-success-light (versi lebih terang yang tetap terbaca). Untuk warna inline, color="var(--fg-danger)" berganti sendiri di mode gelap. Untuk warna kuning pakai var(--fg-warning): kuning terang terlalu pudar di atas latar putih. strokeWidth mengatur tebal garis. Tombol yang hanya berisi ikon diberi nama di tombolnya (aria-label pada Button, plus Tooltip untuk yang memakai mouse), bukan di ikonnya.
+ * description.en: Set the size with size or a Tailwind class (size-4). The color follows the surrounding text, so a text-success class is enough; in dark mode pair it with dark:text-success-light (a lighter shade that stays readable). For an inline color, color="var(--fg-danger)" switches by itself in dark mode. For yellow use var(--fg-warning): bright yellow is too faint on a white background. strokeWidth sets the line weight. A button with only an icon gets its name on the button (aria-label on Button, plus a Tooltip for mouse users), not on the icon.
  */
-import { Button, CheckIcon, CircleAlertIcon, InfoIcon, SearchIcon, Space, Trash2Icon } from '@/components';
+import { Button, CheckIcon, CircleAlertIcon, InfoIcon, SearchIcon, Space, Tooltip, Trash2Icon } from '@/components';
 
 export default function Demo() {
   return (
@@ -18,7 +18,7 @@ export default function Demo() {
 
       <Space size="large" align="center">
         <CheckIcon className="text-success dark:text-success-light" />
-        <CircleAlertIcon className="text-warning" />
+        <CircleAlertIcon color="var(--fg-warning)" />
         <InfoIcon className="text-primary dark:text-primary-light" />
         <Trash2Icon color="var(--fg-danger)" />
       </Space>
@@ -31,8 +31,10 @@ export default function Demo() {
       </Space>
 
       <Space>
-        <Button icon={<SearchIcon />}>Search</Button>
-        <Button danger icon={<Trash2Icon aria-label="Delete" />} />
+        <Button icon={<SearchIcon />}>Cari</Button>
+        <Tooltip title="Hapus">
+          <Button danger aria-label="Hapus" icon={<Trash2Icon />} />
+        </Tooltip>
       </Space>
     </Space>
   );

@@ -193,7 +193,7 @@ describe('<eui-steps>', () => {
     const el = await mount(`<eui-steps progress-dot current="1" percent="60" items='${ITEMS}'></eui-steps>`);
     expect(parts(el, 'steps-item')[0].className).toContain('flex-1');
     expect(parts(el, 'steps-icon')[1].firstElementChild.className).toContain('size-2.5');
-    expect(el.querySelector('.sr-only').textContent).toBe('60%');
+    expect(parts(el, 'steps-item')[1].querySelector('.sr-only:last-child').textContent).toBe('60%');
     const bar = await mount(`<eui-steps step-label="Langkah {n}" initial="4" current="1" percent="30" items='${ITEMS}'></eui-steps>`);
     expect(parts(bar, 'steps-label')[0].textContent).toBe('Langkah 5');
     expect(parts(bar, 'steps-bar-fill')[1].style.width).toBe('30%');
@@ -206,8 +206,11 @@ describe('<eui-steps>', () => {
     const el = await mount(`<eui-steps clickable type="numbered" items='${items}'></eui-steps>`);
     const seen = [];
     el.addEventListener('change', (e) => seen.push(e.detail.current));
-    let buttons = el.querySelectorAll('button');
+    let buttons = el.querySelectorAll('button:not(:disabled)');
     expect(buttons.length).toBe(2); // B and D
+    // a disabled step is a disabled button (not a box with aria-disabled)
+    expect(parts(el, 'steps-item')[2].querySelector('button').disabled).toBe(true);
+    expect(el.querySelector('[aria-disabled]')).toBeNull();
     buttons[0].focus();
     buttons[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(document.activeElement).toBe(buttons[1]);
@@ -223,6 +226,25 @@ describe('<eui-steps>', () => {
     el.current = 3;
     await settle(el);
     expect(parts(el, 'steps-item')[3].getAttribute('aria-current')).toBe('step');
+  });
+
+  it('each step says its status in words; a failed step differs without color; locale', async () => {
+    const el = await mount(`<eui-steps current="1" status="error" items='${ITEMS}'></eui-steps>`);
+    const words = parts(el, 'steps-item').map((it) => it.querySelector('.sr-only').textContent);
+    expect(words).toEqual(['Finished', 'Failed', 'Not started']);
+    // bar: a cross before the failed step's caption only
+    expect(parts(el, 'steps-label')[1].querySelector('svg')).not.toBeNull();
+    expect(parts(el, 'steps-label')[0].querySelector('svg')).toBeNull();
+    // the bar title wraps instead of being cut off
+    expect(parts(el, 'steps-title')[0].className).not.toContain('truncate');
+    const dots = await mount(`<eui-steps progress-dot current="1" status="error" items='${ITEMS}'></eui-steps>`);
+    expect(parts(dots, 'steps-icon')[1].firstElementChild.className).toContain('rotate-45');
+    expect(parts(dots, 'steps-icon')[0].firstElementChild.className).toContain('rounded-full');
+    const id = await mount(
+      `<eui-steps current="1" locale='{"stepLabel":"Langkah {n}","finish":"Selesai","process":"Sedang berjalan","wait":"Belum dimulai"}' items='${ITEMS}'></eui-steps>`
+    );
+    expect(parts(id, 'steps-label').map((l) => l.textContent)).toEqual(['Langkah 1', 'Langkah 2', 'Langkah 3']);
+    expect(parts(id, 'steps-item').map((it) => it.querySelector('.sr-only').textContent)).toEqual(['Selesai', 'Sedang berjalan', 'Belum dimulai']);
   });
 
   it('configure() presets and classNames reach it', async () => {
@@ -288,12 +310,42 @@ describe('<eui-breadcrumb>', () => {
     expect(dropdown).not.toBeNull();
     expect(dropdown.menu.length).toBe(2);
     const trigger = parts(el, 'breadcrumb-link')[1];
-    expect(trigger.getAttribute('role')).toBe('button');
+    expect(trigger.tagName).toBe('BUTTON'); // a native button: Enter and Space open the menu
     expect(trigger.className).toContain('cursor-pointer');
     const seen = [];
     el.addEventListener('select', (e) => seen.push([e.target === el, e.detail]));
     dropdown.dispatchEvent(new CustomEvent('select', { bubbles: true, detail: { key: 'stock', keyPath: ['stock'] } }));
     expect(seen).toEqual([[true, { index: 1, key: 'stock', keyPath: ['stock'] }]]);
+  });
+
+  it('a link with a menu keeps its link and gets a chevron button; the last item with a menu stays the current page', async () => {
+    const menu = [{ key: 'a', label: 'A' }];
+    const items = JSON.stringify([{ title: 'Home', href: '/', menu }, { title: 'Here', menu }]);
+    const el = await mount(`<eui-breadcrumb items='${items}'></eui-breadcrumb>`);
+    const [first, last] = parts(el, 'breadcrumb-item');
+    expect(first.querySelector('a').getAttribute('href')).toBe('/');
+    const chevron = first.querySelector('eui-dropdown button');
+    expect(chevron.getAttribute('aria-label')).toBe('Other pages: Home');
+    const current = last.querySelector('button');
+    expect(current.getAttribute('aria-current')).toBe('page');
+    expect(current.dataset.slot).toBe('breadcrumb-current');
+  });
+
+  it('max-items folds the middle into a "…" button that shows the whole trail', async () => {
+    const items = JSON.stringify([{ title: 'A', href: '/a' }, { title: 'B', href: '/b' }, { title: 'C', href: '/c' }, { title: 'D', href: '/d' }, { title: 'E' }]);
+    const el = await mount(`<eui-breadcrumb max-items="3" items='${items}'></eui-breadcrumb>`);
+    const texts = () => parts(el, 'breadcrumb-item').map((li) => li.textContent);
+    expect(texts()).toEqual(['A', '…', 'D', 'E']);
+    expect(parts(el, 'breadcrumb-separator').length).toBe(3);
+    const more = el.querySelector('button[aria-label="Show the whole path"]');
+    more.focus();
+    more.click();
+    await settle(el);
+    await settle(el);
+    expect(texts()).toEqual(['A', 'B', 'C', 'D', 'E']);
+    expect(document.activeElement.getAttribute('href')).toBe('/b');
+    const fits = await mount(`<eui-breadcrumb max-items="5" items='${items}'></eui-breadcrumb>`);
+    expect(parts(fits, 'breadcrumb-item').length).toBe(5);
   });
 
   it('itemRender draws items itself', async () => {

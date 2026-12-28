@@ -1,8 +1,8 @@
 /**
  * title: Filter di atas tabel
  * title.en: Filters above a table
- * description: Klik "+ Filter", pilih field, lalu kondisinya: teks (mengandung, sama dengan, ...), angka (=, >, antara, ...), pilihan (salah satu dari), dan tanggal (rentang dengan preset seperti Bulan ini). Setiap filter tampil sebagai chip; klik chip untuk mengubahnya, × untuk menghapus. Kotak pencarian mencari di semua field. applyFilters(rows, filters, fields, search) menyaring data di browser; untuk data di server, kirim filters apa adanya.
- * description.en: Click "+ Filter", pick a field, then its condition: text (contains, is, ...), number (=, >, between, ...), options (is any of), and date (a range with presets such as This month). Each filter shows as a chip; click it to change it, × to remove it. The search box looks in every field. applyFilters(rows, filters, fields, search) filters data in the browser; for server data, send the filters as they are.
+ * description: Klik "+ Filter", pilih field, lalu kondisinya: teks (mengandung, sama dengan, ...), angka (=, >, antara, ...), pilihan (salah satu dari), dan tanggal (rentang dengan preset seperti Bulan ini). Setiap filter tampil sebagai chip; klik chip untuk mengubahnya, × untuk menghapus. "Hapus semua" bisa diurungkan, dan jumlah filter aktif tampil di tombol "+ Filter". Kotak pencarian mencari di semua field. applyFilters(rows, filters, fields, search) menyaring data di browser; untuk data di server, kirim filters apa adanya.
+ * description.en: Click "+ Filter", pick a field, then its condition: text (contains, is, ...), number (=, >, between, ...), options (is any of), and date (a range with presets such as This month). Each filter shows as a chip; click it to change it, × to remove it. "Clear all" can be undone, and the active filter count shows on the "+ Filter" button. The search box looks in every field. applyFilters(rows, filters, fields, search) filters data in the browser; for server data, send the filters as they are.
  */
 import { useState } from 'react';
 import { FilterBar, Table, Tag, applyFilters } from '@/components';

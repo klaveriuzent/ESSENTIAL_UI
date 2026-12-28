@@ -104,9 +104,14 @@ describe('<eui-form> values and validation', () => {
     type(input, 'ab');
     await settle();
     expect(changes.at(-1)).toEqual({ changedValues: { vendor: 'ab' }, allValues: { vendor: 'ab' } });
+    // no error while typing: it shows when the user leaves the field
+    expect(slot(form, 'form-item-help')).toBeNull();
+    input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
     const help = slot(form, 'form-item-help');
     expect(help.textContent).toBe('Vendor must be at least 3 characters');
-    expect(help.getAttribute('role')).toBe('alert');
+    expect(help.hasAttribute('role')).toBe(false);
+    expect(input.getAttribute('aria-required')).toBe('true');
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(input.getAttribute('aria-describedby')).toBe(help.id);
     type(input, 'abcd');
@@ -142,7 +147,7 @@ describe('<eui-form> values and validation', () => {
     await settle();
     await form.submit();
     await settle();
-    expect(done).toEqual([{ values: { email: 'buyer@example.com', agree: true } }]);
+    expect(done.map((d) => d.values)).toEqual([{ email: 'buyer@example.com', agree: true }]);
   });
 
   it('methods: validate rejects with errorFields, setFieldsValue writes the fields, resetFields goes back', async () => {
@@ -160,7 +165,7 @@ describe('<eui-form> values and validation', () => {
     await form.validate().catch((e) => (error = e));
     expect(error.errorFields.map((f) => f.name)).toEqual(['qty', 'code']);
     expect(error.errorFields[1].errors).toEqual(['Use PO-123']);
-    expect(form.getFieldError('qty')).toEqual(['Qty cannot be longer than 10']);
+    expect(form.getFieldError('qty')).toEqual(['Qty cannot be more than 10']);
     form.resetFields();
     await settle();
     expect(form.getFieldsValue()).toEqual({ qty: 2, code: '', urgent: false });
@@ -275,5 +280,96 @@ describe('<eui-form> settings for the fields', () => {
     await settle();
     form.scrollToField();
     expect(document.activeElement).toBe(form.querySelector('input'));
+  });
+});
+
+describe('<eui-form> submit flow', () => {
+  it('a failed submit shows the summary with links and focuses it; fixing the errors removes it', async () => {
+    const form = await mount(`<eui-form name="po">
+      <eui-form-item name="vendor" label="Vendor" rules='[{"required":true}]'><eui-input></eui-input></eui-form-item>
+      <eui-form-item name="email" label="Email" rules='[{"required":true}]'><input /></eui-form-item>
+    </eui-form>`);
+    expect(slot(form, 'form-required-hint').textContent).toBe('Fields marked * are required');
+    await form.submit();
+    await settle();
+    const summary = slot(form, 'form-error-summary');
+    expect(document.activeElement).toBe(summary);
+    expect(document.getElementById(summary.getAttribute('aria-labelledby')).textContent).toBe('2 fields need fixing');
+    const links = [...summary.querySelectorAll('a')];
+    expect(links.map((a) => a.textContent)).toEqual(['Vendor is required', 'Email is required']);
+    const native = form.querySelector('eui-form-item:nth-of-type(2) input');
+    expect(native.getAttribute('aria-required')).toBe('true');
+    links[1].click();
+    expect(document.activeElement).toBe(native);
+    type(native, 'a@b.co');
+    type(form.querySelector('eui-input input'), 'CV Beta');
+    await settle();
+    expect(slot(form, 'form-error-summary')).toBeNull();
+  });
+
+  it('error-summary="false" focuses the first field with an error', async () => {
+    const form = await mount(`<eui-form error-summary="false">
+      <eui-form-item name="note" label="Note"><input /></eui-form-item>
+      <eui-form-item name="code" label="Code" rules='[{"required":true}]'><input /></eui-form-item>
+    </eui-form>`);
+    await form.submit();
+    await settle();
+    expect(slot(form, 'form-error-summary')).toBeNull();
+    expect(document.activeElement).toBe(form.querySelectorAll('input')[1]);
+  });
+
+  it('waitUntil keeps the form busy: a second submit is ignored, the submit button loads', async () => {
+    const form = await mount(`<eui-form initial-values='{"note":"x"}'>
+      <eui-form-item name="note" label="Note"><input /></eui-form-item>
+      <eui-button html-type="submit">Send</eui-button>
+    </eui-form>`);
+    let resolve;
+    let calls = 0;
+    form.addEventListener('finish', (e) => {
+      calls++;
+      e.detail.waitUntil(new Promise((r) => (resolve = r)));
+    });
+    const first = form.submit();
+    await settle();
+    expect(form.submitting).toBe(true);
+    expect(form.querySelector('form').getAttribute('aria-busy')).toBe('true');
+    expect(form.querySelector('eui-button').loading).toBe(true);
+    await form.submit();
+    expect(calls).toBe(1);
+    resolve();
+    await first;
+    expect(form.submitting).toBe(false);
+    expect(form.querySelector('eui-button').loading).toBe(false);
+    expect(form.querySelector('form').hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('help and errors show together; message-label names the field; touched state', async () => {
+    const form = await mount(`<eui-form>
+      <eui-form-item name="po" help="Like PO-123" message-label="PO number" rules='[{"required":true}]'><span slot="label"><b>PO</b></span><input /></eui-form-item>
+    </eui-form>`);
+    const input = form.querySelector('input');
+    expect(form.isFieldsTouched()).toBe(false);
+    await form.validate().catch(() => {});
+    await settle();
+    const help = slot(form, 'form-item-help');
+    expect([...help.children].map((d) => d.textContent)).toEqual(['Like PO-123', 'PO number is required']);
+    expect(input.getAttribute('aria-describedby')).toBe(help.id);
+    type(input, 'PO-1');
+    await settle();
+    expect(form.isFieldTouched('po')).toBe(true);
+    expect(form.isFieldsTouched(['po'], true)).toBe(true);
+  });
+
+  it('native fields follow the form disabled and come back after', async () => {
+    const form = await mount(`<eui-form disabled>
+      <eui-form-item name="note" label="Note"><input /></eui-form-item>
+      <eui-form-item name="kept" label="Kept"><input disabled /></eui-form-item>
+    </eui-form>`);
+    const [note, kept] = form.querySelectorAll('input');
+    expect(note.disabled).toBe(true);
+    form.disabled = false;
+    await settle();
+    expect(note.disabled).toBe(false);
+    expect(kept.disabled).toBe(true);
   });
 });

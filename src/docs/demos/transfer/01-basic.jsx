@@ -1,8 +1,8 @@
 /**
  * title: Anggota grup approver
  * title.en: Approver group members
- * description: Centang user di kiri lalu klik › untuk memasukkannya ke grup, atau klik dua kali satu baris untuk memindahkannya langsung. Nilainya targetKeys: key di daftar kanan. Kotak di judul mencentang semua; showSearch memberi pencarian per daftar (nama atau deskripsi). User yang disabled tidak bisa dipindah. oneWay hanya memindah ke kanan; tiap baris kanan punya tombol hapus.
- * description.en: Tick users on the left and click › to add them to the group, or double-click a row to move it at once. The value is targetKeys: the keys in the right list. The header box ticks everything; showSearch adds a search per list (name or description). Disabled users cannot move. oneWay only moves right; each right row gets a remove button.
+ * description: Centang user di daftar asal lalu klik tombol panah; namanya menyebut jumlah dan daftar tujuan, mis. "Pindahkan 2 user ke Approver PO". Setelah pindah, fokus ke baris tetangga dan muncul catatan dengan tombol Batalkan. Klik dua kali satu baris adalah pintasan. Nilainya targetKeys: key di daftar tujuan. showSearch memberi pencarian per daftar; kotak di judul mencentang semua hasil. User yang disabled tidak bisa dipindah, dan disabledReason menjelaskan alasannya. oneWay hanya memindah ke tujuan; tiap baris tujuan punya tombol hapus. Di layar sempit daftar bertumpuk.
+ * description.en: Tick users in the source list and click the arrow button; its name says how many and to which list, e.g. "Move 2 users to Approver PO". After the move, focus goes to the neighbour row and a note with an Undo button appears. A double click on a row is a shortcut. The value is targetKeys: the keys in the target list. showSearch adds a search per list; the header box ticks every result. Disabled users cannot move, and disabledReason says why. oneWay only moves to the target; each target row gets a remove button. On narrow screens the lists stack.
  * control: oneWay = boolean
  */
 import { useState } from 'react';
@@ -14,7 +14,7 @@ const USERS = [
   { key: 'u03', title: 'Citra Lestari', description: 'Finance Controller' },
   { key: 'u04', title: 'Dewi Anggraini', description: 'Direktur Operasional' },
   { key: 'u05', title: 'Eko Saputra', description: 'Staff Purchasing' },
-  { key: 'u06', title: 'Fajar Nugroho', description: 'Manager Cabang', disabled: true },
+  { key: 'u06', title: 'Fajar Nugroho', description: 'Manager Cabang', disabled: true, disabledReason: 'Sedang cuti sampai 5 Jan' },
   { key: 'u07', title: 'Gita Permata', description: 'Kepala Akuntansi' },
   { key: 'u08', title: 'Hendra Wijaya', description: 'Manager IT' },
   { key: 'u09', title: 'Indah Sari', description: 'Direktur Keuangan' },
@@ -34,12 +34,11 @@ export default function Demo({ oneWay = false }) {
         oneWay={oneWay}
         locale={{
           items: (n) => `${n} user`,
-          selected: (n, total) => `${n}/${total} user`,
-          searchPlaceholder: 'Cari',
-          notFound: 'Tidak ada user',
-          selectAll: 'Pilih semua',
-          moveRight: 'Masukkan ke grup',
-          moveLeft: 'Keluarkan dari grup',
+          selected: (n, total) => `${n} dipilih dari ${total} user`,
+          notFound: 'Belum ada user',
+          noMatch: (q) => `Tidak ada user yang cocok dengan "${q}"`,
+          moveTo: (n, list) => (n ? `Pindahkan ${n} user ke ${list}` : `Pindahkan ke ${list}`),
+          moved: (n, list) => `${n} user dipindah ke ${list}`,
           remove: (name) => `Keluarkan ${name}`,
         }}
       />

@@ -81,7 +81,7 @@ describe('Transfer', () => {
     await user.type(leftSearch, 'bud');
     await user.click(screen.getByText('Budi'));
     expect(screen.getByText(/2/, { selector: 'span.tabular-nums' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Move to the right' }));
+    await user.click(screen.getByRole('button', { name: 'Move 2 items to Selected' }));
     expect(onChange).toHaveBeenLastCalledWith(['a', 'b'], 'right', ['a', 'b']);
   });
 });
@@ -123,7 +123,7 @@ describe('RangePicker keyboard day', () => {
     const cell = document.getElementById(id);
     expect(cell).toHaveAttribute('role', 'gridcell');
     expect(cell).toHaveTextContent('1');
-    expect(within(screen.getByRole('grid', { name: 'Apr 2026' })).getAllByRole('gridcell')).toContain(cell);
+    expect(within(screen.getByRole('grid', { name: 'April 2026' })).getAllByRole('gridcell')).toContain(cell);
   });
 
   it('drops aria-activedescendant when the keyboard day scrolls out of the shown months', async () => {

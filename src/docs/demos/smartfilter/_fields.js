@@ -28,6 +28,15 @@ export const ID_TEXTS = {
   parseError: 'Pembacaan pintar gagal; memakai pembacaan bawaan.',
   remove: 'Hapus',
   ariaLabel: 'Filter pintar',
+  sourceCustom: 'Dibaca AI',
+  sourceBuiltIn: 'Dibaca otomatis',
+  recognized: (n) => `${n} filter dikenali`,
+  removed: (text) => `Dihapus: ${text}`,
+  restored: (text) => `Dikembalikan: ${text}`,
+  undo: 'Urungkan',
+  retry: 'Coba lagi',
+  timeout: 'Pembacaan pintar terlalu lama; memakai pembacaan bawaan.',
+  offline: 'Tidak ada koneksi internet; memakai pembacaan bawaan.',
   ops: { between: 'antara', in: '=', notIn: '≠', on: 'pada', before: 'sebelum', after: 'setelah', contains: 'memuat' },
 };
 

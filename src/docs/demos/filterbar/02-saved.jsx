@@ -1,8 +1,8 @@
 /**
  * title: Filter tersimpan
  * title.en: Saved filters
- * description: savedFilters menampilkan menu "Saved filters" di kanan: klik satu untuk memakainya, tombol tempat sampah untuk menghapusnya. onSaveFilter mengisi kolom "Save current filters" sehingga pengguna bisa menyimpan filter yang sedang aktif dengan nama sendiri, mis. "PR saya yang pending". Simpan daftarnya di server atau localStorage. search={false} menyembunyikan kotak pencarian.
- * description.en: savedFilters shows a "Saved filters" menu on the right: click one to use it, the bin button to delete it. onSaveFilter adds a "Save current filters" box so users can keep the active filters under their own name, e.g. "My pending requests". Store the list on the server or in localStorage. search={false} hides the search box.
+ * description: savedFilters menampilkan menu "Saved filters" di kanan: klik satu untuk memakainya, tombol tempat sampah untuk menghapusnya (tombolnya bertanya "Hapus?" sekali lagi karena tidak bisa diurungkan). onSaveFilter mengisi kolom "Save current filters" sehingga pengguna bisa menyimpan filter yang sedang aktif dengan nama sendiri, mis. "PR saya yang pending". Simpan daftarnya di server atau localStorage. search={false} menyembunyikan kotak pencarian.
+ * description.en: savedFilters shows a "Saved filters" menu on the right: click one to use it, the bin button to delete it (it asks "Delete?" once more, as this cannot be undone). onSaveFilter adds a "Save current filters" box so users can keep the active filters under their own name, e.g. "My pending requests". Store the list on the server or in localStorage. search={false} hides the search box.
  */
 import { useState } from 'react';
 import { FilterBar, message } from '@/components';

@@ -59,4 +59,37 @@ describe('<eui-background>', () => {
     expect(part(el, 'background-paint').style.backgroundImage).toContain('linear-gradient(to right');
     expect(el.querySelector('p').textContent).toBe('x');
   });
+
+  it('paused attribute holds the movement; turning it off resumes', async () => {
+    const el = await mount('<eui-background variant="stars" animated paused><p>x</p></eui-background>');
+    expect(part(el, 'background-paint').className).toContain('background-paused');
+    el.paused = false;
+    await settle(el);
+    expect(part(el, 'background-paint').className).not.toContain('background-paused');
+    expect(part(el, 'background-paint').className).toContain('background-twinkle');
+  });
+
+  it('scrim: bare attribute or a strength, after the grain, before the children; removable', async () => {
+    const el = await mount('<eui-background variant="gradient" grain scrim><p>x</p></eui-background>');
+    const scrim = part(el, 'background-scrim');
+    expect(scrim.getAttribute('aria-hidden')).toBe('true');
+    expect(scrim.style.opacity).toBe('0.4');
+    expect(scrim.previousElementSibling).toBe(part(el, 'background-grain'));
+    expect(scrim.nextElementSibling.tagName).toBe('P');
+    el.grain = false;
+    el.scrim = 0.7;
+    await settle(el);
+    expect(part(el, 'background-scrim').style.opacity).toBe('0.7');
+    expect(part(el, 'background-scrim').previousElementSibling).toBe(part(el, 'background-layer'));
+    el.scrim = false;
+    await settle(el);
+    expect(part(el, 'background-scrim')).toBeNull();
+  });
+
+  it('the root does not clip the children (focus rings, popups); the layer does', async () => {
+    const el = await mount('<eui-background class="rounded-lg"><p>x</p></eui-background>');
+    expect(part(el, 'background').className).not.toContain('overflow-hidden');
+    expect(part(el, 'background-layer').className).toContain('overflow-hidden');
+    expect(part(el, 'background-layer').className).toContain('rounded-[inherit]');
+  });
 });

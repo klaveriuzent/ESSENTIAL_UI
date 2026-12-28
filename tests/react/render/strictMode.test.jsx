@@ -97,7 +97,7 @@ describe('every demo in StrictMode', () => {
       expect(leftover).toEqual([]);
       expect(pageState()).toEqual(before);
       expect(vi.getTimerCount()).toBe(0);
-    });
+    }, 20000); // heavy demos (SCurveSchedule, templates) pass alone in about 1 s but can exceed 5 s when every test file runs at once
   }
 });
 
@@ -263,7 +263,7 @@ describe('overlays in StrictMode', () => {
       wait(150);
       const toasts = () => document.querySelectorAll(`[data-slot="${name}"]`);
       expect(toasts()).toHaveLength(1);
-      wait(5000); // duration: 3 s (message) / 4.5 s (notification)
+      wait(11000); // duration: 10 s (message) / 4.5 s (notification)
       wait(300); // exit animation
       expect(toasts()).toHaveLength(0);
       act(() => {

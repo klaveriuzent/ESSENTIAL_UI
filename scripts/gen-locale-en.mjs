@@ -8,14 +8,17 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { componentDefaults } from '../tests/core/localeSource.js';
 
 const defaults = componentDefaults();
-// texts read outside a component's render (no hook): kept here by hand
-defaults.Notification = "{ close: 'Close' }";
+// texts whose en_US file is the source itself (the component imports it as its default): never overwritten
+const HAND_KEPT = ['Alert'];
+// a type cast in a default (`'No data' as ReactNode`) needs a type the locale file does not import
+for (const n of Object.keys(defaults)) defaults[n] = defaults[n].replace(/ as ReactNode\b/g, '');
 
-const names = Object.keys(defaults).sort((a, b) => a.localeCompare(b));
+const names = [...new Set([...Object.keys(defaults), ...HAND_KEPT])].sort((a, b) => a.localeCompare(b));
 const dir = new URL('../packages/core/src/locale/en_US/', import.meta.url);
 mkdirSync(dir, { recursive: true });
 
 for (const n of names) {
+  if (HAND_KEPT.includes(n)) continue;
   const file = `// English texts of ${n}: enUS.${n} (../en_US.ts). Import this file alone to bundle only these texts.
 import type { LocalePack } from '../id_ID.ts';
 

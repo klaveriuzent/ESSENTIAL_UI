@@ -88,4 +88,64 @@ describe('DocumentViewer', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('keeps the focus on a zoom or file button at its limit, and says the new zoom', async () => {
+    render(<DocumentViewer files={[files[1], files[2]]} />);
+    fireEvent.load(document.querySelector('img'));
+    const fit = screen.getByRole('button', { name: 'Zoom 100%, fit to view' });
+    expect(fit.textContent).toBe('100%');
+    const out = screen.getByRole('button', { name: 'Zoom out' });
+    out.focus();
+    for (let i = 0; i < 3; i++) fireEvent.click(out);
+    expect(screen.getByRole('button', { name: 'Zoom 25%, fit to view' })).toBeTruthy();
+    expect(out.hasAttribute('disabled')).toBe(false);
+    expect(out.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(out);
+    // a further click does nothing
+    fireEvent.click(out);
+    expect(screen.getByRole('button', { name: 'Zoom 25%, fit to view' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(document.querySelector('[aria-live="polite"].sr-only').textContent).toBe('Zoom 50%');
+    expect(document.activeElement).toBe(out);
+    const prev = screen.getByRole('button', { name: 'Previous file' });
+    expect(prev.getAttribute('aria-disabled')).toBe('true');
+    expect(prev.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('has a named toolbar whose buttons the arrow keys move between', () => {
+    render(<DocumentViewer files={[files[1]]} />);
+    const bar = screen.getByRole('toolbar', { name: 'Document tools' });
+    const out = screen.getByRole('button', { name: 'Zoom out' });
+    out.focus();
+    fireEvent.keyDown(out, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /fit to view/i }));
+    fireEvent.keyDown(document.activeElement, { key: 'Home' });
+    expect(document.activeElement).toBe(bar.querySelector('button, a[href]'));
+  });
+
+  it('uses the alt text of a picture', () => {
+    render(<DocumentViewer files={[{ ...files[1], alt: 'Surat jalan bertanda tangan' }]} />);
+    expect(document.querySelector('img').getAttribute('alt')).toBe('Surat jalan bertanda tangan');
+  });
+
+  it('shows a loader while a blob: PDF is read, and a load error when it cannot be read', async () => {
+    let fail;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((_, reject) => (fail = reject))));
+    try {
+      render(<DocumentViewer files={[{ key: 'a', name: 'a.pdf', url: 'blob:app/gone' }]} />);
+      expect(await screen.findByRole('status', { name: 'Loading file…' }, { timeout: 3000 })).toBeTruthy();
+      await act(async () => fail(new Error('revoked')));
+      expect(await screen.findByText(/could not be loaded/)).toBeTruthy();
+      expect(screen.queryByText(/No preview for this file type/)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('offers a download for a data: picture that failed to load', () => {
+    render(<DocumentViewer files={[{ key: 'p', name: 'scan.png', url: 'data:image/png;base64,AAAA' }]} />);
+    fireEvent.error(document.querySelector('img'));
+    expect(screen.getByText(/could not be loaded/)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Download' }).length).toBeGreaterThan(0);
+  });
 });

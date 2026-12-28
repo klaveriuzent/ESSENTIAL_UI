@@ -1,8 +1,8 @@
 /**
  * title: Diskusi dan riwayat aktivitas
  * title.en: Discussion and activity log
- * description: Komentar dan aktivitas sistem dalam satu alur: aktivitas (type 'activity') tampil sebagai satu baris ringkas dengan ikon, komentar dengan avatar, lampiran, dan balasan. Ketik @ untuk menyebut seseorang (panah + Enter untuk memilih); sebutan disorot dan dikirim di mentions. Ctrl + Enter mengirim. onSubmit boleh mengembalikan Promise: tombol menunggu, dan teks tetap ada bila gagal. Filter All / Comments / Activity muncul bila keduanya ada.
- * description.en: Comments and system activity in one stream: activity (type 'activity') shows as one compact line with an icon, comments with an avatar, attachments, and replies. Type @ to mention someone (arrows + Enter to pick); mentions are highlighted and passed in mentions. Ctrl + Enter sends. onSubmit may return a Promise: the button waits, and the text stays if it fails. The All / Comments / Activity filter shows when both kinds are present.
+ * description: Komentar dan aktivitas sistem dalam satu alur: aktivitas (type 'activity') tampil sebagai satu baris ringkas dengan ikon, komentar dengan avatar, lampiran, dan balasan. Ketik @ untuk menyebut seseorang (panah + Enter untuk memilih); sebutan disorot dan dikirim di mentions. Ctrl + Enter mengirim. onSubmit boleh mengembalikan Promise: tombol menunggu; bila gagal, teks tetap ada dan muncul pesan dengan Coba lagi. Filter All / Comments / Activity muncul bila keduanya ada.
+ * description.en: Comments and system activity in one stream: activity (type 'activity') shows as one compact line with an icon, comments with an avatar, attachments, and replies. Type @ to mention someone (arrows + Enter to pick); mentions are highlighted and passed in mentions. Ctrl + Enter sends. onSubmit may return a Promise: the button waits; if it fails, the text stays and a message with Try again shows. The All / Comments / Activity filter shows when both kinds are present.
  * control: order = oldest* | newest
  */
 import { useState } from 'react';

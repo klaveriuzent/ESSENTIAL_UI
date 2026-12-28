@@ -1,8 +1,8 @@
 /**
  * title: Filter dengan satu titik
  * title.en: Filter with one point
- * description: Dengan satu snap point sheet hanya punya satu tinggi, cocok untuk filter atau pilihan cepat. dismissible={false} membuatnya tidak tertutup oleh tarikan ke bawah, klik di luar, atau Esc, jadi pengguna harus memilih Terapkan atau Reset. handle={false} menyembunyikan pegangan.
- * description.en: With one snap point the sheet has a single height, good for filters or quick choices. dismissible={false} stops a downward drag, an outside click, or Esc from closing it, so the user has to pick Apply or Reset. handle={false} hides the handle.
+ * description: Dengan satu snap point sheet hanya punya satu tinggi, cocok untuk filter atau pilihan cepat. dismissible={false} membuatnya tidak tertutup oleh tarikan ke bawah, klik di luar, atau Esc, jadi Batal di footer menjadi jalan keluar yang selalu ada. Reset hanya mengosongkan pilihan, Terapkan memakainya lalu menutup. handle={false} menyembunyikan pegangan.
+ * description.en: With one snap point the sheet has a single height, good for filters or quick choices. dismissible={false} stops a downward drag, an outside click, or Esc from closing it, so Cancel in the footer is the way out that is always there. Reset only clears the choices, Apply uses them and closes. handle={false} hides the handle.
  * control: dismissible = boolean on
  */
 import { useState } from 'react';
@@ -58,7 +58,8 @@ export default function Demo({ dismissible = true }) {
         title="Filter"
         locale={{ close: 'Tutup', resize: 'Ubah tinggi' }}
         footer={
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
+            <Button onClick={() => setOpen(false)}>Batal</Button>
             <Button onClick={() => setDraft({ urgentOnly: false, sort: 'sla' })}>
               Reset
             </Button>

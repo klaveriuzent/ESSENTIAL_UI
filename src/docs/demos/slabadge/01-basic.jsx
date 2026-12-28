@@ -1,8 +1,8 @@
 /**
  * title: Sisa waktu dan keadaannya
  * title.en: Time left and its state
- * description: SlaBadge menghitung mundur sendiri ke deadline. Biru selama masih aman, kuning saat mendekati batas (warnAt: bagian waktu yang sudah terpakai, bawaan 75%; atau warnBefore dalam ms), merah saat terlewat. Dengan doneAt tampil hasilnya (selesai lebih cepat / terlambat) dan hitungan berhenti. variant tag (bawaan), text, atau bar yang menunjukkan bagian waktu yang sudah terpakai (perlu start). Arahkan kursor untuk melihat tanggal deadline.
- * description.en: SlaBadge counts down to a deadline by itself. Blue while there is time, yellow when the deadline is near (warnAt: the share of time used, default 75%; or warnBefore in ms), red once it has passed. With doneAt it shows how it ended (early / late) and stops counting. variant tag (default), text, or bar, which shows the share of time used (needs start). Hover to see the deadline date.
+ * description: SlaBadge menghitung mundur sendiri ke deadline. Biru selama masih aman, kuning dengan ikon jam pasir dan teks "Hampir habis" saat mendekati batas (warnAt: bagian waktu yang sudah terpakai, bawaan 75%; atau warnBefore dalam ms), merah saat terlewat. Dengan doneAt tampil hasilnya (selesai lebih cepat / terlambat) dan hitungan berhenti. variant tag (bawaan), text, atau bar yang menunjukkan bagian waktu yang sudah terpakai (perlu start). Arahkan kursor untuk melihat tanggal deadline; pembaca layar mendengarnya bersama sisa waktu dalam kata lengkap.
+ * description.en: SlaBadge counts down to a deadline by itself. Blue while there is time, yellow with an hourglass and "Almost due" text when the deadline is near (warnAt: the share of time used, default 75%; or warnBefore in ms), red once it has passed. With doneAt it shows how it ended (early / late) and stops counting. variant tag (default), text, or bar, which shows the share of time used (needs start). Hover to see the deadline date; screen readers hear it with the time left in full words.
  * control: variant = tag* | text | bar
  */
 import { SlaBadge } from '@/components';

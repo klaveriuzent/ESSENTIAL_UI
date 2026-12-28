@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { CEILING, CREEP, CREEP_AHEAD, PACE, START, approach, finishMs, trickle } from '@klaveriuzent/essential-ui-core/LoadingBar/loadingBar.js';
+import { CEILING, CREEP, CREEP_AHEAD, DELAY_MS, ERROR_MS, LOAD_IDLE, MIN_SHOWN_MS, PACE, START, TIMEOUT_MS, approach, countDone, countError, countStart, finishMs, holdMs, trickle } from '@klaveriuzent/essential-ui-core/LoadingBar/loadingBar.js';
 
 describe('LoadingBar trickle', () => {
   it('moves fast at first, then slower', () => {
@@ -44,5 +44,26 @@ describe('LoadingBar approach (real progress)', () => {
     assert.equal(finishMs(94), Math.round((6 / PACE) * 1000));
     assert.equal(finishMs(99.9), 150);
     assert.equal(finishMs(10), 500);
+  });
+});
+
+describe('LoadingBar timing and counting', () => {
+  it('holds a shown bar until it has been up long enough', () => {
+    assert.equal(holdMs(100), MIN_SHOWN_MS - 100);
+    assert.equal(holdMs(MIN_SHOWN_MS + 50), 0);
+    assert.equal(holdMs(0, 500), 500);
+    assert.ok(DELAY_MS > 0 && ERROR_MS >= 2000 && TIMEOUT_MS > 0);
+  });
+
+  it('counts several loads; a failure marks the batch; a new batch starts clean', () => {
+    let s = countStart(countStart(LOAD_IDLE));
+    assert.deepEqual(s, { active: 2, failed: false });
+    s = countError(s);
+    assert.deepEqual(s, { active: 1, failed: true });
+    s = countDone(s);
+    assert.deepEqual(s, { active: 0, failed: true });
+    assert.deepEqual(countStart(s), { active: 1, failed: false });
+    assert.equal(countDone(LOAD_IDLE), LOAD_IDLE);
+    assert.deepEqual(countError(LOAD_IDLE), { active: 0, failed: true });
   });
 });

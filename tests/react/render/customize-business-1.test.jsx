@@ -146,7 +146,7 @@ describe('ApprovalFlow', () => {
     expect(part(a, 'approval-flow-connector').className).toContain('bg-success'); // done: true
     expect(screen.getByTestId('s0').textContent).toBe('Andi:approved:Approved');
     expect(screen.getByTestId('s1').textContent).toBe('Budi:pending:Sedang ditinjau'); // preset statusMap;
-    expect(screen.getByTestId('s2').textContent).toBe('Citra:waiting:Not yet:last');
+    expect(screen.getByTestId('s2').textContent).toBe('Citra:waiting:Not their turn yet:last');
     expect(parts(b, 'approval-flow-step')).toHaveLength(3);
     expect(parts(b, 'approval-flow-connector')).toHaveLength(2);
   });
@@ -295,7 +295,8 @@ describe('BudgetMeter', () => {
     expect(segs).toHaveLength(3);
     expect(segs[0].style.backgroundColor).toBe('var(--color-success)');
     expect(segs[0].className).not.toContain('bg-primary');
-    expect(segs[1].className).toContain('bg-primary/45');
+    expect(segs[1].className).toContain('bg-primary');
+    expect(segs[1].className).toContain('border-l-2'); // a gap separates neighbouring segments
     expect(segs[2].style.backgroundColor).toBe('#f97316');
     expect(part(root, 'budget-meter-over')).toBeTruthy();
     expect(part(root, 'budget-meter-marker')).toBeTruthy();

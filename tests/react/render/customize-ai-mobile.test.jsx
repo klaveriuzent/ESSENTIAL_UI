@@ -128,7 +128,7 @@ describe('AISuggestion', () => {
     const root = part(container, 'ai-suggestion');
     expect(root.id).toBe('sg');
     expect(root.getAttribute('aria-describedby')).toBe('hint');
-    expect(root.getAttribute('role')).toBe('status');
+    expect(root.getAttribute('role')).toBeNull(); // only the live region inside announces, not the buttons
     expect(root.className).toContain('mt-0');
     expect(root.className).not.toContain('mt-1');
     expect(root.style.color).toBe('blue');
@@ -306,7 +306,7 @@ describe('NotificationCenter', () => {
     const onItemClick = vi.fn();
     render(<NotificationCenter items={items} open groupByDay={false} onItemClick={onItemClick} itemRender={(it, { read, origin }) => (it.key === 1 ? <span>{`custom ${read}`}</span> : origin)} />);
     const rows = parts(document.body, 'notification-center-item');
-    expect(rows[0].textContent).toBe('custom false');
+    expect(rows[0].textContent).toBe('Unread: custom false'); // status text for screen readers comes first
     expect(rows[1].querySelector('[data-slot="notification-center-item-title"]').textContent).toBe('Rina menyebut Anda');
     await userEvent.click(rows[0]);
     expect(onItemClick).toHaveBeenCalledWith(items[0]);
@@ -449,15 +449,15 @@ describe('SwipeAction', () => {
     try {
       const onAction = vi.fn();
       const ref = createRef();
-      const { container } = render(<SwipeAction ref={ref} rightActions={right} onAction={onAction} />);
+      const { container } = render(<SwipeAction ref={ref} rightActions={right} fullSwipe onAction={onAction} />);
       const [hold, no] = parts(container, 'swipe-action-action');
       fireEvent.click(hold); // inner action: runs at once
-      expect(onAction).toHaveBeenLastCalledWith(right[0], 'right');
+      expect(onAction).toHaveBeenLastCalledWith(right[0], 'right', { full: false });
       fireEvent.click(no); // outer action: the content flies out, then it runs
       expect(onAction).toHaveBeenCalledTimes(1);
       expect(part(container, 'swipe-action-content').className).toContain('ease-in');
       act(() => vi.advanceTimersByTime(220));
-      expect(onAction).toHaveBeenLastCalledWith(right[1], 'right');
+      expect(onAction).toHaveBeenLastCalledWith(right[1], 'right', { full: false });
       act(() => ref.current.swipeOut('right'));
       expect(onAction).toHaveBeenCalledTimes(2);
       act(() => vi.advanceTimersByTime(220));

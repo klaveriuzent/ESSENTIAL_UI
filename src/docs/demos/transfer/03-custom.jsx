@@ -1,8 +1,8 @@
 /**
  * title: Atur tampilan dan footer
  * title.en: Custom look and footer
- * description: classNames dan styles mengatur bagian transfer: root, list, list-header, list-title, search, list-body, item, list-footer, operation. footer({ direction }) menaruh isi di bawah tiap daftar; kembalikan null bila satu sisi tidak perlu footer.
- * description.en: classNames and styles style the transfer parts: root, list, list-header, list-title, search, list-body, item, list-footer, operation. footer({ direction }) puts content under each list; return null when one side needs no footer.
+ * description: classNames dan styles mengatur bagian transfer: root, list, list-header, list-title, search, list-body, item, pagination, list-footer, operation, notice. footer({ direction }) menaruh isi di bawah tiap daftar; kembalikan null bila satu sisi tidak perlu footer.
+ * description.en: classNames and styles style the transfer parts: root, list, list-header, list-title, search, list-body, item, pagination, list-footer, operation, notice. footer({ direction }) puts content under each list; return null when one side needs no footer.
  */
 import { useState } from 'react';
 import { Button, Transfer } from '@/components';

@@ -171,7 +171,7 @@ describe('Splitter', () => {
     );
     const { container, rerender } = render(three);
     // the collapse button of B on the divider after it
-    await user.click(within(parts(container, 'splitter-divider')[1]).getByRole('button'));
+    await user.click(within(parts(container, 'splitter-divider')[1]).getByRole('button', { name: 'Collapse panel' }));
     expect(parts(container, 'splitter-panel')[1]).toHaveAttribute('aria-hidden', 'true');
     rerender(
       <Splitter>

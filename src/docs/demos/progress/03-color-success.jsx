@@ -14,15 +14,15 @@ export default function Demo() {
   return (
     <div className="space-y-5">
       <div className="max-w-md space-y-3">
-        <Progress aria-label="Order progress" percent={percent} strokeColor={{ from: '#0d6efd', to: '#198754' }} />
-        <Progress aria-label="Order progress" percent={percent} strokeColor="#7c3aed" trailColor="#ede9fe" />
-        <Progress aria-label="Order progress" percent={80} success={{ percent: 45 }} format={(p, s) => `${s}% / ${p}%`} />
+        <Progress aria-label="Pesanan diproses" percent={percent} strokeColor={{ from: '#0d6efd', to: '#198754' }} />
+        <Progress aria-label="Pesanan dikemas" percent={percent} strokeColor="#7c3aed" trailColor="#ede9fe" />
+        <Progress aria-label="Barang diterima dari dipesan" percent={80} success={{ percent: 45 }} format={(p, s) => `${s}% / ${p}%`} />
       </div>
       <div className="flex items-center gap-4">
-        <Progress aria-label="Order progress" type="circle" size="small" percent={percent} strokeColor={{ from: '#0d6efd', to: '#198754' }} />
+        <Progress aria-label="Pesanan diproses (lingkaran)" type="circle" size="small" percent={percent} strokeColor={{ from: '#0d6efd', to: '#198754' }} />
         <div className="flex gap-1">
-          <Button icon={<MinusIcon />} onClick={() => change(-10)} aria-label="Decrease" />
-          <Button icon={<PlusIcon />} onClick={() => change(10)} aria-label="Increase" />
+          <Button icon={<MinusIcon />} onClick={() => change(-10)} aria-label="Kurangi" />
+          <Button icon={<PlusIcon />} onClick={() => change(10)} aria-label="Tambah" />
         </div>
       </div>
     </div>

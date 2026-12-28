@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyFilters, describeValue, isComplete, matches } from '@klaveriuzent/essential-ui-core/FilterBar/filters.js';
+import { applyFilters, describeValue, isComplete, matches, parseFilters, serializeFilters } from '@klaveriuzent/essential-ui-core/FilterBar/filters.js';
 
 const fields = [
   { key: 'title', type: 'text' },
@@ -65,5 +65,35 @@ describe('chips', () => {
   it('describes values', () => {
     assert.equal(describeValue({ op: 'in', value: ['P', 'A', 'R'] }, fields[2]), 'Pending, Approved +1');
     assert.equal(describeValue({ op: 'between', value: ['2026-12-01', '2026-12-31'] }, fields[3]), '2026-12-01 – 2026-12-31');
+  });
+});
+
+describe('serializeFilters / parseFilters', () => {
+  const list = [
+    { field: 'status', op: 'in', value: ['P', 'A'] },
+    { field: 'amount', op: 'between', value: [10, 20] },
+    { field: 'title', op: 'contains', value: 'a&b=c' },
+  ];
+
+  it('round-trips filters through a URL parameter', () => {
+    const params = new URLSearchParams();
+    params.set('f', serializeFilters(list));
+    assert.deepEqual(parseFilters(new URLSearchParams(params.toString()).get('f')), list);
+  });
+
+  it('gives empty results for empty or broken input', () => {
+    assert.equal(serializeFilters([]), '');
+    assert.equal(serializeFilters(null), '');
+    assert.deepEqual(parseFilters(null), []);
+    assert.deepEqual(parseFilters(''), []);
+    assert.deepEqual(parseFilters('{not json'), []);
+    assert.deepEqual(parseFilters('{"a":1}'), []);
+    assert.deepEqual(parseFilters('[[1,"eq"],["x"],"y",["", "eq"],["title","eq","z"]]'), [{ field: 'title', op: 'eq', value: 'z' }]);
+  });
+
+  it('keeps a filter without value and drops unknown fields when fields are given', () => {
+    assert.deepEqual(parseFilters(serializeFilters([{ field: 'title', op: 'contains' }])), [{ field: 'title', op: 'contains' }]);
+    assert.deepEqual(parseFilters(serializeFilters(list), fields), list);
+    assert.deepEqual(parseFilters(serializeFilters([{ field: 'nope', op: 'eq', value: 1 }]), fields), []);
   });
 });

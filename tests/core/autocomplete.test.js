@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { defaultFilter, filterOptions, nextEnabled, normalizeOptions, splitMatch } from '@klaveriuzent/essential-ui-core/AutoComplete/autoCompleteUtils.js';
+import { defaultFilter, filterOptions, firstActive, nextEnabled, normalizeOptions, splitMatch, startsWord, suggestionState } from '@klaveriuzent/essential-ui-core/AutoComplete/autoCompleteUtils.js';
 
 describe('autocomplete helpers', () => {
   it('normalizes string and object options', () => {
@@ -36,5 +36,33 @@ describe('autocomplete helpers', () => {
     assert.equal(nextEnabled(list, -1, 1), 0);
     assert.equal(nextEnabled([{ disabled: true }], 0, 1), -1);
     assert.equal(nextEnabled([], 0, 1), -1);
+  });
+
+  it('finds a word that starts with the typed text', () => {
+    assert.equal(startsWord('PT Alfa Komputer', 'alf'), true);
+    assert.equal(startsWord('PT Alfa Komputer', 'pt a'), true);
+    assert.equal(startsWord('Baja ringan', 'ingan'), false);
+    assert.equal(startsWord('MAT-100231', '100'), true);
+    assert.equal(startsWord('abc', ''), false);
+    assert.equal(startsWord(undefined, 'a'), false);
+  });
+
+  it('readies for Enter only an option where the typed text starts a word', () => {
+    const opts = normalizeOptions(['Kursi kantor', 'Meja kerja', 'Rak besi']);
+    assert.equal(firstActive(opts, 'ker'), 1);
+    assert.equal(firstActive(opts, 'ntor'), -1); // free text stays as typed
+    assert.equal(firstActive(opts, '  '), -1);
+    assert.equal(firstActive([{ value: 'Kursi', disabled: true }, { value: 'Kursi lipat' }], 'kur'), 1);
+    assert.equal(firstActive([{ value: 'x', label: 'Lemari arsip' }], 'arsip'), 0);
+    assert.equal(firstActive([], 'a'), -1);
+  });
+
+  it('names the list state: error, then loading, then results or nothing found', () => {
+    assert.equal(suggestionState({ error: true, loading: true, count: 3, typed: 'a' }), 'error');
+    assert.equal(suggestionState({ loading: true, count: 3 }), 'loading');
+    assert.equal(suggestionState({ count: 2 }), 'count');
+    assert.equal(suggestionState({ typed: 'zz' }), 'notFound');
+    assert.equal(suggestionState({ typed: ' ' }), '');
+    assert.equal(suggestionState({}), '');
   });
 });

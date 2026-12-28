@@ -39,7 +39,7 @@ describe('SCurveSchedule', () => {
     const foot = [...container.querySelectorAll('tfoot tr')].map((r) => [...r.cells].map((c) => c.textContent));
     expect(foot[1].slice(1, 6)).toEqual(['10.0', '53.3', '76.7', '76.7', '100.0']);
     expect(foot[4].slice(1, 3)).toEqual(['0.0', '-23.3']);
-    expect(container.textContent).toContain('Actual 30.0% · Plan 53.3% (-23.3%)');
+    expect(container.textContent).toContain('Actual 30.0% · Plan 53.3% (23.3% late)');
     const texts = [...container.querySelectorAll('svg text')].map((t) => t.textContent);
     expect(texts).toEqual(expect.arrayContaining(['Break', 'Today', '0', '100']));
     expect(container.querySelectorAll('[data-slot="s-curve-schedule-curve"] path')).toHaveLength(3); // plan, actual, forecast
@@ -223,7 +223,7 @@ describe('SCurveSchedule Excel export', () => {
     try {
       const { getByRole, unmount } = render(ui);
       fireEvent.click(getByRole('button', { name: /Excel/ }));
-      await vi.waitFor(() => expect(blobs.length).toBe(1));
+      await vi.waitFor(() => expect(blobs.length).toBe(1), { timeout: 10000 }); // writing the zip is slow under load
       unmount();
     } finally {
       URL.createObjectURL = create;
@@ -243,7 +243,7 @@ describe('SCurveSchedule Excel export', () => {
     expect(withChart.get('xl/worksheets/sheet1.xml')).toContain('<drawing r:id="rId1"/>');
     const without = await download(<SCurveSchedule items={items} exportable={{ chart: false }} />);
     expect([...without.keys()].some((n) => n.includes('chart'))).toBe(false);
-  });
+  }, 20000); // two downloads with zip writing
 });
 
 describe('SCurveSchedule legend and summary', () => {
@@ -266,7 +266,7 @@ describe('SCurveSchedule legend and summary', () => {
     expect(entries[0].className).toContain('my-item');
     expect(summary.getAttribute('role')).toBe('status');
     expect(summary.className).toContain('my-summary');
-    expect(summary.textContent).toContain('Actual 30.0% · Plan 53.3% (-23.3%)');
+    expect(summary.textContent).toContain('Actual 30.0% · Plan 53.3% (23.3% late)');
     expect(summary.textContent).toMatch(/Expected finish/);
   });
 

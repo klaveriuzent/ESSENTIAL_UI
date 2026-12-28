@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { backgroundColor, backgroundLook } from '@klaveriuzent/essential-ui-core/recipes/background.js';
 
 describe('backgroundColor', () => {
@@ -76,7 +77,7 @@ describe('backgroundLook', () => {
     assert.equal(mesh.layer.style.opacity, '0.6');
     const aurora = backgroundLook({ variant: 'aurora', animated: true });
     assert.match(aurora.paint.className, /-inset-1\/4/);
-    assert.match(aurora.paint.className, /blur-3xl/);
+    assert.match(aurora.paint.className, /blur-2xl/);
     assert.match(aurora.paint.className, /background-aurora/);
     assert.equal(aurora.layer.style.opacity, '0.5');
   });
@@ -148,5 +149,62 @@ describe('backgroundLook', () => {
     assert.equal(backgroundLook({ variant: 'gradient', animated: true, speed: 0 }).paint.style.animationDuration, '160.00s');
     assert.equal(backgroundLook({ opacity: -1 }).layer.style.opacity, '0');
     assert.equal(backgroundLook({ grain: 5 }).grain.style.opacity, '1');
+  });
+
+  it('paused holds the movement of the paint and its star layers; only when animated', () => {
+    for (const variant of ['stars', 'gradient', 'spotlight', 'mesh', 'aurora']) {
+      const look = backgroundLook({ variant, animated: true, paused: true });
+      assert.match(look.paint.className, /\bbackground-paused\b/, variant);
+      assert.doesNotMatch(backgroundLook({ variant, animated: true }).paint.className, /background-paused/, variant);
+    }
+    assert.doesNotMatch(backgroundLook({ variant: 'aurora', paused: true }).paint.className, /background-paused/);
+    assert.doesNotMatch(backgroundLook({ variant: 'dots', animated: true, paused: true }).paint.className, /background-paused/);
+  });
+
+  it('scrim: a dark veil, true or a strength, never faded', () => {
+    assert.equal(backgroundLook().scrim, null);
+    const look = backgroundLook({ variant: 'gradient', scrim: true, fade: 'edges' });
+    assert.match(look.scrim.className, /bg-black/);
+    assert.match(look.scrim.className, /pointer-events-none/);
+    assert.equal(look.scrim.style.opacity, '0.4');
+    assert.equal(look.scrim.style.maskImage, undefined);
+    assert.equal(backgroundLook({ scrim: 0.6 }).scrim.style.opacity, '0.6');
+    assert.equal(backgroundLook({ scrim: 3 }).scrim.style.opacity, '1');
+    assert.equal(backgroundLook({ scrim: 0 }).scrim, null);
+    assert.equal(backgroundLook({ scrim: Number.NaN }).scrim, null);
+  });
+
+  it('the root does not clip; the layers clip to its corners and hide in forced colors and print', () => {
+    const look = backgroundLook({ grain: true, scrim: true });
+    assert.doesNotMatch(look.root, /overflow-hidden/);
+    assert.match(look.layer.className, /overflow-hidden/);
+    for (const cls of [look.layer.className, look.grain.className, look.scrim.className]) {
+      assert.match(cls, /rounded-\[inherit\]/);
+      assert.match(cls, /forced-colors:hidden/);
+      assert.match(cls, /print:hidden/);
+    }
+  });
+});
+
+describe('Background CSS (theme.css)', () => {
+  const css = readFileSync(new URL('../../packages/core/src/theme.css', import.meta.url), 'utf8');
+
+  it('paused stops the paint and both star layers without a jump (play state, not removal)', () => {
+    assert.match(css, /\.background-paused,\s*\.background-paused::before,\s*\.background-paused::after\s*\{\s*animation-play-state: paused;/);
+  });
+
+  it('reduced motion stops every animation, the star pseudo layers included', () => {
+    const rule = css.match(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n  \}/);
+    assert.ok(rule, 'reduce-motion rule');
+    assert.match(rule[1], /::before/);
+    assert.match(rule[1], /::after/);
+    assert.match(rule[1], /animation-duration: 0\.01ms !important/);
+    assert.match(rule[1], /animation-iteration-count: 1 !important/);
+  });
+
+  it('aurora only shifts (no rotate or scale on the blurred layer)', () => {
+    const frames = css.match(/@keyframes background-aurora\s*\{([\s\S]*?)\n  \}/);
+    assert.ok(frames);
+    assert.doesNotMatch(frames[1], /rotate|scale/);
   });
 });

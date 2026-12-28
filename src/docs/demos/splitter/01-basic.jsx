@@ -1,8 +1,8 @@
 /**
  * title: Daftar & detail
  * title.en: List & detail
- * description: Splitter membagi area menjadi panel dengan pembatas yang bisa diseret. Splitter.Panel menerima defaultSize (px atau %), min, dan max. Pembatas juga bisa difokus lalu digeser dengan panah (Shift = langkah besar), Home/End ke batas; klik dua kali mengembalikan ukuran awal. collapsible menambah tombol lipat di pembatas (muncul saat disorot; Enter juga melipat). onResize memberi ukuran tiap panel dalam px.
- * description.en: Splitter divides an area into panels with dividers you can drag. Splitter.Panel takes defaultSize (px or %), min, and max. A divider can also be focused and moved with the arrows (Shift = bigger steps), Home / End to the limits; a double-click restores the starting sizes. collapsible adds a fold button on the divider (shown on hover; Enter folds too). onResize reports each panel's size in px.
+ * description: Splitter membagi area menjadi panel dengan pembatas yang bisa diseret, atau digeser satu langkah dengan tombol panah di samping pegangan (muncul saat disorot, selalu tampil di layar sentuh). Splitter.Panel menerima defaultSize (px atau %), min, dan max; di layar sempit yang tidak muat semua min, min diperkecil supaya isi tidak terpotong. Keyboard: fokus pembatas lalu panah (Shift = langkah besar), Home/End ke batas, Enter melipat panel kiri dan Shift+Enter panel kanan. Escape saat menyeret mengembalikan ukuran; klik dua kali mengembalikan ukuran awal, klik dua kali lagi membatalkannya. onResize memberi ukuran tiap panel dalam px.
+ * description.en: Splitter divides an area into panels with dividers you can drag, or move one step with the arrow buttons beside the grip (shown on hover, always on touch screens). Splitter.Panel takes defaultSize (px or %), min, and max; on a narrow screen where the minimums do not fit, they are scaled down so nothing is cut off. Keyboard: focus a divider, then the arrows (Shift = bigger steps), Home / End to the limits, Enter folds the left panel and Shift+Enter the right one. Escape while dragging puts the sizes back; a double-click restores the starting sizes, and a second double-click undoes that. onResize reports each panel's size in px.
  */
 import { useState } from 'react';
 import { Splitter, Tag } from '@/components';
@@ -31,7 +31,7 @@ export default function Demo() {
                   className={`block w-full cursor-pointer px-4 py-3 text-left transition-colors ${pr.no === active.no ? 'bg-primary/10' : 'hover:bg-black/[0.03] dark:hover:bg-white/5'}`}
                 >
                   <span className="block text-sm font-medium">{pr.no}</span>
-                  <span className="block truncate text-xs text-ink/65 dark:text-ink-dark/65">{pr.item}</span>
+                  <span className="block text-xs text-ink/65 dark:text-ink-dark/65">{pr.item}</span>
                 </button>
               </li>
             ))}

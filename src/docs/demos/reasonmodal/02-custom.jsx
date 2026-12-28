@@ -1,8 +1,8 @@
 /**
  * title: Atur tampilan dialog
  * title.en: Style the dialog
- * description: className dan bagian dialog (header, title, body, footer, mask, ...) diteruskan ke Modal di bawahnya. Bagian milik ReasonModal sendiri juga bisa diatur: description, reasons, reasons-label, reason (tombol alasan), label, note (kotak catatan), dan error.
- * description.en: className and the dialog parts (header, title, body, footer, mask, ...) are passed to the Modal underneath. ReasonModal's own parts can be styled too: description, reasons, reasons-label, reason (a reason button), label, note (the note box) and error.
+ * description: className dan bagian dialog (header, title, body, footer, mask, ...) diteruskan ke Modal di bawahnya. Bagian milik ReasonModal sendiri juga bisa diatur: description, reasons, reasons-label, reason (tombol alasan), label, hint (petunjuk wajib isi), note (kotak catatan), dan error.
+ * description.en: className and the dialog parts (header, title, body, footer, mask, ...) are passed to the Modal underneath. ReasonModal's own parts can be styled too: description, reasons, reasons-label, reason (a reason button), label, hint (the required hint), note (the note box) and error.
  */
 import { useState } from 'react';
 import { Button, ReasonModal } from '@/components';

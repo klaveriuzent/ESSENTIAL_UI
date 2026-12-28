@@ -5,8 +5,8 @@ import { computeBudget, sumBudgets } from '@klaveriuzent/essential-ui-core/Budge
 import { judge, matchDocument, matchLine } from '@klaveriuzent/essential-ui-core/ThreeWayMatch/matchUtils.js';
 import { isAvailable, splitActions } from '@klaveriuzent/essential-ui-core/DocumentHeader/headerUtils.js';
 import { countTabs, filterInbox, isUrgent, selectionState, toggleAll } from '@klaveriuzent/essential-ui-core/ApprovalInbox/inboxUtils.js';
-import { gradeOf, rankVendors, trendOf, weightShares, weightedScore } from '@klaveriuzent/essential-ui-core/VendorScorecard/scoreUtils.js';
-import { cssString, printCss, sheetSize } from '@klaveriuzent/essential-ui-core/PrintLayout/printUtils.js';
+import { gradeBandsText, gradeOf, rankVendors, scoredCount, trendOf, weightShares, weightedScore } from '@klaveriuzent/essential-ui-core/VendorScorecard/scoreUtils.js';
+import { cssString, fitScale, pageCss, printCss, sheetSize, sheetsPageCss } from '@klaveriuzent/essential-ui-core/PrintLayout/printUtils.js';
 
 describe('amount formatting', () => {
   it('formats numbers and currencies', () => {
@@ -15,6 +15,14 @@ describe('amount formatting', () => {
     assert.equal(formatAmount(null), '');
     assert.equal(formatPercent(0.4567, 'en-US'), '46%');
     assert.equal(formatPercent(0.045, 'en-US'), '4.5%');
+  });
+
+  it('never rounds up to 100% before the whole is reached', () => {
+    assert.equal(formatPercent(0.996, 'en-US'), '99.6%');
+    assert.equal(formatPercent(0.99999, 'en-US'), '99.9%');
+    assert.equal(formatPercent(0.99, 'en-US'), '99%');
+    assert.equal(formatPercent(1, 'en-US'), '100%');
+    assert.equal(formatPercent(1.004, 'en-US'), '100%');
   });
 });
 
@@ -115,9 +123,17 @@ describe('document header actions', () => {
 
   it('splits buttons and menu', () => {
     const keys = (r) => [r.buttons.map((a) => a.key), r.menu.map((a) => a.key)];
-    assert.deepEqual(keys(splitActions(actions, { status: 'pending', max: 3 })), [['approve', 'reject', 'revise'], ['print', 'history']]);
-    assert.deepEqual(keys(splitActions(actions, { status: 'pending', narrow: true })), [['approve'], ['reject', 'revise', 'print', 'history']]);
+    assert.deepEqual(keys(splitActions(actions, { status: 'pending', max: 3 })), [['reject', 'revise', 'approve'], ['print', 'history']]);
+    assert.deepEqual(keys(splitActions(actions, { status: 'pending', narrow: true })), [['approve'], ['revise', 'print', 'history', 'reject']]);
     assert.deepEqual(keys(splitActions(actions, { status: 'approved' })), [['print'], ['history']]);
+  });
+
+  it('keeps the primary button in one spot and danger items at the bottom of the menu', () => {
+    const keys = (r) => [r.buttons.map((a) => a.key), r.menu.map((a) => a.key)];
+    const list = [{ key: 'del', danger: true, overflow: true }, { key: 'a' }, { key: 'go', type: 'primary' }, { key: 'b' }, { key: 'log', overflow: true }];
+    assert.deepEqual(keys(splitActions(list, { max: 3 })), [['a', 'b', 'go'], ['log', 'del']]);
+    const reordered = [list[2], list[3], list[1], list[0], list[4]];
+    assert.deepEqual(keys(splitActions(reordered, { max: 3 }))[0].at(-1), 'go');
   });
 });
 
@@ -184,6 +200,31 @@ describe('vendor scorecard', () => {
     assert.equal(rows[2].best.quality, false);
   });
 
+  it('counts scored criteria, marks ties and can leave incomplete vendors unranked', () => {
+    assert.deepEqual(scoredCount({ quality: 4, price: null }, criteria), { scored: 1, total: 3 });
+    const vendors = [
+      { key: 'part', scores: { quality: 5 } },
+      { key: 'x', scores: { quality: 4, delivery: 4, price: 4 } },
+      { key: 'y', scores: { quality: 4, delivery: 4, price: 4 } },
+    ];
+    const all = rankVendors(vendors, criteria);
+    assert.deepEqual(all.map((r) => [r.key, r.rank, r.tied, r.scored]), [['part', 1, false, 1], ['x', 2, true, 3], ['y', 2, true, 3]]);
+    const strict = rankVendors(vendors, criteria, { rankIncomplete: false });
+    assert.deepEqual(strict.map((r) => [r.key, r.rank]), [['x', 1], ['y', 1], ['part', null]]);
+  });
+
+  it('marks nobody best when every vendor has the same value', () => {
+    const rows = rankVendors([{ scores: { quality: 4, delivery: 3 } }, { scores: { quality: 4, delivery: 5 } }], criteria);
+    assert.equal(rows.some((r) => r.best.quality), false);
+    assert.equal(rows.find((r) => r.scores.delivery === 5).best.delivery, true);
+  });
+
+  it('writes the grade bands as text', () => {
+    assert.equal(gradeBandsText(), 'A ≥ 85, B ≥ 70, C ≥ 55, D < 55');
+    assert.equal(gradeBandsText([[0, 'Kurang'], [80, 'Baik']]), 'Baik ≥ 80, Kurang < 80');
+    assert.equal(gradeBandsText([[50, 'Lulus']]), 'Lulus ≥ 50');
+  });
+
   it('reads the latest trend', () => {
     assert.deepEqual(trendOf([{ score: 70 }, { score: 76.5 }]), { value: 76.5, delta: 6.5 });
     assert.deepEqual(trendOf([80]), { value: 80, delta: null });
@@ -212,5 +253,35 @@ describe('print css', () => {
     assert.deepEqual(sheetSize('A5'), [148, 210]);
     assert.deepEqual(sheetSize('A3', 'landscape'), [420, 297]);
     assert.match(printCss({ size: 'A3', orientation: 'landscape' }), /size: A3 landscape/);
+  });
+
+  it('leaves @page out of the shared rules on request, prints table feet once and keeps page borders', () => {
+    const css = printCss({ page: false });
+    assert.doesNotMatch(css, /@page/);
+    assert.match(css, /\.eui-print tfoot \{ display: table-row-group; \}/);
+    assert.match(css, /\.eui-print-keep-with-previous \{ break-before: avoid; \}/);
+    assert.doesNotMatch(css, /border: 0/);
+    assert.match(css, /box-shadow: none !important; zoom: 1 !important;/);
+  });
+
+  it('builds @page rules for the sheets being printed: one plain, or one named page per sheet', () => {
+    const a4 = pageCss();
+    const a5 = pageCss({ size: 'A5', orientation: 'landscape', margin: '10mm' });
+    assert.match(pageCss({}, 'x'), /^@page x \{ size: A4 portrait; margin: 14mm;/);
+    assert.equal(sheetsPageCss([]), '');
+    const one = sheetsPageCss([a5], ['eui-sheet-1']);
+    assert.match(one, /@page \{ size: A5 landscape; margin: 10mm;/);
+    assert.doesNotMatch(one, /eui-sheet-1/);
+    const two = sheetsPageCss([a4, a5], ['s1', 's2']);
+    assert.match(two, /@page s1 \{ size: A4 portrait;/);
+    assert.match(two, /@page s2 \{ size: A5 landscape;/);
+    // a sheet without its own rule gets the A4 default
+    assert.match(sheetsPageCss([''], ['s1']), /@page \{ size: A4 portrait;/);
+  });
+
+  it('scales a sheet down to fit a narrow box', () => {
+    assert.equal(fitScale(1000, 210), 1);
+    assert.equal(fitScale(0, 210), 1);
+    assert.ok(Math.abs(fitScale(397, 210) - 0.5) < 0.01);
   });
 });

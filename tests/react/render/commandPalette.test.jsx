@@ -114,4 +114,184 @@ describe('CommandPalette', () => {
       vi.useRealTimers();
     }
   });
+
+  it('a failed search keeps the local results, shows the error with "Try again" and announces it', async () => {
+    vi.useFakeTimers();
+    try {
+      let fail = true;
+      const search = vi.fn(async (q) => {
+        if (fail) throw new Error('down');
+        return [{ key: 'doc', label: `Dokumen ${q}` }];
+      });
+      render(<CommandPalette items={items} defaultOpen hotkey={false} search={search} />);
+      const input = screen.getByRole('combobox');
+      fireEvent.change(input, { target: { value: 'purchase' } });
+      const live = document.querySelector('[aria-live="polite"]');
+      // while the server is asked: "Searching...", never a count
+      expect(live.textContent).toBe('Searching...');
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(screen.getAllByRole('option')).toHaveLength(2);
+      expect(screen.getByText('Could not load results from the server.')).toBeTruthy();
+      expect(screen.queryByText('No results')).toBeNull();
+      expect(live.textContent).toBe('Could not load results from the server. 2 results');
+      fail = false;
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(live.textContent).toBe('Searching...');
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(search).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText('Could not load results from the server.')).toBeNull();
+      expect(screen.getByRole('option', { name: /Dokumen purchase/ })).toBeTruthy();
+      expect(live.textContent).toBe('3 results');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a search that throws right away also shows the error, not "No results"', async () => {
+    vi.useFakeTimers();
+    try {
+      render(<CommandPalette items={[]} defaultOpen hotkey={false} search={() => { throw new Error('x'); }} />);
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zz' } });
+      expect(screen.getByText('Searching...', { selector: 'div:not([aria-live])' })).toBeTruthy();
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+      expect(screen.queryByText('No results')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the page-wide hotkey leaves handled events, typing and held keys alone', () => {
+    const onOpenChange = vi.fn();
+    const { unmount } = render(
+      <>
+        <input aria-label="editor" />
+        <CommandPalette items={items} onOpenChange={onOpenChange} />
+      </>
+    );
+    const editor = screen.getByRole('textbox', { name: 'editor' });
+    const own = (e) => e.preventDefault();
+    editor.addEventListener('keydown', own);
+    fireEvent.keyDown(editor, { key: 'k', ctrlKey: true });
+    editor.removeEventListener('keydown', own);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    // held down: only the first press counts
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true, repeat: true });
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true, repeat: true });
+    expect(onOpenChange.mock.calls).toEqual([[true]]);
+    unmount();
+
+    const onSlash = vi.fn();
+    render(
+      <>
+        <textarea aria-label="note" />
+        <CommandPalette items={items} hotkey="/" onOpenChange={onSlash} />
+      </>
+    );
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'note' }), { key: '/' });
+    expect(onSlash).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(onSlash).toHaveBeenCalledWith(true);
+    // "/" typed in the palette's own box is text, it does not close it
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: '/' });
+    expect(onSlash).toHaveBeenCalledTimes(1);
+  });
+
+  it('Ctrl+K on a non-Latin layout opens it through the physical key', () => {
+    const onOpenChange = vi.fn();
+    render(<CommandPalette items={items} onOpenChange={onOpenChange} />);
+    fireEvent.keyDown(document.body, { key: 'л', code: 'KeyK', ctrlKey: true });
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+  });
+
+  it('group names with spaces label their group; the list and the box have their own names', () => {
+    render(<CommandPalette items={[{ key: 'a', label: 'Satu', group: 'Buat baru' }]} defaultOpen hotkey={false} />);
+    expect(screen.getByRole('group', { name: 'Buat baru' })).toBeTruthy();
+    expect(screen.getByRole('listbox', { name: 'Results' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Search commands' })).toBeTruthy();
+  });
+
+  it('no results names the typed text and offers to clear it', () => {
+    render(<CommandPalette items={items} defaultOpen hotkey={false} />);
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'xyz' } });
+    expect(screen.getByText('Nothing matches "xyz". Try other words.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(input.value).toBe('');
+    expect(screen.getAllByRole('option')).toHaveLength(4);
+  });
+
+  it('Esc while an IME is composing does not close it', () => {
+    const onOpenChange = vi.fn();
+    render(<CommandPalette items={items} defaultOpen hotkey={false} onOpenChange={onOpenChange} />);
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape', isComposing: true });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('recentKey lists the last chosen commands first while the box is empty', () => {
+    localStorage.removeItem('cp-recent-test');
+    const view = (open) => <CommandPalette items={items} open={open} hotkey={false} recentKey="cp-recent-test" />;
+    const { rerender } = render(view(true));
+    expect(screen.queryByRole('group', { name: 'Recently used' })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: /Dashboard/ }));
+    expect(JSON.parse(localStorage.getItem('cp-recent-test'))).toEqual(['dash']);
+    rerender(view(false));
+    rerender(view(true));
+    const recent = screen.getByRole('group', { name: 'Recently used' });
+    expect(recent.querySelectorAll('[role="option"]')).toHaveLength(1);
+    // listed once, not again in its own group
+    expect(screen.getAllByRole('option', { name: /Dashboard/ })).toHaveLength(1);
+    expect(screen.getAllByRole('option')).toHaveLength(4);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'dash' } });
+    expect(screen.queryByRole('group', { name: 'Recently used' })).toBeNull();
+    localStorage.removeItem('cp-recent-test');
+  });
+
+  it('a controlled recent list ignores unknown keys', () => {
+    render(<CommandPalette items={items} defaultOpen hotkey={false} recent={['gone', 'po']} />);
+    const recent = screen.getByRole('group', { name: 'Recently used' });
+    expect(recent.textContent).toContain('Purchase Order baru');
+    expect(recent.querySelectorAll('[role="option"]')).toHaveLength(1);
+  });
+
+  it('shows why a command is disabled', () => {
+    render(<CommandPalette items={[{ key: 'x', label: 'Hapus', disabled: true, disabledReason: 'Butuh hak admin' }]} defaultOpen hotkey={false} />);
+    expect(screen.getByRole('option', { name: /Butuh hak admin/ }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('server results get room even when local matches fill the limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const many = Array.from({ length: 6 }, (_, i) => ({ key: `p${i}`, label: `Purchase ${i}` }));
+      render(<CommandPalette items={many} defaultOpen hotkey={false} limit={4} search={async () => [{ key: 'srv', label: 'Purchase dari server' }]} />);
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: 'purchase' } });
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(screen.getAllByRole('option')).toHaveLength(4);
+      expect(screen.getByRole('option', { name: /dari server/ })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('CommandPalette.Trigger is a button that shows and names its shortcut', () => {
+    const onClick = vi.fn();
+    render(<CommandPalette.Trigger hotkey="mod+j" onClick={onClick} />);
+    const btn = screen.getByRole('button', { name: 'Search commands' });
+    expect(btn.getAttribute('aria-keyshortcuts')).toBe('Control+J');
+    expect(btn.getAttribute('type')).toBe('button');
+    expect(btn.textContent).toContain('Ctrl');
+    fireEvent.click(btn);
+    expect(onClick).toHaveBeenCalled();
+  });
 });

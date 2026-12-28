@@ -1,8 +1,8 @@
 /**
  * title: Dasar dan jenis picker
  * title.en: Basic and picker types
- * description: picker date (default) punya panel kalender sendiri: tanggal bisa diketik (YYYY-MM-DD) atau dipilih, dan bisa memakai panah, PageUp/PageDown, serta Enter. Nilainya berupa teks biasa. picker week, month, time, dan showTime memakai input bawaan browser. min/max membatasi tanggal yang bisa dipilih.
- * description.en: The date picker (default) has its own calendar panel: type a date (YYYY-MM-DD) or pick one, with arrow keys, PageUp/PageDown, and Enter. Values are plain strings. The week, month, time pickers and showTime use the browser's input. min/max limit the selectable dates.
+ * description: picker date (default) dan month punya panel kalender sendiri. Tanggal tampil sesuai locale (id_ID: 25/12/2026) dan bisa diketik longgar (25-12-26, 25.12.2026, 2026-12-25) atau dipilih dengan panah, Home/End, PageUp/PageDown, dan Enter. Nilainya tetap teks 'YYYY-MM-DD'. picker week, time, dan showTime memakai input bawaan browser. min/max membatasi tanggal; ketikan di luar batas mendapat pesan yang menyebut batasnya.
+ * description.en: The date (default) and month pickers have their own calendar panel. Dates show in the locale's format (id_ID: 25/12/2026) and can be typed loosely (25-12-26, 25.12.2026, 2026-12-25) or picked with arrows, Home/End, PageUp/PageDown, and Enter. The value stays a 'YYYY-MM-DD' string. The week and time pickers and showTime use the browser's input. min/max limit the dates; typing outside them gets a message that names the limit.
  */
 import { useState } from 'react';
 import { DatePicker } from '@/components';
@@ -18,7 +18,7 @@ export default function Demo() {
       <DatePicker picker="week" />
       <DatePicker picker="time" defaultValue="08:30" />
       <DatePicker showTime defaultValue="2026-11-30T14:00" />
-      <DatePicker min="2026-11-01" max="2026-12-31" placeholder="Only Nov - Dec 2026" />
+      <DatePicker min="2026-11-01" max="2026-12-31" placeholder="Hanya Nov - Des 2026" />
     </div>
   );
 }

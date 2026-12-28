@@ -1,8 +1,8 @@
 /**
  * title: Dokumen rahasia
  * title.en: Confidential document
- * description: Watermark mengulang teks tipis yang miring di atas isinya. Lapisan ini tidak menghalangi klik maupun seleksi teks, mengikuti mode gelap, dan muncul lagi bila seseorang menghapus atau menyembunyikannya lewat developer tools browser. Dengan array, content menjadi beberapa baris, mis. nama pembaca dan tanggal agar tangkapan layar bisa dilacak.
- * description.en: Watermark repeats a faint, tilted text over its content. The layer does not block clicks or text selection, follows dark mode, and comes back when someone deletes or hides it with the browser's developer tools. With an array, content becomes several lines, e.g. the reader's name and the date so screenshots can be traced.
+ * description: Watermark mengulang teks tipis yang miring di atas isinya. Lapisan ini tidak menghalangi klik maupun seleksi teks, mengikuti mode gelap, dan muncul lagi bila seseorang menghapus atau menyembunyikannya lewat developer tools browser. Dengan array, content menjadi beberapa baris, mis. nama pembaca dan tanggal agar tangkapan layar bisa dilacak. Pembaca layar mendengar maknanya sekali sebelum isi (label, bawaan teks content), dan tanda ikut tercetak di setiap halaman. Ini pencegah ringan, bukan pengaman: lindungi data rahasia di server.
+ * description.en: Watermark repeats a faint, tilted text over its content. The layer does not block clicks or text selection, follows dark mode, and comes back when someone deletes or hides it with the browser's developer tools. With an array, content becomes several lines, e.g. the reader's name and the date so screenshots can be traced. Screen readers hear its meaning once before the content (label, by default the content text), and the marks print on every page. It is a light deterrent, not protection: keep secret data on the server.
  * control: content = rahasia | pembaca
  */
 import { Tag, Watermark } from '@/components';
@@ -18,7 +18,7 @@ export default function Demo({ content = 'rahasia' }) {
   const text = content === 'rahasia' ? 'RAHASIA' : ['Budi Santoso · Purchasing', '04/12/2026 10:15'];
 
   return (
-    <Watermark content={text} font={content === 'rahasia' ? { fontSize: 22, fontWeight: 700 } : { fontSize: 14 }} className="mx-auto max-w-2xl overflow-hidden rounded-lg border border-line bg-surface dark:border-line-dark dark:bg-surface-dark">
+    <Watermark content={text} label={content === 'rahasia' ? 'Dokumen rahasia' : undefined} font={content === 'rahasia' ? { fontSize: 22, fontWeight: 700 } : { fontSize: 14 }} className="mx-auto max-w-2xl overflow-hidden rounded-lg border border-line bg-surface dark:border-line-dark dark:bg-surface-dark">
       <div className="p-6">
         <div className="flex items-start justify-between gap-4">
           <div>

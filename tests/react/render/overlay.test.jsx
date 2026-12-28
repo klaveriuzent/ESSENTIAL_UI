@@ -56,8 +56,9 @@ describe('Modal', () => {
     await user.click(opener);
     await user.keyboard('{Escape}');
     expect(onCancel).toHaveBeenCalledTimes(1);
-    // the content stays mounted (keepAlive) inside a wrapper hidden with the `hidden` class
-    await waitFor(() => expect(screen.queryByRole('dialog').closest('.hidden')).not.toBeNull());
+    // the content stays mounted (keepAlive) inside a hidden wrapper, out of the accessibility tree
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.getByRole('dialog', { hidden: true }).closest('[hidden]')).not.toBeNull());
     expect(opener).toHaveFocus();
   });
 
@@ -119,6 +120,14 @@ describe('Modal', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('a controlled Modal set back to closed leaves the accessibility tree at once, without CSS or transition events', async () => {
+    const { rerender } = render(<Modal open title="Setujui" />);
+    expect(screen.getByRole('dialog', { name: 'Setujui' })).toBeInTheDocument();
+    rerender(<Modal open={false} title="Setujui" />);
+    expect(screen.queryByRole('dialog')).toBeNull(); // inert + aria-hidden while it animates out
+    await waitFor(() => expect(screen.getByRole('dialog', { hidden: true }).closest('[hidden]')).not.toBeNull());
+  });
+
   it('footer={null} hides the buttons', async () => {
     render(<Modal open title="Info" footer={null} />);
     expect(screen.queryByRole('button', { name: 'OK' })).toBeNull();
@@ -177,7 +186,8 @@ describe('Tabs', () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<Tabs items={TABS} onChange={onChange} />);
-    expect(screen.getByRole('tab', { name: 'Riwayat' })).toBeDisabled();
+    // aria-disabled (not disabled): the tab stays readable and can show why it is off
+    expect(screen.getByRole('tab', { name: 'Riwayat' })).toHaveAttribute('aria-disabled', 'true');
     await user.click(screen.getByRole('tab', { name: 'Riwayat' }));
     expect(onChange).not.toHaveBeenCalled();
   });

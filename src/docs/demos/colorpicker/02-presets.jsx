@@ -1,8 +1,8 @@
 /**
  * title: Preset & label status
  * title.en: Presets & status labels
- * description: presets memberi kelompok warna siap pilih di bawah panel, mis. warna tema perusahaan. Di sini setiap status dokumen bisa diberi warna labelnya sendiri; format mengatur teks yang diterima onChange ('hex', 'rgb', atau 'hsb'), dan bisa diganti di panel.
- * description.en: presets adds groups of ready colors under the panel, e.g. the company's theme colors. Here each document status gets its own label color; format sets the text onChange receives ('hex', 'rgb', or 'hsb'), and can be switched in the panel.
+ * description: presets memberi kelompok warna siap pilih di bawah panel, mis. warna tema perusahaan. Warna bisa diberi nama lewat { color, label } agar terbaca jelas oleh pembaca layar; memilih preset menutup panel. Di sini setiap status dokumen bisa diberi warna labelnya sendiri; format mengatur teks yang diterima onChange ('hex', 'rgb', atau 'hsb'), dan bisa diganti di panel.
+ * description.en: presets adds groups of ready colors under the panel, e.g. the company's theme colors. A color can get a name through { color, label } so screen readers read it clearly; picking a preset closes the panel. Here each document status gets its own label color; format sets the text onChange receives ('hex', 'rgb', or 'hsb'), and can be switched in the panel.
  * control: format = hex | rgb | hsb
  */
 import { useState } from 'react';
@@ -15,7 +15,18 @@ const textOn = (hex = '#000000') => {
 };
 
 const PRESETS = [
-  { label: 'Warna tema', colors: ['#0d6efd', '#6c757d', '#198754', '#dc3545', '#ffc107', '#0dcaf0'] },
+  {
+    label: 'Warna tema',
+    // { color, label } gives a preset its own name for screen readers; a plain string is named by its hue ("biru")
+    colors: [
+      { color: '#0d6efd', label: 'Biru utama' },
+      { color: '#6c757d', label: 'Abu-abu netral' },
+      { color: '#198754', label: 'Hijau sukses' },
+      { color: '#dc3545', label: 'Merah bahaya' },
+      { color: '#ffc107', label: 'Kuning peringatan' },
+      { color: '#0dcaf0', label: 'Toska info' },
+    ],
+  },
   { label: 'Lembut', colors: ['#cfe2ff', '#d1e7dd', '#f8d7da', '#fff3cd', '#e2e3e5', '#cff4fc'] },
 ];
 

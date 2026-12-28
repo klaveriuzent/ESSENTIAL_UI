@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { closedPath, labelPlacement, nearestSpoke, radarLayout, radarRadius, ringPath, spokeAngle, spokePoint } from '@klaveriuzent/essential-ui-core/Chart/chartRadar.js';
+import { closedPath, labelPlacement, nearestSpoke, radarDash, radarLayout, radarRadius, radarRuns, ringPath, spokeAngle, spokePoint } from '@klaveriuzent/essential-ui-core/Chart/chartRadar.js';
 
 const near = (a, b) => Math.abs(a - b) < 1e-6;
 
@@ -63,5 +63,19 @@ describe('chartRadar', () => {
     assert.equal(nearestSpoke(10, 100, 100, 100, 4), 3);
     assert.equal(nearestSpoke(99, 11, 100, 100, 4), 0);
     assert.equal(nearestSpoke(101, 101, 100, 100, 4), null);
+  });
+  it('radarRuns: runs of spokes with values (wrapping round); all values make one closed run', () => {
+    assert.deepEqual(radarRuns([1, 2, 3]), { runs: [[0, 1, 2]], closed: true });
+    assert.deepEqual(radarRuns([1, null, 3, 4]), { runs: [[2, 3, 0]], closed: false });
+    assert.deepEqual(radarRuns([1, null, 3, null]), { runs: [[2], [0]], closed: false });
+    assert.deepEqual(radarRuns([null, null]), { runs: [], closed: false });
+    assert.equal(radarDash(0), undefined);
+    assert.equal(radarDash(1), '6 3');
+  });
+
+  it('radarLayout: on a narrow box labels are cut, the circle keeps most of its size', () => {
+    const l = radarLayout(330, 360, ['Ketepatan pengiriman barang']);
+    assert.ok(l.radius >= 80, String(l.radius));
+    assert.ok(l.labelWidth < 128);
   });
 });

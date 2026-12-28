@@ -22,7 +22,7 @@ async function mount(html) {
 }
 
 const popup = () => document.body.querySelector(':scope > [data-eui-overlay]');
-const dialog = () => document.querySelector('[role="dialog"]');
+const dialog = () => document.querySelector('[role="dialog"], [role="alertdialog"]');
 const esc = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
 afterEach(async () => {
@@ -441,11 +441,70 @@ describe('<eui-drawer>', () => {
     expect(popup().className).toBe('hidden');
   });
 
-  it('without a mask: no aria-modal, no scroll lock, clicks pass through the overlay root', async () => {
-    await mount('<eui-drawer open mask="false">B</eui-drawer>');
-    expect(dialog().hasAttribute('aria-modal')).toBe(false);
+  it('without a mask: a named complementary panel, no aria-modal, no scroll lock, clicks pass through the overlay root', async () => {
+    await mount('<eui-drawer open mask="false" title="Filter">B</eui-drawer>');
+    const panel = document.querySelector('[role="complementary"]');
+    expect(panel.getAttribute('aria-labelledby')).toBe(panel.querySelector('[data-slot="drawer-title"]').id);
+    expect(panel.hasAttribute('aria-modal')).toBe(false);
     expect(popup().style.pointerEvents).toBe('none');
     expect(document.body.style.overflow).toBe('');
+  });
+
+  it('without a mask focus stays in the page: on open, and on close when it is outside the drawer', async () => {
+    const page = document.createElement('input');
+    document.body.append(page);
+    page.focus();
+    const el = await mount('<eui-drawer open mask="false" title="Filter"><input id="inside"></eui-drawer>');
+    expect(document.activeElement).toBe(page);
+    esc();
+    await settle(el);
+    expect(el.open).toBe(false);
+    expect(document.activeElement).toBe(page);
+    // closed from inside: back to the element focused when it opened
+    el.open = true;
+    await settle(el);
+    document.getElementById('inside').focus();
+    esc();
+    await settle(el);
+    expect(document.activeElement).toBe(page);
+  });
+
+  it('without a title it is named by aria-label, else by the locale label', async () => {
+    const el = await mount('<eui-drawer open aria-label="Detail vendor">B</eui-drawer>');
+    expect(dialog().getAttribute('aria-label')).toBe('Detail vendor');
+    el.removeAttribute('aria-label');
+    el.requestUpdate();
+    await settle(el);
+    expect(dialog().getAttribute('aria-label')).toBe('Panel');
+  });
+
+  it('a closed drawer is inert and hidden from screen readers; the hidden attribute after the animation', async () => {
+    const el = await mount('<eui-drawer open title="T">B</eui-drawer>');
+    el.open = false;
+    await settle(el);
+    expect(popup().hasAttribute('inert')).toBe(true);
+    expect(popup().getAttribute('aria-hidden')).toBe('true');
+    await tick(350);
+    expect(popup().hasAttribute('hidden')).toBe(true);
+  });
+
+  it('dirty: a mask click does nothing, Esc asks first, the close event fires after "Discard changes"', async () => {
+    const el = await mount('<eui-drawer open dirty title="T"><input></eui-drawer>');
+    const onClose = vi.fn();
+    el.addEventListener('close', (e) => onClose(e.detail.trigger));
+    popup().querySelector('[data-slot="drawer-mask"]').click();
+    expect(onClose).not.toHaveBeenCalled();
+    esc();
+    await tick();
+    const ask = document.querySelector('[role="alertdialog"]');
+    expect(ask).not.toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    const okBtn = [...ask.querySelectorAll('[data-slot="modal-footer"] button, [data-slot="modal-footer"] eui-button')].find((b) => b.textContent.includes('Discard changes'));
+    okBtn.click();
+    await tick(50);
+    expect(onClose).toHaveBeenCalledWith('escape');
+    await settle(el);
+    expect(el.open).toBe(false);
   });
 
   it('theme from a provider, removal on disconnect', async () => {

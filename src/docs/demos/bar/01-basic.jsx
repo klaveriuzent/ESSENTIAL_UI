@@ -16,7 +16,7 @@ export default function Demo({ label = true }) {
       yField="vendor"
       label={label}
       meta={{ spend: { alias: 'Spend', formatter: rupiah }, vendor: { alias: 'Vendor' } }}
-      aria-label="Spend per vendor"
+      aria-label="Pemasok mana dengan belanja terbesar?"
     />
   );
 }

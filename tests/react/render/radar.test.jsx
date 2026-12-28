@@ -28,10 +28,10 @@ describe('Radar', () => {
     expect(shapes(container)[0].getAttribute('fill-opacity')).toBe('0.25');
     const labels = [...container.querySelectorAll('svg text')].map((t) => t.textContent);
     expect(labels).toEqual(expect.arrayContaining(['Price', 'Quality', 'Delivery', '10']));
-    expect(container.querySelectorAll('svg line')).toHaveLength(3);
+    expect(container.querySelectorAll('[data-slot="chart-plot"] svg line')).toHaveLength(3);
     const table = container.querySelector('table');
     expect(table.querySelector('caption').textContent).toBe('Vendor scores');
-    expect([...table.querySelectorAll('tbody tr')].map((r) => r.textContent)).toEqual(['Price85', 'Quality69', 'Delivery9']);
+    expect([...table.querySelectorAll('tbody tr')].map((r) => r.textContent)).toEqual(['Price85', 'Quality69', 'Delivery9No data']);
   });
 
   it('smooth curves, circle rings, no fill, points', () => {
@@ -57,6 +57,27 @@ describe('Radar', () => {
     expect(tip.textContent).toContain('9');
     fireEvent.keyDown(chart, { key: 'Escape' });
     expect(container.querySelector('[data-slot="chart-tooltip"]')).toBeNull();
+  });
+
+  it('a missing value is not drawn at the center: the outline breaks, tooltip and table say "No data"', async () => {
+    const { container } = render(<Radar data={data} xField="c" yField="s" colorField="v" yAxis={{ max: 10 }} />);
+    const b = container.querySelector('g[data-series="B"]');
+    // fill through the values that exist (2 points: no area), one open line between them, no closed outline
+    expect(b.querySelectorAll('g[data-gaps] path')).toHaveLength(1);
+    expect(b.querySelector('g[data-gaps] path').getAttribute('d')).not.toContain('Z');
+    // no point at the center (250, 180)
+    const centers = [...b.querySelectorAll('circle')].map((c) => `${c.getAttribute('cx')},${c.getAttribute('cy')}`);
+    expect(centers).not.toContain('250,180');
+    expect(centers).toHaveLength(2);
+    // series differ by dash pattern too
+    expect(container.querySelector('g[data-series="A"] > path').style.strokeDasharray).toBe('');
+    expect(b.querySelector('g[data-gaps] path').style.strokeDasharray).toBe('6 3');
+    const chart = screen.getByRole('group');
+    await act(async () => chart.focus());
+    fireEvent.keyDown(chart, { key: 'End' });
+    const tip = container.querySelector('[data-slot="chart-tooltip"]');
+    expect(tip.textContent).toContain('Delivery');
+    expect(tip.textContent).toContain('No data');
   });
 
   it('one series: no legend; empty data: the empty state', () => {

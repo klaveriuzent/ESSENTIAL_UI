@@ -1,8 +1,8 @@
 /**
  * title: Sambutan, cover & warna
  * title.en: Welcome, cover & color
- * description: Langkah tanpa target tampil di tengah layar, cocok untuk sambutan; cover menaruh gambar di atas panel. type="primary" memberi panel warna tema, mask={false} membiarkan halaman tidak diredupkan (sorotan tetap ditandai garis). onChange memberi langkah yang aktif, onFinish dipanggil saat tombol terakhir diklik.
- * description.en: A step without a target shows in the middle of the screen, good for a welcome; cover puts a picture on top of the panel. type="primary" uses the theme color for the panel, mask={false} leaves the page undimmed (the highlight keeps its outline). onChange reports the active step, onFinish runs when the last button is clicked.
+ * description: Langkah tanpa target tampil di tengah layar, cocok untuk sambutan; cover menaruh gambar di atas panel. type="primary" memberi panel warna tema, mask={false} membiarkan halaman tidak diredupkan dan tetap bisa dipakai (sorotan tetap ditandai garis, Tab bisa keluar dari panel, Esc tetap menutup). onChange memberi langkah yang aktif, onFinish dipanggil saat tombol terakhir diklik. onClose(current, reason) memberi alasan tutup: 'finish', 'skip', 'close' atau 'escape'. Pilihan "jangan tampilkan lagi" disimpan aplikasi per pengguna, mis. saat alasannya 'finish' atau 'skip'.
+ * description.en: A step without a target shows in the middle of the screen, good for a welcome; cover puts a picture on top of the panel. type="primary" uses the theme color for the panel, mask={false} leaves the page undimmed and usable (the highlight keeps its outline, Tab can leave the panel, Esc still closes). onChange reports the active step, onFinish runs when the last button is clicked. onClose(current, reason) gives the reason: 'finish', 'skip', 'close' or 'escape'. A "do not show again" choice is stored by the app per user, e.g. when the reason is 'finish' or 'skip'.
  * control: type = default | primary*
  * control: mask = boolean on
  */
@@ -39,7 +39,7 @@ export default function Demo({ type = 'primary', mask = true }) {
           Lihat panduan
         </Button>
         <span className="text-sm text-ink/65 dark:text-ink-dark/65">
-          langkah {step + 1} / {steps.length}
+          langkah {step + 1} dari {steps.length}
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface p-4 dark:border-line-dark dark:bg-surface-dark">
@@ -60,7 +60,10 @@ export default function Demo({ type = 'primary', mask = true }) {
         open={open}
         current={step}
         onChange={setStep}
-        onClose={() => setOpen(false)}
+        onClose={(_, reason) => {
+          setOpen(false);
+          if (reason === 'skip') message.info('Panduan dilewati. Buka lagi lewat tombol Lihat panduan.');
+        }}
         onFinish={() => message.success('Panduan selesai')}
         steps={steps}
         type={type}

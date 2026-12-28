@@ -1,8 +1,8 @@
 /**
  * title: Beberapa saran sekaligus
  * title.en: Several suggestions at once
- * description: AISuggestion.Group mengumpulkan saran untuk banyak field atau baris, mis. hasil pemeriksaan PR sebelum diajukan. Terima atau abaikan satu per satu, atau semuanya sekaligus; onAccept dipanggil per item (onAcceptAll bila ingin sekali jalan). Item dengan reason atau source punya tombol ⓘ untuk alasannya.
- * description.en: AISuggestion.Group collects suggestions for many fields or rows, e.g. a check of a PR before it is submitted. Accept or dismiss them one by one, or all at once; onAccept runs per item (onAcceptAll to handle them in one go). Items with a reason or source get an ⓘ button for it.
+ * description: AISuggestion.Group mengumpulkan saran untuk banyak field atau baris, mis. hasil pemeriksaan PR sebelum diajukan. Terima atau abaikan satu per satu, atau semuanya sekaligus; onAccept dipanggil per item (onAcceptAll bila ingin sekali jalan). Setelah menerima muncul "Diterima: … · Urungkan"; sesudah Terima semua, satu Urungkan membatalkan semuanya (onUndo). Item dengan reason atau source punya tombol ⓘ untuk alasannya.
+ * description.en: AISuggestion.Group collects suggestions for many fields or rows, e.g. a check of a PR before it is submitted. Accept or dismiss them one by one, or all at once; onAccept runs per item (onAcceptAll to handle them in one go). After an accept, "Accepted: … · Undo" shows; after Accept all, one Undo takes them all back (onUndo). Items with a reason or source get an ⓘ button for it.
  */
 import { useState } from 'react';
 import { AISuggestion } from '@/components';
@@ -25,7 +25,28 @@ export default function Demo() {
         items={ITEMS}
         onAccept={(item) => add(`✓ ${item.title}: ${item.label ?? item.value}`)}
         onDismiss={(item) => add(`× ${item.title}`)}
-        locale={{ accept: 'Terima', dismiss: 'Abaikan', why: 'Alasan', whyTitle: 'Alasan saran', confidence: 'Keyakinan', source: 'Berdasarkan', acceptAll: 'Terima semua', dismissAll: 'Abaikan semua', allDone: 'Semua saran sudah ditangani.' }}
+        onUndo={(items) => add(`↶ ${items.map((item) => item.title).join(', ')}`)}
+        locale={{
+          suggestion: 'Saran AI',
+          accept: 'Terima',
+          dismiss: 'Abaikan',
+          why: 'Kenapa?',
+          whyTitle: 'Alasan saran',
+          confidence: 'Keyakinan',
+          source: 'Berdasarkan',
+          acceptAll: 'Terima semua',
+          dismissAll: 'Abaikan semua',
+          allDone: 'Semua saran sudah ditangani.',
+          accepted: 'Diterima',
+          dismissed: 'Diabaikan',
+          undo: 'Urungkan',
+          undone: 'Penerimaan dibatalkan',
+          acceptedCount: (n) => `${n} saran diterima`,
+          left: (n) => `${n} saran tersisa`,
+          confidenceHigh: 'Keyakinan tinggi',
+          confidenceMedium: 'Keyakinan sedang',
+          confidenceLow: 'Keyakinan rendah',
+        }}
       />
       {log.length > 0 && (
         <ul className="rounded-lg border border-line bg-page px-3 py-2 text-xs text-ink/70 dark:border-line-dark dark:bg-page-dark dark:text-ink-dark/70">

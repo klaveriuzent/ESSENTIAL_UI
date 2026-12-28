@@ -132,3 +132,30 @@ describe('ConfigProvider icons', () => {
     expect(plain.querySelectorAll('svg').length).toBe(2);
   });
 });
+
+describe('Icon names', () => {
+  it('aria-label or title makes a named image; without a name it stays hidden', async () => {
+    const { Check } = await import('@/lib/icons.tsx');
+    const { container } = render(
+      <>
+        <Check aria-label="Selesai" data-t="label" />
+        <Check title="Selesai" data-t="title" />
+        <Check data-t="plain" />
+        <Check aria-hidden="true" role="presentation" data-t="own" />
+      </>
+    );
+    const svg = (t) => container.querySelector(`[data-t="${t}"]`);
+    expect(svg('label').getAttribute('role')).toBe('img');
+    expect(svg('label').getAttribute('aria-label')).toBe('Selesai');
+    expect(svg('label').hasAttribute('aria-hidden')).toBe(false);
+    expect(svg('title').getAttribute('role')).toBe('img');
+    expect(svg('title').hasAttribute('title')).toBe(false);
+    expect(svg('title').querySelector('title').textContent).toBe('Selesai');
+    expect(svg('title').hasAttribute('aria-hidden')).toBe(false);
+    expect(screen.getAllByRole('img', { name: 'Selesai' }).length).toBe(2);
+    expect(svg('plain').getAttribute('aria-hidden')).toBe('true');
+    expect(svg('plain').hasAttribute('role')).toBe(false);
+    expect(svg('plain').querySelector('title')).toBeNull();
+    expect(svg('own').getAttribute('role')).toBe('presentation');
+  });
+});

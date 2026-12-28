@@ -1,8 +1,8 @@
 /**
  * title: Dasar
  * title.en: Basic
- * description: Daftar link di samping isi. Bagian yang sedang di atas ditandai saat isi digulir, dan klik link menggulir ke bagiannya dengan halus. Sub-link ditulis di children. Setiap bagian butuh id yang sama dengan href-nya. Di sini isinya punya kotak gulir sendiri (getContainer); tanpa getContainer, Anchor mengikuti gulir halaman dan menempel di layar (affix) dengan jarak offsetTop dari atas.
- * description.en: A list of links beside the content. The section at the top is marked while the content scrolls, and a click scrolls smoothly to its section. Sub-links go in children. Each section needs the id its href names. Here the content has a scroll box of its own (getContainer); without getContainer, Anchor follows the page scroll and stays on screen (affix) offsetTop from the top.
+ * description: Daftar link di samping isi. Bagian yang sedang di atas ditandai saat isi digulir, dan klik link menggulir ke bagiannya dengan halus. Setelah link dipakai, fokus pindah ke bagian tujuan, jadi Tab berikutnya lanjut di bagian itu. Sub-link ditulis di children. Judul yang panjang turun baris. Setiap bagian butuh id yang sama dengan href-nya. Di sini isinya punya kotak gulir sendiri (getContainer); tanpa getContainer, Anchor mengikuti gulir halaman dan menempel di layar (affix) dengan jarak offsetTop dari atas.
+ * description.en: A list of links beside the content. The section at the top is marked while the content scrolls, and a click scrolls smoothly to its section. After a link is used, focus moves to its section, so the next Tab goes on inside it. Sub-links go in children. Long titles wrap. Each section needs the id its href names. Here the content has a scroll box of its own (getContainer); without getContainer, Anchor follows the page scroll and stays on screen (affix) offsetTop from the top.
  */
 import { useRef } from 'react';
 import { Anchor } from '@/components';

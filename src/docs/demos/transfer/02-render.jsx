@@ -1,8 +1,8 @@
 /**
  * title: Isi baris sendiri
  * title.en: Custom rows
- * description: render mengatur isi tiap baris, mis. kode material, nama, dan harga kontrak. onChange menerima (targetKeys, arah, key yang dipindah) sehingga perubahan bisa dicatat. listHeight mengatur tinggi daftar.
- * description.en: render sets the content of each row, e.g. material code, name, and contract price. onChange receives (targetKeys, direction, moved keys) so the change can be logged. listHeight sets the list height.
+ * description: render mengatur isi tiap baris, mis. kode material, nama, dan harga kontrak. onChange menerima (targetKeys, arah, key yang dipindah) sehingga perubahan bisa dicatat. listHeight mengatur tinggi daftar. itemLabel memberi teks polos tiap baris untuk pembaca layar.
+ * description.en: render sets the content of each row, e.g. material code, name, and contract price. onChange receives (targetKeys, direction, moved keys) so the change can be logged. listHeight sets the list height. itemLabel gives each row plain text for screen readers.
  */
 import { useState } from 'react';
 import { Transfer } from '@/components';
@@ -46,7 +46,8 @@ export default function Demo() {
             </span>
           </span>
         )}
-        locale={{ items: (n) => `${n} material`, selected: (n, total) => `${n}/${total} material`, notFound: 'Kosong' }}
+        itemLabel={(m) => `${m.key} ${m.title}`}
+        locale={{ items: (n) => `${n} material`, selected: (n, total) => `${n} dipilih dari ${total} material`, notFound: 'Belum ada material' }}
       />
       <p className="h-5 text-sm text-ink/65 dark:text-ink-dark/65">{log}</p>
     </div>

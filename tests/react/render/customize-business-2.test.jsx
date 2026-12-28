@@ -409,7 +409,7 @@ describe('FilterBar', () => {
     expect(container.querySelector('input')).toBeNull(); // search: false from the preset
     expect(part(container, 'filter-bar-chip').className).toContain('bg-page');
     expect(getByText('Status: Pending')).toBeTruthy();
-    fireEvent.click(getByLabelText('Remove Status'));
+    fireEvent.click(getByLabelText('Remove filter Status: is Pending'));
     expect(onChange).toHaveBeenCalledWith([]);
   });
 });
@@ -625,7 +625,9 @@ describe('PrintLayout', () => {
   it('A3 landscape sheet', () => {
     const { container } = render(<PrintLayout size="A3" orientation="landscape">x</PrintLayout>);
     expect(part(container, 'print-layout-page').style.width).toBe('420mm');
-    expect(container.querySelector('style').textContent).toContain('size: A3 landscape');
+    // the paper size is kept on the sheet and added only while it prints, so other sheets keep theirs
+    expect(container.querySelector('style').textContent).not.toContain('@page');
+    expect(part(container, 'print-layout-page').getAttribute('data-eui-print-page')).toContain('size: A3 landscape');
   });
 
   it('takes presets; PrintLayout.Table parts', () => {

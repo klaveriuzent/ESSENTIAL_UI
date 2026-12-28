@@ -150,3 +150,12 @@ describe('holdState and holdFillStyle limits', () => {
     assert.equal(holdFillStyle(2).clipPath, 'inset(0 0% 0 0)');
   });
 });
+
+describe('button screen reader helpers without a document (server render)', () => {
+  it('announce does nothing and describe gives no id', async () => {
+    const { announce, describe: describeText, HOLD_CONFIRM_MS, POINTER_CLICK_MS } = await import('@klaveriuzent/essential-ui-core/Button/a11y.js');
+    assert.doesNotThrow(() => announce('Memuat'));
+    assert.equal(describeText('Tahan'), undefined);
+    assert.ok(HOLD_CONFIRM_MS > POINTER_CLICK_MS);
+  });
+});

@@ -92,10 +92,78 @@ describe('CodeBlock', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
     });
-    expect(screen.getByRole('status').textContent).toBe('Could not copy');
+    expect(screen.getByRole('status').textContent).toBe('Could not copy. Select the code and press Ctrl+C.');
     expect(onCopied).not.toHaveBeenCalled();
     rerender(<CodeBlock code="x" copyable={false} />);
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('a failed copy stays visible with what to do instead, until the next copy or tab', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const writeText = vi.fn(() => Promise.reject(new Error('no')));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    document.execCommand = vi.fn(() => false);
+    const { container } = render(<CodeBlock items={items} />);
+    const button = screen.getByRole('button', { name: 'Copy code' });
+    button.focus();
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('Could not copy. Select the code and press Ctrl+C.');
+    expect(status.className).not.toContain('sr-only');
+    expect(status.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(button.getAttribute('aria-label')).toBe('Could not copy');
+    expect(document.activeElement).toBe(button);
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.getByRole('status').textContent).toContain('Ctrl+C');
+    fireEvent.click(screen.getAllByRole('tab')[1]);
+    expect(screen.getByRole('status').textContent).toBe('');
+    expect(part(container, 'code-block-status').className).toContain('sr-only');
+    // a later copy that works clears the message
+    writeText.mockImplementation(() => Promise.resolve());
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(screen.getByRole('status').textContent).toBe('Copied');
+  });
+
+  it('without tabs the scrolling code area is a named region with an inner focus ring', () => {
+    const { container, rerender } = render(<CodeBlock title="orders.js" code="x" />);
+    const body = part(container, 'code-block-body');
+    expect(body.getAttribute('role')).toBe('region');
+    expect(body.getAttribute('aria-label')).toBe('Code orders.js');
+    expect(body.className).toContain('focus-visible:ring-inset');
+    rerender(<CodeBlock code="x" />);
+    expect(part(container, 'code-block-body').getAttribute('aria-label')).toBe('Code');
+    rerender(<CodeBlock title={<b>orders.js</b>} code="x" />);
+    expect(part(container, 'code-block-body').getAttribute('aria-labelledby')).toBe(part(container, 'code-block-title').id);
+  });
+
+  it('a code area whose code fits takes no tab stop', () => {
+    const sizes = { clientWidth: 300, clientHeight: 100, scrollWidth: 300, scrollHeight: 100 };
+    for (const [k, v] of Object.entries(sizes)) Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => v });
+    try {
+      const { container } = render(<CodeBlock code="x" />);
+      const body = part(container, 'code-block-body');
+      expect(body.hasAttribute('tabindex')).toBe(false);
+      expect(body.getAttribute('role')).toBeNull();
+    } finally {
+      for (const k of Object.keys(sizes)) delete HTMLElement.prototype[k];
+    }
+  });
+
+  it('highlighted lines sit in a <mark>; long lines wrap on narrow screens unless wrap is set', () => {
+    const { container, rerender } = render(<CodeBlock code={'a\nb'} highlightLines={[2]} />);
+    const lines = parts(container, 'code-block-line');
+    expect(lines[0].querySelector('mark')).toBeNull();
+    expect(lines[1].querySelector('mark').textContent).toBe('b');
+    expect(part(container, 'code-block-body').className).toContain('max-sm:whitespace-pre-wrap');
+    rerender(<CodeBlock code="a" wrap={false} />);
+    expect(part(container, 'code-block-body').className).not.toContain('pre-wrap');
+    expect(part(container, 'code-block-body').querySelector('code').className).toContain('w-max');
   });
 
   it('line numbers (from a start), highlighted lines, wrap, maxHeight', () => {

@@ -13,6 +13,7 @@ if (picker) {
   picker.showTime = false;
   picker.min = '2026-01-01';
   picker.max = '2026-12-31';
+  picker.disabledDate = (date) => (date.endsWith('-25') ? 'Holiday' : false);
   picker.allowClear = true;
   picker.size = 'large';
   picker.status = 'error';

@@ -22,7 +22,7 @@ describe('docs Changelog page', () => {
       expect(container.querySelector(`a[href$="/releases/tag/v${pkg.version}"]`)).toBeNull();
       expect(screen.getAllByText('Unreleased').length).toBeGreaterThan(0);
     }
-  });
+  }, 30000); // renders the whole CHANGELOG: slow when every test file runs at once
 
   it('filters by kind of change and searches; nothing found shows the empty state', async () => {
     const user = userEvent.setup();
@@ -34,8 +34,8 @@ describe('docs Changelog page', () => {
     expect(security).toBeLessThan(before);
     await user.click(screen.getByRole('radio', { name: 'All' }));
     // pasted in one go: typing it key by key filters the whole changelog once per letter
-    await user.click(screen.getByRole('textbox', { name: 'Search the changelog' }));
+    await user.click(screen.getByRole('searchbox', { name: 'Search the changelog' }));
     await user.paste('zzzz-no-such-change');
     expect(screen.getByText('No change matches.')).toBeTruthy();
-  }, 20000); // renders the whole CHANGELOG several times: slow when every test file runs at once
+  }, 60000); // renders the whole CHANGELOG several times: slow when every test file runs at once
 });

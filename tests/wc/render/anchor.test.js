@@ -25,6 +25,7 @@ const ITEMS = JSON.stringify([
 
 let tops;
 beforeEach(() => {
+  window.history.replaceState(null, '', window.location.pathname);
   tops = { vendor: 0, lines: 800, tax: 1200 };
   for (const id of ['vendor', 'lines', 'tax']) {
     const el = document.createElement('section');
@@ -111,5 +112,43 @@ describe('<eui-anchor>', () => {
     link(el, 'Lines').click();
     expect(area.scrollTo).toHaveBeenCalledWith({ top: 800, behavior: expect.any(String) });
     expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('a click moves focus to the section; no links: the nav is hidden', async () => {
+    const el = await mount(`<eui-anchor items='${ITEMS}'></eui-anchor>`);
+    link(el, 'Tax').click();
+    const tax = document.getElementById('tax');
+    expect(tax.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(tax);
+    const empty = await mount(`<eui-anchor items='[]'></eui-anchor>`);
+    expect(empty.querySelector('nav').hidden).toBe(true);
+    empty.items = [{ href: '#vendor', title: 'Vendor' }];
+    await settle(empty);
+    expect(empty.querySelector('nav').hidden).toBe(false);
+  });
+
+  it('sticky vertical list fits the screen; horizontal links carry their title', async () => {
+    const el = await mount(`<eui-anchor affix-top="64" items='${ITEMS}'></eui-anchor>`);
+    expect(el.querySelector('nav').style.maxHeight).toBe('calc(100vh - 64px)');
+    expect(link(el, 'Vendor').hasAttribute('title')).toBe(false);
+    const row = await mount(`<eui-anchor direction="horizontal" items='${ITEMS}'></eui-anchor>`);
+    expect(link(row, 'Vendor').getAttribute('title')).toBe('Vendor');
+  });
+
+  it('the hash on load and after Back scrolls to its section', async () => {
+    window.history.replaceState(null, '', '#lines');
+    // the test DOM sends hashchange after replaceState (browsers do not): let it pass first
+    await new Promise((r) => setTimeout(r, 30));
+    const el = await mount(`<eui-anchor target-offset="10" items='${ITEMS}'></eui-anchor>`);
+    await settle(el);
+    expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 800 - 10, behavior: 'auto' });
+    window.history.replaceState(null, '', '#tax');
+    await new Promise((r) => setTimeout(r, 30));
+    window.scrollTo.mockClear();
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await settle(el);
+    expect(window.scrollTo).toHaveBeenCalledTimes(1);
+    expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 1200 - 10, behavior: expect.any(String) });
   });
 });

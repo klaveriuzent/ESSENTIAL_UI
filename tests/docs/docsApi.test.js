@@ -76,6 +76,9 @@ const SKIP = new Set([
   'scurveschedule:scheduleEarnedValue / scheduleXlsxSheet / updateScheduleItem / …',
   'flowdiagram:validateFlow',
   'scheduler:Keyboard',
+  'popconfirm:When to use', // rows are guidance, not props
+  'popconfirm:Accessibility',
+  'popover:Accessibility',
   'avatar:initialsOf(name)',
   'icon:createIcon(name, shapes)',
   'approvalmatrix:resolveApprovalMatrix(value, doc, options?)',

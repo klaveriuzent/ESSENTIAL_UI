@@ -1,8 +1,8 @@
 /**
  * title: Tombol form di bawah
  * title.en: Form buttons at the bottom
- * description: offsetBottom menahan isi di bawah area gulir: tombol Simpan dan Ajukan pada form panjang tetap terjangkau tanpa menggulir ke akhir form. Tempat aslinya tetap setinggi isi, jadi halaman tidak melompat saat mulai atau berhenti menempel.
- * description.en: offsetBottom holds the content at the bottom of the scroll area: the Save and Submit buttons of a long form stay in reach without scrolling to its end. Its place keeps the content's height, so the page does not jump when it starts or stops sticking.
+ * description: offsetBottom menahan isi di bawah area gulir: tombol Simpan dan Ajukan pada form panjang tetap terjangkau tanpa menggulir ke akhir form. Tempat aslinya tetap setinggi isi, jadi halaman tidak melompat saat mulai atau berhenti menempel. Selama menempel, area gulir diberi scroll-padding setinggi bilah, jadi field yang dicapai dengan Tab tidak tertutup bilah tombol.
+ * description.en: offsetBottom holds the content at the bottom of the scroll area: the Save and Submit buttons of a long form stay in reach without scrolling to its end. Its place keeps the content's height, so the page does not jump when it starts or stops sticking. While stuck, the scroll area gets a scroll-padding of the bar's height, so a field reached with Tab is not hidden behind the button bar.
  */
 import { useRef } from 'react';
 import { Affix, Button, Flex, Form, Input } from '@/components';

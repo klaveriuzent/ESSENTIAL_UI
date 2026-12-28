@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { matches } from '@klaveriuzent/essential-ui-core/FilterBar/filters.js';
 import { mergeFilters, numberAt, parseQuery, readNumber, tokenize } from '@klaveriuzent/essential-ui-core/SmartFilter/smartFilterUtils.js';
 
 const NOW = new Date(2026, 11, 4); // Friday 4 December 2026
@@ -66,6 +67,27 @@ describe('smart filter parsing', () => {
     const both = parse('hari ini atau kemarin');
     assert.deepEqual(both.filters, [{ field: 'date', op: 'between', value: ['2026-12-03', '2026-12-04'] }]);
     assert.deepEqual(both.parts, [{ text: 'hari ini atau kemarin', filter: 0 }]);
+  });
+
+  it('keeps the named period in for "sejak" / "sampai" and leaves it out for "setelah" / "sebelum"', () => {
+    const now = new Date(2026, 10, 20); // 20 November 2026
+    const fields = [{ key: 'date', label: 'Tanggal', type: 'date' }];
+    const one = (text) => parseQuery(text, fields, { now }).filters[0];
+    const pass = (text, day) => matches({ date: day }, one(text), fields[0]);
+    assert.deepEqual(one('sejak bulan lalu'), { field: 'date', op: 'after', value: '2026-09-30' });
+    assert.deepEqual(one('sampai bulan lalu'), { field: 'date', op: 'before', value: '2026-11-01' });
+    assert.equal(pass('sejak bulan lalu', '2026-10-01'), true);
+    assert.equal(pass('sejak bulan lalu', '2026-09-30'), false);
+    assert.equal(pass('mulai bulan lalu', '2026-11-20'), true);
+    assert.equal(pass('since last month', '2026-10-01'), true);
+    assert.equal(pass('sampai bulan lalu', '2026-10-31'), true);
+    assert.equal(pass('sampai bulan lalu', '2026-11-01'), false);
+    assert.equal(pass('hingga bulan lalu', '2026-10-01'), true);
+    assert.equal(pass('until last month', '2026-10-31'), true);
+    assert.equal(pass('setelah bulan lalu', '2026-10-31'), false);
+    assert.equal(pass('setelah bulan lalu', '2026-11-01'), true);
+    assert.equal(pass('sebelum bulan lalu', '2026-10-01'), false);
+    assert.equal(pass('sebelum bulan lalu', '2026-09-30'), true);
   });
 
   it('negates options and matches vendor names by a distinctive word', () => {

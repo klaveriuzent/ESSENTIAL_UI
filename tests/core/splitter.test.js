@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { collapse, expand, fit, initialSizes, limitsOf, moveDivider, parseSize, rescale } from '@klaveriuzent/essential-ui-core/Splitter/splitterUtils.js';
+import { collapse, expand, fit, initialSizes, limitsOf, moveDivider, parseSize, rescale, roomyMin } from '@klaveriuzent/essential-ui-core/Splitter/splitterUtils.js';
 
 const round = (list) => list.map((n) => Math.round(n));
 
@@ -49,5 +49,27 @@ describe('splitter sizes', () => {
     assert.deepEqual(expand(c, 0, 300, 1, [0, 200]), [300, 700]);
     // the neighbour keeps its minimum
     assert.deepEqual(expand([0, 400], 0, 300, 1, [0, 200]), [200, 200]);
+  });
+
+  it('loosens minimums that add up to more than the space (narrow screen)', () => {
+    // the list & detail demo at 375 px: 200 + 260 do not fit in 343
+    const panels = [{ defaultSize: '38%', min: 200, max: '60%' }, { min: 260 }];
+    const sizes = initialSizes(panels, 343);
+    assert.equal(Math.round(sizes.reduce((a, b) => a + b, 0)), 343);
+    sizes.forEach((s) => assert.ok(s > 0));
+    const { min } = limitsOf(panels, 343);
+    assert.equal(Math.round(min[0] + min[1]), 343);
+    assert.ok(Math.abs(min[0] / min[1] - 200 / 260) < 1e-9);
+    // wide enough: minimums stay as given
+    assert.deepEqual(limitsOf(panels, 1000).min, [200, 260]);
+    assert.deepEqual(roomyMin([100, 100], 0), [100, 100]);
+  });
+
+  it('fit fills the space even when the minimums do not fit', () => {
+    assert.equal(Math.round(fit([300, 300], 343, [200, 260], [Infinity, Infinity]).reduce((a, b) => a + b, 0)), 343);
+    // a collapsed (locked) panel keeps 0 and does not count against the room
+    const out = fit([0, 500], 343, [200, 260], [Infinity, Infinity], [true, false]);
+    assert.deepEqual(round(out), [0, 343]);
+    assert.equal(Math.round(rescale([200, 260], 343, [200, 260], [Infinity, Infinity]).reduce((a, b) => a + b, 0)), 343);
   });
 });

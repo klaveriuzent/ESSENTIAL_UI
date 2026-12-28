@@ -108,7 +108,14 @@ describe('<eui-spin>', () => {
     expect(root.className).toBe('inline-flex');
     const status = root.querySelector('[role="status"]');
     expect(status.getAttribute('aria-label')).toBe('Loading');
-    expect(status.className).toContain('text-primary');
+    expect(status.className).toBe('sr-only');
+    // the live region gets its text a moment after it is in the page
+    expect(status.textContent).toBe('');
+    await tick(150);
+    await settle(el);
+    expect(status.textContent).toBe('Loading');
+    const box = root.querySelector('[aria-hidden="true"]');
+    expect(box.className).toContain('text-primary');
     const ring = part(el, 'spin-indicator');
     expect(ring.getAttribute('class')).toContain('animate-spin');
     expect(ring.getAttribute('class')).toContain('size-10');
@@ -122,17 +129,24 @@ describe('<eui-spin>', () => {
     const root = part(el, 'spin');
     expect(root.className).toContain('relative');
     expect(root.getAttribute('aria-busy')).toBe('true');
-    expect(part(el, 'spin-mask').querySelector('[role="status"]').getAttribute('aria-label')).toBe('Loading orders');
+    const status = root.querySelector(':scope > [role="status"]');
+    expect(status.getAttribute('aria-label')).toBe('Loading orders');
+    expect(part(el, 'spin-mask').querySelector('[role="status"]')).toBeNull();
+    expect(part(el, 'spin-mask').firstElementChild.getAttribute('aria-hidden')).toBe('true');
     expect(part(el, 'spin-tip').textContent).toBe('Loading orders');
     expect(part(el, 'spin-indicator').querySelector('i').textContent).toBe('*');
     const container = part(el, 'spin-container');
     expect(container.querySelector('p').textContent).toBe('Orders');
     expect(container.className).toContain('opacity-40');
+    expect(container.hasAttribute('inert')).toBe(true); // covered content cannot be focused
     el.spinning = false;
     await settle(el);
     expect(part(el, 'spin-mask')).toBeNull();
     expect(root.getAttribute('aria-busy')).toBe('false');
     expect(container.className).not.toContain('opacity-40');
+    expect(container.hasAttribute('inert')).toBe(false);
+    expect(root.querySelector(':scope > [role="status"]')).toBe(status); // the region stays, empty
+    expect(status.textContent).toBe('');
   });
 
   it('delay: shows only after the wait; fullscreen renders into <body>', async () => {
@@ -145,9 +159,31 @@ describe('<eui-spin>', () => {
     const full = await mount('<eui-spin fullscreen tip="Saving"></eui-spin>');
     const layer = document.body.querySelector(':scope > [data-slot="spin"]');
     expect(layer.className).toContain('fixed');
+    expect(layer.className).toContain('bg-black/60');
     expect(layer.querySelector('[data-slot="spin-tip"]').className).toContain('text-white');
     full.remove();
     expect(document.body.querySelector(':scope > [data-slot="spin"]')).toBeNull();
+  });
+
+  it('fullscreen: the page behind is inert while it shows; focus goes back afterwards', async () => {
+    const page = document.createElement('div');
+    page.innerHTML = '<button>Save</button>';
+    document.body.append(page);
+    const save = page.querySelector('button');
+    save.focus();
+    const full = await mount('<eui-spin fullscreen spinning="false"></eui-spin>');
+    full.spinning = true;
+    await settle(full);
+    const layer = document.body.querySelector(':scope > [data-slot="spin"]');
+    expect(layer.hasAttribute('inert')).toBe(false);
+    expect(page.hasAttribute('inert')).toBe(true);
+    expect(document.activeElement).not.toBe(save);
+    full.spinning = false;
+    await settle(full);
+    expect(page.hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(save);
+    full.remove();
+    page.remove();
   });
 });
 
@@ -279,16 +315,63 @@ describe('<eui-pagination>', () => {
   });
 });
 
+describe('<eui-pagination> accessibility', () => {
+  it('reads out the new page; show-total="true" uses the locale; touch-size buttons', async () => {
+    const el = await mount('<eui-pagination total="230" show-total="true"></eui-pagination>');
+    expect(part(el, 'pagination-total').textContent).toBe('1–10 of 230');
+    const live = el.querySelector('[aria-live="polite"]');
+    expect(live.textContent).toBe('Page 1 of 23');
+    expect(part(el, 'pagination-item').className).toContain('pointer-coarse:h-11');
+    part(el, 'pagination-next').click();
+    await settle(el);
+    expect(live.textContent).toBe('Page 2 of 23');
+    expect(part(el, 'pagination-total').textContent).toBe('11–20 of 230');
+  });
+
+  it('a page that does not exist shows a message and stays; leaving the field does not jump', async () => {
+    const el = await mount('<eui-pagination total="120" show-quick-jumper></eui-pagination>');
+    const input = part(el, 'pagination-quick-jumper').querySelector('eui-input');
+    input.dispatchEvent(new CustomEvent('input', { detail: { value: '99' }, bubbles: true }));
+    input.dispatchEvent(new CustomEvent('change', { detail: { value: '99' }, bubbles: true }));
+    await settle(el);
+    expect(el.querySelector('[aria-current="page"]').textContent).toBe('1');
+    input.dispatchEvent(new CustomEvent('press-enter', { detail: { value: '99' }, bubbles: true }));
+    await settle(el);
+    expect(el.querySelector('[aria-current="page"]').textContent).toBe('1');
+    const alert = el.querySelector('[role="alert"]');
+    expect(alert.textContent).toBe('Pages 1–12 only');
+    expect(input.status).toBe('error');
+    expect(input.describedby).toBe(alert.id);
+    input.dispatchEvent(new CustomEvent('input', { detail: { value: '4' }, bubbles: true }));
+    await settle(el);
+    expect(alert.textContent).toBe('');
+    input.dispatchEvent(new CustomEvent('press-enter', { detail: { value: '4' }, bubbles: true }));
+    await settle(el);
+    expect(el.querySelector('[aria-current="page"]').textContent).toBe('4');
+  });
+
+  it('the focus moves to the current page when the focused button is disabled or gone', async () => {
+    const el = await mount('<eui-pagination total="200" default-current="19"></eui-pagination>');
+    const next = part(el, 'pagination-next');
+    next.focus();
+    next.click();
+    await settle(el);
+    expect(next.disabled).toBe(true);
+    expect(document.activeElement).toBe(el.querySelector('[aria-current="page"]'));
+    expect(document.activeElement.textContent).toBe('20');
+  });
+});
+
 describe('message', () => {
   it('stacks in a live region, type icon and stripe, role; closes after the duration and resolves', async () => {
     const closed = vi.fn();
     const done = message.success('Purchase order sent', 0.05, closed);
     await tick(120);
     const host = document.body.querySelector('[data-eui-message]');
-    expect(host.getAttribute('aria-live')).toBe('polite');
-    expect(host.style.top).toBe('8px');
+    expect(host.className).toContain('top-16');
     const root = host.querySelector('[data-slot="message"]');
-    expect(root.getAttribute('role')).toBe('status');
+    expect(root.parentElement.getAttribute('aria-live')).toBe('polite');
+    expect(root.hasAttribute('role')).toBe(false);
     expect(root.className).toContain('border-l-success');
     expect(root.querySelector('[data-slot="message-icon"] svg').getAttribute('class')).toContain('text-success');
     expect(root.querySelector('[data-slot="message-content"]').textContent).toBe('Purchase order sent');
@@ -297,18 +380,21 @@ describe('message', () => {
     expect(host.querySelector('[data-slot="message"]')).toBeNull();
   });
 
-  it('error is an alert; the returned function closes; a key updates in place; text is never HTML', async () => {
+  it('error goes to the assertive region; the returned function closes; a key updates in place; text is never HTML', async () => {
     const hide = message.loading('Sending...', 0);
     message.error({ content: '<b>Failed</b>', key: 'save', duration: 0 });
     await tick(120); // the first messages wait until the live region is known
     const host = document.body.querySelector('[data-eui-message]');
     const items = () => [...host.querySelectorAll('[data-slot="message"]')];
+    const text = (el) => el.querySelector('[data-slot="message-content"]').textContent;
     expect(items().length).toBe(2);
-    expect(items()[1].getAttribute('role')).toBe('alert');
-    expect(items()[1].querySelector('b')).toBeNull();
+    const error = host.querySelector('[aria-live="assertive"] [data-slot="message"]');
+    expect(text(error)).toBe('<b>Failed</b>');
+    expect(error.querySelector('b')).toBeNull();
     message.info({ content: 'Saved', key: 'save', duration: 0 });
     expect(items().length).toBe(2);
-    expect(items()[1].textContent).toBe('Saved');
+    expect(host.querySelector('[aria-live="assertive"] [data-slot="message"]')).toBeNull();
+    expect(items().map(text)).toEqual(['Sending...', 'Saved']);
     hide();
     await tick(250);
     expect(items().length).toBe(1);
@@ -325,7 +411,7 @@ describe('message', () => {
     expect(shown.length).toBe(1);
     expect(shown[0].querySelector('[data-slot="message-content"]').className).toContain('font-bold');
     expect(shown[0].querySelector('[data-slot="message-content"]').className).toContain('italic');
-    message.config({ top: 8, maxCount: 0, classNames: undefined });
+    message.config({ top: undefined, maxCount: 3, classNames: undefined });
   });
 });
 

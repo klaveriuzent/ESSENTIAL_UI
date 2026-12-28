@@ -18,6 +18,7 @@ export const LOCALE = {
   hint: 'Yang dicetak hanya dokumen ini.',
   signedBy: 'Nama',
   date: 'Tanggal',
+  preview: 'Pratinjau dokumen',
 };
 
 export const rupiah = (v) => `Rp ${Math.round(v).toLocaleString('id-ID')}`;

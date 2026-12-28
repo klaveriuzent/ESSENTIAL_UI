@@ -1,8 +1,8 @@
 /**
  * title: Layar penuh dan indikator kustom
  * title.en: Fullscreen and custom indicator
- * description: fullscreen menutupi seluruh halaman, misalnya saat menyimpan data yang tidak boleh diganggu. indicator mengganti cincin berputar dengan ikon apa saja.
- * description.en: fullscreen covers the whole page, for example while saving data that must not be interrupted. indicator replaces the turning ring with any icon.
+ * description: fullscreen menutupi seluruh halaman, misalnya saat menyimpan data yang tidak boleh diganggu. Selama tampil, halaman di belakangnya tidak bisa dicapai dengan Tab atau Enter; setelah selesai fokus kembali ke tombol Save. indicator mengganti cincin berputar dengan ikon apa saja.
+ * description.en: fullscreen covers the whole page, for example while saving data that must not be interrupted. While it shows, Tab and Enter cannot reach the page behind it; afterwards focus goes back to the Save button. indicator replaces the turning ring with any icon.
  */
 import { useState } from 'react';
 import { Button, Loader2Icon, Spin } from '@/components';

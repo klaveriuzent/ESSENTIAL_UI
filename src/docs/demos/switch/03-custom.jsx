@@ -9,10 +9,10 @@ import { Switch } from '@/components';
 export default function Demo() {
   return (
     <div className="flex flex-wrap items-center gap-4">
-      <Switch defaultChecked aria-label="Active" className="aria-checked:bg-success" classNames={{ thumb: 'shadow-md' }} />
-      <Switch defaultChecked checkedChildren="ON" unCheckedChildren="OFF" aria-label="Notify" classNames={{ label: 'font-semibold tracking-wide' }} />
-      <Switch defaultChecked loading aria-label="Saving" />
-      <Switch variant="segmented" checkedChildren="EN" unCheckedChildren="ID" aria-label="Language" classNames={{ option: 'min-w-10' }} />
+      <Switch defaultChecked aria-label="Aktif" className="aria-checked:bg-success" classNames={{ thumb: 'shadow-md' }} />
+      <Switch defaultChecked checkedChildren="ON" unCheckedChildren="OFF" aria-label="Kirim notifikasi" classNames={{ label: 'font-semibold tracking-wide' }} />
+      <Switch defaultChecked loading aria-label="Simpan otomatis" />
+      <Switch variant="segmented" checkedChildren="EN" unCheckedChildren="ID" aria-label="Bahasa Inggris" classNames={{ option: 'min-w-10' }} />
     </div>
   );
 }

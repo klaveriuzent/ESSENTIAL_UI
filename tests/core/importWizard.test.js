@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  acceptsFile,
   autoMap,
   buildRows,
   decodeText,
   duplicatesOf,
+  fileProblem,
   findHeaderRow,
   gridColumns,
+  keepFixes,
   normalizeHeader,
+  problemSheet,
+  readCsvRows,
   rowProblems,
+  rowsChanged,
+  sameMapping,
   templateSheet,
 } from '@klaveriuzent/essential-ui-core/ImportWizard/importUtils.js';
 import { readXlsx, writeXlsx } from '@klaveriuzent/essential-ui-core/xlsx/xlsx.js';
@@ -97,5 +104,75 @@ describe('decodeText byte order marks', () => {
     assert.equal(decodeText(be), 'Aé');
     assert.equal(decodeText(new Uint8Array([0xef, 0xbb, 0xbf, 0x43, 0x61, 0x66, 0xc3, 0xa9])), 'Café');
     assert.equal(decodeText(le.buffer), 'Aé');
+  });
+});
+
+describe('import: file limits and reasons', () => {
+  it('reads CSV rows within the limits and refuses larger files', () => {
+    const csv = new TextEncoder().encode('a,b\n1,2\n3,4\n');
+    assert.deepEqual(readCsvRows(csv), [['a', 'b'], ['1', '2'], ['3', '4']]);
+    assert.throws(() => readCsvRows(csv, { maxRows: 2 }), /^Error: Too many rows/);
+    assert.throws(() => readCsvRows(csv, { maxBytes: 4 }), /File too large/);
+  });
+
+  it('names the reason of a read error', () => {
+    assert.equal(fileProblem(new Error('Too many rows: row 3 is past the limit of 2 rows')), 'tooManyRows');
+    assert.equal(fileProblem(new Error('Too many cells: the sheet is past the limit')), 'tooLarge');
+    assert.equal(fileProblem(new Error('ZIP file is too large when unpacked (the limit is 200 MB)')), 'tooLarge');
+    assert.equal(fileProblem(new Error('File too large: 9 bytes')), 'tooLarge');
+    assert.equal(fileProblem(new Error('No sheets in this workbook')), 'noSheets');
+    assert.equal(fileProblem(new Error('Not a ZIP file'), new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1])), 'locked');
+    assert.equal(fileProblem(new Error('Not a ZIP file'), new Uint8Array([1, 2, 3])), 'unreadable');
+    assert.equal(fileProblem(undefined), 'unreadable');
+  });
+
+  it('checks a file against accept', () => {
+    assert.equal(acceptsFile('Data.XLSX', '', '.xlsx,.csv'), true);
+    assert.equal(acceptsFile('data.csv', 'text/csv', '.xlsx, .csv'), true);
+    assert.equal(acceptsFile('photo.png', 'image/png', '.xlsx,.csv'), false);
+    assert.equal(acceptsFile('photo.png', 'image/png', 'image/*'), true);
+    assert.equal(acceptsFile('data.csv', 'text/csv', 'text/csv'), true);
+    assert.equal(acceptsFile('any.bin', '', ''), true);
+    assert.equal(acceptsFile('any.bin', '', undefined), true);
+  });
+});
+
+describe('import: keeping fixes', () => {
+  const f2 = [{ key: 'code' }, { key: 'name' }, { key: 'qty', type: 'number' }];
+  const data = [['A', 'Satu', '1'], ['B', 'Dua', 'x'], ['C', 'Tiga', '3']];
+
+  it('compares mappings and rows', () => {
+    assert.equal(sameMapping({ code: 0, name: 1 }, { code: 0, name: 1, qty: null }, f2), true);
+    assert.equal(sameMapping({ code: 0, name: 1 }, { code: 0, name: 2 }, f2), false);
+    const built = buildRows(data, { code: 0, name: 1, qty: 2 }, f2);
+    assert.equal(rowsChanged(built, built), false);
+    assert.equal(rowsChanged(built, built.map((r) => ({ ...r }))), false);
+    assert.equal(rowsChanged(built, built.map((r, i) => (i === 1 ? { ...r, qty: 2 } : r))), true);
+    assert.equal(rowsChanged(built, built.slice(1)), true);
+  });
+
+  it('keeps fixes of columns whose mapping did not change, and deleted rows stay deleted', () => {
+    const before = { code: 0, name: 1, qty: 2 };
+    const built = buildRows(data, before, f2);
+    const fixed = built.filter((r) => r.__row !== 4).map((r) => (r.__row === 3 ? { ...r, qty: 2, name: 'Dua!' } : r));
+    const after = { code: 0, name: null, qty: 2 };
+    const fresh = buildRows(data, after, f2);
+    const kept = keepFixes(fresh, built, fixed, before, after, f2);
+    assert.deepEqual(kept.map((r) => r.__row), [2, 3]);
+    assert.equal(kept[1].qty, 2); // the fix stays: qty still reads column 2
+    assert.equal(kept[1].name, null); // name is no longer mapped
+  });
+});
+
+describe('import: report of rows with problems', () => {
+  it('lists rows with problems, their values and reasons', () => {
+    const f2 = [{ key: 'code', title: 'Kode', required: true }, { key: 'qty', title: 'Jumlah', type: 'number' }];
+    const rows = buildRows([['A', '1'], ['', 'x']], { code: 0, qty: 1 }, f2);
+    const problems = rowProblems(rows, f2);
+    const sheet = problemSheet(rows, problems, f2, { rowTitle: 'Baris', problemTitle: 'Masalah', text: (_k, p) => p.code });
+    assert.deepEqual(sheet.rows[0], ['Baris', 'Kode', 'Jumlah', 'Masalah']);
+    assert.equal(sheet.rows.length, 2);
+    assert.equal(sheet.rows[1][0], 3);
+    assert.equal(sheet.rows[1][3], 'Kode: required; Jumlah: number');
   });
 });

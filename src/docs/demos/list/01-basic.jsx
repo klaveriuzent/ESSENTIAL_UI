@@ -1,8 +1,8 @@
 /**
  * title: Dasar
  * title.en: Basic
- * description: dataSource dan renderItem menggambar tiap item sebagai List.Item; List.Item.Meta berisi avatar, judul, dan deskripsi. actions tampil di ujung kanan dengan garis di antaranya, extra untuk nominal atau status. header, footer, bordered, dan size mengatur bingkainya.
- * description.en: dataSource and renderItem draw each item as a List.Item; List.Item.Meta holds the avatar, title and description. actions sit at the end with a line between them, extra holds an amount or a status. header, footer, bordered and size set the frame.
+ * description: dataSource dan renderItem menggambar tiap item sebagai List.Item; List.Item.Meta berisi avatar, judul, dan deskripsi. actions tampil di ujung kanan dengan garis di antaranya, extra untuk nominal atau status. header, footer, bordered, dan size mengatur bingkainya; header juga menjadi nama daftar bagi pembaca layar. Aksi yang sama di tiap item diberi aria-label yang menyebut itemnya (mis. "Buka PR-2026-00456"). Di layar sempit, extra dan actions turun ke bawah isi.
+ * description.en: dataSource and renderItem draw each item as a List.Item; List.Item.Meta holds the avatar, title and description. actions sit at the end with a line between them, extra holds an amount or a status. header, footer, bordered and size set the frame; the header also names the list for screen readers. The same action on every item gets an aria-label naming its item (e.g. "Open PR-2026-00456"). On a narrow screen the extra and the actions move under the content.
  * control: size = small | default* | large
  * control: bordered = boolean on
  */
@@ -26,10 +26,11 @@ export default function Demo({ size = 'default', bordered = true }) {
         <List.Item
           extra={<Tag color={d.status[0]}>{d.status[1]}</Tag>}
           actions={[
-            <Button key="open" type="link" size="small">
+            // the same action on every item: the name says which item it acts on
+            <Button key="open" type="link" aria-label={`Buka ${d.title}`}>
               Buka
             </Button>,
-            <Button key="more" type="link" size="small">
+            <Button key="more" type="link" aria-label={`Riwayat ${d.title}`}>
               Riwayat
             </Button>,
           ]}

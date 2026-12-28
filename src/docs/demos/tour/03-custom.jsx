@@ -1,8 +1,8 @@
 /**
  * title: Atur tampilan per bagian
  * title.en: Style each part
- * description: className / style mengenai panel, dan classNames / styles mengatur bagian di dalamnya (mask, arrow, cover, close, header, title, description, footer, indicators, indicator, prev, next). Tiap langkah juga bisa memberi className / style sendiri yang ditambahkan ke panel. indicatorsRender(current, total) mengganti penanda langkah.
- * description.en: className / style reach the panel, and classNames / styles style the parts inside it (mask, arrow, cover, close, header, title, description, footer, indicators, indicator, prev, next). Each step can also give its own className / style, added to the panel. indicatorsRender(current, total) replaces the step indicator.
+ * description: className / style mengenai panel, dan classNames / styles mengatur bagian di dalamnya (mask, arrow, cover, close, header, title, description, footer, indicators, indicator, skip, prev, next). Tiap langkah juga bisa memberi className / style sendiri yang ditambahkan ke panel. indicatorsRender(current, total) mengganti penanda langkah.
+ * description.en: className / style reach the panel, and classNames / styles style the parts inside it (mask, arrow, cover, close, header, title, description, footer, indicators, indicator, skip, prev, next). Each step can also give its own className / style, added to the panel. indicatorsRender(current, total) replaces the step indicator.
  */
 import { useRef, useState } from 'react';
 import { Button, Space, Tour } from '@/components';

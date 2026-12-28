@@ -1,8 +1,8 @@
 /**
  * title: Jenis notifikasi
  * title.en: Notification types
- * description: Kartu notifikasi di pojok kanan atas dengan judul (message) dan penjelasan (description). Hilang sendiri setelah 4,5 detik dan berhenti menghitung saat kursor di atasnya; duration 0 membuatnya tetap tampil.
- * description.en: A notification card in the top right corner with a title (message) and an explanation (description). It closes by itself after 4.5 seconds and pauses while the pointer is over it; duration 0 keeps it open.
+ * description: Kartu notifikasi di pojok kanan atas dengan judul (message) dan penjelasan (description). Info dan sukses hilang sendiri setelah 10 detik dan berhenti menghitung saat kursor atau fokus keyboard ada di atasnya. Galat dan peringatan tetap tampil sampai ditutup, karena isinya perlu dibaca dan ditindaklanjuti; duration mengubahnya.
+ * description.en: A notification card in the top right corner with a title (message) and an explanation (description). Info and success close by themselves after 10 seconds and pause while the pointer or keyboard focus is on them. Errors and warnings stay until closed, as they need to be read and acted on; duration changes that.
  */
 import { Button, notification } from '@/components';
 
@@ -29,7 +29,6 @@ export default function Demo() {
           notification.error({
             message: 'Sync failed',
             description: 'The PO list could not be synced. Try again in a few minutes.',
-            duration: 0,
           })
         }
       >

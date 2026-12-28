@@ -6,7 +6,6 @@ import { idID } from '@klaveriuzent/essential-ui-core/locale/id_ID.js';
 import { componentDefaults, evaluate } from './localeSource.js';
 
 const defaults = Object.fromEntries(Object.entries(componentDefaults()).map(([k, v]) => [k, evaluate(v)]));
-defaults.Notification = { close: 'Close' };
 
 const shapeOf = (obj) =>
   Object.keys(obj)

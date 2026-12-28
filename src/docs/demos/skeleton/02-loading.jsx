@@ -1,8 +1,8 @@
 /**
  * title: Saat memuat data
  * title.en: While loading data
- * description: loading menentukan tampil kerangka atau isi aslinya; saat loading={false}, children yang tampil. Skeleton.Avatar, Skeleton.Button, Skeleton.Input, dan Skeleton.Image dipakai untuk menyusun kerangka sesuai bentuk halaman.
- * description.en: loading decides between the placeholder and the real content; with loading={false}, children are shown. Skeleton.Avatar, Skeleton.Button, Skeleton.Input, and Skeleton.Image build a placeholder that matches the page layout.
+ * description: loading menentukan tampil kerangka atau isi aslinya; saat loading={false}, children yang tampil. Pembaca layar mendengar satu "Memuat…" dan wadahnya tetap ada (aria-busy true lalu false), jadi isi asli diumumkan saat tiba. Skeleton.Avatar, Skeleton.Button, Skeleton.Input, dan Skeleton.Image menyusun kerangka sesuai bentuk halaman; bentuk lepas disembunyikan dari pembaca layar, jadi beri wadahnya aria-busy dan satu teks sr-only seperti di bawah.
+ * description.en: loading decides between the placeholder and the real content; with loading={false}, children are shown. Screen readers hear one "Loading…" and the wrapper stays (aria-busy true, then false), so the real content is announced when it arrives. Skeleton.Avatar, Skeleton.Button, Skeleton.Input, and Skeleton.Image build a placeholder that matches the page layout; shapes on their own are hidden from screen readers, so give their wrapper aria-busy and one sr-only text as below.
  * control: loading = boolean on
  */
 import { Avatar, Card, Skeleton } from '@/components';
@@ -22,7 +22,8 @@ export default function Demo({ loading = true }) {
         </Skeleton>
       </Card>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div aria-busy="true" className="flex flex-wrap items-center gap-3">
+        <span className="sr-only">Memuat…</span>
         <Skeleton.Avatar active />
         <Skeleton.Avatar active shape="square" size="large" />
         <Skeleton.Button active />

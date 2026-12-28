@@ -31,6 +31,7 @@ const scroll = async (next) => {
 };
 
 beforeEach(() => {
+  window.history.replaceState(null, '', window.location.pathname);
   tops = { vendor: 0, lines: 800, tax: 1200 };
   sections();
   window.scrollTo = vi.fn();
@@ -122,5 +123,76 @@ describe('Anchor', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Lines' }));
     expect(area.scrollTo).toHaveBeenCalledWith({ top: 800, behavior: expect.any(String) });
     expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('a click moves focus to the section (tabindex -1 when needed), without scrolling again', () => {
+    render(<Anchor items={items} />);
+    const tax = document.getElementById('tax');
+    fireEvent.click(screen.getByRole('link', { name: 'Tax' }));
+    expect(tax.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(tax);
+  });
+
+  it('no links: no nav', () => {
+    const { container } = render(<Anchor items={[]} />);
+    expect(container.querySelector('nav')).toBeNull();
+    render(<Anchor items={[{ title: 'no href' }]} />);
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
+  it('a link to a missing section warns once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<Anchor items={[{ href: '#missing-once', title: 'Missing' }]} />);
+    fireEvent.click(screen.getByRole('link', { name: 'Missing' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Missing' }));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('missing-once');
+  });
+
+  it('sticky vertical list fits the screen and scrolls itself; horizontal titles as tooltips', () => {
+    const { rerender } = render(<Anchor items={items} offsetTop={64} />);
+    const nav = screen.getByRole('navigation');
+    expect(nav.style.maxHeight).toBe('calc(100vh - 64px)');
+    expect(nav.style.overflowY).toBe('auto');
+    expect(screen.getByRole('link', { name: 'Vendor' }).className).not.toContain('truncate');
+    expect(screen.getByRole('link', { name: 'Vendor' }).hasAttribute('title')).toBe(false);
+    rerender(<Anchor items={items} direction="horizontal" />);
+    expect(screen.getByRole('navigation').style.maxHeight).toBe('');
+    expect(screen.getByRole('link', { name: 'Vendor' }).getAttribute('title')).toBe('Vendor');
+  });
+
+  it('the hash on load and after Back scrolls to its section (updateHash on only)', async () => {
+    window.history.replaceState(null, '', '#lines');
+    const { unmount } = render(<Anchor items={items} offsetTop={10} />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 800 - 10, behavior: 'auto' });
+    expect(screen.getByRole('link', { name: 'Lines' }).getAttribute('aria-current')).toBe('location');
+    window.history.replaceState(null, '', '#tax');
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    expect(window.scrollTo).toHaveBeenCalledTimes(2);
+    expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 1200 - 10, behavior: expect.any(String) });
+    unmount();
+
+    window.scrollTo.mockClear();
+    render(<Anchor items={items} updateHash={false} />);
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('clicking the link already in the address adds no history entry', () => {
+    window.history.replaceState(null, '', '#vendor');
+    window.history.pushState.mockClear();
+    render(<Anchor items={items} />);
+    fireEvent.click(screen.getByRole('link', { name: 'Vendor' }));
+    expect(window.history.pushState).not.toHaveBeenCalled();
   });
 });

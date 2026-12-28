@@ -49,7 +49,7 @@ export function CodeBlock({ children, language, title }) {
       code={code}
       language={language ?? guessLanguage(code)}
       title={title}
-      locale={{ copy: t({ id: 'Salin kode', en: 'Copy code' }), copied: t({ id: 'Tersalin', en: 'Copied' }), copyFailed: t({ id: 'Gagal menyalin', en: 'Could not copy' }) }}
+      locale={{ copy: t({ id: 'Salin kode', en: 'Copy code' }), copied: t({ id: 'Tersalin', en: 'Copied' }), copyFailed: t({ id: 'Gagal menyalin', en: 'Could not copy' }), copyFailedHelp: t({ id: 'Gagal menyalin. Pilih kode lalu tekan Ctrl+C.', en: 'Could not copy. Select the code and press Ctrl+C.' }), region: t({ id: 'Kode', en: 'Code' }) }}
     />
   );
 }

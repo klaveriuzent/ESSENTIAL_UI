@@ -1,8 +1,8 @@
 /**
  * title: Atur tampilan dan sumber ringkasan
  * title.en: Style the summary and show its sources
- * description: classNames dan styles mengatur bagian di dalam panel (root, accent, header, icon, title, badge, actions, body, sources, source, footer, ...). sources menampilkan dokumen yang menjadi dasar ringkasan di bawahnya; dengan href sumber bisa diklik, dan renderSource menggambar satu sumber sendiri. actions menaruh tombol tambahan di kepala panel. Setiap bagian bertanda data-slot (ai-summary, ai-summary-header, ...) untuk CSS sendiri.
- * description.en: classNames and styles style the parts inside the panel (root, accent, header, icon, title, badge, actions, body, sources, source, footer, ...). sources lists the documents the summary is based on under it; with href a source is a link, and renderSource draws one source yourself. actions puts extra buttons in the header. Every part carries data-slot (ai-summary, ai-summary-header, ...) for your own CSS.
+ * description: classNames dan styles mengatur bagian di dalam panel (root, accent, header, icon, title, badge, actions, body, sources, source, footer, ...). sources menampilkan dokumen yang menjadi dasar ringkasan di bawahnya; dengan href sumber bisa diklik dan dibuka di tab baru (pembaca layar mendengar "buka di tab baru"), dan renderSource menggambar satu sumber sendiri. actions menaruh tombol tambahan di kepala panel. Setiap bagian bertanda data-slot (ai-summary, ai-summary-header, ...) untuk CSS sendiri.
+ * description.en: classNames and styles style the parts inside the panel (root, accent, header, icon, title, badge, actions, body, sources, source, footer, ...). sources lists the documents the summary is based on under it; with href a source is a link that opens a new tab (screen readers hear "opens in a new tab"), and renderSource draws one source yourself. actions puts extra buttons in the header. Every part carries data-slot (ai-summary, ai-summary-header, ...) for your own CSS.
  */
 import { AISummary, Button, message } from '@/components';
 
@@ -39,7 +39,7 @@ export default function Demo() {
           source: 'rounded-full',
         }}
         styles={{ body: { fontSize: 13 } }}
-        disclaimer={false}
+        disclaimer="Dibuat AI, cocokkan dengan PO."
       />
       <AISummary
         defaultText={TEXT}

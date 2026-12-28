@@ -1,8 +1,8 @@
 /**
  * title: Tempel dari Excel
  * title.en: Paste from a spreadsheet
- * description: Salin beberapa baris dari Excel (atau dari kotak contoh di bawah), klik sel pertama grid, lalu Ctrl+V. Angka bergaya 1.250.000,50 maupun 1,250,000.50 dibaca benar, tanggal 04/12/2026 menjadi tanggal, dan satuan dicocokkan dengan opsinya tanpa peduli huruf besar-kecil. Nilai yang tidak terbaca tetap ditempel apa adanya dan ditandai merah agar bisa diperbaiki. readOnly hanya mengizinkan berpindah dan menyalin.
- * description.en: Copy a few rows from a spreadsheet (or from the sample box below), click the grid's first cell, then Ctrl+V. Numbers written 1.250.000,50 or 1,250,000.50 both read right, a date like 04/12/2026 becomes a date, and units match their options whatever the case. Values that cannot be read are pasted as they are and marked red so they can be fixed. readOnly only allows moving and copying.
+ * description: Salin beberapa baris dari Excel (atau dari kotak contoh di bawah), klik sel pertama grid, lalu Ctrl+V. Angka bergaya 1.250.000,50 maupun 1,250,000.50 dibaca benar, tanggal 04/12/2026 menjadi tanggal, dan satuan dicocokkan dengan opsinya tanpa peduli huruf besar-kecil. Nilai yang tidak terbaca tetap ditempel apa adanya dan ditandai merah agar bisa diperbaiki. Di bawah grid tampil berapa sel yang ditempel, yang tidak valid, dan kolom yang dilewati (hanya-baca atau di luar grid). readOnly hanya mengizinkan berpindah dan menyalin.
+ * description.en: Copy a few rows from a spreadsheet (or from the sample box below), click the grid's first cell, then Ctrl+V. Numbers written 1.250.000,50 or 1,250,000.50 both read right, a date like 04/12/2026 becomes a date, and units match their options whatever the case. Values that cannot be read are pasted as they are and marked red so they can be fixed. Below the grid it says how many cells were pasted, how many are not valid and which columns were skipped (read-only or outside the grid). readOnly only allows moving and copying.
  * control: readOnly = boolean
  */
 import { useState } from 'react';
@@ -28,7 +28,7 @@ export default function Demo({ readOnly = false }) {
 
   return (
     <div className="mx-auto grid max-w-4xl gap-3">
-      <EditableGrid columns={columns} value={rows} onChange={setRows} readOnly={readOnly} height={260} aria-label="Barang yang ditempel" />
+      <EditableGrid columns={columns} value={rows} onChange={setRows} readOnly={readOnly} height="min(260px, 60vh)" aria-label="Barang yang ditempel" />
       <label className="grid gap-1 text-xs text-ink/65 dark:text-ink-dark/65">
         Contoh data (pilih semua, salin, lalu tempel ke grid):
         <textarea

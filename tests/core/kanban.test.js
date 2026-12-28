@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { cardKeyAction, coverBackground, cssUrl, itemsOf, moveItem, positionOf, wipLevel } from '@klaveriuzent/essential-ui-core/KanbanBoard/kanban.js';
+import { cardKeyAction, coverBackground, cssUrl, itemsOf, moveItem, moveVerdict, nextColumnIndex, positionOf, wipLevel } from '@klaveriuzent/essential-ui-core/KanbanBoard/kanban.js';
 
 const items = [
   { key: 'a', column: 'todo' },
@@ -125,5 +125,30 @@ describe('card cover', () => {
     assert.equal(coverBackground('\\75rl(x)'), undefined);
     assert.equal(coverBackground(''), undefined);
     assert.equal(coverBackground(null), undefined);
+  });
+});
+
+describe('moveVerdict', () => {
+  it('refuses on false or a reason text, allows anything else', () => {
+    assert.deepEqual(moveVerdict(false), { ok: false });
+    assert.deepEqual(moveVerdict('Needs approval first'), { ok: false, reason: 'Needs approval first' });
+    assert.deepEqual(moveVerdict(true), { ok: true });
+    assert.deepEqual(moveVerdict(undefined), { ok: true });
+    assert.deepEqual(moveVerdict('  '), { ok: true });
+  });
+});
+
+describe('nextColumnIndex', () => {
+  it('steps to the next column', () => {
+    assert.deepEqual(nextColumnIndex(4, 1, 1), { index: 2, refused: -1 });
+    assert.deepEqual(nextColumnIndex(4, 1, -1), { index: 0, refused: -1 });
+  });
+  it('passes over refused and skipped columns', () => {
+    assert.deepEqual(nextColumnIndex(4, 0, 1, { allowed: (i) => i !== 1 }), { index: 2, refused: 1 });
+    assert.deepEqual(nextColumnIndex(4, 0, 1, { skip: (i) => i === 1 }), { index: 2, refused: -1 });
+  });
+  it('gives -1 at the edge or when every column refuses', () => {
+    assert.deepEqual(nextColumnIndex(4, 3, 1), { index: -1, refused: -1 });
+    assert.deepEqual(nextColumnIndex(4, 2, 1, { allowed: () => false }), { index: -1, refused: 3 });
   });
 });

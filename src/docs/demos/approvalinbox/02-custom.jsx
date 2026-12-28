@@ -42,6 +42,7 @@ export default function Demo() {
               <div className="truncate text-sm text-ink/65 dark:text-ink-dark/65">
                 {item.title} · {a.amount}
               </div>
+              {a.error && <div className="text-sm text-danger dark:text-danger-light">{a.error}</div>}
             </div>
             {a.buttons}
           </div>

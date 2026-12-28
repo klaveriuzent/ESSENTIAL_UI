@@ -558,7 +558,18 @@ table.summary = (pageData) => [{ content: 'Total', colSpan: 3 }, { content: page
 // <eui-table virtual pagination="false" scroll='{"y":400}'>, or:
 // Object.assign(table, { virtual: true, pagination: false, scrollConfig: { y: 400 } });
 // the filtered, sorted rows of every page; Excel keeps numbers as numbers
-document.querySelector('#export').addEventListener('click', () => table.exportFile('xlsx', 'orders'));`,
+document.querySelector('#export').addEventListener('click', () => table.exportFile('xlsx', 'orders'));
+// loading with no rows yet shows placeholder rows; a failed load shows the reason and a Reload button
+async function load() {
+  Object.assign(table, { loading: true, error: false });
+  try {
+    table.dataSource = await (await fetch('/api/orders')).json();
+  } catch {
+    table.error = 'The server did not answer. Check the connection, then reload.';
+  }
+  table.loading = false;
+}
+table.addEventListener('retry', load);`,
     vue: `<EuiTable ref="table" row-key="no" :columns="columns" :data-source="rows" :row-selection="{ type: 'checkbox' }"
           v-model:selectedRowKeys="selected" @row-click="(detail) => open(detail.record.no)" :expandable="{}" resizable>
   <!-- a named slot per cell / expanded row; a key on the content keeps it with its row -->
@@ -571,6 +582,7 @@ document.querySelector('#export').addEventListener('click', () => table.exportFi
 </EuiTable>
 <!-- the exposed el is the table element: table.value.el.exportFile('csv', 'orders') -->
 <!-- 10k rows: <EuiTable virtual :pagination="false" :scroll-config="{ y: 400 }" ...> draws only the rows in view -->
+<!-- a failed load: <EuiTable :loading="loading" :error="failed && 'The server did not answer'" @retry="load" ...> -->
 
 <script setup>
 import { ref } from 'vue';
@@ -594,6 +606,7 @@ const open = (no) => { /* ... */ };
 <!-- the filtered, sorted rows of every page, made in the browser (interactive render modes) -->
 <EuiButton OnClick="Export">Export</EuiButton>
 <!-- 10k rows: <EuiTable Virtual ShowPagination="false" Scroll='new() { Y = "400" }' ...> draws only the rows in view -->
+<!-- a failed load: <EuiTable Loading="loading" ErrorMessage="@failure" OnRetry="Load" ...> shows the reason and a Reload button -->
 
 @code {
     // a view model with only the shown fields: every property is written into the page
@@ -1214,7 +1227,7 @@ const size = ref(20);
 }`,
   },
   form: {
-    html: `<eui-form layout="vertical" initial-values='{"vendor":"PT Alfa Jaya"}' scroll-to-first-error>
+    html: `<eui-form layout="vertical" initial-values='{"vendor":"PT Alfa Jaya"}' dirty-guard>
   <eui-form-item name="vendor" label="Vendor" rules='[{"required":true}]'>
     <eui-input></eui-input>
   </eui-form-item>
@@ -1227,7 +1240,8 @@ const size = ref(20);
   <eui-button type="primary" html-type="submit">Save</eui-button>
 </eui-form>`,
     js: `const form = document.querySelector('eui-form');
-form.addEventListener('finish', (e) => save(e.detail.values)); // after validation passes
+// after validation passes; waitUntil keeps the form busy (submit ignored, button loading) until the save settles
+form.addEventListener('finish', (e) => e.detail.waitUntil(save(e.detail.values)));
 form.addEventListener('finish-failed', (e) => console.log(e.detail.errorFields));
 // a validator is a function, so it is a property
 form.querySelector('eui-form-item[name="vendor"]').rules = [{ required: true }, { validator: async (rule, value) => { if (await isBlocked(value)) throw new Error('Vendor is blocked'); } }];

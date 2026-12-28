@@ -1,8 +1,8 @@
 /**
  * title: Dasar
  * title.en: Basic
- * description: onChange menerima angka bintang. allowHalf mengizinkan setengah bintang (klik separuh kiri bintang). Mengklik nilai yang sama mengosongkannya (allowClear, bawaan aktif). tooltips memberi keterangan tiap bintang. Dengan keyboard: panah, Home/End, atau ketik angkanya. readOnly hanya menampilkan nilai, disabled menonaktifkan.
- * description.en: onChange receives the number of stars. allowHalf allows half stars (click the left half of a star). Clicking the same value again clears it (allowClear, on by default). tooltips gives each star a hint. With the keyboard: arrows, Home/End, or type the number. readOnly only shows the value, disabled turns it off.
+ * description: onChange menerima angka bintang. allowHalf mengizinkan setengah bintang (klik separuh kiri bintang). Mengklik nilai yang sama mengosongkannya (allowClear, bawaan aktif); petunjuknya muncul saat kursor ada di bintang terpilih, dan klik ganda tidak mengosongkan. tooltips memberi keterangan tiap bintang, juga di atas bintang saat difokus dengan keyboard. Dengan keyboard: panah, Home/End, atau ketik angkanya (0 mengosongkan). readOnly menjadi gambar berlabel ("Rata-rata: 4,5 dari 5 bintang") yang tidak bisa difokus, disabled menonaktifkan. Tanpa aria-label, namanya diambil dari label Form.Item atau "Penilaian".
+ * description.en: onChange receives the number of stars. allowHalf allows half stars (click the left half of a star). Clicking the same value again clears it (allowClear, on by default); a hint shows while the pointer is on the chosen star, and a double click does not clear. tooltips gives each star a hint, also above the stars while they have keyboard focus. With the keyboard: arrows, Home/End, or type the number (0 clears). readOnly becomes a named image ("Average: 4.5 of 5 stars") that is not focusable, disabled turns it off. Without aria-label the name comes from the Form.Item label, else "Rating".
  * control: size = small | middle* | large
  */
 import { useState } from 'react';
@@ -30,7 +30,7 @@ export default function Demo({ size = 'middle' }) {
       </div>
       <div className={row}>
         <span className={label}>readOnly</span>
-        <Rate size={size} readOnly allowHalf defaultValue={4.5} aria-label="Rata-rata 4,5" />
+        <Rate size={size} readOnly allowHalf defaultValue={4.5} aria-label="Rata-rata" />
       </div>
       <div className={row}>
         <span className={label}>disabled</span>

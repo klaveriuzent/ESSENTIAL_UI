@@ -150,6 +150,14 @@ describe('Vue components', () => {
     expect(host.querySelector('[data-slot="background"] h2').textContent).toBe('Portal');
   });
 
+  it('EuiBackground: paused and scrim reach the element', async () => {
+    const root = mount(() => h(EuiBackground, { variant: 'aurora', animated: true, paused: true, scrim: 0.5 }, () => h('h2', 'Portal')));
+    await settle();
+    const host = root.querySelector('eui-background');
+    expect(host.querySelector('[data-slot="background-paint"]').className).toContain('background-paused');
+    expect(host.querySelector('[data-slot="background-scrim"]').style.opacity).toBe('0.5');
+  });
+
   it('EuiRibbon: text and color, the default slot wrapped', async () => {
     const root = mount(() => h(EuiRibbon, { text: 'Baru', color: 'purple' }, () => h('p', 'Kartu')));
     await settle();

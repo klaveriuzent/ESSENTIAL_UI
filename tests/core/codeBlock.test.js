@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { codeLanguage, codeLines, dedentCode, highlightCode, lineSet } from '@klaveriuzent/essential-ui-core/CodeBlock/highlight.js';
-import { codeTokenClass } from '@klaveriuzent/essential-ui-core/recipes/code-block.js';
+import { codeBlockBodyClass, codeBlockScrollable, codeTokenClass } from '@klaveriuzent/essential-ui-core/recipes/code-block.js';
 
 const join = (tokens) => tokens.map((t) => t.text).join('');
 const of = (tokens, type) => tokens.filter((t) => t.type === type).map((t) => t.text);
@@ -147,5 +147,23 @@ describe('code helpers', () => {
       assert.match(codeTokenClass(type, 'light'), /dark:text-/);
     }
     assert.equal(codeTokenClass('plain'), '');
+    // strings and numbers stay at 4.5:1 on a highlighted line of the light variant
+    assert.match(codeTokenClass('string', 'light'), /^text-green-800 /);
+    assert.match(codeTokenClass('number', 'light'), /^text-orange-800 /);
+  });
+
+  it('codeBlockScrollable: not laid out counts as scrollable; fits / overflows', () => {
+    assert.equal(codeBlockScrollable(null), true);
+    assert.equal(codeBlockScrollable({ clientWidth: 0, clientHeight: 0, scrollWidth: 0, scrollHeight: 0 }), true);
+    assert.equal(codeBlockScrollable({ clientWidth: 300, clientHeight: 100, scrollWidth: 300, scrollHeight: 100 }), false);
+    assert.equal(codeBlockScrollable({ clientWidth: 300, clientHeight: 100, scrollWidth: 400, scrollHeight: 100 }), true);
+    assert.equal(codeBlockScrollable({ clientWidth: 300, clientHeight: 100, scrollWidth: 300, scrollHeight: 140 }), true);
+  });
+
+  it('codeBlockBodyClass: wrap true / false / narrow screens only; inner focus ring', () => {
+    assert.match(codeBlockBodyClass({ wrap: true, floating: false }), / whitespace-pre-wrap /);
+    assert.doesNotMatch(codeBlockBodyClass({ wrap: false, floating: false }), /pre-wrap/);
+    assert.match(codeBlockBodyClass({ floating: false }), /max-sm:whitespace-pre-wrap/);
+    assert.match(codeBlockBodyClass({ floating: false, variant: 'light' }), /focus-visible:ring-inset/);
   });
 });

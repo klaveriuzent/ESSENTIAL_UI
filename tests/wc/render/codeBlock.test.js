@@ -91,6 +91,45 @@ describe('<eui-code-block>', () => {
     expect(el.querySelector('[role="status"]').textContent).toBe('Copied');
   });
 
+  it('a failed copy stays visible with what to do instead, until the next copy or tab', async () => {
+    const writeText = vi.fn(() => Promise.reject(new Error('no')));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    document.execCommand = vi.fn(() => false);
+    const el = await mount(`<eui-code-block items='[{"key":"a","label":"A","code":"x"},{"key":"b","label":"B","code":"y"}]'></eui-code-block>`);
+    const button = part(el, 'code-block-copy');
+    button.click();
+    await settle(el);
+    const status = el.querySelector('[role="status"]');
+    expect(status.textContent).toBe('Could not copy. Select the code and press Ctrl+C.');
+    expect(status.className).not.toContain('sr-only');
+    expect(status.querySelector('svg')).not.toBeNull();
+    expect(button.getAttribute('aria-label')).toBe('Could not copy');
+    expect(button.dataset.icon).toBe('alert');
+    await new Promise((r) => setTimeout(r, 1700));
+    await settle(el);
+    expect(status.textContent).toContain('Ctrl+C');
+    el.querySelectorAll('[role="tab"]')[1].click();
+    await settle(el);
+    expect(status.textContent).toBe('');
+    expect(status.className).toContain('sr-only');
+    expect(button.dataset.icon).toBe('copy');
+  }, 10000);
+
+  it('without tabs: a named region with an inner focus ring; highlighted lines in a <mark>; wrap on narrow screens by default', async () => {
+    const el = await mount('<eui-code-block title="orders.js" code="a&#10;b" highlight-lines="2"></eui-code-block>');
+    const body = part(el, 'code-block-body');
+    expect(body.getAttribute('role')).toBe('region');
+    expect(body.getAttribute('aria-label')).toBe('Code orders.js');
+    expect(body.className).toContain('focus-visible:ring-inset');
+    expect(body.className).toContain('max-sm:whitespace-pre-wrap');
+    const lines = parts(el, 'code-block-line');
+    expect(lines[0].querySelector('mark')).toBeNull();
+    expect(lines[1].querySelector('mark').textContent).toBe('b');
+    el.setAttribute('wrap', 'false');
+    await settle(el);
+    expect(body.className).not.toContain('pre-wrap');
+  });
+
   it('a bare line-numbers, a start number, highlight-lines text, copyable=false, max-height', async () => {
     const el = await mount('<eui-code-block code="a&#10;b&#10;c" line-numbers highlight-lines="2, 3" copyable="false" max-height="120"></eui-code-block>');
     expect(parts(el, 'code-block-lineNumber').map((n) => n.textContent)).toEqual(['1', '2', '3']);

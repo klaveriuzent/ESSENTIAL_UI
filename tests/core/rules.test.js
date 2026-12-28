@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isEmpty, runRules } from '@klaveriuzent/essential-ui-core/Form/rules.js';
+import { formShouldValidate, isEmpty, runRules } from '@klaveriuzent/essential-ui-core/Form/rules.js';
 
 describe('isEmpty', () => {
   it('treats undefined, null, empty string and empty array as empty', () => {
@@ -34,15 +34,30 @@ describe('runRules', () => {
   });
 
   it('email / url / number types', async () => {
-    assert.deepEqual(await runRules([{ type: 'email' }], 'budi@', 'Email', {}), ['Email is not a valid email']);
+    assert.deepEqual(await runRules([{ type: 'email' }], 'budi@', 'Email', {}), ['Email must be an email address, e.g. name@company.com']);
     assert.deepEqual(await runRules([{ type: 'email' }], 'budi@contoh.test', 'Email', {}), []);
-    assert.deepEqual(await runRules([{ type: 'url' }], 'ftp://x', 'Site', {}), ['Site is not a valid URL']);
-    assert.deepEqual(await runRules([{ type: 'number' }], '12', 'Qty', {}), ['Qty must be a number']);
+    assert.deepEqual(await runRules([{ type: 'url' }], 'ftp://x', 'Site', {}), ['Site must be a web address starting with https://, e.g. https://example.com']);
+    assert.deepEqual(await runRules([{ type: 'number' }], 'dua belas', 'Qty', {}), ['Qty must be a number, e.g. 1500']);
+    assert.deepEqual(await runRules([{ type: 'number' }], Number.NaN, 'Qty', {}), ['Qty must be a number, e.g. 1500']);
+  });
+
+  it('spaces around an email or web address are fine; a number typed as text counts as a number', async () => {
+    assert.deepEqual(await runRules([{ type: 'email' }], '  budi@contoh.test ', 'Email', {}), []);
+    assert.deepEqual(await runRules([{ type: 'url' }], ' https://contoh.test ', 'Site', {}), []);
+    assert.deepEqual(await runRules([{ type: 'number' }], '12', 'Qty', {}), []);
+    assert.deepEqual(await runRules([{ type: 'number', max: 10 }], '12', 'Qty', {}), ['Qty cannot be more than 10']);
+    assert.deepEqual(await runRules([{ type: 'number', min: 5 }], ' 7 ', 'Qty', {}), []);
+  });
+
+  it('a pattern with the g flag gives the same answer every time', async () => {
+    const rule = { pattern: /^PO-\d+$/g };
+    for (let i = 0; i < 3; i++) assert.deepEqual(await runRules([rule], 'PO-12', 'No', {}), []);
   });
 
   it('min / max / len count characters for text and the value for numbers', async () => {
     assert.deepEqual(await runRules([{ min: 3 }], 'ab', 'Code', {}), ['Code must be at least 3 characters']);
     assert.deepEqual(await runRules([{ max: 2 }], 'abc', 'Code', {}), ['Code cannot be longer than 2 characters']);
+    assert.deepEqual(await runRules([{ max: 2 }], 3, 'Qty', {}), ['Qty cannot be more than 2']);
     assert.deepEqual(await runRules([{ len: 4 }], 'abc', 'PIN', {}), ['PIN must be exactly 4 characters']);
     assert.deepEqual(await runRules([{ min: 1 }], 0, 'Qty', {}), ['Qty must be at least 1']);
   });
@@ -72,5 +87,23 @@ describe('runRules', () => {
   it('collects one error per failing rule', async () => {
     const errors = await runRules([{ min: 5 }, { pattern: /^\d+$/ }], 'ab', 'Code', {});
     assert.equal(errors.length, 2);
+  });
+});
+
+describe('formShouldValidate', () => {
+  it('by default: blur once changed, change only while an error shows', () => {
+    assert.equal(formShouldValidate(undefined, 'blur', { touched: false, hasErrors: false }), false);
+    assert.equal(formShouldValidate(undefined, 'blur', { touched: true, hasErrors: false }), true);
+    assert.equal(formShouldValidate(undefined, 'change', { touched: true, hasErrors: false }), false);
+    assert.equal(formShouldValidate(undefined, 'change', { touched: true, hasErrors: true }), true);
+  });
+
+  it('explicit triggers, with or without the "on" prefix; false / submit only on submit', () => {
+    assert.equal(formShouldValidate('onChange', 'change', { touched: true, hasErrors: false }), true);
+    assert.equal(formShouldValidate('change', 'blur', { touched: true, hasErrors: false }), false);
+    assert.equal(formShouldValidate(['onBlur'], 'blur', { touched: false, hasErrors: false }), true);
+    assert.equal(formShouldValidate('blur', 'change', { touched: true, hasErrors: true }), true);
+    assert.equal(formShouldValidate(false, 'change', { touched: true, hasErrors: true }), false);
+    assert.equal(formShouldValidate('submit', 'blur', { touched: true, hasErrors: false }), false);
   });
 });

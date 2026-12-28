@@ -89,6 +89,8 @@ export default function Demo() {
                 className="h-full rounded-2xl shadow-md"
                 leftActions={[{ key: 'approve', text: 'Setujui', color: 'success', icon: <CheckIcon /> }]}
                 rightActions={[{ key: 'reject', text: 'Tolak', color: 'danger', icon: <XIcon /> }]}
+                // Reject is a danger action: a long swipe runs it only because Undo brings the card back
+                fullSwipe
                 onAction={(a) => decide(a.key)}
               >
                 <article className="flex h-full min-h-[360px] flex-col gap-3 rounded-2xl border border-line p-5 dark:border-line-dark">

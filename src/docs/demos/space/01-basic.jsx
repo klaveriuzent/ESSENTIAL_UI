@@ -1,8 +1,8 @@
 /**
  * title: Jarak antar elemen
  * title.en: Spacing between elements
- * description: Space memberi jarak yang sama antar elemen tanpa menulis margin sendiri. size bisa small, middle, large, atau angka px; direction="vertical" menyusun ke bawah; wrap membuat elemen turun baris; split menaruh pemisah di antara elemen.
- * description.en: Space puts the same gap between elements without writing margins yourself. size can be small, middle, large, or a number in px; direction="vertical" stacks them; wrap lets them wrap to the next line; split puts a separator between them.
+ * description: Space memberi jarak yang sama antar elemen tanpa menulis margin sendiri. size bisa small, middle, large, atau angka px; direction="vertical" menyusun ke bawah; deretan horizontal turun baris sendiri bila penuh (wrap bawaan, jadi tidak meluap di layar sempit; wrap={false} untuk tetap satu baris); split menaruh pemisah di antara elemen.
+ * description.en: Space puts the same gap between elements without writing margins yourself. size can be small, middle, large, or a number in px; direction="vertical" stacks them; a horizontal row wraps to the next line by itself when full (wrap is on by default, so it never runs past a narrow screen; wrap={false} keeps one line); split puts a separator between them.
  * control: size = small | middle | large
  */
 import { Button, Card, Divider, PlusIcon, Space } from '@/components';

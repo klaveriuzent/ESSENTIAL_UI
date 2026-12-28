@@ -145,13 +145,80 @@ describe('<eui-card>', () => {
     el.addEventListener('reload', (e) => e.detail.waitUntil(new Promise((r) => (finish = r))));
     part(el, 'card-tools').querySelector('button').click();
     await settle(el);
-    expect(part(el, 'card-body').querySelector('[aria-busy="true"]')).not.toBeNull();
-    expect(part(el, 'card-body').textContent).toBe('');
+    // the body is busy and says so to screen readers
+    expect(part(el, 'card-body').getAttribute('aria-busy')).toBe('true');
+    expect(part(el, 'card-body').textContent).toBe('Loading…');
     expect(part(el, 'card-tools').querySelector('svg').getAttribute('class')).toContain('animate-spin');
     finish();
     await settle(el);
     expect(part(el, 'card-body').textContent).toBe('Rows');
-    expect(part(el, 'card-body').querySelector('[aria-busy]')).toBeNull();
+    expect(part(el, 'card-body').hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('reload: a rejected promise shows an error with a retry button', async () => {
+    const el = await mount(`<eui-card title="T" tools='["reload"]'>Rows</eui-card>`);
+    let fail = true;
+    el.addEventListener('reload', (e) => e.detail.waitUntil(fail ? Promise.reject(new Error('x')) : Promise.resolve()));
+    part(el, 'card-tools').querySelector('button').click();
+    await settle(el);
+    await settle(el);
+    const alert = part(el, 'card-body').querySelector('[role="alert"]');
+    expect(alert.textContent).toContain('Could not reload.');
+    expect(part(el, 'card-body').textContent).toContain('Rows');
+    fail = false;
+    alert.querySelector('button').click();
+    await settle(el);
+    await settle(el);
+    expect(part(el, 'card-body').querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('a11y: the title is a heading (level 3 or heading-level), tools name their card, collapse has aria-expanded', async () => {
+    const el = await mount(`<eui-card title="Orders" tools='["collapse","reload","close"]'>B</eui-card>`);
+    const title = part(el, 'card-title');
+    expect(title.getAttribute('role')).toBe('heading');
+    expect(title.getAttribute('aria-level')).toBe('3');
+    const [collapse, reload, close] = part(el, 'card-tools').querySelectorAll('button');
+    expect(reload.getAttribute('aria-describedby')).toBe(title.id);
+    expect(collapse.getAttribute('aria-expanded')).toBe('true');
+    expect(collapse.getAttribute('aria-controls')).toBe(part(el, 'card-body').id);
+    expect(close.className).toContain('ml-4');
+    collapse.click();
+    await settle(el);
+    expect(collapse.getAttribute('aria-expanded')).toBe('false');
+    expect(collapse.hasAttribute('aria-controls')).toBe(false);
+    el.setAttribute('heading-level', '2');
+    await settle(el);
+    expect(title.getAttribute('aria-level')).toBe('2');
+    el.setAttribute('heading-level', '0');
+    await settle(el);
+    expect(title.hasAttribute('role')).toBe(false);
+  });
+
+  it('href: the title is a link stretched over the card; extra and actions stay above it', async () => {
+    const el = await mount('<eui-card title="PR-12" href="/pr/12"><a slot="extra" href="#">Open</a>B<button slot="actions">A</button></eui-card>');
+    const link = part(el, 'card-title').querySelector('a');
+    expect(link.getAttribute('href')).toBe('/pr/12');
+    expect(link.textContent).toBe('PR-12');
+    expect(part(el, 'card').className).toContain('relative');
+    expect(part(el, 'card').className).toContain('hover:shadow-lg');
+    expect(part(el, 'card-extra').className).toContain('z-[1]');
+    expect(part(el, 'card-actions').className).toContain('z-[1]');
+    el.removeAttribute('href');
+    await settle(el);
+    expect(part(el, 'card-title').querySelector('a')).toBeNull();
+    expect(part(el, 'card-title').textContent).toBe('PR-12');
+  });
+
+  it('close moves the focus to the next element on the page', async () => {
+    const el = await mount(`<eui-card title="T" tools='["close"]'>B</eui-card>`);
+    const after = document.createElement('button');
+    after.textContent = 'next';
+    document.body.append(after);
+    const close = part(el, 'card-tools').querySelector('button');
+    close.focus();
+    close.click();
+    await settle(el);
+    expect(document.activeElement).toBe(after);
   });
 
   it('loading shows the placeholder', async () => {
@@ -185,6 +252,7 @@ describe('<eui-card>', () => {
     await settle(el);
     const root = part(el, 'card');
     expect(root.getAttribute('role')).toBe('dialog');
+    expect(root.getAttribute('aria-labelledby')).toBe(part(el, 'card-title').id);
     expect(root.getAttribute('aria-modal')).toBe('true');
     expect(root.className).toContain('fixed');
     expect(document.body.style.overflow).toBe('hidden');
@@ -265,7 +333,9 @@ describe('<eui-tabs>', () => {
     expect(thumb.className).toContain('bg-primary/10');
     expect(tabs[0].className).not.toContain('bg-primary/10');
     expect(tabs[1].querySelector('svg')).not.toBeNull();
-    expect(tabs[2].disabled).toBe(true);
+    expect(tabs[2].getAttribute('aria-disabled')).toBe('true');
+    tabs[2].click();
+    expect(tabs[2].getAttribute('aria-selected')).toBe('false');
     expect(parts(el, 'tabs-item')[0].hasAttribute('data-active')).toBe(true);
     const panels = [...el.querySelectorAll('[role="tabpanel"]')];
     expect(panels).toHaveLength(4);

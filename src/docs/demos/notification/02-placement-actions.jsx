@@ -1,8 +1,8 @@
 /**
  * title: Posisi dan tombol aksi
  * title.en: Placement and actions
- * description: placement memilih pojok layar (topLeft, top, topRight, bottomLeft, bottom, bottomRight). btn menaruh tombol di bawah isi; pakai key untuk menutup notifikasi itu dari tombolnya.
- * description.en: placement picks the screen corner (topLeft, top, topRight, bottomLeft, bottom, bottomRight). btn puts buttons below the content; use a key to close that notification from its button.
+ * description: placement memilih pojok layar (topLeft, top, topRight, bottomLeft, bottom, bottomRight). btn menaruh tombol di bawah isi, dan kartu bertombol tetap tampil sampai ditutup; pakai key untuk menutup notifikasi itu dari tombolnya. Dengan keyboard: F8 pindah ke kartu terbaru (F8 lagi kembali), Tab ke tombolnya, Escape menutup kartu; setelah kartu tertutup fokus pindah ke kartu berikutnya atau kembali ke tombol semula. Lebih dari 2 kartu di satu pojok memunculkan tombol "Tutup semua".
+ * description.en: placement picks the screen corner (topLeft, top, topRight, bottomLeft, bottom, bottomRight). btn puts buttons below the content, and a card with buttons stays until closed; use a key to close that notification from its button. With the keyboard: F8 moves to the newest card (F8 again goes back), Tab to its buttons, Escape closes the card; after a card closes focus moves to the next card or back to the button you started from. More than 2 cards in a corner show a "Close all" button.
  */
 import { BellIcon, Button, notification } from '@/components';
 
@@ -16,7 +16,6 @@ export default function Demo() {
       icon: <BellIcon className="text-primary dark:text-primary-light" />,
       message: 'Approval needed',
       description: 'PR-2026-0153 (Safety Helmet, 40 pcs) is waiting for your approval.',
-      duration: 0,
       btn: (
         <>
           <Button size="small" onClick={() => notification.destroy(key)}>

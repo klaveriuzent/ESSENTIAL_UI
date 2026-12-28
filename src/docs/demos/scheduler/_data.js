@@ -20,6 +20,18 @@ export const ID_LOCALE = {
     confirmed: 'Disetujui',
     cancelled: 'Dibatalkan',
   },
+  loading: 'Memuat jadwal…',
+  loadFailed: 'Jadwal gagal dimuat.',
+  retry: 'Coba lagi',
+  conflict: (names) => `Bentrok dengan ${names}`,
+  conflictShort: 'Bentrok',
+  noEvents: 'Belum ada jadwal di periode ini.',
+  noEventsHint: 'Pilih slot kosong untuk membuat booking.',
+  noBookings: 'Belum ada jadwal',
+  unavailable: 'tidak bisa dipesan',
+  noFreeSlot: 'tidak ada slot kosong',
+  firstFree: (time) => `slot kosong pertama ${time}`,
+  book: (time) => `Pesan ${time}`,
 };
 
 const pad = (n) => String(n).padStart(2, '0');

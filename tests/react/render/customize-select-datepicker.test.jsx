@@ -243,10 +243,17 @@ describe('DatePicker', () => {
     expect(part(b, 'date-picker-input').className).toContain('not-italic');
   });
 
-  it('the browser-input pickers (month) take root / input parts', () => {
+  it('the browser-input pickers (week) take root / input parts', () => {
+    const { container } = render(<DatePicker picker="week" defaultValue="2026-W10" aria-label="Minggu" className="w-40" classNames={{ input: 'text-xs' }} />);
+    expect(part(container, 'date-picker').className).toContain('w-40');
+    expect(part(container, 'date-picker-input')).toHaveAttribute('type', 'week');
+    expect(part(container, 'date-picker-input').className).toContain('text-xs');
+  });
+
+  it('picker="month" has its own month panel and takes root / input parts', () => {
     const { container } = render(<DatePicker picker="month" defaultValue="2026-03" aria-label="Bulan" className="w-40" classNames={{ input: 'text-xs' }} />);
     expect(part(container, 'date-picker').className).toContain('w-40');
-    expect(part(container, 'date-picker-input')).toHaveAttribute('type', 'month');
+    expect(part(container, 'date-picker-input')).toHaveValue('2026-03');
     expect(part(container, 'date-picker-input').className).toContain('text-xs');
   });
 });

@@ -103,7 +103,7 @@ describe('Modal.info and friends', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: /OK/ }));
     expect(onOk).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('dialog')).toBeTruthy(); // Esc did not close it mid-submit
+    expect(screen.getByRole('alertdialog')).toBeTruthy(); // Esc did not close it mid-submit
     act(() => dlg.destroy());
   });
 

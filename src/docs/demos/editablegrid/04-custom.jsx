@@ -35,7 +35,7 @@ export default function Demo() {
       columns={columns}
       value={rows}
       onChange={setRows}
-      height={260}
+      height="min(260px, 60vh)"
       showRowNumbers={false}
       aria-label="Stok gudang"
       rowClassName={(row) => (row.stock < row.min ? 'bg-warning/10' : '')}

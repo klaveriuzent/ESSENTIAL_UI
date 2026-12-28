@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkPdfSource, documentKind, fileNameOf, formatFileSize, looksLikePdf, nextZoom, pdfSourceKnown, previewable } from '@klaveriuzent/essential-ui-core/DocumentViewer/viewer.js';
+import { checkPdfSource, documentKind, fileNameOf, formatFileSize, isDataUrl, looksLikePdf, nextZoom, pdfSourceKnown, previewable, readPdfSource } from '@klaveriuzent/essential-ui-core/DocumentViewer/viewer.js';
 
 describe('document viewer', () => {
   it('tells the kind from the type, then the name, then the url', () => {
@@ -65,6 +65,19 @@ describe('document viewer', () => {
     };
     assert.equal(await checkPdfSource('blob:https://app/1', failing), false);
     assert.equal(await checkPdfSource('https://x/a.pdf', failing), true);
+  });
+
+  it('tells a file that could not be read from one that is not a PDF', async () => {
+    const url = (blob) => URL.createObjectURL(blob);
+    assert.equal(await readPdfSource(url(new Blob(['%PDF-1.7'], { type: 'application/pdf' }))), 'pdf');
+    assert.equal(await readPdfSource(url(new Blob(['<html>'], { type: 'text/html' }))), 'other');
+    assert.equal(await readPdfSource('blob:https://app/1', async () => Promise.reject(new Error('offline'))), 'failed');
+    assert.equal(await readPdfSource('blob:https://app/1', async () => ({ ok: false, headers: new Headers() })), 'failed');
+    assert.equal(await readPdfSource(`data:application/pdf;base64,${btoa('<b>x</b>')}`), 'other');
+    assert.equal(await readPdfSource('https://x/a.pdf'), 'pdf');
+    assert.equal(isDataUrl(' da\tta:image/png;base64,AAAA'), true);
+    assert.equal(isDataUrl('https://x/a.png'), false);
+    assert.equal(isDataUrl(undefined), false);
   });
 
   it('formats sizes and file names', () => {

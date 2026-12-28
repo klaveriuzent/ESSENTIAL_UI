@@ -276,3 +276,69 @@ describe('<eui-dropdown-button>', () => {
     expect(el.querySelectorAll('button')[1].disabled).toBe(true);
   });
 });
+
+describe('<eui-dropdown> review fixes', () => {
+  const LONG = JSON.stringify([
+    { key: 'a', label: 'Alpha' },
+    { key: 'off', label: 'Archive', icon: 'chevron-down', disabled: true, disabledReason: 'Still a draft' },
+    { type: 'group', label: 'Share', children: [{ key: 'mail', label: 'Mail' }] },
+  ]);
+
+  it('disabledReason is shown under the item and describes it; a group is labelled by its title; a flat menu scrolls', async () => {
+    const el = await mount(`<eui-dropdown trigger="click" menu='${LONG}'><button>Actions</button></eui-dropdown>`);
+    el.querySelector('button').click();
+    await settle(el);
+    const off = items().find((b) => b.dataset.key === 'off');
+    const reason = document.getElementById(off.getAttribute('aria-describedby'));
+    expect(reason.textContent).toBe('Still a draft');
+    expect(reason.getAttribute('data-slot')).toBe('dropdown-disabled-reason');
+    expect(reason.className).toContain('pl-9');
+    expect(items()[0].hasAttribute('aria-describedby')).toBe(false);
+    const group = popup().querySelector('[role=group]');
+    expect(document.getElementById(group.getAttribute('aria-labelledby')).textContent).toBe('Share');
+    const menu = popup().querySelector('[role=menu]');
+    expect(menu.className).toContain('overflow-y-auto');
+    expect(menu.className).toContain('max-w-[calc(100vw-16px)]');
+  });
+
+  it('a menu level with a submenu does not scroll; Esc in a submenu closes that level only', async () => {
+    const el = await mount(`<eui-dropdown trigger="click" menu='${MENU}'><button>Actions</button></eui-dropdown>`);
+    const button = el.querySelector('button');
+    button.focus();
+    button.click();
+    await settle(el);
+    expect(popup().querySelector('[role=menu]').className).not.toContain('overflow-y-auto');
+    const more = items().find((b) => b.dataset.key === 'more');
+    expect(more.nextElementSibling.className).toContain('overflow-y-auto'); // the submenu itself is flat
+    more.focus();
+    key('ArrowRight');
+    expect(document.activeElement.dataset.key).toBe('print');
+    key('Escape');
+    await settle(el);
+    expect(popup()).not.toBeNull();
+    expect(document.activeElement.dataset.key).toBe('more');
+    expect(more.nextElementSibling.hidden).toBe(true);
+    esc();
+    await settle(el);
+    expect(popup()).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('the pointer crossing another item waits before switching an open submenu', async () => {
+    const el = await mount(`<eui-dropdown trigger="click" menu='${MENU}'><button>Actions</button></eui-dropdown>`);
+    el.querySelector('button').click();
+    await settle(el);
+    const more = items().find((b) => b.dataset.key === 'more');
+    const del = items().find((b) => b.dataset.key === 'delete');
+    more.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(more.nextElementSibling.hidden).toBe(false);
+    del.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(more.nextElementSibling.hidden).toBe(false); // still open for a moment
+    more.nextElementSibling.querySelector('[data-key="pdf"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await tick(250);
+    expect(more.nextElementSibling.hidden).toBe(false); // reached the submenu: stays
+    del.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await tick(250);
+    expect(more.nextElementSibling.hidden).toBe(true);
+  });
+});

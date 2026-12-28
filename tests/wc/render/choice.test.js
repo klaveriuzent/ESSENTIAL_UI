@@ -150,7 +150,7 @@ describe('<eui-radio>', () => {
     expect(daily.querySelector('input').className).toContain('sr-only');
     expect(daily.querySelector('input').name).toBe('period');
     expect(weekly.firstElementChild.className).toContain('bg-primary');
-    expect(weekly.firstElementChild.className).toContain('h-5');
+    expect(weekly.firstElementChild.className).toContain('min-h-6');
     expect(daily.firstElementChild.className).not.toContain('bg-primary');
     expect(weekly.firstElementChild.textContent).toBe('Weekly');
   });
@@ -221,7 +221,9 @@ describe('<eui-switch>', () => {
     expect(el.checked).toBe(true);
     el.loading = true;
     await settle(el);
-    expect(btn.disabled).toBe(true);
+    // loading keeps focus: aria-disabled, not the native disabled
+    expect(btn.disabled).toBe(false);
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
     expect(btn.getAttribute('aria-busy')).toBe('true');
   });
 

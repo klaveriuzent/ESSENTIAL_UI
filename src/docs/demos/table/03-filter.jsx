@@ -1,8 +1,8 @@
 /**
  * title: Filter
  * title.en: Filters
- * description: filters menampilkan ikon filter di judul kolom berisi pilihan centang. onFilter menentukan baris mana yang lolos; tanpa onFilter, nilai dibandingkan langsung dengan dataIndex.
- * description.en: filters adds a filter icon to the column title with a checkbox list. onFilter decides which rows pass; without onFilter the value is compared directly with dataIndex.
+ * description: filters menampilkan ikon filter di judul kolom berisi pilihan centang; Terapkan memakai pilihannya. onFilter menentukan baris mana yang lolos; tanpa onFilter, nilai dibandingkan langsung dengan dataIndex. Filter yang aktif tampil sebagai tag di atas tabel: × menghapus satu filter, Hapus semua filter menghapus semuanya (filterTags={false} menyembunyikan tag ini). Pembaca layar mendengar jumlah hasil setiap kali filter berubah, dan paging menampilkan "1–10 dari 57".
+ * description.en: filters adds a filter icon to the column title with a checkbox list; Apply uses the choice. onFilter decides which rows pass; without onFilter the value is compared directly with dataIndex. Active filters show as tags above the table: × removes one, Clear all filters removes them all (filterTags={false} hides these tags). Screen readers hear the result count after every filter change, and the pager shows "1–10 of 57".
  */
 import { Table } from '@/components';
 import { formatRupiah, orders } from './_data.js';

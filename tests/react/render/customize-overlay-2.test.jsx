@@ -83,7 +83,8 @@ describe('Popover', () => {
     );
     const bubble = part(b(), 'popover');
     expect(bubble.id).toBe('p1');
-    expect(bubble.getAttribute('role')).toBe('dialog');
+    // hover with text only: a tooltip, as in the Web Components version (a click popover is a dialog)
+    expect(bubble.getAttribute('role')).toBe('tooltip');
     expect(bubble.className).toContain('max-w-md');
     expect(bubble.className).not.toContain('max-w-80');
     expect(part(b(), 'popover-title').className).toContain('py-1');

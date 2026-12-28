@@ -195,6 +195,86 @@ describe('<eui-button>', () => {
   });
 });
 
+describe('<eui-button> for keyboard and screen reader users', () => {
+  const described = (btn) =>
+    (btn.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .filter(Boolean)
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(' | ');
+  const announcer = () => document.querySelector('[data-eui-announcer]');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  it('focus ring at full strength with a gap; a block label wraps', async () => {
+    const el = await mount('<eui-button block>Simpan</eui-button>');
+    const btn = el.querySelector('button');
+    expect(btn.className).toContain('focus-visible:ring-primary ');
+    expect(btn.className).toContain('focus-visible:ring-offset-2');
+    expect(btn.className).toContain('whitespace-normal');
+  });
+
+  it('disabled-reason: focusable, aria-disabled, the reason read; clicks and submit blocked', async () => {
+    const form = document.createElement('form');
+    const submit = vi.fn((e) => e.preventDefault());
+    form.addEventListener('submit', submit);
+    form.innerHTML = '<eui-button html-type="submit" disabled disabled-reason="Lengkapi data vendor dulu">Kirim</eui-button>';
+    document.body.append(form);
+    const el = form.firstElementChild;
+    await settle(el);
+    const onClick = vi.fn();
+    el.addEventListener('click', onClick);
+    const btn = el.querySelector('button');
+    expect(btn.disabled).toBe(false);
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(btn.getAttribute('title')).toBe('Lengkapi data vendor dulu');
+    expect(described(btn)).toBe('Lengkapi data vendor dulu');
+    btn.click();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    // without a reason it is a plain disabled button again, and the hidden text goes
+    el.removeAttribute('disabled-reason');
+    await settle(el);
+    expect(btn.disabled).toBe(true);
+    expect(btn.hasAttribute('aria-describedby')).toBe(false);
+    expect(document.querySelector('[data-eui-description]')).toBeNull();
+  });
+
+  it('hold: a hint, and two clicks without a press go through (screen readers)', async () => {
+    const el = await mount('<eui-button hold="80">Tahan</eui-button>');
+    const onClick = vi.fn();
+    el.addEventListener('click', onClick);
+    const btn = el.querySelector('button');
+    expect(described(btn)).toContain('Press and hold');
+    expect(btn.textContent).toBe('Tahan');
+    btn.click();
+    expect(onClick).not.toHaveBeenCalled();
+    await wait(150);
+    expect(announcer().textContent).toBe('Activate again to confirm');
+    btn.click();
+    expect(onClick).toHaveBeenCalledTimes(1);
+    // a click right after a short pointer press never counts
+    btn.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+    btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    btn.click();
+    btn.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+    btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    btn.click();
+    expect(onClick).toHaveBeenCalledTimes(1);
+    el.remove();
+    expect(document.querySelector('[data-eui-description]')).toBeNull();
+  });
+
+  it('announces loading that starts while the button has focus', async () => {
+    const el = await mount('<eui-button locale=\'{"loading":"Memuat"}\'>Simpan</eui-button>');
+    const btn = el.querySelector('button');
+    btn.focus();
+    el.loading = true;
+    await settle(el);
+    await wait(150);
+    expect(announcer().textContent).toBe('Memuat');
+  });
+});
+
 describe('content slots (frameworks rendering into the element)', () => {
   it('appendChild / insertBefore with an anchor that was slotted (Angular, Vue)', async () => {
     const el = await mount('<eui-button>A<!--anchor--></eui-button>');

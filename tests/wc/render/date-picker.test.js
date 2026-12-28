@@ -151,14 +151,20 @@ describe('<eui-date-picker>', () => {
     await settle(el);
     expect(onChange.mock.calls[0][0].detail.value).toBe('2026-07-04');
 
-    // an invalid or out-of-range typed date goes back on blur
+    // an out-of-range typed date stays in the field with a message that names the limit
     type(input, '2025-01-01');
     key(input, 'Escape');
+    await settle(el);
+    expect(input.value).toBe('2026-07-04');
     type(input, '2025-01-01');
     key(input, 'Tab');
     await settle(el);
-    expect(input.value).toBe('2026-07-04');
+    expect(input.value).toBe('2025-01-01');
     expect(onChange).toHaveBeenCalledTimes(1);
+    const msg = el.querySelector('[data-slot="date-picker-message"]');
+    expect(msg.textContent).toBe('Earliest date: 2026-01-05.');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toContain(msg.id);
 
     el.value = '2026-01-10';
     await settle(el);
@@ -169,6 +175,117 @@ describe('<eui-date-picker>', () => {
     day4.click();
     await settle(el);
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('loose typing in the locale format: 25/12/2026, 25-12-26, 25.12.2026 give the ISO value; the field shows DD/MM/YYYY', async () => {
+    const el = await mount(`<eui-date-picker default-value="2026-03-15" locale='{"format":"DD/MM/YYYY","weekStart":1}'></eui-date-picker>`);
+    const onChange = vi.fn();
+    el.addEventListener('change', onChange);
+    const input = el.querySelector('input[role="combobox"]');
+    expect(input.value).toBe('15/03/2026');
+    for (const [text, iso] of [
+      ['25/12/2026', '2026-12-25'],
+      ['24-12-26', '2026-12-24'],
+      ['23.12.2026', '2026-12-23'],
+      ['2026-12-22', '2026-12-22'],
+    ]) {
+      type(input, text);
+      key(input, 'Tab');
+      await settle(el);
+      expect(onChange.mock.lastCall[0].detail.value).toBe(iso);
+      expect(input.value).toBe(`${iso.slice(8)}/12/2026`);
+    }
+  });
+
+  it('a date that does not exist keeps the text, says why with a suggestion, and clears on typing', async () => {
+    const el = await mount(`<eui-date-picker locale='{"format":"DD/MM/YYYY"}'></eui-date-picker>`);
+    const onChange = vi.fn();
+    el.addEventListener('change', onChange);
+    const input = el.querySelector('input[role="combobox"]');
+    type(input, '31/02/2026');
+    key(input, 'Tab');
+    await settle(el);
+    expect(input.value).toBe('31/02/2026');
+    expect(onChange).not.toHaveBeenCalled();
+    const msg = el.querySelector('[data-slot="date-picker-message"]');
+    expect(msg.getAttribute('role')).toBe('alert');
+    expect(msg.textContent).toBe('31/02/2026 does not exist. Did you mean 28/02/2026?');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby').split(' ')).toContain(msg.id);
+    expect(el.querySelector('[data-slot="date-picker"]').className).toContain('border-danger');
+    type(input, '28/02/2026');
+    await settle(el);
+    expect(el.querySelector('[data-slot="date-picker-message"]')).toBeNull();
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('grid rows, full day names, ids that follow the arrow keys (aria-controls / aria-activedescendant), Home / End', async () => {
+    const el = await mount(`<eui-date-picker default-value="2026-12-03" locale='{"weekStart":1}'></eui-date-picker>`);
+    const input = el.querySelector('input[role="combobox"]');
+    key(input, 'ArrowDown');
+    await settle(el);
+    const pop = popup();
+    expect(input.getAttribute('aria-controls')).toBe(pop.id);
+    const rows = pop.querySelectorAll('[role="grid"] > [role="row"]');
+    expect(rows).toHaveLength(7);
+    expect(rows[0].querySelectorAll('[role="columnheader"]')).toHaveLength(7);
+    expect(rows[0].firstElementChild.textContent).toBe('Mo');
+    expect(rows[0].firstElementChild.getAttribute('aria-label')).toBe('Monday');
+    let active = document.getElementById(input.getAttribute('aria-activedescendant'));
+    expect(active.getAttribute('aria-label')).toBe('Thursday, 3 December 2026, selected');
+    key(input, 'ArrowRight');
+    await settle(el);
+    active = document.getElementById(input.getAttribute('aria-activedescendant'));
+    expect(active.getAttribute('aria-label')).toBe('Friday, 4 December 2026');
+    key(input, 'Home');
+    await settle(el);
+    expect(document.getElementById(input.getAttribute('aria-activedescendant')).textContent).toBe('30');
+    key(input, 'End');
+    await settle(el);
+    expect(document.getElementById(input.getAttribute('aria-activedescendant')).textContent).toBe('6');
+    const ids = [...pop.querySelectorAll('[role="gridcell"]')].map((c) => c.id);
+    expect(new Set(ids).size).toBe(42);
+    key(input, 'Escape');
+    await settle(el);
+    expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+    expect(input.hasAttribute('aria-controls')).toBe(false);
+  });
+
+  it('disabledDate: a blocked day says why in the popup footer; the title opens month and year views', async () => {
+    const el = await mount('<eui-date-picker default-value="2026-12-03"></eui-date-picker>');
+    el.disabledDate = (iso) => (iso === '2026-12-25' ? 'Holiday' : false);
+    const onChange = vi.fn();
+    el.addEventListener('change', onChange);
+    const input = el.querySelector('input[role="combobox"]');
+    key(input, 'ArrowDown');
+    await settle(el);
+    const day = cell(popup(), 25);
+    expect(day.getAttribute('aria-disabled')).toBe('true');
+    expect(day.getAttribute('aria-label')).toBe('Friday, 25 December 2026, Holiday');
+    day.click();
+    await settle(el);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(popup().querySelector('[data-slot="date-picker-footer"] [aria-live]').textContent).toBe('Holiday');
+
+    popup().querySelector('[data-slot="date-picker-header"] [aria-label*="Choose month and year"]').click();
+    await settle(el);
+    expect(popup().getAttribute('aria-label')).toBe('2026');
+    expect(document.getElementById(input.getAttribute('aria-activedescendant')).textContent).toBe('Dec');
+    key(input, 'ArrowLeft');
+    key(input, 'Enter');
+    await settle(el);
+    expect(popup().getAttribute('aria-label')).toBe('Nov 2026');
+    popup().querySelector('[data-slot="date-picker-header"] [aria-label*="Choose month and year"]').click();
+    await settle(el);
+    popup().querySelector('[data-slot="date-picker-header"] [aria-label*="Choose month and year"]').click();
+    await settle(el);
+    expect(popup().getAttribute('aria-label')).toBe('2016 – 2027');
+    [...popup().querySelectorAll('[role="gridcell"]')].find((b) => b.textContent === '2020').click();
+    await settle(el);
+    expect(popup().getAttribute('aria-label')).toBe('2020');
+    key(input, 'Escape');
+    await settle(el);
+    expect(popup().getAttribute('aria-label')).toBe('Nov 2020');
   });
 
   it('outside press closes; Esc layer registered; popup removed on disconnect; theme vars copied', async () => {
@@ -394,6 +511,70 @@ describe('<eui-range-picker>', () => {
     expect(onChange.mock.calls[0][0].detail).toEqual({ value: null, dateStrings: ['', ''] });
     expect(new FormData(form).getAll('period')).toEqual(['', '']);
     configure({ components: { 'DatePicker.RangePicker': { size: 'middle' } } });
+  });
+
+  it('a named group with named inputs and dialog; loose typing in the locale format; a wrong date keeps its text with a message', async () => {
+    const el = await mount(`<eui-range-picker locale='{"format":"DD/MM/YYYY","weekStart":1}' value='["2026-03-02","2026-03-04"]'></eui-range-picker>`);
+    const onChange = vi.fn();
+    el.addEventListener('change', onChange);
+    const root = el.querySelector('[data-slot="range-picker"]');
+    expect(root.getAttribute('role')).toBe('group');
+    expect(root.getAttribute('aria-label')).toBe('Date range');
+    const [start, end] = el.querySelectorAll('input[role="combobox"]');
+    expect(start.getAttribute('aria-label')).toBe('Start date');
+    expect(end.getAttribute('aria-label')).toBe('End date');
+    expect([start.value, end.value]).toEqual(['02/03/2026', '04/03/2026']);
+    start.focus();
+    type(start, '25-12-26');
+    type(end, '5.1.2027');
+    key(end, 'Tab');
+    await settle(el);
+    expect(onChange.mock.calls[0][0].detail.value).toEqual(['2026-12-25', '2027-01-05']);
+    expect([start.value, end.value]).toEqual(['25/12/2026', '05/01/2027']);
+
+    type(end, '31/02/2027');
+    key(end, 'Tab');
+    await settle(el);
+    expect(end.value).toBe('31/02/2027');
+    const msg = el.querySelector('[data-slot="range-picker-message"]');
+    expect(msg.textContent).toBe('31/02/2027 does not exist. Did you mean 28/02/2027?');
+    expect(end.getAttribute('aria-invalid')).toBe('true');
+    expect(end.getAttribute('aria-describedby')).toContain(msg.id);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('grid rows with full names, aria-controls / aria-activedescendant follow the keys, Home / End, disabledDate reason', async () => {
+    const el = await mount(`<eui-range-picker default-value='["2026-12-03","2026-12-04"]'></eui-range-picker>`);
+    el.disabledDate = (iso) => (iso === '2026-12-25' ? 'Holiday' : false);
+    const onChange = vi.fn();
+    el.addEventListener('change', onChange);
+    const [start] = el.querySelectorAll('input[role="combobox"]');
+    start.focus();
+    key(start, 'ArrowDown');
+    await settle(el);
+    const pop = popup('range-picker');
+    expect(pop.getAttribute('aria-label')).toBe('Date range');
+    expect(start.getAttribute('aria-controls')).toBe(pop.id);
+    const grid = pop.querySelector('[role="grid"]');
+    const rows = grid.querySelectorAll(':scope > [role="row"]');
+    expect(rows).toHaveLength(7);
+    expect(rows[0].firstElementChild.getAttribute('aria-label')).toBe('Sunday');
+    let active = document.getElementById(start.getAttribute('aria-activedescendant'));
+    expect(active.getAttribute('aria-label')).toBe('Thursday, 3 December 2026, selected');
+    key(start, 'End');
+    await settle(el);
+    active = document.getElementById(start.getAttribute('aria-activedescendant'));
+    expect(active.getAttribute('aria-label')).toBe('Saturday, 5 December 2026');
+    key(start, 'Home');
+    await settle(el);
+    expect(document.getElementById(start.getAttribute('aria-activedescendant')).textContent).toBe('29');
+    // Home went back to Sunday 29 November: November and December show now
+    const holiday = [...pop.querySelectorAll('[role="gridcell"]')].find((c) => c.getAttribute('aria-label').startsWith('Friday, 25 December'));
+    expect(holiday.getAttribute('aria-label')).toBe('Friday, 25 December 2026, Holiday');
+    holiday.click();
+    await settle(el);
+    expect(pop.querySelector('[data-slot="range-picker-footer"]').textContent).toBe('Holiday');
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('outside press closes; popup removed on disconnect', async () => {

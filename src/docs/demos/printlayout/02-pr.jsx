@@ -1,8 +1,8 @@
 /**
  * title: Purchase Requisition
  * title.en: Purchase Requisition
- * description: Isi lembar bebas: di sini blok informasi pemohon, tabel barang dengan PrintLayout.Table, dan empat kotak tanda tangan berjenjang. toolbarExtra menambah isi di samping tombol Cetak.
- * description.en: The sheet's content is free: here a requester block, an item table with PrintLayout.Table, and four signature boxes for the approval chain. toolbarExtra adds content next to the Print button.
+ * description: Isi lembar bebas: di sini blok informasi pemohon, tabel barang dengan PrintLayout.Table (caption memberi nama tabel), dan empat kotak tanda tangan berjenjang. status ikut tercetak di bawah nomor; toolbarExtra menambah isi di samping tombol Cetak yang tidak ikut tercetak.
+ * description.en: The sheet's content is free: here a requester block, an item table with PrintLayout.Table (caption names the table), and four signature boxes for the approval chain. status is printed under the number; toolbarExtra adds content next to the Print button that is not printed.
  */
 import { PrintLayout, Tag } from '@/components';
 import { COMPANY, LOCALE, qty, rupiah } from './_company.jsx';
@@ -38,7 +38,8 @@ export default function Demo() {
       title="PURCHASE REQUISITION"
       number="PR-2026-0422"
       meta={[{ label: 'Tanggal', value: '01 Desember 2026' }]}
-      toolbarExtra={<Tag color="warning">Menunggu approval</Tag>}
+      status="Menunggu approval"
+      toolbarExtra={<Tag>Revisi 1</Tag>}
       signatures={[
         { role: 'Pemohon', name: 'Andi Pratama', date: '01/12/2026' },
         { role: 'Atasan', name: 'Maya Kusuma', title: 'IT Manager' },
@@ -55,7 +56,7 @@ export default function Demo() {
           </div>
         ))}
       </dl>
-      <PrintLayout.Table columns={columns} data={LINES} summary={[{ label: 'Total estimasi', value: rupiah(total), strong: true }]} />
+      <PrintLayout.Table caption="Barang yang diminta" columns={columns} data={LINES} summary={[{ label: 'Total estimasi', value: rupiah(total), strong: true }]} />
     </PrintLayout>
   );
 }

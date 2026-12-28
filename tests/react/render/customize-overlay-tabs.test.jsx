@@ -262,7 +262,7 @@ describe('Tabs', () => {
 describe('Modal.confirm', () => {
   it('accepts classNames / styles in its config', async () => {
     Modal.confirm({ title: 'Hapus?', content: 'Data hilang', classNames: { footer: 'justify-center' }, styles: { body: { color: 'red' } } });
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('alertdialog');
     expect(part(dialog, 'modal-footer').className).toContain('justify-center');
     expect(part(dialog, 'modal-body').style.color).toBe('red');
   });

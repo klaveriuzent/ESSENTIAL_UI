@@ -133,7 +133,7 @@ describe('Select (single)', () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<Select options={VENDORS} defaultValue="alfa" allowClear onChange={onChange} aria-label="Vendor" />);
-    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }));
     expect(onChange).toHaveBeenCalledWith(undefined, undefined);
     expect(screen.getByRole('combobox')).not.toHaveTextContent('PT Alfa Komputer');
   });

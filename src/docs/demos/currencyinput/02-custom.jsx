@@ -10,13 +10,13 @@ export default function Demo() {
   return (
     <div className="grid max-w-xs gap-4">
       <CurrencyInput
-        aria-label="Harga satuan"
+        aria-label="Harga satuan (rupiah)"
         defaultValue={1250000}
         allowClear
         classNames={{ input: 'text-right tabular-nums', prefix: 'font-semibold' }}
         styles={{ input: { fontSize: 16 } }}
       />
-      <CurrencyInput aria-label="Ongkos kirim" defaultValue={75000} addonAfter="/ kirim" className="w-60" classNames={{ 'addon-after': 'bg-primary/10' }} />
+      <CurrencyInput aria-label="Ongkos kirim (rupiah)" defaultValue={75000} addonAfter="/ kirim" className="w-60" classNames={{ 'addon-after': 'bg-primary/10' }} />
     </div>
   );
 }

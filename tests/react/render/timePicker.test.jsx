@@ -21,7 +21,7 @@ describe('TimePicker', () => {
     expect(input).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('typed text is snapped to the step; invalid text goes back', async () => {
+  it('typed text is snapped to the step; a time past max stays with a message', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<TimePicker aria-label="Jam" minuteStep={30} max="17:00" onChange={onChange} />);
@@ -31,7 +31,9 @@ describe('TimePicker', () => {
     await user.clear(input);
     await user.type(input, '18.00');
     await user.tab();
-    expect(input).toHaveValue('10:00');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(input).toHaveValue('18.00');
+    expect(screen.getByRole('alert')).toHaveTextContent('Latest time: 17:00.');
   });
 
   it('Escape cancels and min disables earlier options', async () => {
@@ -58,8 +60,9 @@ describe('TimePicker', () => {
       </Form>
     );
     await user.click(screen.getByRole('button', { name: 'Simpan' }));
-    expect(await screen.findByText('Pilih jam masuk')).toBeInTheDocument();
+    // the message shows under the field (and in the form's error summary) and describes the field
     const input = screen.getByRole('combobox', { name: 'Jam masuk' });
+    await waitFor(() => expect(input).toHaveAccessibleDescription('Pilih jam masuk'));
     await user.type(input, '07:15{Enter}');
     await user.click(screen.getByRole('button', { name: 'Simpan' }));
     await waitFor(() => expect(onFinish).toHaveBeenCalledWith({ start: '07:15' }));

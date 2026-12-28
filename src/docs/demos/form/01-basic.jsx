@@ -1,8 +1,8 @@
 /**
  * title: Form lengkap dengan validasi
  * title.en: Full form with validation
- * description: Form.Item menghubungkan field lewat name dan memeriksa rules. onFinish dipanggil dengan semua nilai bila valid; field yang salah ditandai merah. Untuk Checkbox/Switch pakai valuePropName="checked". Klik Submit tanpa mengisi untuk melihat pesan error.
- * description.en: Form.Item connects a field through name and checks its rules. onFinish gets all values when valid; invalid fields turn red. For Checkbox/Switch use valuePropName="checked". Click Submit without filling anything to see the errors.
+ * description: Form.Item menghubungkan field lewat name dan memeriksa rules. onFinish dipanggil dengan semua nilai bila valid; field yang salah ditandai merah. Untuk Checkbox/Switch pakai valuePropName="checked". Field diperiksa saat ditinggalkan dan saat submit, tidak selama mengetik. Klik Submit tanpa mengisi: ringkasan di atas form mendaftar isian yang salah, dan tiap tautan membawa ke field-nya.
+ * description.en: Form.Item connects a field through name and checks its rules. onFinish gets all values when valid; invalid fields turn red. For Checkbox/Switch use valuePropName="checked". Fields are checked when the user leaves them and on submit, not while typing. Click Submit without filling anything: a summary above the form lists the fields to fix, and each link leads to its field.
  */
 import { useState } from 'react';
 import { Button, Checkbox, DatePicker, Form, Input, InputNumber, Radio, Select, Switch } from '@/components';

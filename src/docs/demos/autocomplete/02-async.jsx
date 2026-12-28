@@ -1,8 +1,8 @@
 /**
  * title: Cari ke server
  * title.en: Search on the server
- * description: Untuk data besar seperti master material, onSearch dipanggil setiap kali teks berubah; ambil hasilnya dari server lalu isi options. filterOption={false} karena hasil server sudah tersaring, dan loading menampilkan ikon putar selama menunggu. label boleh berupa elemen, mis. kode material di depan namanya.
- * description.en: For large data like the material master, onSearch is called whenever the text changes; fetch the results from the server and fill options. filterOption={false} because server results are already filtered, and loading shows a spinner while waiting. label may be an element, e.g. the material code before its name.
+ * description: Untuk data besar seperti master material, onSearch dipanggil setiap kali teks berubah; ambil hasilnya dari server lalu isi options. filterOption={false} karena hasil server sudah tersaring, dan loading menampilkan ikon putar selama menunggu; hasil lama tetap tampil redup di bawah baris "Mencari…". label boleh berupa elemen, mis. kode material di depan namanya.
+ * description.en: For large data like the material master, onSearch is called whenever the text changes; fetch the results from the server and fill options. filterOption={false} because server results are already filtered, and loading shows a spinner while waiting; old results stay dimmed under a "Searching…" row. label may be an element, e.g. the material code before its name.
  */
 import { useEffect, useRef, useState } from 'react';
 import { AutoComplete, SearchIcon } from '@/components';

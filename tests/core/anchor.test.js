@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { activeAnchor, anchorId, flatAnchors, scrollToAnchor } from '@klaveriuzent/essential-ui-core/Anchor/anchor.js';
-import { anchorIndent, anchorLinkClass, anchorListClass, anchorRootClass } from '@klaveriuzent/essential-ui-core/recipes/anchor.js';
+import { activeAnchor, anchorId, flatAnchors, hashAnchor, revealInRow, rowEdgeMask, scrollToAnchor } from '@klaveriuzent/essential-ui-core/Anchor/anchor.js';
+import { anchorIndent, anchorLinkClass, anchorListClass, anchorRootClass, anchorRootStyle } from '@klaveriuzent/essential-ui-core/recipes/anchor.js';
 
 /** A scroll area element and a document whose sections sit at the given tops (relative to the area). */
 function page(tops, { scrollTop = 0, scrollHeight = 5000, clientHeight = 600 } = {}) {
@@ -74,6 +74,44 @@ describe('scrollToAnchor', () => {
     assert.equal(p.calls[0].top, 200 + 400 - 64);
     assert.ok(['smooth', 'auto'].includes(p.calls[0].behavior));
   });
+
+  it('a forced behavior (the hash on page load: instant)', () => {
+    const p = page({ b: 400 });
+    scrollToAnchor(p.container, p.doc.getElementById('b'), 0, 'auto');
+    assert.equal(p.calls[0].behavior, 'auto');
+  });
+});
+
+describe('hashAnchor', () => {
+  it('the link the address names, decoded; else empty', () => {
+    const hrefs = ['#a', '#bagian 1', '#c'];
+    assert.equal(hashAnchor(hrefs, '#a'), '#a');
+    assert.equal(hashAnchor(hrefs, '#bagian%201'), '#bagian 1');
+    assert.equal(hashAnchor(hrefs, '#zzz'), '');
+    assert.equal(hashAnchor(hrefs, ''), '');
+    assert.equal(hashAnchor(hrefs, '#/route'), '');
+  });
+});
+
+describe('row of links', () => {
+  const row = (scrollLeft, scrollWidth = 600, clientWidth = 300) => ({ scrollLeft, scrollWidth, clientWidth, getBoundingClientRect: () => ({ left: 0, right: 300, width: 300 }) });
+  it('edge fade only where links hide', () => {
+    assert.equal(rowEdgeMask(row(0, 300)), '');
+    assert.match(rowEdgeMask(row(0)), /^linear-gradient\(to right, #000, .*transparent\)$/);
+    assert.match(rowEdgeMask(row(300)), /^linear-gradient\(to right, transparent, .*#000\)$/);
+    assert.match(rowEdgeMask(row(100)), /transparent.*transparent/);
+  });
+  it('scrolls the row so a link shows', () => {
+    const r = row(0);
+    revealInRow(r, { getBoundingClientRect: () => ({ left: 350, right: 420 }) });
+    assert.equal(r.scrollLeft, 420 - 300 + 24);
+    const l = row(200);
+    revealInRow(l, { getBoundingClientRect: () => ({ left: -50, right: 10 }) });
+    assert.equal(l.scrollLeft, 200 - 50 - 24);
+    const fits = row(0, 300);
+    revealInRow(fits, { getBoundingClientRect: () => ({ left: 350, right: 420 }) });
+    assert.equal(fits.scrollLeft, 0);
+  });
 });
 
 describe('anchor recipe', () => {
@@ -88,5 +126,15 @@ describe('anchor recipe', () => {
     assert.equal(anchorIndent(0), '12px');
     assert.equal(anchorIndent(2), '36px');
     assert.equal(anchorIndent(50), '84px');
+    assert.doesNotMatch(anchorLinkClass({ direction: 'vertical', active: false }), /truncate/);
+    assert.match(anchorLinkClass({ direction: 'horizontal', active: false }), /truncate/);
+    assert.match(anchorLinkClass({ direction: 'vertical', active: false }), /pointer-coarse:py-2/);
+  });
+
+  it('sticky style: a vertical list fits the screen', () => {
+    assert.equal(anchorRootStyle({ affix: false, direction: 'vertical', top: 0 }), undefined);
+    assert.deepEqual(anchorRootStyle({ affix: true, direction: 'horizontal', top: 64 }), { top: '64px' });
+    assert.deepEqual(anchorRootStyle({ affix: true, direction: 'vertical', top: 64 }), { top: '64px', maxHeight: 'calc(100vh - 64px)', overflowY: 'auto', overscrollBehavior: 'contain' });
+    assert.equal(anchorRootStyle({ affix: true, direction: 'vertical', top: NaN }).top, '0px');
   });
 });

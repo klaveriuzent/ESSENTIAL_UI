@@ -1,20 +1,18 @@
 /**
  * title: Dasar
  * title.en: Basic
- * description: CommandPalette membuka kotak pencarian perintah dari mana saja di aplikasi. Bawaannya dibuka dengan Ctrl+K (Cmd+K di Mac); di halaman docs ini Ctrl+K sudah dipakai pencarian docs, jadi contoh memakai hotkey="mod+j". items dikelompokkan lewat group; keywords membantu pencarian ("po" menemukan Purchase Order); shortcut hanya tampilan. Panah atas/bawah memilih, Enter menjalankan onSelect (atau membuka href), Esc menutup.
- * description.en: CommandPalette opens a command search box from anywhere in the app. By default it opens with Ctrl+K (Cmd+K on a Mac); on this docs page Ctrl+K is taken by the docs search, so the example uses hotkey="mod+j". items are grouped with group; keywords help the search ("po" finds Purchase Order); shortcut is display only. Up/down arrows pick, Enter runs onSelect (or opens href), Esc closes.
+ * description: CommandPalette membuka kotak pencarian perintah dari mana saja di aplikasi. Bawaannya dibuka dengan Ctrl+K (Cmd+K di Mac); di halaman docs ini Ctrl+K sudah dipakai pencarian docs, jadi contoh memakai hotkey="mod+j". CommandPalette.Trigger memberi tombol yang terlihat beserta tombol pintasnya. items dikelompokkan lewat group; keywords membantu pencarian ("po" menemukan Purchase Order); shortcut hanya tampilan; disabledReason menjelaskan kenapa perintah tidak bisa dipilih. recentKey mengingat perintah yang terakhir dipilih dan menampilkannya paling atas saat kotak cari kosong. Panah atas/bawah memilih, Enter menjalankan onSelect (atau membuka href), Esc menutup.
+ * description.en: CommandPalette opens a command search box from anywhere in the app. By default it opens with Ctrl+K (Cmd+K on a Mac); on this docs page Ctrl+K is taken by the docs search, so the example uses hotkey="mod+j". CommandPalette.Trigger gives a visible button with its shortcut. items are grouped with group; keywords help the search ("po" finds Purchase Order); shortcut is display only; disabledReason says why a command can't be chosen. recentKey remembers the last chosen commands and lists them first while the search box is empty. Up/down arrows pick, Enter runs onSelect (or opens href), Esc closes.
  */
 import { useState } from 'react';
 import {
   BellIcon,
-  Button,
   CommandPalette,
   FilePlusIcon,
   FileTextIcon,
   InboxIcon,
   LayoutDashboardIcon,
   MoonIcon,
-  SearchIcon,
   SettingsIcon,
   ShoppingCartIcon,
   TruckIcon,
@@ -34,24 +32,22 @@ const items = [
   { key: 'vendors', group: 'Halaman', label: 'Master vendor', icon: <UsersIcon />, onSelect: go('Master vendor') },
   { key: 'theme', group: 'Pengaturan', label: 'Ganti tema gelap / terang', icon: <MoonIcon />, onSelect: go('tema') },
   { key: 'notif', group: 'Pengaturan', label: 'Pengaturan notifikasi', icon: <BellIcon />, onSelect: go('notifikasi') },
-  { key: 'settings', group: 'Pengaturan', label: 'Pengaturan aplikasi', icon: <SettingsIcon />, disabled: true },
+  { key: 'settings', group: 'Pengaturan', label: 'Pengaturan aplikasi', icon: <SettingsIcon />, disabled: true, disabledReason: 'Hanya untuk admin' },
 ];
 
 export default function Demo() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button icon={<SearchIcon />} onClick={() => setOpen(true)}>
-        Cari perintah
-        <span className="ms-2 inline-flex gap-1 text-xs text-ink/60 dark:text-ink-dark/60" aria-hidden="true">
-          {CommandPalette.shortcutKeys('mod+j').map((k) => (
-            <kbd key={k} className="rounded border border-line px-1 dark:border-line-dark">
-              {k}
-            </kbd>
-          ))}
-        </span>
-      </Button>
-      <CommandPalette items={items} open={open} onOpenChange={setOpen} hotkey="mod+j" locale={{ placeholder: 'Ketik perintah atau cari halaman...', emptyText: 'Tidak ada yang cocok' }} />
+      <CommandPalette.Trigger hotkey="mod+j" className="w-64" onClick={() => setOpen(true)} />
+      <CommandPalette
+        items={items}
+        open={open}
+        onOpenChange={setOpen}
+        hotkey="mod+j"
+        recentKey="docs-commandpalette-recent"
+        locale={{ placeholder: 'Ketik perintah atau cari halaman...', emptyText: 'Tidak ada yang cocok' }}
+      />
     </>
   );
 }

@@ -1,8 +1,8 @@
 /**
  * title: Dasar
  * title.en: Basic
- * description: Klik gambar untuk membuka pratinjau layar penuh: perbesar/perkecil (tombol, roda mouse, atau klik dua kali), geser saat diperbesar, putar, balik, dan Esc untuk menutup. Selama dimuat tampil kotak abu berdenyut (placeholder); bila gagal dimuat, fallback dipakai, dan tanpa fallback tampil kotak "tidak tersedia". preview={false} mematikan pratinjau.
- * description.en: Click an image to open the full-screen preview: zoom in / out (buttons, mouse wheel, or double-click), drag when zoomed, rotate, flip, and Esc to close. While loading a pulsing grey box shows (placeholder); when it fails, fallback is used, and without one a "not available" box shows. preview={false} turns the preview off.
+ * description: Klik gambar untuk membuka pratinjau layar penuh: perbesar/perkecil (tombol, roda mouse, atau klik dua kali), geser saat diperbesar (seret, tombol panah keyboard, atau tombol geser di toolbar), putar, balik, dan Esc untuk menutup. Ikon mata kecil di pojok menandai gambar yang bisa dibuka. alt wajib; alt="" berarti hiasan dan tidak punya pratinjau. Selama dimuat tampil kotak abu berdenyut (placeholder); bila gagal dimuat, fallback dipakai (tanpa pratinjau), dan tanpa fallback tampil pesan galat dengan tombol "Coba lagi". preview={false} mematikan pratinjau.
+ * description.en: Click an image to open the full-screen preview: zoom in / out (buttons, mouse wheel, or double-click), pan when zoomed (drag, the keyboard arrows, or the pan buttons in the toolbar), rotate, flip, and Esc to close. A small eye icon in the corner marks images that open. alt is required; alt="" means decorative and gets no preview. While loading a pulsing grey box shows (placeholder); when it fails, fallback is used (without a preview), and without one an error message with a "Try again" button shows. preview={false} turns the preview off.
  */
 import { useEffect, useState } from 'react';
 import { Button, Image } from '@/components';

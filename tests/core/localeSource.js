@@ -50,6 +50,21 @@ function literal(src, name) {
   return null;
 }
 
+const LOCALE_DIR = new URL('../../packages/core/src/locale/en_US/', import.meta.url);
+
+/**
+ * `const CONST = texts;` where `texts` is imported from core's locale/en_US/<Name>.js (Alert keeps its
+ * English texts there, shared with the Web Components element): the object literal of that file.
+ */
+function fromLocaleFile(src, constName) {
+  const alias = src.match(new RegExp(`(^|\\n)const ${constName}\\s*=\\s*(\\w+);`))?.[2];
+  if (!alias) return null;
+  const file = src.match(new RegExp(`import ${alias} from '[^']*/locale/en_US/(\\w+)\\.js';`))?.[1];
+  if (!file) return null;
+  const code = readFileSync(new URL(`${file}.ts`, LOCALE_DIR), 'utf8').replace(/\r\n/g, '\n');
+  return literal(code.replace(/export default \{/, 'const DEFAULT = {'), 'DEFAULT');
+}
+
 /**
  * { ComponentName: '<object literal source>' } for every useComponentLocale('Name', CONST, ...)
  * call whose CONST is defined in the same file (or, for Form, in rules.js).
@@ -57,15 +72,24 @@ function literal(src, name) {
 export function componentDefaults() {
   const found = {};
   const dir = ROOT.pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  // the component's own file wins: another component may read a few of its texts with a smaller
+  // default of its own (Drawer reads Modal's discard texts)
+  const own = {};
   for (const file of walk(dir)) {
     const src = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    const folder = file.split(/[\\/]/).slice(-2, -1)[0];
     // also useComponentLocale<Texts>('Name', CONST as Texts, ...)
     for (const m of src.matchAll(/useComponentLocale(?:<[^>()]*>)?\(\s*'(\w+)',\s*(\w+)/g)) {
       const [, name, constName] = m;
-      if (found[name]) continue;
+      const isOwn = folder === name;
+      if (found[name] && (own[name] || !isOwn)) continue;
       let text = literal(src, constName);
       if (!text && constName === 'RULE_MESSAGES') text = literal(readFileSync(RULES, 'utf8').replace(/\r\n/g, '\n'), constName);
-      if (text) found[name] = text;
+      if (!text) text = fromLocaleFile(src, constName);
+      if (text) {
+        found[name] = text;
+        own[name] = isOwn;
+      }
     }
   }
   return found;

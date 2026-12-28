@@ -4,7 +4,9 @@ import {
   buildSlots,
   busySlots,
   clipRange,
+  conflictsOf,
   dayKey,
+  formatTime,
   eventsIn,
   firstFreeSlot,
   maxColumns,
@@ -186,5 +188,39 @@ describe('scheduler free time', () => {
     assert.deepEqual(moveCell([1, 2], 'End', 3, 5), [1, 4]);
     assert.deepEqual(moveCell([1, 2], 'Home', 3, 5, true), [0, 0]);
     assert.equal(moveCell([1, 2], 'a', 3, 5), null);
+  });
+});
+
+describe('formatTime', () => {
+  it('writes the clock time in the habit of the language, 24-hour', () => {
+    const d = new Date(2026, 11, 7, 9, 0);
+    assert.equal(formatTime(d, 'id-ID'), '09.00');
+    assert.equal(formatTime(d, 'en-US'), '09:00');
+    assert.equal(formatTime(new Date(2026, 11, 7, 0, 30), 'id-ID'), '00.30');
+  });
+  it('falls back for an unknown language', () => {
+    assert.match(formatTime(new Date(2026, 11, 7, 14, 5), 'not a lang!'), /^14\D05$/);
+  });
+});
+
+describe('conflictsOf', () => {
+  const ev = (title, resource, s, e, status) => ({ title, resource, status, _s: new Date(`2026-12-07T${s}`), _e: new Date(`2026-12-07T${e}`) });
+  it('pairs overlapping bookings of one resource', () => {
+    const a = ev('A', 'r1', '09:00', '10:00');
+    const b = ev('B', 'r1', '09:30', '11:00');
+    const c = ev('C', 'r1', '11:00', '12:00'); // only touches B
+    const d = ev('D', 'r2', '09:00', '10:00'); // other resource
+    const m = conflictsOf([a, b, c, d]);
+    assert.deepEqual(m.get(a), [b]);
+    assert.deepEqual(m.get(b), [a]);
+    assert.equal(m.has(c), false);
+    assert.equal(m.has(d), false);
+  });
+  it('ignores cancelled bookings and zero-length markers', () => {
+    const a = ev('A', 'r1', '09:00', '10:00');
+    const x = ev('X', 'r1', '09:00', '10:00', 'cancelled');
+    const z = ev('Z', 'r1', '09:30', '09:30');
+    assert.equal(conflictsOf([a, x, z]).size, 0);
+    assert.equal(conflictsOf([]).size, 0);
   });
 });

@@ -119,12 +119,12 @@ describe('<eui-table>', () => {
     expect(column(el)).toEqual(['Office chairs', 'Printer toner', 'Paper']);
   });
 
-  it('filter popup: in <body> with data-popup, keyboard, OK filters and fires change, Esc and outside click close it', async () => {
+  it('filter popup: in <body> with data-popup, keyboard, Apply filters and fires change, Esc and outside click close it', async () => {
     const el = await mount(tableHtml());
     const onChange = vi.fn();
     el.addEventListener('change', onChange);
     const button = () => el.querySelector('[data-slot="table-filter"]');
-    expect(button().getAttribute('aria-label')).toBe('Filter');
+    expect(button().getAttribute('aria-label')).toBe('Filter Vendor');
     button().click();
     await settle(el);
     const panel = document.body.querySelector(':scope > [data-popup]');
@@ -134,12 +134,13 @@ describe('<eui-table>', () => {
     const boxes = panel.querySelectorAll('input[type=checkbox]');
     expect(boxes).toHaveLength(2);
     boxes[1].click(); // CV Beta Mandiri
-    [...panel.querySelectorAll('button')].find((b) => b.textContent === 'OK').click();
+    [...panel.querySelectorAll('button')].find((b) => b.textContent === 'Apply').click();
     await settle(el);
     expect(document.body.querySelector('[data-popup]')).toBeNull();
     expect(column(el)).toEqual(['PO-002']);
     expect(onChange.mock.calls[0][0].detail.filters).toEqual({ vendor: ['CV Beta Mandiri'] });
     expect(button().className).toContain('text-primary');
+    expect(button().getAttribute('aria-label')).toBe('Filter Vendor (1 active)');
 
     // Esc closes and gives the focus back
     button().click();
@@ -173,7 +174,7 @@ describe('<eui-table>', () => {
     el.querySelector('[data-slot="table-filter"]').click();
     let panel = document.querySelector('[data-popup]');
     panel.querySelector('input').click();
-    [...panel.querySelectorAll('button')].find((b) => b.textContent === 'OK').click();
+    [...panel.querySelectorAll('button')].find((b) => b.textContent === 'Apply').click();
     await settle(el);
     expect(column(el)).toEqual(['3000', '2000']);
     el.querySelector('[data-slot="table-filter"]').click();
@@ -298,6 +299,50 @@ describe('<eui-table>', () => {
     el.loading = false;
     await settle(el);
     expect(el.querySelector('[data-slot="table-loading"]')).toBeNull();
+  });
+
+  it('loading without rows: placeholder rows, a status for screen readers, no overlay and no "No data"', async () => {
+    const el = await mount(`<eui-table columns='${json(COLUMNS)}' loading></eui-table>`);
+    expect(el.querySelectorAll('[data-slot="table-skeleton"]')).toHaveLength(5);
+    expect(el.querySelector('[data-slot="table-loading"]')).toBeNull();
+    expect(el.querySelector('[data-slot="table-empty"]')).toBeNull();
+    expect(el.querySelector('[role="status"]').textContent).toBe('Loading data');
+    expect(el.querySelector('table').getAttribute('aria-busy')).toBe('true');
+    el.dataSource = ORDERS;
+    el.loading = false;
+    await settle(el);
+    expect(el.querySelector('[data-slot="table-skeleton"]')).toBeNull();
+    expect(el.querySelector('table').hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('error: the reason, a Reload button firing retry; a bare attribute shows only the title', async () => {
+    const el = await mount(tableHtml(`error="Server tidak menjawab"`));
+    const alert = el.querySelector('[role="alert"]');
+    expect(alert.textContent).toContain('The data could not be loaded');
+    expect(alert.textContent).toContain('Server tidak menjawab');
+    expect(column(el)).not.toContain('PO-001');
+    const onRetry = vi.fn();
+    el.addEventListener('retry', onRetry);
+    alert.querySelector('button').click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    const bare = await mount(tableHtml('error'));
+    expect(bare.querySelector('[role="alert"]').textContent).toBe('The data could not be loadedReload');
+    bare.error = false;
+    await settle(bare);
+    expect(column(bare)).toContain('PO-001');
+  });
+
+  it('filters that hide every row: "No rows match the filters" with Clear filters, which resets them and fires change', async () => {
+    const cols = [COLUMNS[0], { ...COLUMNS[1], defaultFilteredValue: ['PT Nihil'] }, COLUMNS[2]];
+    const el = await mount(`<eui-table columns='${json(cols)}' data-source='${json(ORDERS)}'></eui-table>`);
+    const empty = el.querySelector('[data-slot="table-empty"]');
+    expect(empty.textContent).toContain('No rows match the filters');
+    const onChange = vi.fn();
+    el.addEventListener('change', onChange);
+    empty.querySelector('button').click();
+    await settle(el);
+    expect(column(el)).toEqual(['PO-001', 'PO-002', 'PO-003']);
+    expect(onChange.mock.calls.at(-1)[0].detail.filters).toEqual({});
   });
 
   it('title / footer slots and attributes; framework-style insertBefore with a slotted anchor', async () => {
@@ -532,5 +577,102 @@ describe('<eui-table>: cell slots, expandable rows, summary, resizable columns, 
       create.mockRestore();
       click.mockRestore();
     }
+  });
+
+  describe('review fixes', () => {
+    it('pager shows "1–N of total" by default; showTotal false hides it', async () => {
+      const many = Array.from({ length: 12 }, (_, i) => ({ key: `k${i}`, no: `PO-${i + 1}` }));
+      const el = await mount(`<eui-table columns='[{"title":"No","dataIndex":"no"}]' data-source='${json(many)}' pagination='{"pageSize":5}'></eui-table>`);
+      expect(el.querySelector('[data-slot="pagination-total"]').textContent).toBe('1–5 of 12');
+      el.pagination = { pageSize: 5, showTotal: false };
+      await settle(el);
+      expect(el.querySelector('[data-slot="pagination-total"]')).toBeNull();
+    });
+
+    it('active filters: removable tags with a count and "Clear all filters"; the count is announced and the focus kept', async () => {
+      const cols = [COLUMNS[0], { ...COLUMNS[1], defaultFilteredValue: ['PT Alfa Jaya'] }, COLUMNS[2]];
+      const el = await mount(`<eui-table columns='${json(cols)}' data-source='${json(ORDERS)}'></eui-table>`);
+      const tags = () => el.querySelector('[data-slot="table-filter-tags"]');
+      expect(tags().textContent).toContain('1 filter active');
+      expect(tags().textContent).toContain('Vendor: PT Alfa Jaya');
+      expect(column(el)).toEqual(['PO-001', 'PO-003']);
+      const onChange = vi.fn();
+      el.addEventListener('change', onChange);
+      tags().querySelector('button[aria-label="Remove filter Vendor: PT Alfa Jaya"]').click();
+      await settle(el);
+      expect(tags()).toBeNull();
+      expect(column(el)).toEqual(['PO-001', 'PO-002', 'PO-003']);
+      expect(onChange.mock.calls.at(-1)[0].detail.filters).toEqual({ vendor: [] });
+      expect(el.querySelector('[role="status"]').textContent).toBe('3 results');
+      expect(document.activeElement).toBe(el.querySelector('[data-slot="table-filter"]'));
+    });
+
+    it('"Clear all filters" clears every filter; filter-tags="false" leaves the tags out', async () => {
+      const cols = [COLUMNS[0], { ...COLUMNS[1], defaultFilteredValue: ['CV Beta Mandiri'] }, COLUMNS[2]];
+      const hidden = await mount(`<eui-table filter-tags="false" columns='${json(cols)}' data-source='${json(ORDERS)}'></eui-table>`);
+      expect(hidden.querySelector('[data-slot="table-filter-tags"]')).toBeNull();
+      expect(column(hidden)).toEqual(['PO-002']);
+      const el = await mount(`<eui-table columns='${json(cols)}' data-source='${json(ORDERS)}'></eui-table>`);
+      [...el.querySelectorAll('[data-slot="table-filter-tags"] button')].find((b) => b.textContent === 'Clear all filters').click();
+      await settle(el);
+      expect(column(el)).toEqual(['PO-001', 'PO-002', 'PO-003']);
+      expect(el.querySelector('[data-slot="table-filter-tags"]')).toBeNull();
+    });
+
+    it('row checkboxes are named after the row; a disabled one gives its reason; the sorter says what the next click does', async () => {
+      const el = document.createElement('eui-table');
+      el.columns = COLUMNS;
+      el.dataSource = ORDERS;
+      el.pagination = false;
+      el.rowSelection = { getCheckboxProps: (r) => ({ disabled: r.key === 'po1', disabledReason: 'Sudah dibayar' }) };
+      document.body.append(el);
+      await settle(el);
+      const boxes = el.querySelectorAll('tbody input[type=checkbox]');
+      expect(boxes[0].getAttribute('aria-label')).toBe('Select PO-001');
+      expect(boxes[0].getAttribute('title')).toBe('Sudah dibayar');
+      expect(boxes[1].hasAttribute('title')).toBe(false);
+      el.rowSelection = { getRowLabel: (r) => r.item };
+      await settle(el);
+      expect(el.querySelector('tbody input').getAttribute('aria-label')).toBe('Select Office chairs');
+      const sorter = () => el.querySelector('[data-slot="table-sorter"]');
+      expect(sorter().getAttribute('title')).toBe('Click to sort ascending');
+      sorter().click();
+      await settle(el);
+      expect(sorter().getAttribute('title')).toBe('Click to sort descending');
+    });
+
+    it('hiddenColumns and columnWidths restore saved settings; column-widths-change after a resize', async () => {
+      const el = await mount(tableHtml(`hidden-columns='["vendor"]' column-widths='{"amount":220}' resizable`));
+      expect([...el.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['Number', 'Amount']);
+      expect(el.querySelectorAll('col')[1].style.width).toBe('220px');
+      const onWidths = vi.fn();
+      el.addEventListener('column-widths-change', onWidths);
+      const handle = el.querySelectorAll('[role="separator"]')[1];
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      await settle(el);
+      expect(onWidths.mock.calls.at(-1)[0].detail.columnWidths).toEqual({ amount: 48 });
+      // set by the app: stays until the app passes the new widths
+      expect(el.querySelectorAll('col')[1].style.width).toBe('220px');
+      el.columnWidths = { amount: 300 };
+      await settle(el);
+      expect(el.querySelectorAll('col')[1].style.width).toBe('300px');
+    });
+
+    it('clickable-rows: one row in the Tab order, arrows move, Enter fires row-click', async () => {
+      const el = await mount(tableHtml('clickable-rows pagination="false"'));
+      const onRow = vi.fn();
+      el.addEventListener('row-click', onRow);
+      const rows = () => [...el.querySelectorAll('tbody tr')];
+      expect(rows().map((r) => r.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+      rows()[0].focus();
+      rows()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      expect(document.activeElement).toBe(rows()[1]);
+      expect(rows().map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+      rows()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      expect(onRow.mock.calls.at(-1)[0].detail).toMatchObject({ record: ORDERS[1], index: 1 });
+      // without clickable-rows / onRow onClick rows take no focus
+      const plain = await mount(tableHtml());
+      expect(plain.querySelector('tbody tr').hasAttribute('tabindex')).toBe(false);
+    });
   });
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { terbilang } from '@klaveriuzent/essential-ui-core/AmountInWords/terbilang.js';
+import { isImpreciseAmount, terbilang } from '@klaveriuzent/essential-ui-core/AmountInWords/terbilang.js';
 
 const id = (n, o) => terbilang(n, { capitalize: 'lower', currency: '', ...o });
 const en = (n, o) => terbilang(n, { lang: 'en', capitalize: 'lower', currency: '', ...o });
@@ -95,6 +95,38 @@ describe('terbilang (Indonesian)', () => {
     assert.throws(() => terbilang(''), TypeError);
     assert.throws(() => terbilang(null), TypeError);
     assert.throws(() => terbilang('1'.padEnd(40, '0')), RangeError);
+  });
+});
+
+describe('terbilang string formats', () => {
+  it('reads grouping that cannot be a decimal point', () => {
+    assert.equal(id('1.000.000'), 'satu juta');
+    assert.equal(id('1.250.000,50'), 'satu juta dua ratus lima puluh ribu koma lima');
+    assert.equal(id('2.500,75'), 'dua ribu lima ratus koma tujuh lima');
+    assert.equal(id('1,000,000.50'), 'satu juta koma lima');
+    assert.equal(id('-1.000.000'), 'minus satu juta');
+    assert.equal(id('1.000'), 'satu');
+    assert.throws(() => id('1,000'), TypeError);
+    assert.throws(() => id('1.00.000'), TypeError);
+  });
+
+  it("decimalSeparator ',' reads Indonesian-format strings", () => {
+    const c = (v) => id(v, { decimalSeparator: ',' });
+    assert.equal(c('1.000'), 'seribu');
+    assert.equal(c('1,5'), 'satu koma lima');
+    assert.equal(c('1.250.000,50'), 'satu juta dua ratus lima puluh ribu koma lima');
+    assert.equal(c('1250000.50'), 'satu juta dua ratus lima puluh ribu koma lima');
+    assert.equal(c(1.5), 'satu koma lima');
+    assert.throws(() => c(','), TypeError);
+  });
+
+  it('isImpreciseAmount flags numbers above Number.MAX_SAFE_INTEGER', () => {
+    assert.equal(isImpreciseAmount(Number.MAX_SAFE_INTEGER), false);
+    assert.equal(isImpreciseAmount(2 ** 60), true);
+    assert.equal(isImpreciseAmount(-(2 ** 60)), true);
+    assert.equal(isImpreciseAmount('99999999999999999999'), false);
+    assert.equal(isImpreciseAmount(10n ** 30n), false);
+    assert.equal(isImpreciseAmount(NaN), false);
   });
 });
 

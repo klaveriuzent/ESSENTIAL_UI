@@ -12,15 +12,15 @@ export default function Demo() {
       {['large', 'middle', 'small'].map((size) => (
         <div key={size} className="flex flex-wrap items-center gap-2">
           <Button type="primary" size={size} icon={<PlusIcon />}>
-            New PO
+            PO baru
           </Button>
           <Button size={size} icon={<DownloadIcon />}>
-            Export
+            Ekspor
           </Button>
-          <Button size={size} icon={<SearchIcon />} aria-label="Search" />
-          <Button type="primary" size={size} shape="circle" icon={<SearchIcon />} aria-label="Search" />
+          <Button size={size} icon={<SearchIcon />} aria-label="Cari" />
+          <Button type="primary" size={size} shape="circle" icon={<SearchIcon />} aria-label="Cari" />
           <Button size={size} shape="round">
-            Round
+            Bulat
           </Button>
         </div>
       ))}

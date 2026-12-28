@@ -1,8 +1,8 @@
 /**
  * title: Jadwal bulanan
  * title.en: Monthly schedule
- * description: events menaruh jadwal di sel tanggalnya (warna: primary, success, warning, danger, info, default, atau warna CSS); lebih dari maxEvents baris jadi "+n lainnya" yang membuka daftar lengkap. Klik tanggal untuk memilih, atau fokus kalender lalu pakai panah, PageUp/PageDown (bulan), Home/End, dan Enter. Tombol Bulan/Tahun mengganti tampilan; di tampilan tahun setiap bulan menunjukkan jumlah jadwalnya. locale dan firstDayOfWeek={1} membuat kalender berbahasa Indonesia dan dimulai hari Senin.
- * description.en: events puts schedules in their day's cell (colors: primary, success, warning, danger, info, default, or a CSS color); more than maxEvents lines become "+n more", which opens the full list. Click a date to select it, or focus the calendar and use the arrows, PageUp/PageDown (months), Home/End, and Enter. The Month/Year switch changes the view; in the year view each month shows its number of events. locale and firstDayOfWeek={1} give an Indonesian calendar that starts on Monday.
+ * description: events menaruh jadwal di sel tanggalnya (warna: primary, success, warning, danger, info, default, atau warna CSS); lebih dari maxEvents baris jadi "+n lainnya" yang membuka daftar lengkap. Klik tanggal untuk memilih, atau fokus kalender lalu pakai panah, PageUp/PageDown (bulan), Home/End, dan Enter. Dari tanggal yang difokus, Tab (atau F2) masuk ke jadwalnya, Enter membuka jadwal itu, dan Esc kembali ke tanggal. Pembaca layar membacakan hari, tanggal, dan judul jadwal. Tombol Bulan/Tahun mengganti tampilan; di tampilan tahun setiap bulan menunjukkan jumlah jadwalnya. Bila lebar kalender di bawah 640 px (mis. ponsel), tampilannya berganti menjadi daftar hari beserta jadwal lengkapnya. locale berbahasa Indonesia juga membuat minggu dimulai hari Senin.
+ * description.en: events puts schedules in their day's cell (colors: primary, success, warning, danger, info, default, or a CSS color); more than maxEvents lines become "+n more", which opens the full list. Click a date to select it, or focus the calendar and use the arrows, PageUp/PageDown (months), Home/End, and Enter. From the focused date, Tab (or F2) moves into its events, Enter opens one, and Esc goes back to the date. Screen readers read the weekday, date and event titles. The Month/Year switch changes the view; in the year view each month shows its number of events. Narrower than 640 px (e.g. a phone), the calendar turns into a list of days with their full events. The Indonesian locale also starts the week on Monday.
  */
 import { useState } from 'react';
 import { Calendar } from '@/components';
@@ -15,7 +15,7 @@ export default function Demo() {
 
   return (
     <div className="grid gap-4">
-      <Calendar value={date} onChange={setDate} events={EVENTS} onEventClick={(e) => setClicked(e.title)} firstDayOfWeek={1} locale={ID_LOCALE} aria-label="Jadwal purchasing" />
+      <Calendar value={date} onChange={setDate} events={EVENTS} onEventClick={(e) => setClicked(e.title)} locale={ID_LOCALE} aria-label="Jadwal purchasing" />
       <div className="rounded-lg border border-line p-3 text-sm dark:border-line-dark">
         <p className="font-medium">
           {date} · {list.length ? `${list.length} jadwal` : 'tidak ada jadwal'}

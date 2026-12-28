@@ -33,6 +33,55 @@ describe('Table', () => {
     expect(screen.getByText('Belum ada PO')).toBeInTheDocument();
   });
 
+  it('loading without data shows placeholder rows (no "No data", no spinner) and a status for screen readers', () => {
+    const { container } = render(<Table columns={COLUMNS} dataSource={[]} loading />);
+    expect(screen.queryByText('No data')).not.toBeInTheDocument();
+    expect(container.querySelectorAll('[data-slot="table-skeleton"]')).toHaveLength(5);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading data');
+    expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    expect(container.querySelector('[data-slot="table-loading"]')).toBeNull();
+  });
+
+  it('loading with data keeps the rows under the spinner', () => {
+    const { container } = render(<Table columns={COLUMNS} dataSource={ORDERS} pagination={false} loading />);
+    expect(firstColumn()).toEqual(['PO-001', 'PO-002', 'PO-003']);
+    expect(container.querySelector('[data-slot="table-loading"]')).not.toBeNull();
+  });
+
+  it('error shows the reason and a Reload button calling onRetry; without onRetry there is no button', async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    const { rerender } = render(<Table columns={COLUMNS} dataSource={ORDERS} error="Server tidak menjawab" onRetry={onRetry} />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('The data could not be loaded');
+    expect(alert).toHaveTextContent('Server tidak menjawab');
+    expect(screen.queryByText('PO-001')).not.toBeInTheDocument();
+    await user.click(within(alert).getByRole('button', { name: 'Reload' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    rerender(<Table columns={COLUMNS} dataSource={ORDERS} error />);
+    expect(within(screen.getByRole('alert')).queryByRole('button')).toBeNull();
+  });
+
+  it('filters that hide every row show "no match" with Clear filters, not the empty text', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Table columns={COLUMNS} dataSource={ORDERS} filterRow onChange={onChange} locale={{ noResults: 'Tidak ada yang cocok' }} />);
+    await user.type(screen.getByRole('textbox', { name: 'Vendor' }), 'zzz');
+    expect(screen.getByText('Tidak ada yang cocok')).toBeInTheDocument();
+    expect(screen.queryByText('No data')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(firstColumn()).toEqual(['PO-001', 'PO-002', 'PO-003']);
+    expect(screen.getByRole('textbox', { name: 'Vendor' })).toHaveValue('');
+    expect(onChange.mock.calls.at(-1)[1]).toEqual({});
+  });
+
+  it('an empty data source with a filter set still says "No data"', () => {
+    const columns = [{ ...COLUMNS[0], filters: [{ text: 'X', value: 'x' }], defaultFilteredValue: ['x'] }];
+    render(<Table columns={columns} dataSource={[]} />);
+    expect(screen.getByText('No data')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
+
   it('sorter header cycles ascend -> descend -> off, with aria-sort and onChange', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
@@ -58,7 +107,7 @@ describe('Table', () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<Table columns={COLUMNS} dataSource={ORDERS} pagination={false} rowSelection={{ onChange }} />);
-    const rowBoxes = screen.getAllByRole('checkbox', { name: 'Select row' });
+    const rowBoxes = screen.getAllByRole('checkbox', { name: /^Select PO-/ });
     const all = screen.getByRole('checkbox', { name: 'Select all rows on this page' });
 
     await user.click(rowBoxes[1]);
@@ -85,7 +134,7 @@ describe('Table', () => {
         rowSelection={{ onChange, getCheckboxProps: (r) => ({ disabled: r.key === 'po1' }) }}
       />
     );
-    expect(screen.getAllByRole('checkbox', { name: 'Select row' })[0]).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Select PO-001' })).toBeDisabled();
     await user.click(screen.getByRole('checkbox', { name: 'Select all rows on this page' }));
     expect(onChange).toHaveBeenLastCalledWith(['po2', 'po3'], [ORDERS[1], ORDERS[2]]);
   });
@@ -121,11 +170,11 @@ describe('Table', () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 6 }, (_, i) => ({ key: `r${i}`, no: `PO-${i}`, vendor: 'x', amount: i }));
     render(<Table columns={COLUMNS} dataSource={many} pagination={{ pageSize: 3 }} rowSelection={{}} />);
-    await user.click(screen.getAllByRole('checkbox', { name: 'Select row' })[0]);
+    await user.click(screen.getAllByRole('checkbox', { name: /^Select PO-/ })[0]);
     await user.click(screen.getByRole('button', { name: '2' }));
-    expect(screen.getAllByRole('checkbox', { name: 'Select row' }).some((c) => c.checked)).toBe(false);
+    expect(screen.getAllByRole('checkbox', { name: /^Select PO-/ }).some((c) => c.checked)).toBe(false);
     await user.click(screen.getByRole('button', { name: '1' }));
-    expect(screen.getAllByRole('checkbox', { name: 'Select row' })[0]).toBeChecked();
+    expect(screen.getAllByRole('checkbox', { name: /^Select PO-/ })[0]).toBeChecked();
   });
 
   it('filter row: typing in a text cell filters (contains, case-insensitive) and goes back to page 1', async () => {
@@ -159,6 +208,146 @@ describe('Table', () => {
   });
 });
 
+const VENDOR_FILTER = [{ text: 'PT Alfa Komputer', value: 'PT Alfa Komputer' }, { text: 'CV Juliet Sentosa', value: 'CV Juliet Sentosa' }];
+
+describe('Table (review fixes)', () => {
+  it('shows "1–N of total" next to the pager by default; showTotal false hides it, a function replaces it', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ key: `r${i}`, no: `PO-${i}`, vendor: 'x', amount: i }));
+    const { rerender } = render(<Table columns={COLUMNS} dataSource={many} pagination={{ pageSize: 5 }} />);
+    expect(screen.getByText('1–5 of 12')).toBeInTheDocument();
+    rerender(<Table columns={COLUMNS} dataSource={many} pagination={{ pageSize: 5, showTotal: false }} />);
+    expect(screen.queryByText('1–5 of 12')).toBeNull();
+    rerender(<Table columns={COLUMNS} dataSource={many} pagination={{ pageSize: 5, showTotal: (t) => `Total ${t}` }} />);
+    expect(screen.getByText('Total 12')).toBeInTheDocument();
+    rerender(<Table columns={COLUMNS} dataSource={many} pagination={{ pageSize: 5 }} locale={{ rangeTotal: (a, b, t) => `${a}-${b} dari ${t}` }} />);
+    expect(screen.getByText('1-5 dari 12')).toBeInTheDocument();
+  });
+
+  it('active filters show as removable tags with a count and "Clear all filters"; the filter button names its column', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const columns = [COLUMNS[0], { ...COLUMNS[1], filters: VENDOR_FILTER, defaultFilteredValue: ['PT Alfa Komputer'] }, COLUMNS[2]];
+    render(<Table columns={columns} dataSource={ORDERS} pagination={false} onChange={onChange} />);
+    expect(firstColumn()).toEqual(['PO-001']);
+    expect(screen.getByText('1 filter active')).toBeInTheDocument();
+    const filterButton = screen.getByRole('button', { name: 'Filter Vendor (1 active)' });
+    await user.click(screen.getByRole('button', { name: 'Remove filter Vendor: PT Alfa Komputer' }));
+    expect(firstColumn()).toEqual(['PO-001', 'PO-002', 'PO-003']);
+    expect(onChange.mock.calls.at(-1)[1]).toEqual({ vendor: [] });
+    expect(screen.queryByText('1 filter active')).toBeNull();
+    // the focus goes to the column's filter button, not lost
+    expect(screen.getByRole('button', { name: 'Filter Vendor' })).toHaveFocus();
+    expect(filterButton.isConnected).toBe(true);
+  });
+
+  it('"Clear all filters" clears menu and filter-row filters; the result count is announced', async () => {
+    const user = userEvent.setup();
+    const columns = [COLUMNS[0], { ...COLUMNS[1], filters: VENDOR_FILTER }, COLUMNS[2]];
+    render(<Table columns={columns} dataSource={ORDERS} pagination={false} filterRow />);
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('');
+    await user.type(screen.getByRole('textbox', { name: 'Nomor' }), '00');
+    expect(status).toHaveTextContent('3 results');
+    await user.type(screen.getByRole('textbox', { name: 'Nomor' }), '2');
+    expect(status).toHaveTextContent('1 result');
+    expect(screen.getByText('Nomor: Contains 002')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    expect(firstColumn()).toEqual(['PO-001', 'PO-002', 'PO-003']);
+    expect(screen.getByRole('textbox', { name: 'Nomor' })).toHaveValue('');
+    expect(status).toHaveTextContent('3 results');
+    expect(screen.getByRole('button', { name: 'Filter Vendor' })).toHaveFocus();
+  });
+
+  it('filterTags={false} leaves the tags out; the filter menu button says "Apply"', async () => {
+    const user = userEvent.setup();
+    const columns = [COLUMNS[0], { ...COLUMNS[1], filters: VENDOR_FILTER }];
+    render(<Table columns={columns} dataSource={ORDERS} pagination={false} filterTags={false} />);
+    await user.click(screen.getByRole('button', { name: 'Filter Vendor' }));
+    await user.click(screen.getByRole('checkbox', { name: 'CV Juliet Sentosa' }));
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(firstColumn()).toEqual(['PO-002']);
+    expect(screen.queryByText('1 filter active')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Filter Vendor (1 active)' })).toBeInTheDocument();
+  });
+
+  it('row checkboxes are named after the row (getRowLabel); a disabled one gives its reason', () => {
+    render(
+      <Table
+        columns={COLUMNS}
+        dataSource={ORDERS}
+        pagination={false}
+        rowSelection={{ getRowLabel: (r) => r.vendor, getCheckboxProps: (r) => ({ disabled: r.key === 'po1', disabledReason: 'Sudah dibayar' }) }}
+      />
+    );
+    const box = screen.getByRole('checkbox', { name: 'Select PT Alfa Komputer' });
+    expect(box).toBeDisabled();
+    expect(box).toHaveAttribute('title', 'Sudah dibayar');
+    expect(box.closest('td')).toHaveAttribute('title', 'Sudah dibayar');
+    expect(screen.getByRole('checkbox', { name: 'Select CV Juliet Sentosa' })).not.toHaveAttribute('title');
+  });
+
+  it('the sort button says what the next click does', async () => {
+    const user = userEvent.setup();
+    render(<Table columns={COLUMNS} dataSource={ORDERS} pagination={false} />);
+    const button = screen.getByRole('button', { name: 'Nilai' });
+    expect(button).toHaveAttribute('title', 'Click to sort ascending');
+    await user.click(button);
+    expect(button).toHaveAttribute('title', 'Click to sort descending');
+    await user.click(button);
+    expect(button).toHaveAttribute('title', 'Click to cancel sorting');
+  });
+
+  it('hiddenColumns / defaultHiddenColumns and columnWidths can be given back (saved per user)', async () => {
+    const user = userEvent.setup();
+    const onWidths = vi.fn();
+    const { rerender, container } = render(<Table columns={COLUMNS} dataSource={ORDERS} pagination={false} defaultHiddenColumns={['vendor']} />);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Nomor', 'Nilai']);
+    rerender(<Table columns={COLUMNS} dataSource={ORDERS} pagination={false} hiddenColumns={['no']} resizable columnWidths={{ amount: 220 }} onColumnWidthsChange={onWidths} />);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Vendor', 'Nilai']);
+    expect(container.querySelectorAll('col')[1].style.width).toBe('220px');
+    const handle = screen.getByRole('separator', { name: 'Resize column Nilai' });
+    handle.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(onWidths).toHaveBeenLastCalledWith({ amount: 48 });
+    // controlled: stays at the given width until the app passes the new one
+    expect(container.querySelectorAll('col')[1].style.width).toBe('220px');
+  });
+
+  it('column.responsive leaves a column out of narrow screens, but it still filters', () => {
+    // a 600 px wide window (the screen store reads the queries once, on first use)
+    const real = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0) <= 600, media: query, addEventListener() {}, removeEventListener() {} });
+    const columns = [COLUMNS[0], { ...COLUMNS[1], responsive: ['md'], filters: VENDOR_FILTER, defaultFilteredValue: ['CV Juliet Sentosa'] }, COLUMNS[2]];
+    render(<Table columns={columns} dataSource={ORDERS} pagination={false} />);
+    window.matchMedia = real;
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Nomor', 'Nilai']);
+    expect(firstColumn()).toEqual(['PO-002']);
+  });
+
+  it('clickable rows: one is in the Tab order, arrows move, Enter clicks', async () => {
+    const user = userEvent.setup();
+    const clicked = vi.fn();
+    render(<Table columns={COLUMNS} dataSource={ORDERS} pagination={false} onRow={(r) => ({ onClick: () => clicked(r.no) })} />);
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows.map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+    rows[0].focus();
+    await user.keyboard('{ArrowDown}');
+    expect(rows[1]).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(clicked).toHaveBeenLastCalledWith('PO-002');
+    await user.keyboard('{End}');
+    expect(rows[2]).toHaveFocus();
+    expect(rows.map((r) => r.tabIndex)).toEqual([-1, -1, 0]);
+    await user.keyboard(' ');
+    expect(clicked).toHaveBeenLastCalledWith('PO-003');
+  });
+
+  it('rows without onClick are not focusable', () => {
+    render(<Table columns={COLUMNS} dataSource={ORDERS} pagination={false} />);
+    expect(screen.getAllByRole('row').slice(1).every((r) => !r.hasAttribute('tabindex'))).toBe(true);
+  });
+});
+
 const money = (text) => Number(text.replace(/[^\d]/g, ''));
 const totalRow = (label) => screen.getByText(label, { selector: 'td' }).closest('tr');
 
@@ -179,14 +368,14 @@ describe('LineItems', () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<LineItems defaultValue={lines} onChange={onChange} />);
-    expect(screen.getAllByRole('textbox', { name: 'Item' })).toHaveLength(2);
+    expect(screen.getAllByRole('textbox', { name: /^Item, row/ })).toHaveLength(2);
 
     await user.click(screen.getByRole('button', { name: 'Add item' }));
-    expect(screen.getAllByRole('textbox', { name: 'Item' })).toHaveLength(3);
+    expect(screen.getAllByRole('textbox', { name: /^Item, row/ })).toHaveLength(3);
     expect(onChange.mock.calls.at(-1)[0]).toHaveLength(3);
     expect(onChange.mock.calls.at(-1)[0][2]).toMatchObject({ qty: 1 });
 
-    await user.click(screen.getAllByRole('button', { name: 'Remove line' })[0]);
+    await user.click(screen.getAllByRole('button', { name: /^Remove row/ })[0]);
     const rows = onChange.mock.calls.at(-1)[0];
     expect(rows.map((r) => r.item)).toEqual(['Tinta printer', undefined]);
     expect(money(within(totalRow('Total')).getAllByRole('cell')[1].textContent)).toBe(250000);
@@ -196,7 +385,7 @@ describe('LineItems', () => {
     const user = userEvent.setup();
     const onTotalsChange = vi.fn();
     render(<LineItems defaultValue={lines} onTotalsChange={onTotalsChange} />);
-    const qty = screen.getAllByRole('spinbutton', { name: 'Qty' })[1];
+    const qty = screen.getAllByRole('spinbutton', { name: /^Qty, row/ })[1];
     await user.clear(qty);
     await user.type(qty, '4');
     expect(money(within(totalRow('Total')).getAllByRole('cell')[1].textContent)).toBe(1000000);
@@ -207,7 +396,7 @@ describe('LineItems', () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<LineItems onChange={onChange} />);
-    await user.type(screen.getByRole('textbox', { name: 'Item' }), 'Map');
+    await user.type(screen.getByRole('textbox', { name: /^Item, row/ }), 'Map');
     expect(onChange.mock.calls.at(-1)[0][0]).toMatchObject({ item: 'Map' });
   });
 

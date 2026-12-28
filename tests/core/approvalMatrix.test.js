@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   appendBand,
+  bandsInOrder,
   matchApprovalMatrix,
   move,
   normalizeMatrix,
   resolveApprovalMatrix,
+  sortBands,
   validateApprovalMatrix,
   validateBands,
 } from '@klaveriuzent/essential-ui-core/ApprovalMatrix/approvalMatrix.js';
@@ -178,5 +180,15 @@ describe('editing helpers', () => {
     assert.equal(closed[1].to, 500);
     assert.equal(closed[2].from, 500);
     assert.deepEqual(validateBands(closed).filter((i) => i.level === 'error'), []);
+  });
+});
+
+describe('bandsInOrder / sortBands', () => {
+  it('tells when bands are out of amount order and sorts them by their lower limit', () => {
+    const bands = [{ key: 'a', from: 50 }, { key: 'b', from: 0 }, { key: 'c', from: null }, { key: 'd', from: 50 }];
+    assert.equal(bandsInOrder(bands), false);
+    assert.equal(bandsInOrder([{ from: 0 }, { from: null }, { from: 10 }]), true);
+    assert.deepEqual(sortBands(bands).map((b) => b.key), ['b', 'a', 'd', 'c']);
+    assert.equal(bands[0].key, 'a'); // a new array
   });
 });

@@ -1,8 +1,8 @@
 /**
  * title: Dasar
  * title.en: Basic
- * description: items berisi { children }; color memberi warna titik (blue, green, red, gray, atau warna tema). dot mengganti titik dengan ikon. pending menambah langkah terakhir yang sedang berjalan.
- * description.en: items hold { children }; color tints the dot (blue, green, red, gray, or a theme color). dot replaces the circle with an icon. pending adds a last step that is still in progress.
+ * description: items berisi { children }; color memberi warna titik (blue, green, red, gray, atau warna tema). dot mengganti titik dengan ikon. pending menambah langkah terakhir yang sedang berjalan (pending={true} memakai teks bawaan "Sedang berlangsung"). Titik hijau dan merah diberi tanda ✓/✕ dan dibacakan "Selesai" / "Gagal" oleh pembaca layar, jadi status tidak hanya lewat warna.
+ * description.en: items hold { children }; color tints the dot (blue, green, red, gray, or a theme color). dot replaces the circle with an icon. pending adds a last step that is still in progress (pending={true} uses the built-in text "In progress"). Green and red dots get a ✓/✕ mark and screen readers read "Finished" / "Failed", so the status is not only a color.
  */
 import { CircleCheckIcon, CircleXIcon, Timeline } from '@/components';
 

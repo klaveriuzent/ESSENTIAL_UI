@@ -1,8 +1,8 @@
 /**
  * title: Baris PR sekaligus
  * title.en: Purchase request lines in bulk
- * description: Klik sel atau pakai panah untuk berpindah, ketik langsung untuk mengisi (Enter atau F2 untuk mengubah isi yang ada, Esc membatalkan). Blok sel bisa disalin dan ditempel dari atau ke Excel dengan Ctrl+C / Ctrl+V; tempelan yang melewati baris terakhir menambah baris baru. Ctrl+D mengisi ke bawah, Delete mengosongkan, Ctrl+Z / Ctrl+Y membatalkan dan mengulang. Sel bermasalah diberi sudut merah (arahkan kursor untuk pesannya), sel yang diubah diberi titik biru, dan baris total menjumlahkan kolom dengan summary. Kolom Jumlah hanya-baca dan dihitung di onChange.
- * description.en: Click a cell or use the arrows to move, type to fill it (Enter or F2 edits what is there, Esc cancels). Blocks of cells copy and paste to and from a spreadsheet with Ctrl+C / Ctrl+V; a paste past the last row adds rows. Ctrl+D fills down, Delete empties, Ctrl+Z / Ctrl+Y undo and redo. Cells with a problem get a red corner (hover for the message), edited cells a blue dot, and the totals row adds up the columns with a summary. The Amount column is read-only and computed in onChange.
+ * description: Klik sel atau pakai panah untuk berpindah, ketik langsung untuk mengisi (Enter atau F2 untuk mengubah isi yang ada, Esc membatalkan). Blok sel bisa disalin dan ditempel dari atau ke Excel dengan Ctrl+C / Ctrl+V; tempelan yang melewati baris terakhir menambah baris baru. Ctrl+D mengisi ke bawah, Delete mengosongkan, Ctrl+Delete (atau tombol Hapus baris) menghapus baris, Ctrl+Z / Ctrl+Y membatalkan dan mengulang; hasilnya dibacakan dan tampil di bawah grid. Daftar lengkap ada di tombol Pintasan keyboard. Sel bermasalah diberi sudut merah (pesannya tampil di baris status saat sel aktif; F8 atau tombol Ke masalah berikutnya melompat ke masalah berikutnya), sel yang diubah diberi titik biru, dan baris total menjumlahkan kolom dengan summary. Kolom Jumlah hanya-baca dan dihitung di onChange.
+ * description.en: Click a cell or use the arrows to move, type to fill it (Enter or F2 edits what is there, Esc cancels). Blocks of cells copy and paste to and from a spreadsheet with Ctrl+C / Ctrl+V; a paste past the last row adds rows. Ctrl+D fills down, Delete empties, Ctrl+Delete (or the Delete row button) deletes rows, Ctrl+Z / Ctrl+Y undo and redo; the result is announced and shown below the grid. The Keyboard shortcuts button lists them all. Cells with a problem get a red corner (the status line shows the message of the active cell; F8 or the Next problem button jumps to the next problem), edited cells a blue dot, and the totals row adds up the columns with a summary. The Amount column is read-only and computed in onChange.
  * control: size = middle | small
  */
 import { useState } from 'react';
@@ -51,7 +51,7 @@ export default function Demo({ size = 'middle' }) {
           setProblems(errors.size);
         }}
         size={size}
-        height={320}
+        height="min(320px, 60vh)"
         aria-label="Baris purchase request"
         locale={{
           addRow: 'Tambah baris',

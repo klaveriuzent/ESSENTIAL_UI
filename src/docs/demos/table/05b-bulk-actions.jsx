@@ -1,7 +1,7 @@
 /**
  * title: Aksi massal
  * title.en: Bulk actions
- * description: rowSelection.actions menampilkan bilah aksi selama ada baris terpilih: jumlah yang dipilih, "Pilih semua 57" untuk memilih semua halaman, dan "Batal" (atau Esc di dalam bilah). onClick tiap aksi menerima kunci dan baris terpilih; bila mengembalikan Promise, tombolnya berputar sampai selesai. confirm meminta konfirmasi dulu. barExtra menambah isi seperti total nominal, barPlacement="bottom" membuat bilah melayang di bawah layar.
+ * description: rowSelection.actions menampilkan bilah aksi selama ada baris terpilih: jumlah yang dipilih, "Pilih semua 57" untuk memilih semua halaman, dan "Batalkan pilihan" (atau Esc di dalam bilah). onClick tiap aksi menerima kunci dan baris terpilih; bila mengembalikan Promise, tombolnya berputar sampai selesai. confirm meminta konfirmasi dulu. barExtra menambah isi seperti total nominal, barPlacement="bottom" membuat bilah melayang di bawah layar.
  * description.en: rowSelection.actions shows an action bar while rows are selected: the selected count, "Select all 57" to pick every page, and "Clear" (or Esc inside the bar). Each action's onClick gets the selected keys and rows; when it returns a Promise its button spins until it settles. confirm asks first. barExtra adds content such as the total amount, barPlacement="bottom" floats the bar at the bottom of the screen.
  * control: barPlacement = top* | bottom
  */

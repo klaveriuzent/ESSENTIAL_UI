@@ -1,8 +1,8 @@
 /**
  * title: Dasar
  * title.en: Basic
- * description: Klik kotak warna untuk membuka panel: area saturasi/kecerahan, jalur hue dan opacity, serta isian HEX/RGB/HSB. Semua bisa digeser dengan mouse atau panah keyboard (Shift = 10 langkah). onChange menerima (warna dalam format terpilih, hex). showText menampilkan teks warnanya, allowClear menambah tombol hapus (nilai jadi null), disabledAlpha mematikan opacity.
- * description.en: Click the swatch to open the panel: a saturation / brightness area, hue and opacity tracks, and HEX / RGB / HSB inputs. All of them move with the mouse or the arrow keys (Shift = 10 steps). onChange receives (the color in the chosen format, hex). showText shows the color as text, allowClear adds a clear button (the value becomes null), disabledAlpha turns opacity off.
+ * description: Klik kotak warna untuk membuka panel: area saturasi/kecerahan, jalur hue dan opacity, serta isian HEX/RGB/HSB. Semua bisa digeser dengan mouse atau panah keyboard (Shift = 10 langkah; Home / End / PageUp / PageDown juga). Saat panel dibuka, fokus pindah ke area warna; Escape menutup dan mengembalikan fokus ke tombol. Kode hex yang salah tetap di kolom dengan petunjuknya. onChange menerima (warna dalam format terpilih, hex). showText menampilkan teks warnanya, allowClear menambah tombol hapus (nilai jadi null; bisa dibatalkan dengan Kembalikan selama panel terbuka), disabledAlpha mematikan opacity.
+ * description.en: Click the swatch to open the panel: a saturation / brightness area, hue and opacity tracks, and HEX / RGB / HSB inputs. All of them move with the mouse or the arrow keys (Shift = 10 steps; Home / End / PageUp / PageDown too). Opening the panel moves focus to the color area; Escape closes it and returns focus to the button. A wrong hex code stays in the field with a hint. onChange receives (the color in the chosen format, hex). showText shows the color as text, allowClear adds a clear button (the value becomes null; Restore takes it back while the panel is open), disabledAlpha turns opacity off.
  * control: size = small | middle* | large
  */
 import { useState } from 'react';

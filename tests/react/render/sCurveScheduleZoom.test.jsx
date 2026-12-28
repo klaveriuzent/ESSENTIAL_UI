@@ -46,7 +46,7 @@ describe('SCurveSchedule zoom', () => {
     for (let i = 0; i < 6; i++) fireEvent.click(button(getByRole, 'Zoom in'));
     expect(widthOf(container)).toBe('112px');
     expect(button(getByRole, 'Zoom in').disabled).toBe(true);
-  });
+  }, 20000); // the first render warms up; slow when every test file runs at once
 
   it('controlled zoom, own levels', () => {
     const onZoomChange = vi.fn();

@@ -1,9 +1,9 @@
 /**
  * title: Swimlane, daftar, tambah kartu, dan batas kerja
  * title.en: Swimlanes, list layout, adding cards, and limits
- * description: lanes membagi papan menjadi baris (di sini per departemen); kartu bisa diseret antar kolom maupun antar baris, dan field laneField ('lane') ikut berubah. Judul baris bisa diklik untuk melipatnya. layout="list" menyusun kolom ke bawah sebagai kelompok yang bisa dilipat, cocok untuk layar sempit. onAddItem menampilkan "+ Add card" di bawah setiap kolom atau sel. limit di kolom menampilkan bar batas kerja: hijau, kuning saat hampir penuh, merah saat terlewati.
- * description.en: lanes split the board into rows (here per department); cards can be dragged between columns and between rows, and the laneField ('lane') follows along. Click a row title to fold it. layout="list" stacks the columns as groups that fold, good for narrow screens. onAddItem shows "+ Add card" at the bottom of every column or cell. limit on a column shows a work-in-progress bar: green, yellow when nearly full, red when exceeded.
- * control: layout = board* | list
+ * description: lanes membagi papan menjadi baris (di sini per departemen); kartu bisa diseret antar kolom maupun antar baris, dan field laneField ('lane') ikut berubah. Judul baris bisa diklik untuk melipatnya. layout="list" menyusun kolom ke bawah sebagai kelompok yang bisa dilipat, cocok untuk layar sempit; layout="auto" memakai papan biasa dan berganti ke daftar saat papan lebih sempit dari 576 px (misalnya di ponsel). onAddItem menampilkan "+ Add card" di bawah setiap kolom atau sel. limit di kolom menampilkan bar batas kerja: hijau, kuning saat hampir penuh, merah saat terlewati.
+ * description.en: lanes split the board into rows (here per department); cards can be dragged between columns and between rows, and the laneField ('lane') follows along. Click a row title to fold it. layout="list" stacks the columns as groups that fold, good for narrow screens; layout="auto" shows the board and switches to the list when the board is narrower than 576px (e.g. on a phone). onAddItem shows "+ Add card" at the bottom of every column or cell. limit on a column shows a work-in-progress bar: green, yellow when nearly full, red when exceeded.
+ * control: layout = board* | list | auto
  */
 import { useState } from 'react';
 import { KanbanBoard, message } from '@/components';

@@ -1,8 +1,8 @@
 /**
  * title: Kotak masuk approval
  * title.en: Approval inbox
- * description: Geser baris ke kanan untuk menyetujui, ke kiri untuk Delegasi atau Tolak. Geser jauh (lebih dari 60% lebar) langsung menjalankan aksi terluar, dengan getaran singkat di HP yang mendukung. Dengan mouse juga bisa diseret. Pengguna keyboard cukup menekan Tab: baris terbuka sendiri saat tombol aksinya difokus, dan Esc menutupnya. Ketuk baris yang terbuka untuk menutupnya.
- * description.en: Swipe a row right to approve, left for Delegate or Reject. A long swipe (past 60% of the width) runs the outer action straight away, with a short vibration on phones that support it. Mouse drags work too. Keyboard users just press Tab: the row opens by itself when one of its actions gets focus, and Esc closes it. Tap an open row to close it.
+ * description: Geser baris ke kanan untuk menyetujui, ke kiri untuk Delegasi atau Tolak. Geser jauh (lebih dari 60% lebar) ke kanan langsung menyetujui, dengan getaran singkat di HP yang mendukung; sisi Tolak (warna danger) hanya terbuka, jadi penolakan selalu butuh ketukan. Tombol Aksi di ujung baris (actionsButton) membuka menu berisi semua aksi, untuk pengguna mouse atau yang tidak bisa menggeser. Pengguna keyboard cukup menekan Tab: baris terbuka sendiri saat tombol aksinya difokus, dan Esc menutupnya. Batalkan tetap tampil sampai ditutup.
+ * description.en: Swipe a row right to approve, left for Delegate or Reject. A long swipe (past 60% of the width) to the right approves straight away, with a short vibration on phones that support it; the Reject side (danger color) only opens, so rejecting always takes a tap. The Actions button at the end of the row (actionsButton) opens a menu with every action, for mouse users and people who cannot swipe. Keyboard users just press Tab: the row opens by itself when one of its actions gets focus, and Esc closes it. Undo stays until it is closed.
  */
 import { useState } from 'react';
 import { CheckIcon, SwipeAction, Tag, XIcon } from '@/components';
@@ -36,11 +36,11 @@ export default function Demo() {
   return (
     <Phone title="Persetujuan" action={<span className="rounded-full bg-black/20 px-2 py-0.5 text-xs font-medium">{rows.length}</span>}>
       <div className="h-full overflow-y-auto">
-        <p className="px-4 pt-3 pb-1 text-xs text-ink/65 dark:text-ink-dark/65">Geser kanan untuk setujui, kiri untuk tolak</p>
+        <p className="px-4 pt-3 pb-1 text-xs text-ink/65 dark:text-ink-dark/65">Geser kanan untuk setujui, kiri untuk tolak, atau ketuk Aksi</p>
         <ul className="divide-y divide-line border-y border-line dark:divide-line-dark dark:border-line-dark">
           {rows.map((r) => (
             <li key={r.id}>
-              <SwipeAction leftActions={left} rightActions={right} onAction={onAction(r)}>
+              <SwipeAction leftActions={left} rightActions={right} label={r.id} actionsButton onAction={onAction(r)}>
                 <div className="flex cursor-default gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">

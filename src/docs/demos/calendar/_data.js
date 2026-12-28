@@ -11,8 +11,13 @@ export const ID_LOCALE = {
   monthsShort: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
   weekdays: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'],
   weekdaysNarrow: ['M', 'S', 'S', 'R', 'K', 'J', 'S'],
+  weekdaysLong: ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'],
+  weekStart: 1,
   more: (n) => `+${n} lainnya`,
   events: (n) => `${n} jadwal`,
+  dayEvents: (date) => `Jadwal ${date}`,
+  loading: 'Memuat jadwal…',
+  noEvents: 'Tidak ada jadwal bulan ini.',
 };
 
 const now = new Date();

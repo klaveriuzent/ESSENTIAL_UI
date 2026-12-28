@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MAX_SCALE, MIN_SCALE, clampOffset, clampScale, rotatedSize, stepIndex, stepScale, transformOf, zoomAt } from '@klaveriuzent/essential-ui-core/Image/imageUtils.js';
+import { MAX_SCALE, MIN_SCALE, clampOffset, clampScale, panOffset, rotatedSize, stepIndex, stepScale, transformOf, zoomAt } from '@klaveriuzent/essential-ui-core/Image/imageUtils.js';
 
 describe('image preview math', () => {
   it('limits the zoom', () => {
@@ -45,5 +45,15 @@ describe('image preview math', () => {
     assert.equal(stepIndex(3, 1, 4), 3);
     assert.equal(stepIndex(3, 1, 4, true), 0);
     assert.equal(stepIndex(0, -1, 4, true), 3);
+  });
+
+  it('pans one step of 10% of the viewport without dragging', () => {
+    const vp = { width: 800, height: 600 };
+    // right / down show more of that side, so the image moves left / up
+    assert.deepEqual(panOffset({ x: 0, y: 0 }, 1, 0, vp), { x: -80, y: 0 });
+    assert.deepEqual(panOffset({ x: 0, y: 0 }, 0, -1, vp), { x: 0, y: 60 });
+    // with clampOffset a step never moves the image off screen
+    const next = panOffset({ x: -190, y: 0 }, 1, 0, vp);
+    assert.deepEqual(clampOffset(next, { width: 400, height: 300 }, 3, vp), { x: -200, y: 0 });
   });
 });

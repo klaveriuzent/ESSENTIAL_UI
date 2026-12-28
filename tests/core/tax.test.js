@@ -108,7 +108,28 @@ describe('computeTax', () => {
     assert.equal(list.payable, 1_080_000);
     const dppBase = computeTax(1_200_000, { ppnRate: 0.12, dpp: 11 / 12, pph: { rate: 0.02, base: 'dpp' } });
     assert.equal(dppBase.pph, 22_000);
-    assert.throws(() => computeTax(1, { pph: { type: 'xx' } }), TypeError);
+  });
+
+  it('unknown PPh type without a rate is skipped and reported, not thrown', () => {
+    const r = computeTax(1_000_000, { pph: [{ type: 'xx' }, '23'] });
+    assert.deepEqual(r.invalidPph, ['xx']);
+    assert.equal(r.pph, 20_000);
+    assert.deepEqual(r.rows.filter((x) => x.type === 'pph').map((x) => x.label), ['PPh 23']);
+    assert.throws(() => normalizePph({ type: 'xx' }), TypeError); // normalizePph alone keeps the error
+    assert.deepEqual(computeTax(1).invalidPph, []);
+  });
+
+  it('flags a discount limited to the subtotal and keeps the options in the result', () => {
+    const r = computeTax(50_000, { discount: 80_000 });
+    assert.equal(r.discountClamped, true);
+    assert.equal(r.rows.find((x) => x.type === 'discount').clamped, true);
+    assert.equal(computeTax(50_000, { discount: 50_000 }).discountClamped, false);
+    assert.equal(computeTax(50_000, { discount: 1.5, discountType: 'percent' }).discountClamped, true);
+    assert.equal(computeTax(50_000, { discount: -10 }).discountClamped, false);
+    const inc = computeTax(1_110_000, { inclusive: true, rounding: 'floor', precision: 2 });
+    assert.equal(inc.inclusive, true);
+    assert.equal(inc.rounding, 'floor');
+    assert.equal(inc.precision, 2);
   });
 
   it('PPh on inclusive prices uses the price without PPN', () => {

@@ -30,7 +30,7 @@ export default function Demo() {
         </div>
         <div className="text-right">
           <p className="text-2xl font-semibold tabular-nums">{avg.toFixed(1)}</p>
-          <Rate readOnly allowHalf size="small" value={Math.round(avg * 2) / 2} aria-label={`Rata-rata ${avg.toFixed(1)}`} />
+          <Rate readOnly allowHalf size="small" value={Math.round(avg * 2) / 2} aria-label="Rata-rata" />
         </div>
       </div>
       <div className="divide-y divide-line dark:divide-line-dark">

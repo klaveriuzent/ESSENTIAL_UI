@@ -1,8 +1,8 @@
 /**
  * title: Gambar
  * title.en: Pictures
- * description: listType="picture-card" menampilkan kotak foto dengan tombol pratinjau dan hapus saat kursor diarahkan; maxCount membatasi jumlah file (tombol tambah hilang saat penuh). listType="picture" menampilkan daftar dengan thumbnail.
- * description.en: listType="picture-card" shows photo tiles with preview and remove buttons on hover; maxCount limits the number of files (the add tile disappears when full). listType="picture" shows a list with thumbnails.
+ * description: listType="picture-card" menampilkan kotak foto dengan tombol pratinjau dan hapus yang selalu terlihat di bawahnya; maxCount membatasi jumlah file (saat penuh, kotak tambah diganti keterangan "Maksimal 4 file", dan file berlebih ditolak dengan pesan). listType="picture" menampilkan daftar dengan thumbnail.
+ * description.en: listType="picture-card" shows photo tiles with preview and remove buttons always visible under them; maxCount limits the number of files (when full, the add tile becomes a "Max 4 files" note, and extra files are refused with a message). listType="picture" shows a list with thumbnails.
  */
 import { useState } from 'react';
 import { Button, Image, PlusIcon, Upload, UploadIcon } from '@/components';
@@ -22,14 +22,14 @@ export default function Demo() {
         accept="image/*"
         maxCount={4}
         customRequest={fakeRequest}
-        defaultFileList={[{ uid: 'p1', name: 'warehouse.png', status: 'done', url: sample, type: 'image/png' }]}
+        defaultFileList={[{ uid: 'p1', name: 'gudang.png', status: 'done', url: sample, type: 'image/png' }]}
         onPreview={(file) => setPreview({ src: file.url ?? file.thumbUrl, alt: file.name })}
       >
         <PlusIcon className="size-5 text-ink/65 dark:text-ink-dark/65" />
-        <span className="text-ink/70 dark:text-ink-dark/70">Upload</span>
+        <span className="text-ink/70 dark:text-ink-dark/70">Unggah</span>
       </Upload>
       <Upload listType="picture" accept="image/*" customRequest={fakeRequest} className="max-w-md">
-        <Button icon={<UploadIcon />}>Upload photo</Button>
+        <Button icon={<UploadIcon />}>Unggah foto</Button>
       </Upload>
       {preview && <Image src={preview.src} alt={preview.alt} rootClassName="hidden" preview={{ open: true, onOpenChange: (open) => !open && setPreview(null) }} />}
     </div>

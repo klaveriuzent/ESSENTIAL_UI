@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { columnsOf, findPath, flattenPaths, hasChildren, pathText, searchPaths } from '@klaveriuzent/essential-ui-core/Cascader/cascaderUtils.js';
+import { columnsOf, findByPrefix, findPath, flattenPaths, hasChildren, pathKey, pathText, samePath, searchPaths } from '@klaveriuzent/essential-ui-core/Cascader/cascaderUtils.js';
 
 const options = [
   {
@@ -47,5 +47,34 @@ describe('cascader helpers', () => {
     ]);
     assert.equal(searchPaths(options, '  ').length, 0);
     assert.equal(searchPaths(options, 'gudang', { limit: 1 }).length, 1);
+  });
+});
+
+describe('cascader keyboard and load helpers', () => {
+  const list = [
+    { value: 'a', label: 'Alfa' },
+    { value: 'b', label: 'Bravo', disabled: true },
+    { value: 'c', label: 'Beta' },
+    { value: 'd', label: 'Anggrek' },
+  ];
+
+  it('finds the next enabled option by its first letters and cycles on the same letter', () => {
+    assert.equal(findByPrefix(list, 'a', -1), 0);
+    assert.equal(findByPrefix(list, 'a', 0), 3);
+    assert.equal(findByPrefix(list, 'a', 3), 0);
+    assert.equal(findByPrefix(list, 'b', -1), 2); // Bravo is disabled
+    assert.equal(findByPrefix(list, 'ang', 0), 3);
+    assert.equal(findByPrefix(list, 'z', 0), -1);
+    assert.equal(findByPrefix([], 'a'), -1);
+    assert.equal(findByPrefix(list, ''), -1);
+  });
+
+  it('keys and compares value paths', () => {
+    assert.equal(pathKey(['sim', 1]), pathKey(['sim', 1]));
+    assert.notEqual(pathKey(['1']), pathKey([1]));
+    assert.equal(pathKey(undefined), '[]');
+    assert.equal(samePath(['a', 'b'], ['a', 'b']), true);
+    assert.equal(samePath(['a'], ['a', 'b']), false);
+    assert.equal(samePath([], []), true);
   });
 });

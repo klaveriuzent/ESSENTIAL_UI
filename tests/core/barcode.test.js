@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { CODE_B, CODE_C, PATTERNS, START_B, START_C, STOP, bars, checksum, code128, encodeValues, widthsOf } from '@klaveriuzent/essential-ui-core/Barcode/barcodeUtils.js';
+import { CODE_B, CODE_C, PATTERNS, START_B, START_C, STOP, bars, checksum, code128, encodeValues, invalidChar, widthsOf } from '@klaveriuzent/essential-ui-core/Barcode/barcodeUtils.js';
 
 describe('Code 128', () => {
   it('has 107 distinct symbols of 11 modules (stop: 13)', () => {
@@ -44,5 +44,14 @@ describe('Code 128', () => {
   it('rejects characters outside printable ASCII', () => {
     assert.throws(() => encodeValues('Gudang ✓'), RangeError);
     assert.throws(() => encodeValues('a\nb'), RangeError);
+  });
+
+  it('names the first character it cannot encode', () => {
+    assert.equal(invalidChar('PO-1'), null);
+    assert.equal(invalidChar(''), null);
+    assert.equal(invalidChar('Helm ✓ x'), '✓');
+    assert.equal(invalidChar('a\tb'), 'U+0009');
+    assert.equal(invalidChar('a\u00a0b'), 'U+00A0');
+    assert.equal(invalidChar('Ä'), 'Ä');
   });
 });

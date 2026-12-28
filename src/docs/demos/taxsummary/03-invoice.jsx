@@ -1,8 +1,8 @@
 /**
  * title: Kaki invoice
  * title.en: Invoice footer
- * description: LineItems, TaxSummary, dan AmountInWords bersama: baris barang diisi di LineItems (tanpa pajak), lalu nilainya diteruskan ke TaxSummary lewat lines untuk PPN, PPh 23, dan jumlah dibayar. inWords menambah baris terbilang dari jumlah dibayar. computeTax() memberi angka yang sama untuk disimpan atau dicetak.
- * description.en: LineItems, TaxSummary, and AmountInWords together: lines are entered in LineItems (without tax), then passed to TaxSummary through lines for PPN, PPh 23, and the amount payable. inWords adds the amount payable in words. computeTax() gives the same numbers to save or print.
+ * description: LineItems, TaxSummary, dan AmountInWords bersama: baris barang diisi di LineItems (tanpa pajak), lalu nilainya diteruskan ke TaxSummary lewat lines untuk PPN, PPh 23, dan jumlah dibayar. inWords menambah baris terbilang dari jumlah dibayar. Saat jumlah barang diubah, pembaca layar mendengar jumlah dibayar yang baru setelah ketikan berhenti; fokus tetap di isian. computeTax() memberi angka yang sama untuk disimpan atau dicetak.
+ * description.en: LineItems, TaxSummary, and AmountInWords together: lines are entered in LineItems (without tax), then passed to TaxSummary through lines for PPN, PPh 23, and the amount payable. inWords adds the amount payable in words. When a quantity changes, screen readers hear the new amount payable once typing stops; focus stays in the field. computeTax() gives the same numbers to save or print.
  * control: pph23 = boolean on
  * control: lang = id | en
  */

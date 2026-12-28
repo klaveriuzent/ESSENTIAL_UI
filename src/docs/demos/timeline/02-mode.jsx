@@ -1,8 +1,8 @@
 /**
  * title: Label, posisi, dan urutan terbalik
  * title.en: Labels, mode, and reverse
- * description: label menaruh teks (mis. tanggal) di sisi lain garis. mode="alternate" menyusun isi bergantian kiri-kanan, mode="right" menaruh isi di kiri garis. reverse membalik urutan (terbaru di atas).
- * description.en: label puts text (e.g. a date) on the other side of the line. mode="alternate" alternates the content left and right, mode="right" puts the content left of the line. reverse flips the order (newest first).
+ * description: label menaruh teks (mis. tanggal) di sisi lain garis. mode="alternate" menyusun isi bergantian kiri-kanan, mode="right" menaruh isi di kiri garis. reverse membalik urutan (terbaru di atas) dan memberi tahu pembaca layar. Di layar sempit (di bawah sm) kedua sisi dilipat jadi satu: label di atas isi.
+ * description.en: label puts text (e.g. a date) on the other side of the line. mode="alternate" alternates the content left and right, mode="right" puts the content left of the line. reverse flips the order (newest first) and tells screen readers. On narrow screens (below sm) both sides fold into one: the label above the content.
  * control: mode = left | alternate | right
  * control: reverse = boolean
  */

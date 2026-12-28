@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { chunksOf, inlineParts, plainText, toBlocks } from '@klaveriuzent/essential-ui-core/AISummary/aiSummaryUtils.js';
+import { chunksOf, formatGeneratedAt, inlineParts, plainText, toBlocks } from '@klaveriuzent/essential-ui-core/AISummary/aiSummaryUtils.js';
 
 const collect = async (result) => {
   const out = [];
@@ -45,5 +45,21 @@ describe('AI summary helpers', () => {
       { text: ' c', bold: false },
     ]);
     assert.equal(plainText('## T\n**x** y'), 'T\nx y');
+  });
+
+  it('formats when a summary was made, and ignores invalid dates', () => {
+    const at = new Date(2026, 11, 22, 14, 5);
+    const id = formatGeneratedAt(at, 'id-ID');
+    assert.match(id, /22/);
+    assert.match(id, /Des/);
+    assert.match(id, /2026/);
+    assert.match(id, /14[.:]05/);
+    assert.equal(formatGeneratedAt(at.toISOString(), 'id-ID'), id);
+    assert.equal(formatGeneratedAt(at.getTime(), 'id-ID'), id);
+    assert.match(formatGeneratedAt(at, 'en-US'), /Dec/);
+    assert.equal(formatGeneratedAt(undefined), '');
+    assert.equal(formatGeneratedAt(''), '');
+    assert.equal(formatGeneratedAt('not a date'), '');
+    assert.match(formatGeneratedAt(at, 'not_a_tag!!'), /2026/);
   });
 });

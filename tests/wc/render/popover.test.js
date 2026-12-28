@@ -1,7 +1,8 @@
 // <eui-popover> and <eui-popconfirm>: the same parts and looks as the React components, triggers,
 // focus handling, Esc inside a modal, async confirm.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configure } from '@klaveriuzent/essential-ui-wc/config.js';
+import { resetPopoverWarning } from '@klaveriuzent/essential-ui-core/Popover/keyboard.js';
 import '@klaveriuzent/essential-ui-wc/popover.js';
 import '@klaveriuzent/essential-ui-wc/popconfirm.js';
 import '@klaveriuzent/essential-ui-wc/modal.js';
@@ -86,6 +87,40 @@ describe('<eui-popover>', () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it('hover with a link: a dialog that warns once; Tab moves into it, Shift+Tab back, Tab past the link to the element after', async () => {
+    resetPopoverWarning();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const wrap = document.createElement('div');
+    wrap.innerHTML = '<eui-popover title="Vendor" mouse-enter-delay="0"><div slot="content"><a href="#v">Open</a></div><button>Vendor</button></eui-popover><button id="after">After</button>';
+    document.body.append(wrap);
+    const el = wrap.firstElementChild;
+    await settle(el);
+    const button = el.querySelector('button');
+    button.focus();
+    await settle(el);
+    const root = bubble('popover');
+    expect(root.getAttribute('role')).toBe('dialog');
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button); // opened by focus: focus stays on the trigger
+    const link = root.querySelector('a');
+    const tab = (target, shiftKey = false) => {
+      const ev = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+      target.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+    expect(tab(button)).toBe(true);
+    expect(document.activeElement).toBe(link);
+    expect(tab(link, true)).toBe(true);
+    expect(document.activeElement).toBe(button);
+    tab(button);
+    expect(tab(link)).toBe(true);
+    expect(document.activeElement).toBe(document.getElementById('after'));
+    await settle(el);
+    expect(bubble('popover')).toBeNull();
+    warn.mockRestore();
+  });
+
   it('a press outside closes a click popover; contextmenu opens one; open is controlled; nothing to show = no bubble', async () => {
     const el = await mount('<eui-popover content="Details" trigger="click"><button>Info</button></eui-popover>');
     el.querySelector('button').click();
@@ -138,7 +173,7 @@ describe('<eui-popover>', () => {
 });
 
 describe('<eui-popconfirm>', () => {
-  it('opens on click: alertdialog with icon, title, description, locale buttons; focus on OK; Esc = cancel and focus back', async () => {
+  it('opens on click: alertdialog with icon, title, description, locale buttons; focus on Cancel; Esc = cancel and focus back', async () => {
     const el = await mount('<eui-popconfirm title="Delete this draft?" description="PR-0012 will be removed."><button>Delete</button></eui-popconfirm>');
     const button = el.querySelector('button');
     const events = [];
@@ -159,7 +194,7 @@ describe('<eui-popconfirm>', () => {
     expect(okBtn.textContent).toBe('OK');
     expect(okBtn.type).toBe('primary');
     expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(okBtn.contains(document.activeElement)).toBe(true);
+    expect(cancelBtn.contains(document.activeElement)).toBe(true);
     esc();
     await settle(el);
     expect(bubble('popconfirm')).toBeNull();
@@ -227,6 +262,67 @@ describe('<eui-popconfirm>', () => {
     release();
     await settle(el);
     expect(bubble('popconfirm')).toBeNull();
+  });
+
+  it('a rejection shows the message (role="alert"); Esc / outside are ignored while waiting; a retry works; the error prop', async () => {
+    const el = await mount('<eui-popconfirm title="Ajukan?" ok-text="Ajukan" ok-button-props=\'{"danger":true}\'><button>Ajukan</button></eui-popconfirm>');
+    let fail;
+    let finish;
+    let calls = 0;
+    el.onConfirm = () => (++calls === 1 ? new Promise((_, reject) => (fail = reject)) : new Promise((resolve) => (finish = resolve)));
+    const cancels = [];
+    el.addEventListener('cancel', () => cancels.push(1));
+    el.querySelector('button').click();
+    await settle(el);
+    const buttons = () => part(bubble('popconfirm'), 'popconfirm-buttons').querySelectorAll('eui-button');
+    expect(buttons()[0].contains(document.activeElement)).toBe(true);
+    buttons()[1].querySelector('button').click();
+    await settle(el);
+    esc();
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await settle(el);
+    expect(bubble('popconfirm')).not.toBeNull();
+    expect(cancels.length).toBe(0);
+    fail(new Error('Server tidak menjawab'));
+    await settle(el);
+    const alert = bubble('popconfirm').querySelector('[role="alert"]');
+    expect(alert.textContent).toBe('Server tidak menjawab');
+    expect(buttons()[1].loading).toBe(false);
+    buttons()[1].querySelector('button').click();
+    await settle(el);
+    expect(calls).toBe(2);
+    expect(alert.textContent).toBe('');
+    finish();
+    await settle(el);
+    expect(bubble('popconfirm')).toBeNull();
+
+    el.setAttribute('error', 'true');
+    el.querySelector('button').click();
+    await settle(el);
+    expect(bubble('popconfirm').querySelector('[role="alert"]').textContent).toBe('Something went wrong. Please try again.');
+    // a press outside is a cancel too
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await settle(el);
+    expect(bubble('popconfirm')).toBeNull();
+    expect(cancels.length).toBe(1);
+  });
+
+  it('removed after OK (its row was deleted): focus moves to the next row, not <body>', async () => {
+    const list = await mount('<ul><li id="r1"><eui-popconfirm title="Hapus PO-1?" ok-text="Hapus"><button>Hapus PO-1</button></eui-popconfirm></li><li><button id="next">Hapus PO-2</button></li></ul>');
+    const el = list.querySelector('eui-popconfirm');
+    await settle(el);
+    el.addEventListener('confirm', () => list.querySelector('#r1').remove());
+    el.querySelector('button').focus();
+    el.querySelector('button').click();
+    await settle(el);
+    const ok = part(bubble('popconfirm'), 'popconfirm-buttons').querySelectorAll('eui-button')[1].querySelector('button');
+    ok.focus();
+    ok.click();
+    await settle(el);
+    await tick(5);
+    expect(document.activeElement?.id).toBe('next');
   });
 
   it('disabled (or a disabled child) does not open; preventDefault on confirm keeps it open', async () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { amountOf, newLineKey, totals } from '@klaveriuzent/essential-ui-core/LineItems/lineItems.js';
+import { amountOf, isBlankLine, lineIssues, newLineKey, totals } from '@klaveriuzent/essential-ui-core/LineItems/lineItems.js';
 import { roundAmount } from '@klaveriuzent/essential-ui-core/TaxSummary/tax.js';
 
 describe('LineItems totals', () => {
@@ -61,5 +61,24 @@ describe('amountOf rounding', () => {
     assert.equal(roundAmount(1.005, 'round', 2), 1.01);
     assert.equal(amountOf({ qty: -1, price: 2.5 }), -3);
     assert.equal(amountOf({ qty: 1, price: 2.5 }), 3);
+  });
+});
+
+describe('LineItems checks', () => {
+  it('isBlankLine: no item, unit or price (qty alone does not count)', () => {
+    assert.equal(isBlankLine({}), true);
+    assert.equal(isBlankLine({ qty: 1 }), true);
+    assert.equal(isBlankLine({ item: '  ', price: null }), true);
+    assert.equal(isBlankLine(null), true);
+    assert.equal(isBlankLine({ item: 'Map' }), false);
+    assert.equal(isBlankLine({ price: 0 }), false);
+  });
+
+  it('lineIssues: a filled-in qty must be above 0, a price not below 0; empty fields pass', () => {
+    assert.deepEqual(lineIssues({}), {});
+    assert.deepEqual(lineIssues({ qty: null, price: '' }), {});
+    assert.deepEqual(lineIssues({ qty: 0, price: -1 }), { qty: 'qtyPositive', price: 'priceNegative' });
+    assert.deepEqual(lineIssues({ qty: '-2', price: 0 }), { qty: 'qtyPositive' });
+    assert.deepEqual(lineIssues({ qty: 0.5, price: 10 }), {});
   });
 });

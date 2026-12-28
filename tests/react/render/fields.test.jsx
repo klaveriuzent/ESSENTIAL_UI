@@ -89,7 +89,7 @@ describe('DatePicker', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('an invalid typed date falls back to the current value on blur', async () => {
+  it('an invalid typed date stays with a message and a suggestion on blur', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
@@ -103,7 +103,11 @@ describe('DatePicker', () => {
     await user.type(input, '2026-02-31');
     await user.click(screen.getByRole('button', { name: 'lain' }));
     expect(onChange).not.toHaveBeenCalled();
-    expect(input).toHaveValue('2026-01-10');
+    expect(input).toHaveValue('2026-02-31');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('2026-02-31 does not exist. Did you mean 2026-02-28?');
+    expect(input.getAttribute('aria-describedby')).toContain(alert.id);
   });
 
   it('a date outside min / max is not accepted', async () => {
@@ -114,7 +118,8 @@ describe('DatePicker', () => {
     await user.type(input, '2027-05-01');
     await user.keyboard('{Tab}');
     expect(onChange).not.toHaveBeenCalled();
-    expect(input).toHaveValue('');
+    expect(input).toHaveValue('2027-05-01');
+    expect(screen.getByRole('alert')).toHaveTextContent('Latest date: 2026-12-31.');
   });
 
   it('opens with ArrowDown, arrows move the highlighted day, Enter picks it', async () => {
@@ -124,7 +129,7 @@ describe('DatePicker', () => {
     const input = screen.getByRole('combobox');
     input.focus();
     await user.keyboard('{ArrowDown}');
-    expect(screen.getByRole('gridcell', { name: '15', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('gridcell', { name: 'Sunday, 15 March 2026, selected', selected: true })).toBeInTheDocument();
     await user.keyboard('{ArrowRight}{ArrowDown}'); // +1 day, +7 days
     await user.keyboard('{Enter}');
     expect(onChange).toHaveBeenCalledWith('2026-03-23', '2026-03-23');
@@ -143,8 +148,7 @@ describe('DatePicker', () => {
     await user.click(input);
     await user.click(screen.getByRole('button', { name: 'Next month' }));
     expect(screen.getByRole('dialog', { name: 'Apr 2026' })).toBeInTheDocument();
-    const cells = screen.getAllByRole('gridcell', { name: '2' });
-    await user.click(cells[0]); // 2 April (the first "2" in an April grid that starts on 29 March)
+    await user.click(screen.getByRole('gridcell', { name: 'Thursday, 2 April 2026' }));
     expect(onChange).toHaveBeenCalledWith('2026-04-02', '2026-04-02');
   });
 

@@ -7591,8 +7591,8 @@ const entries = [
           [
             'title / locale',
             {
-              id: 'Judul panel; teks: title, document, reviewed(done, total), acceptAbove(n, pct), accept, edit, reject, undo, save, cancel, submit(n), status, level, was, empty, noSource, dateHint, invalidDate(suggestion?), invalidNumber, invalidNpwp, needsReview(n), acceptedAll(n), undoAll, close, loading, error, retry, noFields, zoomIn, zoomOut, hideDocument, showDocument',
-              en: 'Panel title; texts: title, document, reviewed(done, total), acceptAbove(n, pct), accept, edit, reject, undo, save, cancel, submit(n), status, level, was, empty, noSource, dateHint, invalidDate(suggestion?), invalidNumber, invalidNpwp, needsReview(n), acceptedAll(n), undoAll, close, loading, error, retry, noFields, zoomIn, zoomOut, hideDocument, showDocument',
+              id: 'Judul panel; teks: title, document, reviewed(done, total), acceptAbove(n, pct), accept, edit, reject, undo, save, cancel, submit(n), status, level, unknownConfidence, was, empty, noSource, dateHint, invalidDate(suggestion?), invalidNumber, invalidNpwp, needsReview(n), acceptedAll(n), undoAll, close, loading, error, retry, noFields, zoomIn, zoomOut, hideDocument, showDocument',
+              en: 'Panel title; texts: title, document, reviewed(done, total), acceptAbove(n, pct), accept, edit, reject, undo, save, cancel, submit(n), status, level, unknownConfidence, was, empty, noSource, dateHint, invalidDate(suggestion?), invalidNumber, invalidNpwp, needsReview(n), acceptedAll(n), undoAll, close, loading, error, retry, noFields, zoomIn, zoomOut, hideDocument, showDocument',
             },
             'ReactNode / object',
             '-',

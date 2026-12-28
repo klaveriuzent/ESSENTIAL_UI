@@ -12,7 +12,7 @@ export default {
   notScored: 'Not scored',
   best: 'Best in this criterion',
   // delta: the change as a number (for the sign); text: the same change formatted for the number locale
-  change: (delta, text = String(delta)) => `${delta > 0 ? '+' : ''}${text} since last period`,
+  change: (delta, text = String(delta)) => (delta === 0 ? 'No change since last period' : `${delta > 0 ? '+' : ''}${text} since last period`),
   of: (max) => `of ${max}`,
   tableLabel: 'Vendor comparison',
   open: (name) => `Open scorecard of ${name}`,

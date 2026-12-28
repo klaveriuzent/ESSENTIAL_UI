@@ -106,4 +106,18 @@ describe('VendorScorecard', () => {
     expect(container.textContent).toContain('scored 1 of 2');
     expect(screen.getByRole('img', { name: /scored 1 of 2/ })).toBeTruthy();
   });
+
+  it('an unchanged score has a neutral mark, not an up arrow', () => {
+    const trend = (history) => {
+      const { container, unmount } = render(<VendorScorecard vendor={{ name: 'PT Alfa', scores: { q: 4 }, history }} criteria={[{ key: 'q', label: 'Quality', weight: 1 }]} />);
+      const el = container.querySelector('[data-slot="vendor-scorecard-trend"]');
+      const out = { text: el.textContent, className: el.className };
+      unmount();
+      return out;
+    };
+    expect(trend([70, 70]).text).toBe('No change since last period');
+    expect(trend([70, 70]).className).not.toMatch(/text-(success|danger)/);
+    expect(trend([70, 72]).className).toContain('text-success');
+    expect(trend([70, 68]).className).toContain('text-danger');
+  });
 });

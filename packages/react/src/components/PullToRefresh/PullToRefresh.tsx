@@ -234,6 +234,14 @@ export default function PullToRefresh(props: PullToRefreshProps) {
       if (live.current.distance >= live.current.threshold) refreshRef.current();
       else setDistance(0);
     };
+    // the browser took the pointer away (pointercancel, capture lost): put the content back, no refresh
+    const cancel = () => {
+      const p = pull.current;
+      pull.current = null;
+      if (!p?.active) return;
+      setPulling(false);
+      setDistance(0);
+    };
 
     const onTouchStart = (e: TouchEvent) => e.touches.length === 1 && start(e.touches[0].clientX, e.touches[0].clientY);
     const onTouchMove = (e: TouchEvent) => move(e.touches[0].clientX, e.touches[0].clientY, e);
@@ -242,7 +250,11 @@ export default function PullToRefresh(props: PullToRefreshProps) {
       if ((e.target as Element | null)?.closest?.('button, a, input, select, textarea')) return; // a click, not a pull
       if (start(e.clientX, e.clientY)) el.setPointerCapture?.(e.pointerId);
     };
-    const onPointerMove = (e: PointerEvent) => e.pointerType === 'mouse' && move(e.clientX, e.clientY, e);
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') move(e.clientX, e.clientY, e);
+    };
+    // lostpointercapture also follows a normal pointerup; the pull is over by then, so it does nothing
+    const onPointerLost = (e: PointerEvent) => e.pointerType === 'mouse' && cancel();
     const onPointerUp = (e: PointerEvent) => e.pointerType === 'mouse' && end();
 
     el.addEventListener('touchstart', onTouchStart, { passive: true });
@@ -252,6 +264,8 @@ export default function PullToRefresh(props: PullToRefreshProps) {
     el.addEventListener('pointerdown', onPointerDown);
     el.addEventListener('pointermove', onPointerMove);
     el.addEventListener('pointerup', onPointerUp);
+    el.addEventListener('pointercancel', onPointerLost);
+    el.addEventListener('lostpointercapture', onPointerLost);
     return () => {
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchmove', onTouchMove);
@@ -260,6 +274,8 @@ export default function PullToRefresh(props: PullToRefreshProps) {
       el.removeEventListener('pointerdown', onPointerDown);
       el.removeEventListener('pointermove', onPointerMove);
       el.removeEventListener('pointerup', onPointerUp);
+      el.removeEventListener('pointercancel', onPointerLost);
+      el.removeEventListener('lostpointercapture', onPointerLost);
     };
   }, [mouse]);
 

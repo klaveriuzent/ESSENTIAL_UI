@@ -2321,6 +2321,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 - CommandPalette trigger, LineItems error summary, PullToRefresh refresh button and failed message: darker
   text in the light theme, so it keeps at least 4.5:1 contrast.
+- VendorScorecard: a score that did not change since the last period shows a neutral mark and "No change since last
+  period" instead of a green up arrow.
+- ExtractReview: a field without a `confidence` says "confidence unknown" in a neutral color instead of "0%" (new
+  locale text `unknownConfidence`). It still needs a decision, like a low one.
+- PullToRefresh: a mouse pull that the browser interrupts goes back to its place instead of staying stuck, and does
+  not refresh.
 - Charts: the "Show table" button and the Treemap path links use the lighter primary color in the dark theme
   (contrast was 3.4:1).
 - FloatButton: a badge count was partly covered by the next button of a group (e.g. the shape="square"
@@ -3454,8 +3460,6 @@ Still open (2026-12-23):
 - ThreeWayMatch: the tolerance note does not mention `priceAbsolute`.
 - ThreeWayMatch: the small text buttons in the action column are below 44 px on touch screens.
 - ThreeWayMatch: the Indonesian locale still labels the PO column group "Purchase order".
-- VendorScorecard: a change of 0 since the last period still shows a green up arrow instead of a neutral
-  mark.
 - VendorScorecard: grade C uses a fixed amber text color instead of a theme token, and the yellow score ring
   is low in contrast (the number stays readable).
 - VendorScorecard: the vendor name is always an `h3`; there is no prop for the heading level.
@@ -3499,7 +3503,6 @@ Still open (2026-12-23):
 - AISummary the icon buttons are 28 px and the thumb icons 14 px; on narrow screens the touch area is below
   40 px.
 - AISummary the "AI-generated" badge text is 11 px, below 12 px.
-- ExtractReview: a field without a confidence shows "0%" instead of "unknown".
 - ExtractReview: the accessible name of a source box gives only the field name and value, not its confidence
   and review status.
 - ExtractReview: a rejected row is drawn at 60% opacity with a strike-through, which can drop its text below
@@ -3539,8 +3542,6 @@ Still open (2026-12-23):
 - PullToRefresh: a pull still starts when the touch begins inside a nested scroll area that is already
   scrolled down.
 - PullToRefresh: the spinner keeps spinning when the user asks for reduced motion.
-- PullToRefresh: a mouse pull does not handle `pointercancel` / `lostpointercapture`, so a drag can stay
-  stuck.
 - PullToRefresh: the arrow starts at 40% opacity, below 3:1 contrast at the start of a pull.
 - PullToRefresh: the second docs demo uses its own indicator texts instead of the built-in locale.
 - Chat: "is typing…" sits inside the message log, so screen readers read it each time it appears.

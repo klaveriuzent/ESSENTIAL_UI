@@ -131,4 +131,32 @@ describe('PullToRefresh', () => {
     touch('touchend');
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
+
+  it('a mouse pull the browser interrupts goes back without a refresh, and a new pull works', () => {
+    const onRefresh = vi.fn(() => new Promise(() => {}));
+    const { container } = render(
+      <PullToRefresh mouse onRefresh={onRefresh} threshold={40}>
+        <p>list</p>
+      </PullToRefresh>
+    );
+    const target = screen.getByText('list');
+    const mouse = (type, y) => fireEvent(target, new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'mouse', button: 0, clientX: 0, clientY: y }));
+    for (const lost of ['pointercancel', 'lostpointercapture']) {
+      mouse('pointerdown', 0);
+      mouse('pointermove', 20);
+      mouse('pointermove', 400);
+      expect(container.textContent).toContain('Release to refresh');
+      mouse(lost, 400);
+      expect(container.textContent).not.toContain('Release to refresh');
+      mouse('pointermove', 500); // no button held any more: nothing moves
+      expect(container.textContent).not.toContain('Release to refresh');
+    }
+    expect(onRefresh).not.toHaveBeenCalled();
+    mouse('pointerdown', 0);
+    mouse('pointermove', 20);
+    mouse('pointermove', 400);
+    mouse('pointerup', 400);
+    mouse('lostpointercapture', 400);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
 });

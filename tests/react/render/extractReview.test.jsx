@@ -152,4 +152,21 @@ describe('ExtractReview', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(container.querySelector('[data-slot="extract-review-preview"]').hidden).toBe(true);
   });
+
+  it('a field without a confidence says so instead of 0%, and still needs a decision', () => {
+    const onSubmit = vi.fn();
+    const fields = [
+      { key: 'a', label: 'Vendor', value: 'PT Alfa', bbox: { x: 5, y: 5, w: 30, h: 4 } },
+      { key: 'b', label: 'Total', value: 10, confidence: 0 },
+    ];
+    const { container } = render(<ExtractReview fields={fields} preview={<div />} onSubmit={onSubmit} defaultValue={{ b: { status: 'accepted' } }} />);
+    const [vendor, total] = container.querySelectorAll('[data-slot="extract-review-field"]');
+    expect(vendor.textContent).toContain('confidence unknown');
+    expect(vendor.textContent).not.toContain('%');
+    expect(vendor.getAttribute('aria-label')).toContain('PT Alfa, confidence unknown, ');
+    expect(container.querySelector('[data-slot="extract-review-box"]').className).not.toContain('border-danger');
+    expect(total.textContent).toContain('0%');
+    fireEvent.click(screen.getByRole('button', { name: 'Use 1 field' }));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });

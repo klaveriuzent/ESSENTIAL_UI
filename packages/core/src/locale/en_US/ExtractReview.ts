@@ -15,6 +15,7 @@ export default {
   submit: (n) => `Use ${n} ${n === 1 ? 'field' : 'fields'}`,
   status: { accepted: 'Accepted', edited: 'Edited', rejected: 'Rejected', pending: 'To review' },
   level: { high: 'high confidence', medium: 'medium confidence', low: 'low confidence' },
+  unknownConfidence: 'confidence unknown',
   was: 'was',
   empty: 'empty',
   noSource: 'No source marked',

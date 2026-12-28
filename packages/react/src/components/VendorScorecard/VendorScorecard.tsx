@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
-import { ArrowDownRight, ArrowUpRight, Star } from '../../lib/icons.tsx';
+import { ArrowDownRight, ArrowUpRight, Minus, Star } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import Tiny from '../Chart/Tiny.tsx';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
@@ -112,7 +112,7 @@ export interface VendorScorecardGradeProps extends Omit<HTMLAttributes<HTMLSpanE
 }
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { ArrowDownRight, ArrowUpRight, Star };
+const ICONS = { ArrowDownRight, ArrowUpRight, Minus, Star };
 
 const DEFAULT_LOCALE: ComponentLocale<'VendorScorecard'> = {
   score: 'Score',
@@ -125,7 +125,7 @@ const DEFAULT_LOCALE: ComponentLocale<'VendorScorecard'> = {
   notScored: 'Not scored',
   best: 'Best in this criterion',
   // delta: the change as a number (for the sign); text: the same change formatted for the number locale
-  change: (delta, text = String(delta)) => `${delta > 0 ? '+' : ''}${text} since last period`,
+  change: (delta, text = String(delta)) => (delta === 0 ? 'No change since last period' : `${delta > 0 ? '+' : ''}${text} since last period`),
   of: (max) => `of ${max}`,
   tableLabel: 'Vendor comparison',
   open: (name) => `Open scorecard of ${name}`,
@@ -214,7 +214,7 @@ function ScoreRing({ score, grade, label, numberLocale, slot }: { score: number 
 export default function VendorScorecard(props: VendorScorecardProps) {
   const { vendor = {}, criteria = [], max = 5, grades = DEFAULT_GRADES, extra, locale: localeProp, className, style, classNames, styles, ...rest } = useComponentProps('VendorScorecard', props);
   const slot = slots('vendor-scorecard', { className, style, classNames, styles });
-  const { ArrowDownRight, ArrowUpRight } = useIcons(ICONS);
+  const { ArrowDownRight, ArrowUpRight, Minus } = useIcons(ICONS);
   const locale = useComponentLocale('VendorScorecard', DEFAULT_LOCALE, localeProp);
   const { numberLocale } = useFormatLocale();
   const score = weightedScore(vendor.scores, criteria, max);
@@ -244,10 +244,19 @@ export default function VendorScorecard(props: VendorScorecardProps) {
             <p
               {...slot(
                 'trend',
-                cx('mt-1 inline-flex items-center gap-1 text-sm', trend.delta >= 0 ? 'text-success dark:text-success-light' : 'text-danger dark:text-danger-light')
+                cx(
+                  'mt-1 inline-flex items-center gap-1 text-sm',
+                  trend.delta === 0 ? 'text-ink/65 dark:text-ink-dark/65' : trend.delta > 0 ? 'text-success dark:text-success-light' : 'text-danger dark:text-danger-light'
+                )
               )}
             >
-              {trend.delta >= 0 ? <ArrowUpRight className="size-4" aria-hidden="true" /> : <ArrowDownRight className="size-4" aria-hidden="true" />}
+              {trend.delta === 0 ? (
+                <Minus className="size-4" aria-hidden="true" />
+              ) : trend.delta > 0 ? (
+                <ArrowUpRight className="size-4" aria-hidden="true" />
+              ) : (
+                <ArrowDownRight className="size-4" aria-hidden="true" />
+              )}
               {locale.change(trend.delta, numberText(trend.delta, numberLocale))}
             </p>
           )}

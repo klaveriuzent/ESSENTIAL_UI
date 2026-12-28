@@ -94,7 +94,7 @@ export interface ExtractReviewProps<T extends ExtractReviewField = ExtractReview
   previewHeight?: number | string;
   /** Panel title. @default locale.title */
   title?: ReactNode;
-  /** Texts: title, document, reviewed(done, total), acceptAbove(n, pct), accept, edit, reject, undo, save, cancel, submit(n), status, level, was, empty, noSource, dateHint, invalidDate(suggestion?), invalidNumber, invalidNpwp, needsReview(n), acceptedAll(n), undoAll, close, loading, error, retry, noFields, zoomIn, zoomOut, hideDocument, showDocument */
+  /** Texts: title, document, reviewed(done, total), acceptAbove(n, pct), accept, edit, reject, undo, save, cancel, submit(n), status, level, unknownConfidence, was, empty, noSource, dateHint, invalidDate(suggestion?), invalidNumber, invalidNpwp, needsReview(n), acceptedAll(n), undoAll, close, loading, error, retry, noFields, zoomIn, zoomOut, hideDocument, showDocument */
   locale?: ComponentLocaleProp<'ExtractReview'>;
   /** Own content of a field row (label, confidence, value); the Accept / Edit / Reject buttons and the edit box stay */
   fieldRender?: { f(field: T, info: ExtractReviewFieldInfo): ReactNode }['f'];
@@ -129,6 +129,7 @@ const DEFAULT_LOCALE = {
   submit: (n) => `Use ${n} ${n === 1 ? 'field' : 'fields'}`,
   status: { accepted: 'Accepted', edited: 'Edited', rejected: 'Rejected', pending: 'To review' },
   level: { high: 'high confidence', medium: 'medium confidence', low: 'low confidence' },
+  unknownConfidence: 'confidence unknown',
   was: 'was',
   empty: 'empty',
   noSource: 'No source marked',
@@ -156,6 +157,10 @@ const LEVEL: Record<ConfidenceLevel, { box: string; dot: string; text: string }>
   medium: { box: 'border-amber-700 bg-warning/15 dark:border-warning', dot: 'bg-warning', text: 'text-amber-700 dark:text-warning' },
   low: { box: 'border-danger bg-danger/10', dot: 'bg-danger', text: 'text-danger dark:text-danger-light' },
 };
+
+// no confidence given: neutral colors (it still counts as low for requireReview, so someone looks at it)
+const UNKNOWN = { box: 'border-ink/60 bg-ink/5 dark:border-ink-dark/60 dark:bg-ink-dark/5', dot: 'bg-ink/50 dark:bg-ink-dark/50', text: 'text-ink/65 dark:text-ink-dark/65' };
+const hasConfidence = (c: number | null | undefined): c is number => typeof c === 'number' && !Number.isNaN(c);
 
 const STATUS_TAG: Record<Exclude<ReviewStatus, 'pending'>, string> = {
   accepted: 'bg-success/12 text-success-strong dark:text-success-light',
@@ -440,7 +445,7 @@ export default function ExtractReview<T extends ExtractReviewField = ExtractRevi
                     status === 'rejected'
                       ? 'border-dashed border-ink/40 bg-transparent opacity-50 dark:border-ink-dark/40'
                       : status === 'pending'
-                        ? cx('border-dashed', LEVEL[level].box)
+                        ? cx('border-dashed', (hasConfidence(f.confidence) ? LEVEL[level] : UNKNOWN).box)
                         : 'border-solid border-success bg-success/15',
                     on && 'z-10 opacity-100 ring-4 ring-primary/30'
                   )}
@@ -529,7 +534,10 @@ export default function ExtractReview<T extends ExtractReviewField = ExtractRevi
               const isEditing = editing?.key === f.key;
               const current = d.status === 'edited' ? d.value : f.value;
               const shown = show(f, current);
-              const pct = Math.round((f.confidence ?? 0) * 100);
+              const known = hasConfidence(f.confidence);
+              const tone = known ? LEVEL[level] : UNKNOWN;
+              const pct = known ? `${Math.round(Number(f.confidence) * 100)}%` : null;
+              const confidenceText = pct ? `${pct} ${locale.level[level]}` : locale.unknownConfidence;
               const hintId = `${baseId}-h${i}`;
               const errId = `${baseId}-e${i}`;
               const editError = isEditing ? editing.error : null;
@@ -540,7 +548,7 @@ export default function ExtractReview<T extends ExtractReviewField = ExtractRevi
                     rowRefs.current[f.key] = el;
                   }}
                   tabIndex={-1}
-                  aria-label={`${f.label}: ${plain(f, current)}, ${pct}% ${locale.level[level]}, ${locale.status[d.status]}`}
+                  aria-label={`${f.label}: ${plain(f, current)}, ${confidenceText}, ${locale.status[d.status]}`}
                   onPointerEnter={() => setHot(f.key)}
                   onPointerLeave={() => setHot((h) => (h === f.key ? null : h))}
                   onFocus={() => focusBox(f.key)}
@@ -555,9 +563,16 @@ export default function ExtractReview<T extends ExtractReviewField = ExtractRevi
                       <>
                         <div {...labelProps}>
                           <span className="truncate">{f.label}</span>
-                          <span className={cx('flex shrink-0 items-center gap-1 tabular-nums', LEVEL[level].text)} title={locale.level[level]}>
-                            <span className={cx('size-1.5 rounded-full', LEVEL[level].dot)} aria-hidden="true" />
-                            {pct}%<span className="sr-only"> {locale.level[level]}</span>
+                          <span className={cx('flex shrink-0 items-center gap-1 tabular-nums', tone.text)} title={known ? locale.level[level] : undefined}>
+                            <span className={cx('size-1.5 rounded-full', tone.dot)} aria-hidden="true" />
+                            {pct ? (
+                              <>
+                                {pct}
+                                <span className="sr-only"> {locale.level[level]}</span>
+                              </>
+                            ) : (
+                              locale.unknownConfidence
+                            )}
                           </span>
                           {!f.bbox && <span className="shrink-0 italic">· {locale.noSource}</span>}
                           {d.status !== 'pending' && (

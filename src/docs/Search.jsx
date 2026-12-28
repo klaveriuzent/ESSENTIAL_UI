@@ -158,7 +158,7 @@ export default function Search({ currentPageId }) {
 
   return (
     <div ref={boxRef} className="relative min-w-0 flex-1 md:max-w-sm">
-      <label className="flex h-9 items-center gap-2 rounded-md border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-white/5 px-3 text-sm text-gray-400 dark:text-gray-500 transition-colors focus-within:border-blue-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-100">
+      <label className="flex h-9 items-center gap-2 rounded-md border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-white/5 px-3 text-sm text-gray-400 dark:text-gray-500 transition-colors focus-within:border-blue-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-100 dark:focus-within:border-blue-400 dark:focus-within:bg-surface-dark dark:focus-within:ring-blue-400/30">
         <SearchIcon className="size-4 shrink-0" />
         <input
           ref={inputRef}

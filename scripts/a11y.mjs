@@ -2,7 +2,7 @@
 /*
  * Accessibility check of every demo, in headless Chrome over the DevTools protocol (no packages).
  *
- *   node scripts/a11y.mjs                       all demos, light theme; exit code 1 on errors
+ *   node scripts/a11y.mjs                       all demos, light theme; exit code 1 on errors or skipped demos
  *   node scripts/a11y.mjs --filter table,form   only demos whose id contains one of these
  *   node scripts/a11y.mjs --theme dark          check the dark theme (contrast differs)
  *   node scripts/a11y.mjs --json report.json    also write the findings as JSON
@@ -30,7 +30,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import process from 'node:process';
-import { eachWithPages, launchBrowser, listDemos, openDemo, parseArgs, stableScript, startServer } from './browser.mjs';
+import { eachInBatches, launchBrowser, listDemos, openDemo, parseArgs, stableScript, startServer } from './browser.mjs';
 
 const args = parseArgs();
 const theme = args.theme ?? 'light';
@@ -325,44 +325,57 @@ async function axChecks(page) {
 }
 
 const server = await startServer({ url: args.url, port: Number(args.port ?? 5217) });
-const browser = await launchBrowser({ port: Number(args['cdp-port'] ?? 9357), width: Number(args.width ?? 1024), height: Number(args.height ?? 768) });
+const launch = () => launchBrowser({ port: Number(args['cdp-port'] ?? 9357), width: Number(args.width ?? 1024), height: Number(args.height ?? 768) });
 const report = []; // { id, status, findings }
 let done = 0;
 let fieldsFocused = 0;
+const check = async (id, page) => {
+  const opened = await openDemo(page, server.url, id, { theme });
+  done++;
+  if (!opened.ok) {
+    report.push({ id, status: 'skipped', reason: String(opened.reason).split('\n')[0], findings: [] });
+    process.stdout.write(`[${done}/${demos.length}] ${id}: skipped\n`);
+    return;
+  }
+  let findings = [];
+  try {
+    const ax = await axChecks(page);
+    await page.evaluate(contrastTools);
+    // the focus checks come last: a focused field may open its popup
+    findings = [...ax, ...(await page.evaluate(domChecks)), ...(await checkFocus(page)).findings];
+  } catch (e) {
+    report.push({ id, status: 'skipped', reason: e.message.split('\n')[0], findings: [] });
+    process.stdout.write(`[${done}/${demos.length}] ${id}: skipped\n`);
+    return;
+  }
+  // one line per (rule, message, html)
+  const uniq = new Map(findings.map((f) => [`${f.rule}|${f.message}|${f.html}`, f]));
+  findings = [...uniq.values()];
+  report.push({ id, status: 'checked', findings });
+  const errors = findings.filter((f) => f.level === 'error').length;
+  process.stdout.write(`[${done}/${demos.length}] ${id}: ${errors ? `${errors} error(s)` : 'ok'}\n`);
+};
 try {
-  await eachWithPages(browser, demos, concurrency, async (id, page) => {
-    const opened = await openDemo(page, server.url, id, { theme });
-    done++;
-    if (!opened.ok) {
-      report.push({ id, status: 'skipped', reason: String(opened.reason).split('\n')[0], findings: [] });
-      process.stdout.write(`[${done}/${demos.length}] ${id}: skipped\n`);
-      return;
-    }
-    let findings = [];
-    try {
-      const ax = await axChecks(page);
-      await page.evaluate(contrastTools);
-      // the focus checks come last: a focused field may open its popup
-      findings = [...ax, ...(await page.evaluate(domChecks)), ...(await checkFocus(page)).findings];
-    } catch (e) {
-      report.push({ id, status: 'skipped', reason: e.message.split('\n')[0], findings: [] });
-      return;
-    }
-    // one line per (rule, message, html)
-    const uniq = new Map(findings.map((f) => [`${f.rule}|${f.message}|${f.html}`, f]));
-    findings = [...uniq.values()];
-    report.push({ id, status: 'checked', findings });
-    const errors = findings.filter((f) => f.level === 'error').length;
-    process.stdout.write(`[${done}/${demos.length}] ${id}: ${errors ? `${errors} error(s)` : 'ok'}\n`);
-  });
+  await eachInBatches(launch, demos, concurrency, check);
+  // a demo that did not load gets one more try in a fresh browser
+  const again = report.filter((r) => r.status === 'skipped').map((r) => r.id);
+  if (again.length) {
+    process.stdout.write(`Trying ${again.length} skipped demo(s) again\n`);
+    for (let i = report.length - 1; i >= 0; i--) if (report[i].status === 'skipped') report.splice(i, 1);
+    done -= again.length;
+    await eachInBatches(launch, again, concurrency, check);
+  }
   if (!args.filter || 'docs-site'.includes(args.filter)) {
-    const page = await browser.newPage();
-    const findings = await checkDocsSite(page);
-    report.push({ id: 'docs-site', status: 'checked', findings });
-    process.stdout.write(`docs-site: ${findings.some((f) => f.level === 'error') ? 'error(s)' : 'ok'}\n`);
+    const browser = await launch();
+    try {
+      const findings = await checkDocsSite(await browser.newPage());
+      report.push({ id: 'docs-site', status: 'checked', findings });
+      process.stdout.write(`docs-site: ${findings.some((f) => f.level === 'error') ? 'error(s)' : 'ok'}\n`);
+    } finally {
+      await browser.close();
+    }
   }
 } finally {
-  await browser.close();
   server.close();
 }
 
@@ -386,4 +399,5 @@ if (skipped.length) {
 }
 console.log(`\n${report.length - skipped.length} pages checked (${theme}), ${fieldsFocused} text fields focused, ${errors} error(s), ${warnings} warning(s)${showWarnings ? '' : ' (use --warnings to list them)'}, ${skipped.length} skipped.`);
 if (args.json) writeFileSync(args.json, JSON.stringify({ theme, report }, null, 2));
-process.exit(errors ? 1 : 0);
+// a demo that was not checked is not a pass
+process.exit(errors || skipped.length ? 1 : 0);

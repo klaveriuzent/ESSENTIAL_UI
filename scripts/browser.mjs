@@ -265,7 +265,10 @@ export async function launchBrowser({ port = 9357, width = 1024, height = 768 } 
     },
     async close() {
       browser.close();
+      // wait until it is gone: the next browser may use the same debugging port
+      const gone = exited !== null ? null : new Promise((ok) => chrome.once('exit', ok));
       chrome.kill();
+      await Promise.race([gone, sleep(5000)]);
       await sleep(300);
       try {
         rmSync(profile, { recursive: true, force: true });
@@ -453,6 +456,21 @@ async function openDemoOnce(page, base, id, { theme = 'light', stable = true, do
   });
   await sleep(250);
   return { ok: true };
+}
+
+/**
+ * eachWithPages() with a fresh browser for every `batch` items: a browser that has opened some 40 demos on the dev
+ * server starts to refuse requests (net::ERR_INSUFFICIENT_RESOURCES), and every page after that fails to load.
+ */
+export async function eachInBatches(launch, items, concurrency, worker, batch = 15) {
+  for (let i = 0; i < items.length; i += batch) {
+    const browser = await launch();
+    try {
+      await eachWithPages(browser, items.slice(i, i + batch), concurrency, worker);
+    } finally {
+      await browser.close();
+    }
+  }
 }
 
 /** Runs `worker(item, page)` over items with `concurrency` tabs. */

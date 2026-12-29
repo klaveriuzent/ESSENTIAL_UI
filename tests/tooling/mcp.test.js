@@ -6,6 +6,7 @@ import { components, demosOf, findComponent, getComponent, getGuide, listCompone
 import { KINDS, buildPage } from '../../mcp/scaffold.js';
 import { handle, tools } from '../../mcp/server.js';
 import { FRAMEWORKS, GUIDE_IDS } from '../../mcp/frameworks.js';
+import { withSourceFlags } from '../../scripts/node-flags.mjs';
 import { pages } from '../../src/docs/pages.js';
 
 describe('MCP docs data', () => {
@@ -266,21 +267,25 @@ describe('MCP safety', () => {
   });
 
   it('the server answers non-object messages with Invalid Request instead of stopping', async () => {
-    const server = spawn(process.execPath, [fileURLToPath(new URL('../../mcp/server.js', import.meta.url))], { stdio: ['pipe', 'pipe', 'ignore'] });
+    // with the source flags the server runs in this one process (without them it starts a second one), so kill() stops all of it
+    const server = spawn(process.execPath, withSourceFlags(fileURLToPath(new URL('../../mcp/server.js', import.meta.url))), { stdio: ['pipe', 'pipe', 'ignore'] });
     let out = '';
-    server.stdout.on('data', (d) => (out += d));
-    server.stdin.write('null\n[1,2]\n42\n{"jsonrpc":"2.0","id":7,"method":"ping"}\n');
-    // wait for the answer to the last request (not a fixed time: the server starts slower under load)
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`no answer; got: ${out}`)), 15000);
-      server.stdout.on('data', () => {
-        if (out.includes('"id":7')) {
-          clearTimeout(timer);
-          resolve();
-        }
+    let timer;
+    try {
+      server.stdout.on('data', (d) => (out += d));
+      server.stdin.write('null\n[1,2]\n42\n{"jsonrpc":"2.0","id":7,"method":"ping"}\n');
+      // wait for the answer to the last request (not a fixed time: the server starts slower under load)
+      await new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`no answer; got: ${out}`)), 15000);
+        server.stdout.on('data', () => {
+          if (out.includes('"id":7')) resolve();
+        });
       });
-    });
-    server.stdin.end();
+    } finally {
+      // also after a timeout: a server left running keeps the whole unit test run from ending
+      clearTimeout(timer);
+      server.kill();
+    }
     const lines = out.trim().split('\n').map((l) => JSON.parse(l));
     assert.equal(lines.filter((m) => m.error?.code === -32600).length, 3);
     assert.ok(lines.some((m) => m.id === 7 && m.result), 'still answers after bad input');

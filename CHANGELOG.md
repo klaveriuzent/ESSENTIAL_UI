@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 - CommandPalette: the placeholder of the search field has enough contrast (4.5:1) in both themes.
 - Docs site: the placeholder of the search box has enough contrast in both themes.
+- `npm run test:unit` no longer hangs when the MCP server answers too late on a busy computer: the test in
+  `tests/tooling/mcp.test.js` now always stops the server it started, so it fails after 15 seconds and the run goes on.
 
 ## [0.8.0] - 2026-12-28
 

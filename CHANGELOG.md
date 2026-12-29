@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-29
+
 ### Changed
 - With the system setting "reduce motion" on, loading spinners turn slowly (one turn in 3 seconds) instead of at full
   speed, so they still read as loading (Spin, Card, Timeline, PullToRefresh and others). Spinners that stopped before, as
@@ -4819,7 +4821,8 @@ assistants.
 ### Fixed
 - Priority 1–3 UI bugs from the component audit; keyboard and screen reader improvements.
 
-[Unreleased]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.5.0...v0.6.0

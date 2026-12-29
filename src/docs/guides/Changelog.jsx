@@ -2,7 +2,7 @@
  * Changelog page: CHANGELOG.md of the repository, drawn with the library's own components. The file is
  * read at build time (Vite ?raw), so the page always shows what the file says.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Col, Empty, ExternalLinkIcon, Input, Radio, Row, Statistic, Tag } from '@/components';
 import changelogText from '../../../CHANGELOG.md?raw';
 import { useLang } from '../i18n.jsx';
@@ -38,6 +38,7 @@ const TEXT = {
   unreleased: { id: 'Belum dirilis', en: 'Unreleased' },
   latestTag: { id: 'Terbaru', en: 'Latest' },
   none: { id: 'Tidak ada perubahan yang cocok.', en: 'No change matches.' },
+  more: { id: (n) => `Tampilkan ${n} perubahan lainnya`, en: (n) => `Show ${n} more ${n === 1 ? 'change' : 'changes'}` },
   count: { id: (n) => `${n} perubahan`, en: (n) => `${n} ${n === 1 ? 'change' : 'changes'}` },
 };
 
@@ -49,6 +50,38 @@ function Item({ text }) {
     if (t.kind === 'link') return <A key={i} href={t.href}>{t.text}</A>;
     return <span key={i}>{t.text}</span>;
   });
+}
+
+// Items a section shows at first: the changelog has thousands, and drawing them all makes the page slow to open.
+const FIRST = 8;
+
+/** The changes of one kind: the first few, and a button for the rest. */
+function Items({ items }) {
+  const { lang } = useLang();
+  const [all, setAll] = useState(false);
+  const nextRef = useRef(null);
+  // the button goes away: focus moves on to the first change it brought
+  useEffect(() => {
+    if (all) nextRef.current?.focus({ preventScroll: true });
+  }, [all]);
+  // one or two more are not worth a button
+  const cut = !all && items.length > FIRST + 2;
+  return (
+    <>
+      <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-gray-700 dark:text-gray-300">
+        {(cut ? items.slice(0, FIRST) : items).map((item, i) => (
+          <li key={i} ref={i === FIRST ? nextRef : undefined} tabIndex={all && i === FIRST ? -1 : undefined} className="outline-none">
+            <Item text={item} />
+          </li>
+        ))}
+      </ul>
+      {cut && (
+        <Button size="small" className="mt-2" onClick={() => setAll(true)}>
+          {TEXT.more[lang === 'id' ? 'id' : 'en'](items.length - FIRST)}
+        </Button>
+      )}
+    </>
+  );
 }
 
 const formatDate = (iso, lang) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
@@ -147,13 +180,8 @@ export default function Changelog() {
                     <Tag color={TYPE_COLOR[s.type] ?? 'default'} className="mb-2">
                       {TYPE_LABEL[s.type] ? t(TYPE_LABEL[s.type]) : s.type}
                     </Tag>
-                    <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-gray-700 dark:text-gray-300">
-                      {s.items.map((item, i) => (
-                        <li key={i}>
-                          <Item text={item} />
-                        </li>
-                      ))}
-                    </ul>
+                    {/* a new search starts short again */}
+                    <Items key={q} items={s.items} />
                   </section>
                 ))}
               </Card>

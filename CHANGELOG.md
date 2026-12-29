@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   in Button and Upload, still stop.
 - Indonesian texts: DiffViewer says "Isian" instead of "Field", and ThreeWayMatch names the order columns "Pesanan
   pembelian (PO)" instead of "Purchase order".
+- Docs site: pages open faster. An example is drawn when it comes near the screen instead of all at once, the guides and the
+  changelog load when they are opened (the first download is about half as large), and long changelog sections show
+  their first changes with a button for the rest.
 - `npm run a11y` also focuses every text field of every demo, and the search box of the docs site, and measures the
   contrast of the text and the placeholder in that state (rule `focus-contrast`).
 

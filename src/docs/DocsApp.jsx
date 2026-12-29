@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Alert, Anchor, Button, HistoryIcon, LoadingBar, MoonIcon, Skeleton, SparklesIcon, SunIcon } from '@/components';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import Demo from './Demo.jsx';
 import FrameworkUsage from './FrameworkUsage.jsx';
-import { guides } from './guides/index.js';
+import { guideLoaders, guides } from './guides/index.js';
 import Search from './Search.jsx';
 import { demoIdsFor, loadDemosFor } from './demos.js';
 import { LANGS, useLang } from './i18n.jsx';
+import { jumpTo, stopJump } from './jump.js';
 import { componentsOf, findPage, groups, pages } from './pages.js';
 import { readTheme, saveTheme } from './theme.js';
 import pkg from '../../package.json';
@@ -17,6 +18,8 @@ const UI = {
   loadingDemo: { id: 'Memuat contoh', en: 'Loading example' },
   loadingDemos: { id: 'Memuat contoh halaman ini', en: 'Loading the examples on this page' },
   demosFailed: { id: 'Contoh di halaman ini gagal dimuat.', en: 'The examples on this page could not be loaded.' },
+  guideFailed: { id: 'Halaman ini gagal dimuat.', en: 'This page could not be loaded.' },
+  loadingGuide: { id: 'Memuat halaman', en: 'Loading the page' },
   demosFailedHint: {
     id: 'Periksa koneksi internet, lalu coba lagi. Bila situs baru saja diperbarui, muat ulang halaman.',
     en: 'Check the internet connection and try again. If the site was just updated, reload the page.',
@@ -41,6 +44,7 @@ function useRoute() {
   const [route, setRoute] = useState(read);
   useEffect(() => {
     const onChange = () => {
+      stopJump();
       setRoute(read());
       window.scrollTo(0, 0);
     };
@@ -105,19 +109,21 @@ function usePageDemos(componentIds) {
 }
 
 /** Failed demos: what happened and a way out, in place of the cards. */
-function DemosFailed({ onRetry }) {
+function DemosFailed({ onRetry, message = UI.demosFailed }) {
   const { t } = useLang();
   return (
     <Alert
       type="warning"
       showIcon
-      message={t(UI.demosFailed)}
+      message={t(message)}
       description={t(UI.demosFailedHint)}
       action={
         <div className="flex flex-wrap gap-2">
-          <Button size="small" type="primary" onClick={onRetry}>
-            {t(UI.retry)}
-          </Button>
+          {onRetry && (
+            <Button size="small" type="primary" onClick={onRetry}>
+              {t(UI.retry)}
+            </Button>
+          )}
           <Button size="small" onClick={() => location.reload()}>
             {t(UI.reload)}
           </Button>
@@ -127,8 +133,27 @@ function DemosFailed({ onRetry }) {
   );
 }
 
-/** Starts loading a page's demos early, e.g. when the pointer moves over its menu item. */
-const prefetch = (p) => p.sections && loadDemosFor(p.sections.map((s) => s.id)).catch(() => {}); // errors show when the page opens
+const GuideFailed = () => <DemosFailed message={UI.guideFailed} />;
+
+// guides that load when their page opens; a failed one says so and offers a reload
+const lazyGuides = Object.fromEntries(
+  Object.entries(guideLoaders).map(([name, load]) => [
+    name,
+    lazy(() =>
+      load().catch((err) => {
+        if (isStaleFile(err) && reloadOnce()) return new Promise(() => {}); // the page is about to reload
+        return { default: GuideFailed };
+      })
+    ),
+  ])
+);
+const guideOf = (name) => guides[name] ?? lazyGuides[name];
+
+/** Starts loading a page early (its demos or its guide), e.g. when the pointer moves over its menu item. */
+const prefetch = (p, t) => {
+  const task = p.guide ? guideLoaders[t(p.guide)]?.() : loadDemosFor((p.sections ?? [p]).map((s) => s.id));
+  task?.catch(() => {}); // errors show when the page opens
+};
 
 /**
  * Demo cards drawn with the library's own Skeleton while the demos load: the preview area and the toolbar
@@ -313,13 +338,21 @@ function PageOutline({ sections, combined, demos }) {
     if (top < box.scrollTop + 24 || top > box.scrollTop + box.clientHeight - 48) box.scrollTo({ top: Math.max(0, top - box.clientHeight / 3) });
   };
   const items = combined ? sections.map((sec) => ({ key: sec.id, href: `#section-${sec.id}`, title: t(sec.title), children: linksOf(sec) })) : linksOf(sections[0]);
+  // jumpTo holds the target in place while examples around it are still being drawn; focus follows, as Anchor does
+  const go = (e, { href }) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !jumpTo(href.slice(1))) return;
+    e.preventDefault();
+    const target = document.getElementById(href.slice(1));
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  };
   if (!items.length) return null;
   return (
     <aside className="hidden w-56 shrink-0 xl:block">
       <div className="sticky top-20">
         <div className="mb-2 text-xs font-medium text-gray-500 dark:text-gray-400">{t(UI.onThisPage)}</div>
         <div ref={listRef} className="max-h-[calc(100vh-8rem)] overflow-y-auto pb-4">
-          <Anchor onChange={follow} items={items} affix={false} targetOffset={72} updateHash={false} locale={{ label: t(UI.onThisPage) }} className="text-[13px]" />
+          <Anchor onClick={go} onChange={follow} items={items} affix={false} targetOffset={72} updateHash={false} locale={{ label: t(UI.onThisPage) }} className="text-[13px]" />
         </div>
       </div>
     </aside>
@@ -330,7 +363,7 @@ export default function DocsApp() {
   const { t } = useLang();
   const route = useRoute();
   const { page, sectionId } = findPage(route);
-  const Content = page.guide ? guides[t(page.guide)] : null;
+  const Content = page.guide ? guideOf(t(page.guide)) : null;
   // A plain page is one untitled section; combined pages list several components.
   const sections = page.sections ?? [{ id: page.id, api: page.api }];
   const combined = sections.length > 1;
@@ -339,10 +372,8 @@ export default function DocsApp() {
   // Old links to a single component (#/inputnumber) scroll to its section, once the demos above it are in.
   const demosReady = demos !== null;
   useEffect(() => {
-    if (sectionId && demosReady) document.getElementById(`section-${sectionId}`)?.scrollIntoView();
+    if (sectionId && demosReady) jumpTo(`section-${sectionId}`);
   }, [sectionId, demosReady]);
-
-  const scrollTo = (id) => document.getElementById(`section-${id}`)?.scrollIntoView({ behavior: 'smooth' });
 
   return (
     <div className="min-h-screen bg-white dark:bg-surface-dark text-gray-800 dark:text-gray-200">
@@ -383,8 +414,8 @@ export default function DocsApp() {
                   <a
                     key={p.id}
                     href={`#/${p.id}`}
-                    onMouseEnter={() => prefetch(p)}
-                    onFocus={() => prefetch(p)}
+                    onMouseEnter={() => prefetch(p, t)}
+                    onFocus={() => prefetch(p, t)}
                     className={cx(
                       'mx-2 block rounded-md px-4 py-2 text-sm transition-colors',
                       p.id === page.id ? 'bg-blue-50 dark:bg-blue-500/15 font-medium text-blue-600 dark:text-blue-400' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/10'
@@ -411,8 +442,10 @@ export default function DocsApp() {
             {Content ? (
               <div className="mt-6">
                 {/* Content is one of the guide components from guides/index.js, picked by language, not created here */}
-                {/* eslint-disable-next-line react-hooks/static-components */}
-                <Content />
+                <Suspense key={page.id} fallback={<div role="status" aria-label={t(UI.loadingGuide)}><Skeleton active paragraph={{ rows: 6 }} /></div>}>
+                  {/* eslint-disable-next-line react-hooks/static-components */}
+                  <Content />
+                </Suspense>
               </div>
             ) : (
               <>
@@ -423,7 +456,7 @@ export default function DocsApp() {
                       <button
                         key={sec.id}
                         type="button"
-                        onClick={() => scrollTo(sec.id)}
+                        onClick={() => jumpTo(`section-${sec.id}`)}
                         className="cursor-pointer rounded-full border border-gray-200 dark:border-white/10 px-3 py-1 text-gray-700 dark:text-gray-300 transition-colors hover:border-blue-300 dark:hover:border-blue-500/50 hover:text-blue-600 dark:hover:text-blue-400"
                       >
                         {t(sec.title)}

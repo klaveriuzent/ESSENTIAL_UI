@@ -24,6 +24,19 @@ describe('docs Changelog page', () => {
     }
   }, 30000); // renders the whole CHANGELOG: slow when every test file runs at once
 
+  it('a long section shows its first changes and a button for the rest, which moves the focus on', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Changelog />);
+    const [button] = screen.getAllByRole('button', { name: /^Show \d+ more changes$/ });
+    const section = button.closest('section');
+    const rest = Number(button.textContent.match(/\d+/)[0]);
+    const before = section.querySelectorAll('li').length;
+    expect(container.querySelectorAll('li').length).toBeLessThan(500);
+    await user.click(button);
+    expect(section.querySelectorAll('li')).toHaveLength(before + rest);
+    expect(document.activeElement).toBe(section.querySelectorAll('li')[before]);
+  }, 30000);
+
   it('filters by kind of change and searches; nothing found shows the empty state', async () => {
     const user = userEvent.setup();
     const { container } = render(<Changelog />);

@@ -36,7 +36,7 @@ UI kit, and do not describe the project as React-only.
 Node 22.13 or newer. .NET 8 or 10 for Blazor.
 
 ```bash
-npm run dev              # docs site
+npm run dev              # docs site; much heavier than the built one, so judge its speed with npm run build + npm run preview
 npm run build:core       # core package (needed before tsc on WC, the WC build and some unit tests)
 npm run gen:locale       # regenerate English texts from the components' DEFAULT_LOCALE
 node packages/react/scripts/type-exports.mjs   # refresh the type exports in components/index.ts
@@ -210,6 +210,11 @@ render, Blazor, builds, size. A failing unit step skips the render step in `npm 
 
 ## Pitfalls
 
+- The docs site draws an example only when it comes near the screen (`src/docs/WhenNear.jsx`). A script that looks inside an
+  example scrolls to it first, and a link inside a page uses `jumpTo` from `src/docs/jump.js`, not `scrollIntoView`,
+  because the page can still grow after the jump.
+- A new guide goes in `guideLoaders` in `src/docs/guides/index.js`, so it loads when opened. Only the introduction is
+  imported directly: everything imported there is part of the first download of every page.
 - Do not run `npx tsc -p packages/core`: it writes `packages/core/lib` without rewriting `.ts` to
   `.js` in the declarations, and the build script then thinks the lib is fresh. Fix with
   `node scripts/build-ts.mjs core --force`. `tsc -p packages/react --noEmit` is fine.

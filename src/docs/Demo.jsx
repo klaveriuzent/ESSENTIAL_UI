@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, CheckIcon, CodeBlock, CodeIcon, CopyIcon, ExternalLinkIcon, MonitorIcon, Radio, RotateCcwIcon, SmartphoneIcon, Switch } from '@/components';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useLang } from './i18n.jsx';
+import WhenNear from './WhenNear.jsx';
 
 const UI = {
   exampleActions: { id: 'Aksi contoh', en: 'Example actions' },
@@ -89,13 +90,15 @@ export default function Demo({ demo }) {
   };
 
   return (
-    <section id={demo.id} className="mb-6 overflow-hidden rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-surface-dark">
+    <section id={demo.id} className="mb-6 overflow-hidden rounded-lg outline-none border border-gray-200 dark:border-white/10 bg-white dark:bg-surface-dark">
       <div className={cx(demo.iframe ? 'bg-gray-100 dark:bg-white/10 p-3' : 'p-6')}>
-        {demo.iframe ? (
-          <DemoFrame key={runKey} src={src} title={t(demo.title)} height={demo.iframe} mobile={mobile} />
-        ) : (
-          <demo.Component key={runKey} {...values} />
-        )}
+        <WhenNear id={demo.id} height={demo.iframe}>
+          {demo.iframe ? (
+            <DemoFrame key={runKey} src={src} title={t(demo.title)} height={demo.iframe} mobile={mobile} />
+          ) : (
+            <demo.Component key={runKey} {...values} />
+          )}
+        </WhenNear>
       </div>
 
       {/* Actions that act on the running example itself: preview controls (variants declared with

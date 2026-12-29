@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeftIcon, SearchIcon } from '@/components';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useLang } from './i18n.jsx';
+import { jumpTo } from './jump.js';
 import { groups, pages } from './pages.js';
 
 const UI = {
@@ -130,7 +131,7 @@ export default function Search({ currentPageId }) {
     const target = `#/${item.id}`;
     if (location.hash === target) {
       // already there: just scroll to the section again
-      document.getElementById(`section-${item.id}`)?.scrollIntoView({ behavior: 'smooth' });
+      jumpTo(`section-${item.id}`);
     } else {
       location.hash = target;
     }

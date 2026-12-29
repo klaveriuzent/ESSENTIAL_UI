@@ -22,7 +22,7 @@ export const TAG_COLORS = {
   warning: ['border-warning/50', 'bg-warning/15 text-amber-700 dark:text-warning'],
   // theme
   primary: ['border-primary/30', 'bg-primary/10 text-primary-strong dark:text-primary-light'],
-  secondary: ['border-secondary/30', 'bg-secondary/10 text-secondary-strong dark:text-secondary-light dark:text-ink-dark/75'],
+  secondary: ['border-secondary/30', 'bg-secondary/10 text-secondary-strong dark:text-secondary-light'],
   danger: ['border-danger/30', 'bg-danger/10 text-danger-strong dark:text-danger-light'],
   info: ['border-info/40', 'bg-info/10 text-cyan-700 dark:text-info'],
   // named

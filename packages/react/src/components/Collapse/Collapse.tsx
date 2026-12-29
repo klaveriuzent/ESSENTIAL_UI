@@ -198,6 +198,19 @@ export default function Collapse(props: CollapseProps) {
     rootRef.current?.querySelectorAll<HTMLElement>(':scope > * > [data-collapse-settled]').forEach((el) => el.setAttribute('hidden', 'until-found'));
   });
 
+  // A panel closed from outside (activeKey) while it holds the focus: focus moves to its title, not to <body>.
+  // The panel is still in the page here; it only just became inert.
+  const openKeys = open.join(',');
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (!active || !rootRef.current?.contains(active)) return;
+    const prefix = `${baseId}-p-`;
+    for (let el = active.closest<HTMLElement>('[data-collapse-panel]'); el; el = el.parentElement?.closest<HTMLElement>('[data-collapse-panel]') ?? null) {
+      const key = el.dataset.collapsePanel ?? '';
+      if (el.id.startsWith(prefix) && !open.includes(key)) document.getElementById(`${baseId}-h-${key}`)?.focus();
+    }
+  }, [openKeys, baseId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const setOpen = (next: string[]) => {
     setRaw(next);
     onChange?.(accordion ? next[0] : next);

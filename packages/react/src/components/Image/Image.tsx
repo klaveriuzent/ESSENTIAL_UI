@@ -333,9 +333,9 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
     'absolute top-1/2 z-10 flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-0 [&_svg]:size-6';
   const zoomed = view.scale > 1;
 
-  const tools: { label: string; icon: ReactNode; run: () => void; disabled?: boolean }[] = [
-    { label: locale.flipVertical, icon: <FlipVertical />, run: () => setView((v) => ({ ...v, flipY: !v.flipY })) },
-    { label: locale.flipHorizontal, icon: <FlipHorizontal />, run: () => setView((v) => ({ ...v, flipX: !v.flipX })) },
+  const tools: { label: string; icon: ReactNode; run: () => void; disabled?: boolean; pressed?: boolean }[] = [
+    { label: locale.flipVertical, icon: <FlipVertical />, run: () => setView((v) => ({ ...v, flipY: !v.flipY })), pressed: view.flipY },
+    { label: locale.flipHorizontal, icon: <FlipHorizontal />, run: () => setView((v) => ({ ...v, flipX: !v.flipX })), pressed: view.flipX },
     { label: locale.rotateLeft, icon: <RotateCcw />, run: () => rotate(-90) },
     { label: locale.rotateRight, icon: <RotateCw />, run: () => rotate(90) },
     { label: locale.zoomOut, icon: <ZoomOut />, run: () => zoom(-1), disabled: view.scale <= 0.25 },
@@ -445,7 +445,7 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
         <div role="toolbar" aria-label={locale.dialog} {...slot('toolbar', 'flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-white/10 px-2 py-1 backdrop-blur-md')}>
           {tools.map((t) => (
             // aria-disabled, not disabled: a zoom button reaching its limit keeps the focus
-            <button key={t.label} type="button" aria-label={t.label} title={t.label} aria-disabled={t.disabled || undefined} onClick={() => !t.disabled && t.run()} className={toolButton}>
+            <button key={t.label} type="button" aria-label={t.label} title={t.label} aria-pressed={t.pressed} aria-disabled={t.disabled || undefined} onClick={() => !t.disabled && t.run()} className={toolButton}>
               {t.icon}
             </button>
           ))}

@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Changed
+- With the system setting "reduce motion" on, loading spinners turn slowly (one turn in 3 seconds) instead of at full
+  speed, so they still read as loading (Spin, Card, Timeline, PullToRefresh and others). Spinners that stopped before, as
+  in Button and Upload, still stop.
+- Indonesian texts: DiffViewer says "Isian" instead of "Field", and ThreeWayMatch names the order columns "Pesanan
+  pembelian (PO)" instead of "Purchase order".
 - `npm run a11y` also focuses every text field of every demo, and the search box of the docs site, and measures the
   contrast of the text and the placeholder in that state (rule `focus-contrast`).
 
@@ -15,6 +20,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Docs site: the placeholder of the search box has enough contrast in both themes.
 - `npm run test:unit` no longer hangs when the MCP server answers too late on a busy computer: the test in
   `tests/tooling/mcp.test.js` now always stops the server it started, so it fails after 15 seconds and the run goes on.
+- Popconfirm (all packages): `okButtonProps.loading` no longer hides the spinner of the OK button while an async
+  `onConfirm` is pending.
+- Popover (all packages): a click popover closes when Tab takes the focus out of it and its trigger. Focus that a click
+  or the app moves does not close it.
+- Tooltip and hover Popover (all packages): one that keyboard focus opened stays open when the pointer passes over it and
+  leaves; it closes when the focus leaves, or with Esc.
+- Collapse: when `activeKey` closes a panel that holds the focus, the focus moves to the panel's title instead of being lost.
+- SwipeAction: a swipe starts only on a clearly sideways drag, so slanted scrolling no longer moves the row.
+- PullToRefresh: a drag inside a nested scroll area that is scrolled down scrolls that area and no longer starts a pull.
+- BudgetMeter: the legend of a budget that is passed shows "Over budget Rp X" without a minus sign.
+- Chat (all packages): "is typing…" is no longer announced by screen readers each time it appears; it can still be read.
+- Tag: `color="secondary"` has one text color in dark mode instead of two that conflict.
+- Chat (Web Components, Vue, Blazor): after a send without `waitUntil` the focus goes back to the text box instead of
+  staying on the disabled Send button.
+- Badge (all packages): a number above `overflowCount` is read as "more than 99 new" instead of "99+ new". An own `count`
+  text still gets "99+".
+- Image: the flip buttons of the preview say whether they are on (`aria-pressed`).
+- ReasonModal: the description describes the dialog, and the quick reasons are a group named "Common reasons".
+- Conversations (all packages): the title names the list for screen readers.
+- Drawer (all packages) and BottomSheet: a long title wraps instead of being cut off.
+- TaxSummary: an amount no longer breaks between the currency and the number on narrow screens.
+- QRCode: a code wider than the screen shrinks to fit it instead of overflowing.
+- `npm run a11y` starts a fresh browser for every 15 demos, tries demos that did not load once more, and fails when some
+  still did not. Before, they were skipped and the run could pass without checking them.
 
 ## [0.8.0] - 2026-12-28
 
@@ -3299,11 +3328,8 @@ Still open (2026-12-23):
 - SelectionBar: not yet in Web Components, Vue or Blazor (Table there has no bulk-action bar either).
 - Tree: no `*` key (open all siblings) and no type-ahead (typing first letters to move to a row).
 - Tree: no development warning when the tree has neither `aria-label` nor `aria-labelledby`.
-- Tree: `aria-multiselectable` is true on a checkable tree even when single selection is used.
 - Tree: the search mark covers only the first match in a title, and none when `titleRender` is used; no
   helper for custom titles.
-- Card: the loading placeholder and reload icon still animate with reduced motion
-  (`motion-reduce:animate-none` missing)
 - Card: the action bar does not wrap on narrow screens with many or long actions
 - Card: `hoverable` without `href` still lifts the card on hover, kept for backward compatibility
 - Statistic: title and value are not tied together (`role="group"` + `aria-labelledby`)
@@ -3311,8 +3337,6 @@ Still open (2026-12-23):
 - Statistic: long numbers can wrap between digits (`break-words`)
 - Statistic docs: groupSeparator / decimalSeparator defaults read ',' / '.' though they come from the locale
 - Statistic: without `precision`, values like 0.1+0.2 or 1e21 show as-is
-- Collapse: when `activeKey` closes a panel from outside while focus is inside it, focus is lost instead of
-  moving to the panel title.
 - Collapse: no Arrow Up/Down and Home/End keys between panel titles.
 - Collapse: the panel border `#dee2e6` is about 1.3:1; not checked in high contrast mode.
 - Collapse: no Web Components, Vue or Blazor version yet.
@@ -3323,7 +3347,6 @@ Still open (2026-12-23):
 - Carousel: Web Components, Vue and Blazor have no Carousel yet.
 - Image: the preview dialog and its toolbar share the generic name "Image preview"; not tied to the caption
   yet
-- Image: flip buttons have no `aria-pressed`
 - Image: a long caption in the preview is cut off with an ellipsis instead of wrapping
 - Image: the hover layer uses `bg-black/45`, white text can drop below 4.5:1 on light photos
 - Image: the image fade and hover layer have no `motion-reduce:transition-none`
@@ -3368,7 +3391,6 @@ Still open (2026-12-23):
   so list semantics are not lost.
 - Timeline: `li` with `display:contents` in the horizontal layout has no explicit `role="listitem"`
 - Timeline: demos do not show labels as `<time dateTime>` yet
-- Timeline: the pending spinner keeps turning under reduced motion
 - Timeline: long words in compact time chips (`whitespace-nowrap`) can overflow
 - Timeline: the gray line #dee2e6 is about 1.3:1 against the page (decorative)
 - ApprovalFlow: the horizontal layout does not show the approver description (position)
@@ -3385,7 +3407,6 @@ Still open (2026-12-23):
 - CommentThread: contrast of `text-ink/65` at xs size is not yet measured in light and dark
 - DiffViewer: the fold button is about 24 px tall; not 44 px on touch screens.
 - DiffViewer: header titles are truncated and record field labels do not wrap.
-- DiffViewer: the Indonesian `field` text is still "Field" instead of "Isian" / "Data".
 - DiffViewer: the tooLarge note gives no way out (e.g. "compare part by part").
 - DiffViewer: empty data and "no changes" use the same text, and the "—" for an empty value has no
   screen-reader text.
@@ -3418,8 +3439,6 @@ Still open (2026-12-23):
 - Scheduler: no Web Components, Vue or Blazor version yet.
 - Ribbon: long text is cut with an ellipsis and there is no way to read it in full (no title or aria-label
   with the full text).
-- Badge: "99+" is read as "99+ new" rather than "more than 99".
-- Tag: the secondary preset sets two dark-mode text colors that conflict.
 - Badge: the custom badge demo pulses without respecting reduced motion.
 - SlaBadge: Indonesian texts mix lower case ("sisa") and capitalised ("Terlambat") starts.
 - Badge: the docs do not explain how to name a badge count for screen readers beyond the `label` prop row.
@@ -3466,12 +3485,10 @@ Still open (2026-12-23):
 - BudgetMeter: the near-limit / over warning is not announced when the amounts change while the page is
   open.
 - BudgetMeter: there is no prop for the date or period the amounts are from.
-- BudgetMeter: the legend shows "Over budget −Rp X", a double negative.
 - ThreeWayMatch: without `formatter` or a currency in ConfigProvider, prices show as plain numbers without
   "Rp".
 - ThreeWayMatch: the tolerance note does not mention `priceAbsolute`.
 - ThreeWayMatch: the small text buttons in the action column are below 44 px on touch screens.
-- ThreeWayMatch: the Indonesian locale still labels the PO column group "Purchase order".
 - VendorScorecard: grade C uses a fixed amber text color instead of a theme token, and the yellow score ring
   is low in contrast (the number stays readable).
 - VendorScorecard: the vendor name is always an `h3`; there is no prop for the heading level.
@@ -3488,8 +3505,6 @@ Still open (2026-12-23):
 - PrintLayout: the footer text is small (10 px) and light grey on paper.
 - PrintLayout: an empty signature date is shown as underscores, which screen readers read out.
 - TaxSummary: the summary has no group role or accessible name of its own.
-- TaxSummary: at 375 px or 200% zoom the currency can wrap away from its number (no `whitespace-nowrap` on
-  the value).
 - TaxSummary: label patterns differ ("PPN 11%" vs "PPh 23 (2%)") and the PPh label does not name its base.
 - AmountInWords: no `prefix` or `wrap` option for the "# Satu juta rupiah #" form used on some invoices.
 - AmountInWords: the words are italic by default, which is hard to read for long upper-case text.
@@ -3529,8 +3544,6 @@ Still open (2026-12-23):
 - AISuggestion.Group: the title is always an `h3`; there is no prop for the heading level.
 - AISuggestion.Group: no `status` prop for loading, error or empty yet (only the single AISuggestion has
   it).
-- SwipeAction: a mostly vertical drag can still start a sideways swipe; it should need a clearly horizontal
-  move.
 - SwipeAction: at the long-swipe point there is no text such as "Release to reject" and nothing is announced
   to screen readers.
 - SwipeAction: right-to-left pages are not supported; the sides do not swap.
@@ -3548,19 +3561,13 @@ Still open (2026-12-23):
 - BottomSheet: the × button (32 px) and the handle (24 px high) are smaller than the 44 px touch target
   suited to phones.
 - BottomSheet: the panel spans the full width on wide screens.
-- BottomSheet: a long title is cut off (single line) at 200% zoom instead of wrapping.
-- BottomSheet: only Tab is kept inside the open sheet; the page behind is not made inert, so screen readers
-  can still leave it.
-- PullToRefresh: a pull still starts when the touch begins inside a nested scroll area that is already
-  scrolled down.
-- PullToRefresh: the spinner keeps spinning when the user asks for reduced motion.
+- BottomSheet: only Tab is kept inside the open sheet; the page behind is not made inert, so screen readers that ignore
+  `aria-modal` can still leave it. Left this way on purpose for now: inert would also silence messages (toasts) shown
+  while the sheet is open.
 - PullToRefresh: the arrow starts at 40% opacity, below 3:1 contrast at the start of a pull.
 - PullToRefresh: the second docs demo uses its own indicator texts instead of the built-in locale.
-- Chat: "is typing…" sits inside the message log, so screen readers read it each time it appears.
 - Chat: the "new messages" button stays at a fixed height above the composer and can cover it when the
   composer grows tall.
-- Chat (`<eui-chat>`): after a send without `waitUntil`, focus stays on the disabled Send button instead of
-  returning to the text box.
 - Chat: with `disabled`, the empty text still says "Say hello" though the composer is off.
 - Chat: messages are plain `div`s (no `role="article"`), and the log has no fallback name without a text
   title.
@@ -3568,11 +3575,10 @@ Still open (2026-12-23):
 - Chat (`<eui-chat>`): Retry always shows on failed messages, while React shows it only with `onRetry`.
 - Chat: the default height is a fixed 480 px; filling a phone screen (`height="100%"` with `100dvh`) is not
   documented or shown in a demo.
-- Conversations: the list has no accessible name or landmark (no `aria-label` or `nav`).
+- Conversations: without a `title` the list has no accessible name, and there is no landmark (`nav`).
 - Conversations: no grouping by date ("Today", "Yesterday", "Last 7 days" headings).
 - Conversations: short times ("Mon", "3/12/26") are ambiguous and `<time>` has no `dateTime`; the full time
   is only in a hover tooltip.
-- Conversations (React): the muted and pinned icons have no `role="img"` (the web component has it).
 - Conversations: no jump to a row by typing its first letters, and arrow down in the search box does not
   move to the first row.
 - Conversations: disabled rows are dimmed with `opacity-50` and give no reason why they cannot be opened.
@@ -3612,7 +3618,6 @@ Still open (2026-12-23):
 - LoadingBar: with `percent`, `aria-valuenow` changes every frame, which can make screen readers chatty.
 - Spin: the default status text is English ("Loading"); the docs app does not set the Indonesian locale for
   it by default.
-- Spin: with reduced motion on, the ring still turns at full speed (0.8 s per turn) instead of slowing down.
 - Skeleton: the shapes are faint against their background (about 1.3:1 light, 1.6:1 dark).
 - Skeleton: `Skeleton.Image` is fixed at 96 px and has no width / height props.
 - Skeleton: there is no Web Components, Vue or Blazor version yet.
@@ -3620,8 +3625,6 @@ Still open (2026-12-23):
 - Empty: without a ConfigProvider locale the default text stays "No data"; the API table does not mention
   the Indonesian text.
 - Empty: no optional live region (`role="status"`) for an Empty that replaces results outside Table.
-- Tooltip: moving the pointer away closes a tooltip that was opened by keyboard focus, even though focus is
-  still on the element.
 - Tooltip: when the hint text equals the element's aria-label, screen readers read it twice.
 - Tooltip: the hint is linked to the element only while it is open; text that must always be read belongs in
   the aria-label.
@@ -3632,10 +3635,7 @@ Still open (2026-12-23):
 - Popover: the panel stays open when its trigger scrolls out of view.
 - Popover: hover mode closes 0.1 s after the pointer leaves, which is short for crossing the 10 px gap to
   the panel.
-- Popover (React): Tab out of a click popover leaves it open.
 - Popover: the contextMenu trigger exists only in the Web Components version.
-- Popconfirm: `okButtonProps.loading` overrides the pending spinner of an async `onConfirm`, so the OK
-  button can look idle while it waits.
 - Popconfirm: the danger icon differs from the normal one only by its red color; the shape stays the same.
 - Modal: the default OK text is still "OK"; the docs now ask for a verb + noun label ("Save item"), but the
   default was kept so existing apps do not change text.
@@ -3644,19 +3644,16 @@ Still open (2026-12-23):
 - Modal: the × button is 28-32 px, below a 44 px touch target on touch screens.
 - Modal: the form demo labels ("Save") and the confirm demo titles ("Info", "Failed") are generic; they
   should name the action and the item.
-- ReasonModal: the quick reasons are not in a labelled group (`role="group"` named by "Common reasons").
 - ReasonModal: the default label "Note" and placeholder "Explain what needs to change" fit a revision, not a
   rejection without quick reasons.
 - ReasonModal: while saving, the quick reasons, the note and Cancel stay usable and nothing says what
   cancelling does.
-- ReasonModal: the description text is not linked to the dialog with `aria-describedby`.
 - Drawer: the close button is 28 px, below the 32 px / 44 px touch target size.
 - Drawer: there is no `push` option to shift a parent drawer when a nested one opens.
 - Drawer: top / bottom drawers keep their 378 px height on short screens (no `max-height` in `dvh`, no
   pointer to BottomSheet).
 - Drawer: placements and the close button margin use physical left / right, so right-to-left pages are not
   mirrored.
-- Drawer: a long title is cut to one line (`truncate`), which hides most of it at 200% zoom.
 - Drawer: in Web Components, changing `mask` while the drawer is open does not switch the focus trap and
   scroll lock (React follows the change).
 - Drawer: `dirty` asks only for ×, Esc and the mask; a Cancel button the app puts in the footer closes
@@ -3674,8 +3671,6 @@ Still open (2026-12-23):
   browser's PDF viewer, and that scanned PDFs are not read by screen readers (download them).
 - DocumentViewer: no hint that a large file may load slowly.
 - QRCode: the root has no `aria-busy` while the status is loading.
-- QRCode: a fixed size wider than the screen (above about 340 px on a 375 px phone) overflows instead of
-  shrinking.
 - Barcode: the value text sits inside the SVG image and there is no copy button, so it is hard to select and
   copy.
 - Barcode: the asset label demo uses a blank margin of 6 bar widths, below the recommended 10.

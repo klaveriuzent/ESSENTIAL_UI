@@ -13,7 +13,8 @@
  * focus the wrapper takes the Tab stop and the description; wrapping nothing focusable warns in development.
  *
  * A subclass whose _tabBridge() is true (the popover): Tab on the wrapped element of an open bubble moves into it,
- * and Tab / Shift+Tab out of its last / first element go on after / back to the wrapped element.
+ * and Tab / Shift+Tab out of its last / first element go on after / back to the wrapped element. Tab out of both closes
+ * a click / right click bubble (hover and focus ones close on blur).
  *
  * Subclasses declare the props (open, placement, arrow, trigger, mouse-enter-delay, mouse-leave-delay;
  * see tooltip.ts) and implement _hasContent(), _draw() (calling _frame() for the bubble and arrow),
@@ -23,7 +24,7 @@ import { arrowStyle } from '@klaveriuzent/essential-ui-core/floating.js';
 import { themeVars } from '@klaveriuzent/essential-ui-core/theme.js';
 import { TOOLTIP_DISABLED_WRAP, warnTooltipTrigger } from '@klaveriuzent/essential-ui-core/recipes/tooltip.js';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
-import { tabIntoPanel, tabOutOfPanel } from '@klaveriuzent/essential-ui-core/Popover/keyboard.js';
+import { tabIntoPanel, tabOutOfPanel, watchTabOut } from '@klaveriuzent/essential-ui-core/Popover/keyboard.js';
 import { EuiElement } from './base.ts';
 import type { HostProps, OpenChangeDetail } from './base.ts';
 import type { EuiOwned } from './config.ts';
@@ -87,6 +88,8 @@ export class EuiBubble extends EuiElement {
   declare _box: HTMLDivElement;
   declare _popup: Popup;
   declare _trig: TriggerHandle;
+  /** stops watching for Tab leaving the open bubble */
+  declare _offTab: (() => void) | undefined;
 
   constructor() {
     super();
@@ -181,7 +184,16 @@ export class EuiBubble extends EuiElement {
     this._draw(p);
     this._link(p, true);
     this._popup.update();
-    if (opening) this._opened();
+    if (opening) {
+      if (this._tabBridge()) {
+        this._offTab?.();
+        this._offTab = watchTabOut(this._panel, () => [trigger, this._panel], () => {
+          const t = this._triggers();
+          if (t.includes('click') || t.includes('contextMenu')) this._setOpen(false);
+        });
+      }
+      this._opened();
+    }
   }
 
   override disconnected(): void {
@@ -301,6 +313,8 @@ export class EuiBubble extends EuiElement {
   /** Closes the bubble; focus inside it goes back to the wrapped element. */
   _hide(): void {
     if (!this._popup) return;
+    this._offTab?.();
+    this._offTab = undefined;
     const active = document.activeElement;
     const hadFocus = !!active && this._panel.contains(active);
     if (this._popup.isOpen || this._panel.isConnected) {

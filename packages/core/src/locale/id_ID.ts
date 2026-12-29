@@ -261,7 +261,7 @@ export const idID = {
     retry: 'Coba lagi',
   },
   Avatar: { more: (n: number) => `${n} orang lainnya` },
-  Badge: { count: (n: string) => `${n} baru`, dot: 'Ada yang baru' },
+  Badge: { count: (n: string) => (/\+$/.test(n) ? `lebih dari ${n.slice(0, -1)} baru` : `${n} baru`), dot: 'Ada yang baru' },
   Barcode: {
     label: 'Barcode',
     invalid: 'Teks ini tidak bisa dijadikan barcode. Gunakan huruf, angka, spasi, atau tanda baca biasa.',
@@ -518,10 +518,10 @@ export const idID = {
   DiffViewer: {
     before: 'Sebelum',
     after: 'Sesudah',
-    field: 'Field',
+    field: 'Isian',
     noChanges: 'Tidak ada perubahan',
     unchanged: (n: number) => `${n} baris tidak berubah`,
-    unchangedFields: (n: number) => `${n} field tidak berubah`,
+    unchangedFields: (n: number) => `${n} isian tidak berubah`,
     added: 'ditambah',
     removed: 'dihapus',
     changed: 'berubah',
@@ -1509,7 +1509,7 @@ export const idID = {
   },
   ThreeWayMatch: {
     item: 'Barang',
-    po: 'Purchase order',
+    po: 'Pesanan pembelian (PO)',
     gr: 'Penerimaan barang',
     invoice: 'Invoice',
     qty: 'Qty',

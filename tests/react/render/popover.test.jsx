@@ -115,4 +115,33 @@ describe('Popover', () => {
     expect(panel().getAttribute('aria-label')).toBe('Info vendor');
     expect(panel().hasAttribute('aria-labelledby')).toBe(false);
   });
+
+  it('click trigger: Tab out closes it and keeps the focus where Tab went; focus moved by the app does not close it', async () => {
+    const onOpenChange = vi.fn();
+    const { getByRole } = render(
+      <>
+        <Popover title="Vendor" content={<a href="#v">Buka profil</a>} trigger="click" onOpenChange={onOpenChange}>
+          <button type="button">Info</button>
+        </Popover>
+        <button type="button">Sesudah</button>
+      </>
+    );
+    fireEvent.click(getByRole('button', { name: 'Info' }));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Buka profil'));
+    const link = document.activeElement;
+    const next = getByRole('button', { name: 'Sesudah' });
+    act(() => next.focus());
+    expect(panel()).not.toBeNull();
+
+    act(() => link.focus());
+    fireEvent.keyDown(link, { key: 'Tab', shiftKey: true }); // back to the trigger: still open
+    expect(document.activeElement).toBe(getByRole('button', { name: 'Info' }));
+    expect(panel()).not.toBeNull();
+
+    act(() => link.focus());
+    fireEvent.keyDown(link, { key: 'Tab' });
+    await waitFor(() => expect(panel()).toBeNull());
+    expect(document.activeElement).toBe(next);
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
 });

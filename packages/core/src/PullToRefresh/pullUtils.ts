@@ -48,6 +48,12 @@ export function pullIntent(dx: number, dy: number, slop = 4): 'wait' | 'pull' | 
   return dy < slop ? 'wait' : 'pull';
 }
 
+/** True when `target` sits in an area inside `root` that is scrolled down: a drag down scrolls that area back up first. */
+export function inScrolledArea(target: EventTarget | null, root: Element): boolean {
+  for (let el = target instanceof Element ? target : null; el && el !== root; el = el.parentElement) if (el.scrollTop > 0) return true;
+  return false;
+}
+
 /** The error a refresh gets when it runs past its time limit. */
 export class PullTimeoutError extends Error {
   constructor(ms: number) {

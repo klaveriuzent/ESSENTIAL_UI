@@ -136,6 +136,8 @@ export default function ReasonModal(props: ReasonModalProps) {
   const requiredId = useId();
   const minId = useId();
   const errorId = useId();
+  const descriptionId = useId();
+  const reasonsId = useId();
   // set at once (state lags a render), so OK pressed again while onOk is pending runs nothing
   const busy = useRef(false);
   const alive = useRef(true);
@@ -228,21 +230,22 @@ export default function ReasonModal(props: ReasonModalProps) {
       confirmLoading={loading}
       okButtonProps={{ danger }}
       destroyOnHidden
+      aria-describedby={description ? descriptionId : undefined}
       {...rest}
       className={className}
       style={style}
       classNames={pick(classNames, MODAL_PARTS)}
       styles={pick(styles, MODAL_PARTS)}
     >
-      {description && <div {...slot('description', 'mb-4 text-sm text-ink/70 dark:text-ink-dark/70')}>{description}</div>}
+      {description && <div id={descriptionId} {...slot('description', 'mb-4 text-sm text-ink/70 dark:text-ink-dark/70')}>{description}</div>}
       {requiredHint && (
         <p id={requiredId} {...slot('hint', 'mb-2 text-sm text-ink/70 dark:text-ink-dark/70')}>
           {requiredHint}
         </p>
       )}
       {reasons.length > 0 && (
-        <div {...slot('reasons', 'mb-4')}>
-          <div {...slot('reasons-label', 'mb-2 text-sm text-ink/70 dark:text-ink-dark/70')}>{locale.quickReasons}</div>
+        <div role="group" aria-labelledby={reasonsId} {...slot('reasons', 'mb-4')}>
+          <div id={reasonsId} {...slot('reasons-label', 'mb-2 text-sm text-ink/70 dark:text-ink-dark/70')}>{locale.quickReasons}</div>
           <div className="flex flex-wrap gap-2">
             {reasons.map((r) => (
               <Button

@@ -97,7 +97,7 @@
 }
 
 @layer base {
-  /* Respect the OS "reduce motion" setting; loading spinners keep turning so they still read as loading. */
+  /* Respect the OS "reduce motion" setting; loading spinners keep turning, slowly, so they still read as loading. */
   @media (prefers-reduced-motion: reduce) {
     *:not(.animate-spin),
     ::before,
@@ -108,6 +108,10 @@
       /* no waiting either: parts that change one after another (Steps) change at once */
       transition-delay: 0s !important;
       scroll-behavior: auto !important;
+    }
+
+    .animate-spin {
+      animation-duration: 3s !important;
     }
   }
 

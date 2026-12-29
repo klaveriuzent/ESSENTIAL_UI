@@ -90,12 +90,13 @@ export const isFullSwipe = (
   width > 0 && Math.abs(x) >= width * fullRatio && !!fullSwipe[x > 0 ? 'left' : 'right'];
 
 /**
- * Decides what a pointer move is: 'horizontal' (a swipe), 'vertical' (a scroll, let it go) or null
- * (not enough movement yet).
+ * Decides what a pointer move is: 'horizontal' (a swipe: clearly sideways, 1.5 times as far as up or down),
+ * 'vertical' (a scroll, let it go) or null (not enough movement yet, or a slant that can still become either).
  */
 export function gestureAxis(dx: number, dy: number, slop = 8): 'horizontal' | 'vertical' | null {
   if (Math.abs(dx) < slop && Math.abs(dy) < slop) return null;
-  return Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+  if (Math.abs(dy) >= Math.abs(dx)) return 'vertical';
+  return Math.abs(dx) >= Math.abs(dy) * 1.5 ? 'horizontal' : null;
 }
 
 /** Speed of the last part of a drag from [{ x, t }] samples, px per ms. */

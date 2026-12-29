@@ -135,4 +135,17 @@ describe('Collapse', () => {
     });
     expect(onChange).toHaveBeenLastCalledWith('a');
   });
+
+  it('activeKey closing a panel that holds the focus moves it to the title; focus elsewhere stays', () => {
+    const fields = [
+      { key: 'a', label: 'Shipping', children: <input aria-label="City" /> },
+      { key: 'b', label: 'Payment', children: <input aria-label="Bank" /> },
+    ];
+    const { rerender } = render(<Collapse items={fields} activeKey={['a', 'b']} />);
+    act(() => screen.getByLabelText('City').focus());
+    rerender(<Collapse items={fields} activeKey={['a']} />);
+    expect(document.activeElement).toBe(screen.getByLabelText('City'));
+    rerender(<Collapse items={fields} activeKey={['b']} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Shipping' }));
+  });
 });

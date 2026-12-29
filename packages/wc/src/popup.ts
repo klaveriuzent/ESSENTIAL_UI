@@ -18,6 +18,7 @@
  */
 import { computePosition } from '@klaveriuzent/essential-ui-core/floating.js';
 import type { PopupPosition } from '@klaveriuzent/essential-ui-core/floating.js';
+import { keyboardFocusWithin } from '@klaveriuzent/essential-ui-core/Popover/keyboard.js';
 import { escapeLayer, inNestedPopup } from '@klaveriuzent/essential-ui-core/overlay.js';
 
 /** How a popup opens: hover (also keyboard focus), focus, click, or contextmenu (right click). */
@@ -163,9 +164,15 @@ export function bindTriggers(o: TriggerOptions): TriggerHandle {
     if (o.trigger.contains(to) || o.panel.contains(to) || over) return;
     set(false, e);
   };
+  // the pointer left: close, unless keyboard focus still holds it open (the blur closes it then)
+  const left = () => {
+    if (!has('hover')) return;
+    if (closeOnBlur() && keyboardFocusWithin(o.trigger, o.panel)) clearTimeout(timer);
+    else later(false, o.delays()[1]);
+  };
   const t = o.trigger;
   t.addEventListener('mouseenter', () => has('hover') && later(true, o.delays()[0]));
-  t.addEventListener('mouseleave', () => has('hover') && later(false, o.delays()[1]));
+  t.addEventListener('mouseleave', left);
   t.addEventListener('focusin', (e) => (has('hover') || has('focus')) && set(true, e));
   t.addEventListener('focusout', blurred);
   t.addEventListener('click', (e) => has('click') && !o.blocked?.() && set(!o.isOpen(), e));
@@ -181,7 +188,7 @@ export function bindTriggers(o: TriggerOptions): TriggerHandle {
   });
   p.addEventListener('mouseleave', () => {
     over = false;
-    if (has('hover')) later(false, o.delays()[1]);
+    left();
   });
   p.addEventListener('focusout', blurred);
   return {

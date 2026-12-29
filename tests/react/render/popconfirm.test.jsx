@@ -130,4 +130,21 @@ describe('Popconfirm', () => {
     fireEvent.click(ok);
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Hapus PO-2'));
   });
+
+  it('okButtonProps.loading={false} does not hide the spinner of a pending onConfirm', async () => {
+    let done;
+    const { getByRole } = render(
+      <Popconfirm title="Kirim PO?" okText="Kirim PO" okButtonProps={{ loading: false }} onConfirm={() => new Promise((r) => (done = r))}>
+        <button type="button">Kirim</button>
+      </Popconfirm>
+    );
+    fireEvent.click(getByRole('button', { name: 'Kirim' }));
+    await waitFor(() => expect(panel()).not.toBeNull());
+    const ok = () => buttons().at(-1);
+    expect(ok().querySelector('.animate-spin')).toBeNull();
+    fireEvent.click(ok());
+    await waitFor(() => expect(ok().querySelector('.animate-spin')).not.toBeNull());
+    await act(async () => done());
+    await waitFor(() => expect(panel()).toBeNull());
+  });
 });

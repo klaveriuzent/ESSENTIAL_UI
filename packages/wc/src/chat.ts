@@ -513,6 +513,8 @@ export class EuiChat extends EuiElement {
     if (!waits.length) {
       clear();
       this.requestUpdate();
+      // Send is disabled again now: do not leave the focus on it
+      this._textarea.focus();
       return;
     }
     this._busy = true;
@@ -557,7 +559,8 @@ export class EuiChat extends EuiElement {
     this._status = h('span', { className: 'sr-only', attrs: { role: 'status' } });
     this._empty = h('div');
     this._typingText = document.createTextNode('');
-    this._typingEl = h('div', {}, [
+    // aria-live off: inside the log, but not read out every time someone starts typing
+    this._typingEl = h('div', { attrs: { 'aria-live': 'off' } }, [
       h('span', { className: CHAT_PARTS.typingDots, attrs: { 'aria-hidden': 'true' } }, [0, 150, 300].map((d) => h('span', { className: CHAT_PARTS.typingDot, style: { animationDelay: `${d}ms` } }))),
       this._typingText,
     ]);

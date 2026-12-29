@@ -76,4 +76,11 @@ describe('BudgetMeter', () => {
     expect(segs[1].className).toContain('border-l-2');
     expect(segs[2].className).toContain('border-l-2');
   });
+
+  it('over budget: the legend shows the amount once negative in words, without a minus sign', () => {
+    const { container } = render(<BudgetMeter budget={1000} actual={1200} formatter={fmt} />);
+    const values = [...container.querySelectorAll('[data-slot="budget-meter-value"]')].map((v) => v.textContent);
+    expect(values.at(-1)).toBe('Rp 200');
+    expect(container.textContent).not.toContain('−');
+  });
 });

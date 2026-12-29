@@ -50,7 +50,7 @@ export default function Demo({ hideUnchanged = false }) {
       hideUnchanged={hideUnchanged}
       oldTitle="Revisi 1"
       newTitle="Revisi 2"
-      locale={{ field: 'Field', changed: 'berubah', noChanges: 'Tidak ada perubahan', unchangedFields: (n) => `${n} field tidak berubah` }}
+      locale={{ field: 'Isian', changed: 'berubah', noChanges: 'Tidak ada perubahan', unchangedFields: (n) => `${n} isian tidak berubah` }}
       aria-label="Perbandingan PO revisi 1 dan 2"
       className="mx-auto max-w-3xl"
     />

@@ -705,7 +705,8 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
           })
         )}
         {typingNames.length > 0 && (
-          <div {...slot('typing', CHAT_PARTS.typing)}>
+          // aria-live off: inside the log, but not read out every time someone starts typing
+          <div aria-live="off" {...slot('typing', CHAT_PARTS.typing)}>
             <span aria-hidden="true" className={CHAT_PARTS.typingDots}>
               {[0, 150, 300].map((d) => (
                 <span key={d} className={CHAT_PARTS.typingDot} style={{ animationDelay: `${d}ms` }} />

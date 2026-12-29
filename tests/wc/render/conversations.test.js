@@ -120,4 +120,9 @@ describe('<eui-conversations> row actions and states', () => {
     expect(onRetry).toHaveBeenCalled();
     expect(parts(list, 'conversations-empty')).toHaveLength(0);
   });
+
+  it('the title names the list', async () => {
+    const el = await mount('<eui-conversations title="Pesan"></eui-conversations>', { items });
+    expect(parts(el, 'conversations-list')[0].getAttribute('aria-label')).toBe('Pesan');
+  });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { BellOff, Ellipsis, MessagesSquare, Pin, Search, Trash2 } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { CONVERSATIONS_PARTS, conversationCountClass, conversationItemClass, conversationTimeClass, conversationTitleClass } from '@klaveriuzent/essential-ui-core/recipes/chat.js';
@@ -188,6 +188,7 @@ export default function Conversations<T extends ConversationItem = ConversationI
   const [innerActive, setInnerActive] = useState(defaultActiveKey);
   const active = activeProp !== undefined ? activeProp : innerActive;
   const [query, setQuery] = useState('');
+  const titleId = useId();
   const listRef = useRef<HTMLUListElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -410,7 +411,7 @@ export default function Conversations<T extends ConversationItem = ConversationI
     <div {...rest} ref={rootRef} {...slot('root', CONVERSATIONS_PARTS.root)}>
       {(title != null || extra != null) && (
         <div {...slot('header', CONVERSATIONS_PARTS.header)}>
-          <div className={CONVERSATIONS_PARTS.headerTitle}>{title}</div>
+          <div id={titleId} className={CONVERSATIONS_PARTS.headerTitle}>{title}</div>
           {extra}
         </div>
       )}
@@ -461,7 +462,7 @@ export default function Conversations<T extends ConversationItem = ConversationI
           ))}
         </div>
       ) : shown.length ? (
-        <ul ref={listRef} onKeyDown={onKeyDown} aria-busy={loading || undefined} {...slot('list', CONVERSATIONS_PARTS.list)}>
+        <ul ref={listRef} aria-labelledby={title ? titleId : undefined} onKeyDown={onKeyDown} aria-busy={loading || undefined} {...slot('list', CONVERSATIONS_PARTS.list)}>
           {shown.map(row)}
         </ul>
       ) : error && !items.length ? null : (

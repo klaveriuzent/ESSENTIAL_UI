@@ -174,7 +174,8 @@ export default function QRCode(props: QRCodeProps) {
           height={size}
           viewBox={`0 0 ${span} ${span}`}
           shapeRendering="crispEdges"
-          {...slot('code', 'block')}
+          // wider than the screen: it shrinks. Not max-w-full: a table cell or flex row would squeeze it until it cannot be scanned
+          {...slot('code', 'block h-auto max-w-[calc(100vw-4rem)]')}
         >
           <rect width={span} height={span} fill={bgColor} />
           <path d={modulesToPath(qr.modules, quiet)} fill={color} />
@@ -186,7 +187,7 @@ export default function QRCode(props: QRCodeProps) {
           )}
         </svg>
       ) : (
-        <div role="img" aria-label={locale.tooLong} {...slot('code', 'flex items-center justify-center p-3 text-center text-xs text-danger', { width: size, height: size })}>
+        <div role="img" aria-label={locale.tooLong} {...slot('code', 'flex max-w-[calc(100vw-4rem)] items-center justify-center p-3 text-center text-xs text-danger', { width: size, height: size })}>
           {locale.tooLong}
         </div>
       )}

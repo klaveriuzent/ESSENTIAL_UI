@@ -156,6 +156,23 @@ describe('<eui-popover>', () => {
     expect(bubble('popover')).toBeNull();
   });
 
+  it('click trigger: Tab out closes it and keeps the focus where Tab went; focus moved by the app does not close it', async () => {
+    const el = await mount('<eui-popover title="Vendor" trigger="click"><button>Info</button><a slot="content" href="#v">Buka profil</a></eui-popover><button id="next">Sesudah</button>');
+    const next = document.getElementById('next');
+    el.querySelector('button').click();
+    await settle(el);
+    const link = bubble('popover').querySelector('a');
+    expect(document.activeElement).toBe(link);
+    next.focus();
+    await settle(el);
+    expect(bubble('popover')).not.toBeNull();
+    link.focus();
+    link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    await settle(el);
+    expect(bubble('popover')).toBeNull();
+    expect(document.activeElement).toBe(next);
+  });
+
   it('inside an open modal: Esc closes only the popover', async () => {
     const modal = await mount('<eui-modal open title="Edit"><eui-popover content="Hint" trigger="click"><button>Hint</button></eui-popover></eui-modal>');
     const pop = document.querySelector('eui-popover');
@@ -307,6 +324,22 @@ describe('<eui-popconfirm>', () => {
     await settle(el);
     expect(bubble('popconfirm')).toBeNull();
     expect(cancels.length).toBe(1);
+  });
+
+  it('ok-button-props loading: false does not hide the spinner of a pending OK', async () => {
+    const el = await mount('<eui-popconfirm title="Kirim PO?" ok-text="Kirim PO"><button>Kirim</button></eui-popconfirm>');
+    el.okButtonProps = { loading: false };
+    let done;
+    el.addEventListener('confirm', (e) => e.detail.waitUntil(new Promise((r) => (done = r))));
+    el.querySelector('button').click();
+    await settle(el);
+    const ok = [...bubble('popconfirm').querySelectorAll('eui-button')].at(-1);
+    ok.querySelector('button').click();
+    await settle(el);
+    expect(ok.loading).toBe(true);
+    done();
+    await settle(el);
+    expect(bubble('popconfirm')).toBeNull();
   });
 
   it('removed after OK (its row was deleted): focus moves to the next row, not <body>', async () => {

@@ -38,7 +38,7 @@ describe('Badge', () => {
       </ConfigProvider>
     );
     expect(screen.getByRole('button')).toHaveAccessibleDescription('Pesan masuk 5 belum dibaca');
-    expect(screen.getByText('99+ baru')).toBeTruthy();
+    expect(screen.getByText('lebih dari 99 baru')).toBeTruthy();
   });
 
   it('a dot has words too', () => {

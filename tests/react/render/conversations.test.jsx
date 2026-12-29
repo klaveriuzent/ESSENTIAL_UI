@@ -119,4 +119,11 @@ describe('Conversations keyboard and states', () => {
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     expect(onRetry).toHaveBeenCalled();
   });
+
+  it('the title names the list; the muted and pinned icons are named images', () => {
+    render(<Conversations title="Pesan" items={[{ key: 'a', title: 'Rina', muted: true, pinned: true }]} />);
+    expect(screen.getByRole('list', { name: 'Pesan' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Muted' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Pinned' })).toBeInTheDocument();
+  });
 });

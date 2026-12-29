@@ -141,4 +141,15 @@ describe('Image preview', () => {
     expect(dialog.querySelector('img')).toBeTruthy();
     expect(document.activeElement).toBe(dialog);
   });
+
+  it('the flip buttons say whether they are on', () => {
+    const { container } = render(<Image src="a.png" alt="Chair" />);
+    fireEvent.load(slot(container, 'image-img'));
+    fireEvent.click(screen.getByRole('button', { name: 'View preview of Chair' }));
+    const flip = screen.getByRole('button', { name: 'Flip horizontally' });
+    expect(flip.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(flip);
+    expect(flip.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Rotate left' }).hasAttribute('aria-pressed')).toBe(false);
+  });
 });

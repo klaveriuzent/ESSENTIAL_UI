@@ -375,7 +375,7 @@ export default function BottomSheet(props: BottomSheetProps) {
           )}
           {(title || closable || headerResize) && (
             <div {...slot('header', cx('flex items-center gap-3 border-b border-line px-4 pb-3 dark:border-line-dark', !handle && 'pt-3'))}>
-              <div id={titleId} {...slot('title', 'min-w-0 flex-1 truncate text-base font-semibold')}>
+              <div id={titleId} {...slot('title', 'min-w-0 flex-1 text-base font-semibold break-words')}>
                 {title}
               </div>
               {headerResize && (

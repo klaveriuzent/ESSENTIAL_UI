@@ -257,7 +257,7 @@ export default function Popconfirm(props: PopconfirmProps) {
                 {cancelText}
               </Button>
             )}
-            <Button size="small" type={okType} loading={loading} data-popconfirm-ok="" {...okButtonProps} onClick={confirm}>
+            <Button size="small" type={okType} data-popconfirm-ok="" {...okButtonProps} loading={loading || okButtonProps?.loading} onClick={confirm}>
               {okText}
             </Button>
           </div>

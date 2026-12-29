@@ -118,4 +118,11 @@ describe('Chat states', () => {
     fireEvent.click(remove);
     expect(screen.queryByText('big.pdf')).toBeNull();
   });
+
+  it('"is typing" sits in the log but is not announced', () => {
+    const { container } = render(<Chat messages={messages} currentUser="Me" typing={['Rina']} />);
+    const typing = part(container, 'chat-typing');
+    expect(typing.closest('[role="log"]')).not.toBeNull();
+    expect(typing.getAttribute('aria-live')).toBe('off');
+  });
 });

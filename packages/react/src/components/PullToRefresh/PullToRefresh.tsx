@@ -4,7 +4,7 @@ import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
-import { pullDistance, pullIntent, pullProgress, pullState, withTimeout } from '@klaveriuzent/essential-ui-core/PullToRefresh/pullUtils.js';
+import { inScrolledArea, pullDistance, pullIntent, pullProgress, pullState, withTimeout } from '@klaveriuzent/essential-ui-core/PullToRefresh/pullUtils.js';
 import type { PullState } from '@klaveriuzent/essential-ui-core/PullToRefresh/pullUtils.js';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
@@ -205,9 +205,9 @@ export default function PullToRefresh(props: PullToRefreshProps) {
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return undefined;
-    const start = (x: number, y: number) => {
+    const start = (x: number, y: number, target: EventTarget | null) => {
       const s = live.current;
-      if (s.disabled || s.refreshing || s.done || el.scrollTop > 0) return false;
+      if (s.disabled || s.refreshing || s.done || el.scrollTop > 0 || inScrolledArea(target, el)) return false;
       pull.current = { x, y, active: false };
       return true;
     };
@@ -243,12 +243,12 @@ export default function PullToRefresh(props: PullToRefreshProps) {
       setDistance(0);
     };
 
-    const onTouchStart = (e: TouchEvent) => e.touches.length === 1 && start(e.touches[0].clientX, e.touches[0].clientY);
+    const onTouchStart = (e: TouchEvent) => e.touches.length === 1 && start(e.touches[0].clientX, e.touches[0].clientY, e.target);
     const onTouchMove = (e: TouchEvent) => move(e.touches[0].clientX, e.touches[0].clientY, e);
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' || !mouse || e.button !== 0) return;
       if ((e.target as Element | null)?.closest?.('button, a, input, select, textarea')) return; // a click, not a pull
-      if (start(e.clientX, e.clientY)) el.setPointerCapture?.(e.pointerId);
+      if (start(e.clientX, e.clientY, e.target)) el.setPointerCapture?.(e.pointerId);
     };
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') move(e.clientX, e.clientY, e);

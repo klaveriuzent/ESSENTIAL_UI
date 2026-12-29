@@ -159,4 +159,29 @@ describe('PullToRefresh', () => {
     mouse('lostpointercapture', 400);
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
+
+  it('a touch inside a nested area that is scrolled down is not a pull; at its top it is', () => {
+    const onRefresh = vi.fn();
+    render(
+      <PullToRefresh onRefresh={onRefresh}>
+        <div data-testid="inner">
+          <p>row</p>
+        </div>
+      </PullToRefresh>
+    );
+    const inner = screen.getByTestId('inner');
+    const drag = () => {
+      for (const [type, y] of [['touchstart', 0], ['touchmove', 20], ['touchmove', 400], ['touchend', 400]]) {
+        const e = new Event(type, { bubbles: true, cancelable: true });
+        e.touches = type === 'touchend' ? [] : [{ clientX: 0, clientY: y }];
+        act(() => screen.getByText('row').dispatchEvent(e));
+      }
+    };
+    Object.defineProperty(inner, 'scrollTop', { value: 50, configurable: true });
+    drag();
+    expect(onRefresh).not.toHaveBeenCalled();
+    Object.defineProperty(inner, 'scrollTop', { value: 0, configurable: true });
+    drag();
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
 });

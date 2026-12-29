@@ -337,7 +337,8 @@ export default function BudgetMeter(props: BudgetMeterProps) {
               {b.state === 'over' ? locale.over : locale.remaining}
             </dt>
             <dd {...slot('value', cx('font-medium tabular-nums', b.state === 'over' && 'text-danger dark:text-danger-light'))}>
-              {b.state === 'over' ? `−${format(b.over)}` : format(b.remaining)}
+              {/* the label already says "Over budget": no minus sign */}
+              {format(b.state === 'over' ? b.over : b.remaining)}
             </dd>
           </div>}
         </dl>

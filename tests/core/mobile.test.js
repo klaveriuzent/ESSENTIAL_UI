@@ -45,6 +45,10 @@ describe('swipe action math', () => {
     assert.equal(gestureAxis(3, 2), null);
     assert.equal(gestureAxis(20, 5), 'horizontal');
     assert.equal(gestureAxis(4, 15), 'vertical');
+    // a slant waits for a clear direction instead of starting a swipe
+    assert.equal(gestureAxis(12, 10), null);
+    assert.equal(gestureAxis(30, 20), 'horizontal');
+    assert.equal(gestureAxis(10, 10), 'vertical');
   });
 
   it('measures the release speed over the last ~100 ms', () => {

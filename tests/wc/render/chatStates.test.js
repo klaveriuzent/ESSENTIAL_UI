@@ -151,4 +151,23 @@ describe('<eui-chat> states', () => {
     expect(el.querySelector('button[aria-label="Send"]').disabled).toBe(true);
     expect(el.querySelector('button[aria-label="Remove file: big.pdf"]').className).toContain('size-6');
   });
+
+  it('"is typing" sits in the log but is not announced', async () => {
+    const el = await mount('<eui-chat></eui-chat>', { typing: ['Rina'] });
+    const typing = part(el, 'chat-typing');
+    expect(typing.closest('[role="log"]')).not.toBeNull();
+    expect(typing.getAttribute('aria-live')).toBe('off');
+  });
+
+  it('after a send without waitUntil the focus goes to the text box, not to the disabled Send button', async () => {
+    const el = await mount('<eui-chat></eui-chat>');
+    const ta = el.querySelector('textarea');
+    type(ta, 'Halo');
+    const send = [...el.querySelectorAll('button')].at(-1);
+    send.focus();
+    send.click();
+    await settle(el);
+    expect(ta.value).toBe('');
+    expect(document.activeElement).toBe(ta);
+  });
 });

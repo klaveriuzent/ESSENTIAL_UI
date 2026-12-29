@@ -72,4 +72,22 @@ describe('<eui-tooltip> keyboard', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).toContain('Tooltip');
   });
+
+  it('opened by keyboard focus: the pointer passing over and away keeps it open, blur closes it', async () => {
+    const el = await mount('<eui-tooltip title="Cetak PO" mouse-enter-delay="0" mouse-leave-delay="0"><button>Cetak</button></eui-tooltip>');
+    const button = el.querySelector('button');
+    const matches = button.matches.bind(button);
+    button.matches = (s) => s === ':focus-visible' || matches(s);
+    button.focus();
+    await settle(el);
+    expect(tip()).not.toBeNull();
+    button.parentElement.dispatchEvent(new MouseEvent('mouseenter'));
+    button.parentElement.dispatchEvent(new MouseEvent('mouseleave'));
+    await tick(20);
+    await settle(el);
+    expect(tip()).not.toBeNull();
+    button.blur();
+    await settle(el);
+    expect(tip()).toBeNull();
+  });
 });

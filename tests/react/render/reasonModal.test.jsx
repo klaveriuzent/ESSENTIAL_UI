@@ -128,4 +128,10 @@ describe('ReasonModal', () => {
     render(<ReasonModal open title="Tolak?" />);
     expect(await screen.findByRole('button', { name: 'OK' })).toBeInTheDocument();
   });
+
+  it('the description describes the dialog and the quick reasons are a named group', async () => {
+    render(<Harness description="Permintaan dari Gudang" reasons={['Harga terlalu tinggi']} />);
+    expect(await screen.findByRole('dialog')).toHaveAccessibleDescription('Permintaan dari Gudang');
+    expect(screen.getByRole('group', { name: 'Common reasons' })).toContainElement(screen.getByRole('button', { name: 'Harga terlalu tinggi' }));
+  });
 });

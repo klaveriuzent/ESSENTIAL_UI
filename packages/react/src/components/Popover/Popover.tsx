@@ -4,7 +4,7 @@ import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import { arrowStyle, computePosition } from '@klaveriuzent/essential-ui-core/floating.js';
 import { POPOVER_PARTS, POPOVER_Z_INDEX, popoverTitleClass } from '@klaveriuzent/essential-ui-core/recipes/popover.js';
 import { TOOLTIP_DISABLED_WRAP, warnTooltipTrigger } from '@klaveriuzent/essential-ui-core/recipes/tooltip.js';
-import { firstPanelFocusable, tabIntoPanel, tabOutOfPanel, warnHoverInteractive } from '@klaveriuzent/essential-ui-core/Popover/keyboard.js';
+import { firstPanelFocusable, keyboardFocusWithin, tabIntoPanel, tabOutOfPanel, warnHoverInteractive, watchTabOut } from '@klaveriuzent/essential-ui-core/Popover/keyboard.js';
 import { focusFallbacks, restoreFocus } from '@klaveriuzent/essential-ui-core/Popconfirm/focus.js';
 import { inNestedPopup, useEscapeLayer } from '../../lib/overlay.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
@@ -250,6 +250,12 @@ export function FloatingTrigger({
     return () => document.removeEventListener('mousedown', onDown);
   }, [open, setOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Click popover: Tab out of the trigger and the panel closes it (hover / focus ones close on blur, below).
+  useEffect(() => {
+    if (!open || !keyboardPanel || !triggers.includes('click')) return;
+    return watchTabOut(panelRef.current, () => [triggerRef.current, panelRef.current], () => setOpen(false));
+  }, [open, keyboardPanel, setOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // A disabled child (e.g. <Button disabled>) must not open a click popup such as Popconfirm.
   // Hover still works, so a Tooltip can explain why the button is disabled.
   const toggle = () => {
@@ -267,6 +273,11 @@ export function FloatingTrigger({
     const to = e.relatedTarget;
     if (triggerRef.current?.contains(to) || panelRef.current?.contains(to) || overPanel.current) return;
     setOpen(false);
+  };
+  // The pointer left: close, unless keyboard focus still holds it open (the blur closes it then).
+  const onLeave = () => {
+    if (closeOnBlur && keyboardFocusWithin(triggerRef.current, panelRef.current)) clearTimeout(timer.current);
+    else later(false, mouseLeaveDelay);
   };
   const arrowProps = arrowStyle(pos);
   // The trigger's own focusable part (focus goes back to it from the panel).
@@ -299,7 +310,7 @@ export function FloatingTrigger({
         tabIndex={wrapStop ? 0 : undefined}
         aria-describedby={wrapStop && open ? id : undefined}
         onMouseEnter={hover ? () => later(true, mouseEnterDelay) : undefined}
-        onMouseLeave={hover ? () => later(false, mouseLeaveDelay) : undefined}
+        onMouseLeave={hover ? onLeave : undefined}
         onFocus={focus ? () => setOpen(true) : undefined}
         onBlur={closeOnBlur ? onBlurClose : undefined}
         onClick={triggers.includes('click') ? toggle : undefined}
@@ -324,7 +335,7 @@ export function FloatingTrigger({
             }}
             onMouseLeave={() => {
               overPanel.current = false;
-              if (hover) later(false, mouseLeaveDelay);
+              if (hover) onLeave();
             }}
             onBlur={closeOnBlur ? onBlurClose : undefined}
             style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, zIndex, ...panelStyle }}

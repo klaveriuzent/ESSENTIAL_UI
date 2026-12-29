@@ -267,7 +267,7 @@ export class EuiPopconfirm extends EuiBubble {
     const cancel = this._cancelBtn;
     const ok = this._okBtn;
     setProps(cancel, { size: 'small', ...p.cancelButtonProps });
-    setProps(ok, { size: 'small', type: p.okType, loading: this._busy, ...p.okButtonProps });
+    setProps(ok, { size: 'small', type: p.okType, ...p.okButtonProps, loading: this._busy || p.okButtonProps?.loading });
     const cancelText = p.cancelText ?? texts.cancelText;
     const okText = p.okText ?? texts.okText;
     if (cancel.textContent !== cancelText) cancel.textContent = cancelText;

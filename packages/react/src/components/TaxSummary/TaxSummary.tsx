@@ -244,7 +244,7 @@ export default function TaxSummary(props: TaxSummaryProps) {
                 ) : (
                   <>
                     <dt {...slot('label', cx(!row.strong && 'text-ink/65 dark:text-ink-dark/65'))}>{labelNode(row, label)}</dt>
-                    <dd {...slot('value', cx('tabular-nums', row.strong && 'text-base'))}>
+                    <dd {...slot('value', cx('whitespace-nowrap tabular-nums', row.strong && 'text-base'))}>
                       {row.negative ? (
                         <>
                           <span className="sr-only">{locale.deducted} </span>

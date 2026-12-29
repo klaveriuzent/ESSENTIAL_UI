@@ -1,7 +1,7 @@
 // Tooltip for keyboard and screen reader users: a disabled button's reason reached with Tab, the child's own
 // aria-describedby kept, a warning for a trigger that cannot take focus, and readable text on custom colors.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import Tooltip from '@/components/Tooltip/Tooltip.tsx';
 import Button from '@/components/Button/Button.tsx';
 import { resetTooltipWarning, tooltipLook } from '@klaveriuzent/essential-ui-core/recipes/tooltip.js';
@@ -132,5 +132,34 @@ describe('Tooltip', () => {
     });
     expect(tip.className).toContain('text-ink');
     expect(tip.className).not.toContain('text-white');
+  });
+
+  it('opened by keyboard focus: the pointer passing over and away keeps it open, blur closes it', async () => {
+    const { container } = render(
+      <Tooltip title="Cetak PO" mouseEnterDelay={0} mouseLeaveDelay={0}>
+        <button type="button">Cetak</button>
+      </Tooltip>
+    );
+    const button = container.querySelector('button');
+    const tip = () => document.querySelector('[role="tooltip"]');
+    const wait = () => act(() => new Promise((r) => setTimeout(r, 20)));
+    const matches = button.matches.bind(button);
+    let keyboard = true;
+    button.matches = (s) => (s === ':focus-visible' ? keyboard : matches(s));
+    act(() => button.focus());
+    expect(tip()).not.toBeNull();
+    fireEvent.mouseEnter(button.parentElement);
+    fireEvent.mouseLeave(button.parentElement);
+    await wait();
+    expect(tip()).not.toBeNull();
+    act(() => button.blur());
+    expect(tip()).toBeNull();
+
+    // focus from a click (no :focus-visible): the pointer leaving closes it as before
+    keyboard = false;
+    act(() => button.focus());
+    fireEvent.mouseLeave(button.parentElement);
+    await wait();
+    expect(tip()).toBeNull();
   });
 });

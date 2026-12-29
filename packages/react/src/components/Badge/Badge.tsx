@@ -56,7 +56,8 @@ export interface BadgeProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'class
  *                                  count, dot (data-slot="badge-<part>")
  * Defaults for every Badge can come from <ConfigProvider components={{ Badge: {...} }}>.
  */
-const DEFAULT_LOCALE = { count: (n: string) => `${n} new`, dot: 'New items' };
+// n is the number as shown: "99+" reads as words
+const DEFAULT_LOCALE = { count: (n: string) => (/\+$/.test(n) ? `more than ${n.slice(0, -1)} new` : `${n} new`), dot: 'New items' };
 
 const warned = new Set<string>();
 function warnOnce(message: string) {

@@ -457,7 +457,7 @@ export class EuiConversations extends EuiElement {
       if (this._list.children[i] !== li) this._list.insertBefore(li, this._list.children[i] ?? null);
     });
 
-    setAttrs(this._list, { 'aria-busy': p.loading ? 'true' : null });
+    setAttrs(this._list, { 'aria-label': p.title || null, 'aria-busy': p.loading ? 'true' : null });
 
     this.applyPart(this._empty, part('empty', CONVERSATIONS_PARTS.empty));
     const query = this._query.trim();

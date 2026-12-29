@@ -64,7 +64,7 @@ export function drawerLook({ visible = true, placement = 'right', size = 'defaul
     header: 'flex shrink-0 items-center gap-3 border-b border-line px-6 py-4 dark:border-line-dark',
     close:
       '-ml-1.5 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:hover:text-ink-dark dark:text-ink-dark/65 dark:hover:bg-white/10',
-    title: 'min-w-0 flex-1 truncate text-base font-semibold',
+    title: 'min-w-0 flex-1 text-base break-words font-semibold',
     extra: 'flex shrink-0 items-center gap-2',
     body: 'min-h-0 flex-1 overflow-auto p-6 text-sm',
     footer: 'shrink-0 border-t border-line px-6 py-3 dark:border-line-dark',

@@ -38,18 +38,22 @@ import {
   ATTENDANCE_BY_WEEK,
   ATTENDANCE_TODAY,
   DAILY_ATTENDANCE,
+  DECISION_DAYS,
   HEADCOUNT,
   HEADCOUNT_BY_DEPT,
+  HEADCOUNT_LAST_MONTH,
   HOLIDAYS,
   LEAVES,
   LEAVE_TYPES,
   LOCATIONS,
   NOW,
+  RUNNING_WEEK,
   SLA_ID,
   TODAY,
   addDays,
   datesBetween,
   formatRange,
+  isShort,
   isWorkingDay,
 } from '../templates-hr-shared/_data.js';
 
@@ -78,8 +82,6 @@ const firstName = (name) => name.split(' ')[0];
 const round1 = (v) => Math.round(v * 10) / 10;
 const fmt1 = (v) => v.toLocaleString('id-ID', { maximumFractionDigits: 1 });
 const avg = (list) => list.reduce((s, v) => s + v, 0) / list.length;
-/** Annual leave that would take the balance below zero cannot be approved. */
-const short = (r) => LEAVE_TYPES[r.type].balance && r.days > r.balance;
 
 // ---- attendance: the KPI, its sparkline and its comparison come from the same numbers ----
 const present = ATTENDANCE_TODAY.onTime + ATTENDANCE_TODAY.late + ATTENDANCE_TODAY.remote;
@@ -102,7 +104,8 @@ function attendanceSummary(rows) {
   const lastWeek = rows[rows.length - 1].week;
   const latest = LOCATIONS.map((loc) => `${loc} ${fmt1(rows.find((r) => r.week === lastWeek && r.location === loc).rate)}%`).join(', ');
   const low = rows.reduce((a, b) => (b.rate < a.rate ? b : a));
-  return `Minggu terakhir (${lastWeek}): ${latest}. Terendah di periode ini: ${low.location} ${fmt1(low.rate)}% (${low.week}).`;
+  const plain = (week) => week.replace('*', '');
+  return `Minggu ini (${plain(lastWeek)}, masih berjalan): ${latest}. Terendah di periode ini: ${low.location} ${fmt1(low.rate)}% (${plain(low.week)}).`;
 }
 const deptSorted = [...HEADCOUNT_BY_DEPT].sort((a, b) => b.count - a.count);
 const DEPT_SUMMARY = `${HEADCOUNT} karyawan di ${HEADCOUNT_BY_DEPT.length} departemen. Terbanyak ${deptSorted[0].department} (${deptSorted[0].count}), paling sedikit ${deptSorted[deptSorted.length - 1].department} (${deptSorted[deptSorted.length - 1].count}).`;
@@ -118,7 +121,7 @@ const ROLES = [
   { label: 'Atasan', value: 'manager' },
   { label: 'Staf SDM', value: 'hr' },
 ];
-const REJECT_REASONS = ['Bentrok dengan jadwal tim', 'Saldo cuti tidak cukup', 'Delegasi belum ditentukan', 'Lampiran belum lengkap', 'Periode tutup buku'];
+const REJECT_REASONS = ['Bentrok dengan jadwal tim', 'Saldo cuti tidak cukup', 'Pengganti belum ditentukan', 'Lampiran belum lengkap', 'Periode tutup buku'];
 
 const LINK = 'font-medium text-primary hover:underline dark:text-primary-light';
 const MUTED = 'text-ink/65 dark:text-ink-dark/65';
@@ -186,6 +189,7 @@ export default function Demo() {
   // only the HR team sees the kind of leave (sick, maternity, ...); everyone else just sees "Cuti"
   const showType = role === 'hr';
   const typeText = (l) => (showType ? `Cuti ${l.type.toLowerCase()}` : 'Cuti');
+  const typeLook = showType ? 'dot' : undefined; // a colored dot and text: calm next to the statuses
   const typeColor = (l) => (showType ? TYPE_COLOR[l.type] : 'primary');
 
   const leaves = useMemo(() => (empty ? [] : LEAVES.map((l) => (decisions[l.key] ? { ...l, status: decisions[l.key] } : l))), [decisions, empty]);
@@ -224,7 +228,17 @@ export default function Demo() {
   ];
 
   const shownEvents = panel.mode === 'month' ? events.filter((e) => e.date.startsWith(panel.month)) : events;
-  const onDate = events.filter((e) => e.date === date);
+  // the chosen date: a holiday or weekend is named as such, with who is on leave around it
+  const holiday = empty ? undefined : HOLIDAYS[date];
+  const dateLeaves = leaves.filter((l) => (l.status === 'Disetujui' || l.status === 'Menunggu') && l.start <= date && l.end >= date);
+  const dateApproved = dateLeaves.filter((l) => l.status === 'Disetujui').length;
+  const dateText = [
+    holiday ? `Hari libur (${holiday})` : !isWorkingDay(date) && 'Akhir pekan',
+    dateApproved > 0 ? `${dateApproved} orang cuti` : 'tidak ada yang cuti',
+    dateLeaves.length > dateApproved && `${dateLeaves.length - dateApproved} pengajuan menunggu keputusan`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const cp = CHART_PERIODS[chartPeriod];
   const attendanceRows = empty ? [] : ATTENDANCE_BY_WEEK.filter((r) => cp.weeks.includes(r.week));
   const queueShown = queue.slice(0, 5);
@@ -233,10 +247,11 @@ export default function Demo() {
     setDecisions((d) => ({ ...d, [r.key]: status }));
     message.success(`Cuti ${r.employee} ${status === 'Disetujui' ? 'disetujui' : `ditolak${note ? `: ${note}` : ''}`}`);
   };
-  const approve = (r) => (short(r) ? message.error(`Saldo cuti ${r.employee} tinggal ${r.balance} hari`) : decide('Disetujui', r));
+  const short = (r) => isShort(leaves, r);
+  const approve = (r) => !short(r) && decide('Disetujui', r);
 
   return (
-    <HrShell active="hr-dashboard" title="Dashboard SDM" breadcrumb={[{ title: 'Dashboard' }]}>
+    <HrShell active="hr-dashboard" title="Dashboard SDM" breadcrumb={[{ title: 'Dashboard SDM' }]}>
       {/* Preview only: remove this bar in your app */}
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-dashed border-black/15 px-3 py-2 text-sm dark:border-white/20">
         <span className={MUTED}>Pratinjau</span>
@@ -272,7 +287,7 @@ export default function Demo() {
               loading={kpiLoading}
               period="per 4 Des 2026"
               decimalSeparator=","
-              trend={empty ? undefined : { value: 1.8, label: 'vs 4 Nov 2026' }}
+              trend={empty ? undefined : { value: HEADCOUNT - HEADCOUNT_LAST_MONTH, suffix: ' orang', label: 'dibanding 4 Nov 2026' }}
             />
             <p className={`mt-3 text-xs ${MUTED}`}>7 departemen · 3 lokasi</p>
             <Go to="#/karyawan" what="daftar karyawan" className={`mt-2 inline-block text-sm ${LINK}`}>
@@ -293,7 +308,7 @@ export default function Demo() {
               decimalSeparator=","
               loading={kpiLoading}
               period="Hadir, terlambat, dan kerja jarak jauh"
-              trend={empty ? undefined : { value: rateTrend, suffix: ' poin', label: `vs rata-rata ${PREV_DAYS} hari kerja sebelumnya (${fmt1(round1(prevAvg))}%)` }}
+              trend={empty ? undefined : { value: rateTrend, suffix: ' poin', label: `dibanding rata-rata ${PREV_DAYS} hari kerja sebelumnya (${fmt1(round1(prevAvg))}%)` }}
             />
             {!empty && !kpiLoading && <Tiny.Area data={DAILY} height={32} className="mt-3" aria-label={`Tingkat kehadiran harian, ${DAILY.length} hari kerja terakhir; hari ini ${fmt1(rate)}%`} />}
             <Go to="#/kehadiran?tanggal=2026-12-04" what="rekap kehadiran 4 Des 2026" className={`mt-2 inline-block text-sm ${LINK}`}>
@@ -337,7 +352,7 @@ export default function Demo() {
           >
             {queue.length > 0 && !isLoading('queue') && (
               <p className={`mb-3 text-sm ${MUTED}`}>
-                {queueShown.length} dari {queue.length} pengajuan, diurutkan dari batas waktu keputusan yang paling dekat.
+                {queueShown.length} dari {queue.length} pengajuan, diurutkan dari batas waktu keputusan yang paling dekat ({DECISION_DAYS} hari kerja sejak diajukan).
               </p>
             )}
             <Table
@@ -362,7 +377,7 @@ export default function Demo() {
                     </span>
                   ),
                 },
-                { title: 'Jenis', dataIndex: 'type', render: (_, r) => <Tag color={typeColor(r)}>{typeText(r)}</Tag> },
+                { title: 'Jenis', dataIndex: 'type', render: (_, r) => <Tag color={typeColor(r)} variant={typeLook}>{typeText(r)}</Tag> },
                 { title: 'Tanggal', key: 'range', render: (_, r) => <span className="whitespace-nowrap">{formatRange(r.start, r.end)}</span> },
                 { title: 'Hari kerja', dataIndex: 'days', align: 'right', render: (d) => `${d} hari` },
                 { title: 'Sisa waktu keputusan', key: 'sla', render: (_, r) => <SlaBadge variant="bar" start={r.submitted} deadline={r.deadline} locale={SLA_ID} /> },
@@ -371,7 +386,7 @@ export default function Demo() {
                   key: 'actions',
                   render: (_, r) => (
                     <span className="flex items-center gap-1">
-                      <Button size="small" variant="text" color="success" icon={<CheckIcon />} aria-label={`Setujui cuti ${r.employee}`} onClick={() => approve(r)}>
+                      <Button size="small" variant="text" color="success" icon={<CheckIcon />} aria-label={`Setujui cuti ${r.employee}`} disabled={short(r)} disabledReason={`Saldo cuti ${r.employee} tidak cukup`} onClick={() => approve(r)}>
                         Setujui
                       </Button>
                       <Button size="small" type="text" danger icon={<XIcon />} aria-label={`Tolak cuti ${r.employee}`} onClick={() => setRejecting(r)}>
@@ -406,7 +421,7 @@ export default function Demo() {
               {showType ? (
                 Object.keys(LEAVE_TYPES).map((t) => (
                   <li key={t}>
-                    <Tag color={TYPE_COLOR[t]}>Cuti {t.toLowerCase()}</Tag>
+                    <Tag color={TYPE_COLOR[t]} variant={typeLook}>Cuti {t.toLowerCase()}</Tag>
                   </li>
                 ))
               ) : (
@@ -423,15 +438,13 @@ export default function Demo() {
             </ul>
             <div className="mt-4 rounded-lg border border-line p-3 text-sm dark:border-line-dark" aria-live="polite">
               <p className="font-medium">
-                {formatRange(date, date)} · {onDate.length ? `${onDate.length} jadwal` : 'tidak ada yang cuti'}
+                {formatRange(date, date)} · {dateText}
               </p>
-              {onDate.length > 0 && (
+              {dateLeaves.length > 0 && (
                 <ul className="mt-2 flex flex-wrap gap-2">
-                  {onDate.map((e) => (
-                    <li key={e.key}>
-                      <Tag color={e.leave ? (e.leave.status === 'Menunggu' ? 'default' : typeColor(e.leave)) : 'error'}>
-                        {e.leave ? `${e.leave.employee} · ${typeText(e.leave).toLowerCase()}${e.leave.status === 'Menunggu' ? ' (menunggu)' : ''}` : e.title}
-                      </Tag>
+                  {dateLeaves.map((l) => (
+                    <li key={l.key}>
+                      <Tag color={l.status === 'Menunggu' ? 'default' : typeColor(l)} variant={l.status === 'Menunggu' ? undefined : typeLook}>{`${l.employee} · ${typeText(l).toLowerCase()}${l.status === 'Menunggu' ? ' (menunggu)' : ''}`}</Tag>
                     </li>
                   ))}
                 </ul>
@@ -457,7 +470,7 @@ export default function Demo() {
                           {l.department} · sampai {formatRange(l.end, l.end)}
                         </span>
                       </span>
-                      <Tag color={typeColor(l)}>{showType ? l.type : 'Cuti'}</Tag>
+                      <Tag color={typeColor(l)} variant={typeLook}>{showType ? l.type : 'Cuti'}</Tag>
                     </li>
                   ))}
                 </ul>
@@ -517,7 +530,7 @@ export default function Demo() {
               meta={{ rate: { alias: 'Hadir', formatter: (v) => `${v.toLocaleString('id-ID')}%` }, week: { alias: 'Minggu' }, location: { alias: 'Lokasi' } }}
               aria-label={`Tingkat kehadiran mingguan per lokasi, ${cp.range}`}
             />
-            <p className={`mt-2 text-xs ${MUTED}`}>Sumbu tidak dimulai dari 0.</p>
+            <p className={`mt-2 text-xs ${MUTED}`}>* Minggu {RUNNING_WEEK} masih berjalan, angkanya bisa berubah. Sumbu tidak dimulai dari 0.</p>
           </Card>
         </Col>
         <Col xs={24} xl={8}>

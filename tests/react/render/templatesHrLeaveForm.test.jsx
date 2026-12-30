@@ -15,6 +15,17 @@ afterEach(() => {
 });
 
 const reasonField = () => screen.getByRole('textbox', { name: /Alasan/ });
+const setDates = async (user, start, end) => {
+  const [from, to] = screen.getAllByRole('combobox', { name: /Tanggal cuti/ });
+  await user.clear(from);
+  await user.type(from, `${start}{Enter}`);
+  await user.clear(to);
+  await user.type(to, `${end}{Enter}`);
+};
+const pickType = async (user, name) => {
+  await user.click(screen.getByRole('combobox', { name: /Jenis cuti/ }));
+  await user.click(await screen.findByRole('option', { name }));
+};
 const summaryBox = () =>
   waitFor(() => {
     const el = document.querySelector('[data-slot="form-error-summary"]');
@@ -65,7 +76,7 @@ describe('leave request form template', () => {
   it('a failed send waits, ignores a second click, keeps the values and offers "Coba lagi"', async () => {
     const user = userEvent.setup();
     render(<Demo />);
-    await user.click(screen.getByRole('combobox', { name: /Delegasi tugas/ }));
+    await user.click(screen.getByRole('combobox', { name: /Pengganti selama cuti/ }));
     await user.click(await screen.findByRole('option', { name: /Bayu Saputra/ }));
     await user.type(reasonField(), 'Acara keluarga di luar kota');
     await user.click(screen.getByRole('checkbox', { name: /server gagal/ }));
@@ -101,5 +112,53 @@ describe('leave request form template', () => {
     await user.clear(from);
     await user.type(from, '2026-12-25{Enter}');
     expect(await screen.findByText(/Hari Raya Natal: hari libur/)).toBeTruthy();
+  }, 20000);
+
+  it('shows the balance now next to the balance after, per year when the leave crosses New Year', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    const card = screen.getByRole('region', { name: 'Saldo cuti 2026' });
+    expect(card.textContent).toMatch(/Sisa sekarang6 hari/);
+    expect(card.textContent).toMatch(/Pengajuan ini-3 hari/);
+    // twice: a start typed after the old end is put in order with it first
+    await setDates(user, '2026-12-30', '2027-01-05');
+    await setDates(user, '2026-12-30', '2027-01-05');
+    const next = await screen.findByRole('region', { name: 'Saldo cuti 2027' });
+    expect(next.textContent).toMatch(/Jatah 2027/);
+    expect(next.textContent).toMatch(/Sisa sekarang12 hari/);
+    expect(screen.getByText(/Sisa saldo 2026 jadi 4 hari, 2027 jadi 10 hari/)).toBeTruthy();
+  }, 20000);
+
+  it('suggests shorter dates or unpaid leave when the balance is too low', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await setDates(user, '2026-12-08', '2026-12-18');
+    expect(await screen.findByText('Saldo cuti tahunan tidak cukup')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Pendekkan jadi 8–15 Des 2026 (6 hari)' }));
+    await waitFor(() => expect(screen.queryByText('Saldo cuti tahunan tidak cukup')).toBeNull());
+    expect(screen.getByText(/6 hari kerja.*Sisa saldo jadi 0 hari/)).toBeTruthy();
+    expect(screen.queryByText(/Melebihi saldo cuti/)).toBeNull();
+  }, 20000);
+
+  it('marks colleagues who are on leave in the same days', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await setDates(user, '2026-12-08', '2026-12-10');
+    await user.click(screen.getByRole('combobox', { name: /Pengganti selama cuti/ }));
+    await user.click(await screen.findByRole('option', { name: /Bayu Saputra · Operasional · mengajukan cuti 7–11 Des 2026/ }));
+    expect(await screen.findByText(/Sebaiknya pilih rekan lain/)).toBeTruthy();
+  }, 20000);
+
+  it('sets the doctor\'s note aside on another leave type and brings it back with sick leave', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await pickType(user, 'Cuti sakit');
+    await user.upload(document.querySelector('input[type="file"]'), new File(['x'], 'surat-dokter.pdf', { type: 'application/pdf' }));
+    expect(await screen.findByText('surat-dokter.pdf')).toBeTruthy();
+    await pickType(user, 'Cuti tahunan');
+    expect(await screen.findByText('Surat dokter tidak ikut dikirim untuk cuti tahunan')).toBeTruthy();
+    expect(screen.queryByText('surat-dokter.pdf')).toBeNull();
+    await pickType(user, 'Cuti sakit');
+    expect(await screen.findByText('surat-dokter.pdf')).toBeTruthy();
   }, 20000);
 });

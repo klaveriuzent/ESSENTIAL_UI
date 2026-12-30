@@ -1,5 +1,6 @@
 // Sample HR data shared by the HR page templates (always the same; "today" is NOW below).
 export { NOW, SLA_ID, formatDate } from '../templates-shared/_data.js';
+export { formatDateTime } from '../templates-common-shared/_data.js';
 import { NOW } from '../templates-shared/_data.js';
 
 const DAY = 864e5;
@@ -11,13 +12,17 @@ export const TODAY = new Date(NOW).toISOString().slice(0, 10);
 export const DEPARTMENTS = ['Operasional', 'Keuangan', 'SDM', 'IT', 'Pemasaran', 'Penjualan', 'Gudang'];
 export const LOCATIONS = ['Kantor Pusat', 'Cabang Jakarta', 'Cabang Surabaya'];
 
-/** National holidays and collective leave in the sample period: not counted as leave days. */
+/** National holidays and collective leave ("cuti bersama") in the sample period: not counted as leave days. */
 export const HOLIDAYS = { '2026-12-24': 'Cuti bersama Natal', '2026-12-25': 'Hari Raya Natal', '2027-01-01': 'Tahun Baru' };
 
-/** Leave types: color (Tag and Calendar; unpaid leave is purple so it never looks like an undecided grey request), whether the annual balance is used, whether a doctor's note is needed, and noticeDays (filed at least that many days ahead). */
+/** Collective leave: the company closes for everyone. Company policy, said wherever such a day is shown. */
+export const COLLECTIVE_LEAVE = ['2026-12-24'];
+export const COLLECTIVE_LEAVE_NOTE = 'Cuti bersama tidak memotong saldo cuti tahunan.';
+
+/** Leave types: color (Tag and Calendar; unpaid leave is purple so it never looks like an undecided grey request; sick leave is teal, as a warning color would read as a problem), whether the annual balance is used, whether a doctor's note is needed, and noticeDays (filed at least that many days ahead). */
 export const LEAVE_TYPES = {
   Tahunan: { color: 'primary', balance: true, note: 'Memotong saldo cuti tahunan (12 hari per tahun).' },
-  Sakit: { color: 'warning', balance: false, attachment: true, note: 'Wajib surat dokter bila lebih dari 1 hari kerja.' },
+  Sakit: { color: '#0f766e', balance: false, attachment: true, note: 'Wajib surat dokter bila lebih dari 1 hari kerja.' },
   'Alasan penting': { color: 'info', balance: false, max: 3, note: 'Pernikahan, kelahiran anak, atau keluarga berduka; maks. 3 hari.' },
   Melahirkan: { color: 'success', balance: false, max: 65, noticeDays: 30, note: 'Hingga 3 bulan sesuai ketentuan; ajukan paling lambat 30 hari sebelumnya.' },
   'Tanpa upah': { color: '#7c3aed', balance: false, note: 'Gaji dipotong sesuai jumlah hari kerja.' },
@@ -44,6 +49,7 @@ export const EMPLOYEES = [
   { id: 'K-0078', name: 'Rizky Hidayat', department: 'SDM', position: 'Staf Penggajian', location: 'Kantor Pusat', used: 9 },
 ];
 export const employeeOf = (name) => EMPLOYEES.find((e) => e.name === name);
+/** Days left this year, counting only leave already taken (see annualBalance for the days that can still be asked for). */
 export const balanceOf = (name) => ANNUAL_QUOTA - (employeeOf(name)?.used ?? 0);
 
 // ---- dates ('YYYY-MM-DD', computed in UTC so the time zone never shifts a day) ----
@@ -65,6 +71,26 @@ export const datesBetween = (start, end) => {
 };
 /** Working days between start and end, both included. */
 export const workingDays = (start, end) => (start && end ? datesBetween(start, end).filter(isWorkingDay).length : 0);
+
+/** Working days per year, as every year has its own annual leave: { 2026: 4, 2027: 1 }. */
+export const daysByYear = (start, end) => {
+  const out = {};
+  for (const d of datesBetween(start, end)) out[d.slice(0, 4)] = (out[d.slice(0, 4)] ?? 0) + (isWorkingDay(d) ? 1 : 0);
+  return out;
+};
+
+/** Working days an approver has to decide. */
+export const DECISION_DAYS = 2;
+/** The same time of day `n` working days after the time `t`: weekends and holidays do not count. */
+const afterWorkingDays = (t, n) => {
+  const first = iso(t + 7 * HOUR); // the date in WIB
+  let calendarDays = 0;
+  for (let left = n; left > 0; ) {
+    calendarDays += 1;
+    if (isWorkingDay(addDays(first, calendarDays))) left -= 1;
+  }
+  return t + calendarDays * DAY;
+};
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const dm = (date) => `${+date.slice(8, 10)} ${MONTHS_SHORT[+date.slice(5, 7) - 1]}`;
@@ -114,7 +140,6 @@ const PLAN = [
   [2, 'Tahunan', 31, 3, 'Menunggu'],
 ];
 
-// approval is due 2 working days after submitting; the sample counts it as 48 hours
 const leaveOf = (emp, type, offset, length, status, i, delegate) => {
   const start = addDays(TODAY, offset);
   const end = addDays(start, length - 1);
@@ -134,7 +159,7 @@ const leaveOf = (emp, type, offset, length, status, i, delegate) => {
     delegate,
     reason: REASONS[type][i % REASONS[type].length],
     submitted,
-    deadline: submitted + 48 * HOUR,
+    deadline: afterWorkingDays(submitted, DECISION_DAYS),
     status,
   };
 };
@@ -169,18 +194,36 @@ export const teamOverlap = (leaves, leave) => {
   );
 };
 
-/**
- * Annual-leave days the same person already holds in other requests: waiting, or approved but not taken yet
- * (start today or later). The balance (`balance`) only counts leave already taken.
- */
-export const reservedDays = (leaves, leave) =>
-  leaves
-    .filter((o) => o.key !== leave.key && o.employee === leave.employee && LEAVE_TYPES[o.type].balance && (o.status === 'Menunggu' || o.status === 'Disetujui') && o.start >= TODAY)
-    .reduce((sum, o) => sum + o.days, 0);
+/** The approved or waiting leave of this person on one of the working days from start to end, if any. */
+export const leaveDuring = (leaves, name, start, end) => {
+  const days = datesBetween(start, end).filter(isWorkingDay);
+  return leaves.find((o) => o.employee === name && (o.status === 'Disetujui' || o.status === 'Menunggu') && days.some((d) => o.start <= d && o.end >= d));
+};
 
-/** Annual balance left after the person's other waiting and approved-but-not-taken requests. */
-export const availableBalance = (name, leaves = LEAVES) =>
-  balanceOf(name) - leaves.filter((o) => o.employee === name && LEAVE_TYPES[o.type].balance && (o.status === 'Menunggu' || o.status === 'Disetujui') && o.start >= TODAY).reduce((sum, o) => sum + o.days, 0);
+/**
+ * One person's annual leave in one year: the quota, the days taken, the days other requests hold (waiting, or approved
+ * but not taken yet), and what is left. `except` leaves one request out, to see the balance without it.
+ */
+export const annualBalance = (name, year = TODAY.slice(0, 4), leaves = LEAVES, except) => {
+  const used = String(year) === TODAY.slice(0, 4) ? (employeeOf(name)?.used ?? 0) : 0;
+  const booked = leaves
+    .filter((o) => o.key !== except && o.employee === name && LEAVE_TYPES[o.type].balance && (o.status === 'Menunggu' || o.status === 'Disetujui') && o.start >= TODAY)
+    .reduce((sum, o) => sum + (daysByYear(o.start, o.end)[year] ?? 0), 0);
+  return { year: String(year), quota: ANNUAL_QUOTA, used, booked, left: ANNUAL_QUOTA - used - booked };
+};
+
+/** What a request does to the balance, per year it takes days from: [{ year, booked, left, after }]; [] for other leave types. */
+export const balanceEffect = (leaves, leave) =>
+  LEAVE_TYPES[leave.type].balance
+    ? Object.entries(daysByYear(leave.start, leave.end))
+        .filter(([, days]) => days > 0)
+        .map(([year, days]) => {
+          const { booked, left } = annualBalance(leave.employee, year, leaves, leave.key);
+          return { year, booked, left, after: left - days };
+        })
+    : [];
+/** Annual leave that would take the balance of a year below zero cannot be approved. */
+export const isShort = (leaves, leave) => balanceEffect(leaves, leave).some((b) => b.after < 0);
 
 /** Approval chains for leave: by leave type (type) and number of working days (amount). */
 export const LEAVE_MATRIX = {
@@ -243,8 +286,19 @@ export const HEADCOUNT_BY_DEPT = [
   { department: 'SDM', count: 9 },
 ];
 export const HEADCOUNT = HEADCOUNT_BY_DEPT.reduce((s, d) => s + d.count, 0);
+/** The headcount a month earlier (4 Nov 2026). */
+export const HEADCOUNT_LAST_MONTH = 165;
 
-const WEEKS = ['M1 Okt', 'M2 Okt', 'M3 Okt', 'M4 Okt', 'M1 Nov', 'M2 Nov', 'M3 Nov', 'M4 Nov', 'M1 Des'];
+/** "5–9 Okt" or "30 Nov–4 Des": Monday to Friday of the week that starts on `monday`. */
+const weekLabel = (monday) => {
+  const friday = addDays(monday, 4);
+  return monday.slice(5, 7) === friday.slice(5, 7) ? `${+monday.slice(8, 10)}–${dm(friday)}` : `${dm(monday)}–${dm(friday)}`;
+};
+const THIS_MONDAY = addDays(TODAY, -((new Date(parse(TODAY)).getUTCDay() + 6) % 7));
+/** The week that is still running, without the mark it has in the charts. */
+export const RUNNING_WEEK = weekLabel(THIS_MONDAY);
+// nine weeks up to this one; the running week has a * (the chart says what it means)
+const WEEKS = Array.from({ length: 9 }, (_, i) => (i === 8 ? `${RUNNING_WEEK}*` : weekLabel(addDays(THIS_MONDAY, (i - 8) * 7))));
 const RATES = {
   'Kantor Pusat': [96.2, 95.8, 96.9, 95.1, 96.4, 97.0, 96.6, 95.9, 96.8],
   'Cabang Jakarta': [94.1, 93.6, 95.0, 94.4, 93.2, 94.8, 95.3, 94.0, 95.6],

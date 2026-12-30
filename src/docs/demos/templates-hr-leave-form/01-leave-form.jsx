@@ -1,8 +1,8 @@
 /**
  * title: Form pengajuan cuti
  * title.en: Leave request form
- * description: Halaman karyawan siap salin: jenis cuti, rentang tanggal (DatePicker.RangePicker) dengan hitungan hari kerja yang melewati akhir pekan dan hari libur, saldo cuti tahunan yang berubah langsung (Statistic + Progress), delegasi (Select dengan pencarian), alasan, dan surat dokter (Upload.Dragger, maks. 5 MB per file) yang hanya muncul untuk cuti sakit. Di kalender hari libur diberi titik dan akhir pekan tidak bisa dipilih sebagai awal atau akhir cuti; pembaca layar mendengar nama hari liburnya. Cuti satu hari bisa diambil setengah hari (pagi atau siang), dan 0,5 hari ikut ke saldo dan penyetuju. Cuti melahirkan baru bisa dimulai 30 hari dari hari ini. Teks bantu tanggal menyebut sisa saldo setelah pengajuan, jadi di layar sempit tidak perlu menggulir ke kotak saldo. Kolom kanan menunjukkan siapa yang akan menyetujui: resolveApprovalMatrix memilih rantai approval dari jenis cuti dan jumlah hari, lalu ApprovalFlow menampilkannya. Isian tersimpan sebagai draf di browser (Form draft, keterangannya di kepala kartu Detail cuti). Ajukan yang gagal validasi menampilkan ringkasan galat bertautan di atas form dan memindahkan fokus ke sana. Selama mengirim tombol menunggu dan klik kedua diabaikan; bila gagal isian dan lampiran tetap ada dengan "Coba lagi", bila berhasil pesannya menyebut penyetuju pertama. Batal kembali ke daftar cuti dan bertanya dulu bila ada isian ("Buang isian?"). Centang "Simulasi: server gagal" untuk mencoba jalur gagal.
- * description.en: A ready-to-copy employee page: leave type, date range (DatePicker.RangePicker) with a working-day count that skips weekends and holidays, the annual leave balance updating live (Statistic + Progress), a delegate (searchable Select), the reason, and a doctor's note (Upload.Dragger, 5 MB per file at most) that only shows for sick leave. In the calendar holidays carry a dot and weekends cannot start or end the leave; screen readers hear the holiday's name. One-day leave can be taken as half a day (morning or afternoon), and the 0.5 day counts in the balance and the approvers. Maternity leave can start 30 days from today at the earliest. The date help text tells the balance left after the request, so on a narrow screen there is no need to scroll to the balance card. The right column shows who will approve: resolveApprovalMatrix picks the approval chain from the leave type and number of days, and ApprovalFlow shows it. The values are kept as a draft in the browser (Form draft, its status in the header of the leave details card). A submit that fails validation shows a linked error summary above the form and moves focus to it. While sending, the button waits and a second click is ignored; on failure the values and attachments stay with "Try again", on success the message names the first approver. Cancel goes back to the leave list and asks first when something was filled in ("Discard input?"). Tick "Simulation: server fails" to try the failure path.
+ * description: Halaman karyawan siap salin: jenis cuti, rentang tanggal (DatePicker.RangePicker) dengan hitungan hari kerja yang melewati akhir pekan dan hari libur, saldo cuti tahunan yang berubah langsung (sisa sekarang dan sesudah pengajuan, per tahun bila cuti melewati tahun baru), pengganti (Select dengan pencarian, rekan yang juga cuti ditandai), alasan, dan surat dokter (Upload.Dragger, maks. 5 MB per file) yang hanya muncul untuk cuti sakit. Di kalender hari libur diberi titik dan akhir pekan tidak bisa dipilih sebagai awal atau akhir cuti; pembaca layar mendengar nama hari liburnya. Cuti satu hari bisa diambil setengah hari (pagi atau siang), dan 0,5 hari ikut ke saldo dan penyetuju. Cuti melahirkan baru bisa dimulai 30 hari dari hari ini. Teks bantu tanggal menyebut sisa saldo setelah pengajuan, jadi di layar sempit tidak perlu menggulir ke kotak saldo. Bila saldo kurang, halaman menawarkan tanggal yang lebih pendek atau cuti tanpa upah. Surat dokter tidak ikut terkirim bila jenisnya diganti, dan kembali bila cuti sakit dipilih lagi. Kolom kanan menunjukkan siapa yang akan menyetujui: resolveApprovalMatrix memilih urutan penyetuju dari jenis cuti dan jumlah hari, lalu ApprovalFlow menampilkannya. Isian tersimpan sebagai draf di browser (Form draft, keterangannya di kepala kartu Detail cuti). Ajukan yang gagal validasi menampilkan ringkasan galat bertautan di atas form dan memindahkan fokus ke sana. Selama mengirim tombol menunggu dan klik kedua diabaikan; bila gagal isian dan lampiran tetap ada dengan "Coba lagi", bila berhasil pesannya menyebut penyetuju pertama. Batal kembali ke daftar cuti dan bertanya dulu bila ada isian ("Buang isian?"). Centang "Simulasi: server gagal" untuk mencoba jalur gagal.
+ * description.en: A ready-to-copy employee page: leave type, date range (DatePicker.RangePicker) with a working-day count that skips weekends and holidays, the annual leave balance updating live (left now and after the request, per year when the leave crosses New Year), a delegate (searchable Select, colleagues on leave are marked), the reason, and a doctor's note (Upload.Dragger, 5 MB per file at most) that only shows for sick leave. In the calendar holidays carry a dot and weekends cannot start or end the leave; screen readers hear the holiday's name. One-day leave can be taken as half a day (morning or afternoon), and the 0.5 day counts in the balance and the approvers. Maternity leave can start 30 days from today at the earliest. The date help text tells the balance left after the request, so on a narrow screen there is no need to scroll to the balance card. When the balance is too low the page offers shorter dates or unpaid leave. The doctor's note is not sent when the type changes, and comes back when sick leave is picked again. The right column shows who will approve: resolveApprovalMatrix picks the approval chain from the leave type and number of days, and ApprovalFlow shows it. The values are kept as a draft in the browser (Form draft, its status in the header of the leave details card). A submit that fails validation shows a linked error summary above the form and moves focus to it. While sending, the button waits and a second click is ignored; on failure the values and attachments stay with "Try again", on success the message names the first approver. Cancel goes back to the leave list and asks first when something was filled in ("Discard input?"). Tick "Simulation: server fails" to try the failure path.
  * iframe: 960
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -31,13 +31,30 @@ import {
   resolveApprovalMatrix,
 } from '@/components';
 import { HR_EMPLOYEE, HrShell } from '../templates-hr-shared/_menu.jsx';
-import { ANNUAL_QUOTA, EMPLOYEES, HOLIDAYS, LEAVE_MATRIX, LEAVE_TYPES, LEAVE_TYPE_OPTIONS, TODAY, addDays, availableBalance, datesBetween, employeeOf, formatRange, isWorkingDay, workingDays } from '../templates-hr-shared/_data.js';
+import {
+  COLLECTIVE_LEAVE,
+  COLLECTIVE_LEAVE_NOTE,
+  EMPLOYEES,
+  HOLIDAYS,
+  LEAVES,
+  LEAVE_MATRIX,
+  LEAVE_TYPES,
+  LEAVE_TYPE_OPTIONS,
+  TODAY,
+  addDays,
+  annualBalance,
+  datesBetween,
+  daysByYear,
+  employeeOf,
+  formatRange,
+  isWorkingDay,
+  leaveDuring,
+  workingDays,
+} from '../templates-hr-shared/_data.js';
 
 const ME = employeeOf(HR_EMPLOYEE.name);
-/** Balance left now: leave taken, waiting and approved-but-not-taken already count. */
-const BALANCE = availableBalance(ME.name);
-const BOOKED = ANNUAL_QUOTA - ME.used - BALANCE;
-const DELEGATES = EMPLOYEES.filter((e) => e.name !== ME.name).map((e) => ({ label: `${e.name} · ${e.department}`, value: e.name }));
+const THIS_YEAR = TODAY.slice(0, 4);
+const COLLEAGUES = EMPLOYEES.filter((e) => e.name !== ME.name);
 const INITIAL = { type: 'Tahunan', range: [addDays(TODAY, 10), addDays(TODAY, 12)], half: 'full' };
 const HALF_OPTIONS = [
   { label: 'Sehari penuh', value: 'full' },
@@ -62,6 +79,38 @@ const countDays = (type, range, half) => {
 };
 /** "0,5", "3": numbers the Indonesian way. */
 const fmt = (n) => n.toLocaleString('id-ID');
+
+/**
+ * The annual balance of every year the request takes days from, as each year has its own leave:
+ * [{ year, quota, used, booked, left, days, after }]. Without dates: this year. Leave taken, waiting and
+ * approved-but-not-taken already count in `left`.
+ */
+const balancesOf = (type, range, half) => {
+  const [s, e] = range ?? [];
+  const perYear = s && e ? Object.entries(daysByYear(s, e)).filter(([, n]) => n > 0) : [];
+  const total = countDays(type, range, half);
+  return (perYear.length ? perYear : [[THIS_YEAR, 0]]).map(([year, n]) => {
+    const balance = annualBalance(ME.name, year, LEAVES);
+    const days = LEAVE_TYPES[type]?.balance ? (total === 0.5 ? 0.5 : n) : 0;
+    return { ...balance, days, after: balance.left - days };
+  });
+};
+/** The longest leave from the same start that the balance allows; null when not even one day fits. */
+const shorterRange = (type, [s, e]) => {
+  const ends = datesBetween(s, e).filter(isWorkingDay).reverse();
+  const end = ends.find((d) => balancesOf(type, [s, d]).every((b) => b.after >= 0));
+  return end ? [s, end] : null;
+};
+/** Colleagues for the delegate list; who is on leave in the range is marked and comes last. */
+const delegatesFor = (range) => {
+  const [s, e] = range ?? [];
+  const list = COLLEAGUES.map((c) => {
+    const leave = s && e ? leaveDuring(LEAVES, c.name, s, e) : undefined;
+    const away = leave && `${leave.status === 'Menunggu' ? 'mengajukan cuti' : 'cuti'} ${formatRange(leave.start, leave.end)}`;
+    return { label: `${c.name} · ${c.department}${away ? ` · ${away}` : ''}`, value: c.name, away };
+  });
+  return [...list.filter((c) => !c.away), ...list.filter((c) => c.away)];
+};
 
 // The draft lives under one browser key of this page, so "Buang isian" can remove it too.
 const DRAFT_KEY = 'docs-template-hr-leave-form';
@@ -110,8 +159,10 @@ export default function Demo() {
   const [result, setResult] = useState(null); // { status: 'success', leaveType, range, days, delegate, first } | { status: 'error', text }
   const [fail, setFail] = useState(false);
   const resultRef = useRef(null);
+  const suggestedRef = useRef(null);
   const asking = useRef(false);
   const alive = useRef(true);
+  const note = useRef(null); // doctor's note set aside while another leave type is chosen
 
   useEffect(() => {
     alive.current = true;
@@ -130,7 +181,11 @@ export default function Demo() {
   const [start, end] = values.range ?? [];
   const showHalf = halfAllowed(type, start, end);
   const days = countDays(type, values.range, values.half);
-  const after = rule.balance ? BALANCE - days : BALANCE;
+  const balances = balancesOf(type, values.range, values.half);
+  const short = rule.balance && balances.some((b) => b.after < 0);
+  const shorter = short ? shorterRange(type, values.range) : null;
+  const delegates = useMemo(() => delegatesFor(values.range), [values.range]);
+  const delegateAway = delegates.find((d) => d.value === values.delegate)?.away;
   const offDays = start && end ? datesBetween(start, end).filter((d) => !isWorkingDay(d)) : [];
   const holidays = offDays.filter((d) => HOLIDAYS[d]);
   const needsNote = type === 'Sakit' && days > 1;
@@ -155,7 +210,8 @@ export default function Demo() {
       const n = countDays(t, range, form.getFieldValue('half'));
       if (!n) return Promise.reject(new Error('Rentang ini hanya berisi akhir pekan atau hari libur'));
       if (noticeOf(t) && s < earliestOf(t)) return Promise.reject(new Error(tooEarlyText(t)));
-      if (LEAVE_TYPES[t]?.balance && n > BALANCE) return Promise.reject(new Error(`Melebihi saldo cuti: ${fmt(n)} hari diajukan, sisa ${fmt(BALANCE)} hari`));
+      const over = LEAVE_TYPES[t]?.balance && balancesOf(t, range, form.getFieldValue('half')).find((b) => b.after < 0);
+      if (over) return Promise.reject(new Error(`Melebihi saldo cuti ${over.year}: ${fmt(over.days)} hari diajukan, sisa ${fmt(over.left)} hari`));
       if (LEAVE_TYPES[t]?.max && n > LEAVE_TYPES[t].max) return Promise.reject(new Error(`Cuti ${t.toLowerCase()} paling lama ${LEAVE_TYPES[t].max} hari kerja`));
       return Promise.resolve();
     },
@@ -183,10 +239,23 @@ export default function Demo() {
     setDirty(true);
   };
 
+  /** Fills in a suggestion (shorter dates, another type) and checks the dates again. */
+  const suggest = (patch) => {
+    form.setFieldsValue(patch);
+    setValues((v) => ({ ...v, ...patch }));
+    setDirty(true);
+    setTimeout(() => {
+      if (!alive.current) return;
+      form.validateFields(['range']).catch(() => {});
+      suggestedRef.current?.focus(); // the pressed button is gone now
+    });
+  };
+
   /** Empty form, no draft: what the page looks like when opened fresh. */
   const startOver = () => {
     form.resetFields();
     draftStorage.removeItem();
+    note.current = null;
     setValues(INITIAL);
     setDirty(false);
     setFormKey((k) => k + 1); // new Form state: the draft status starts empty again
@@ -226,6 +295,7 @@ export default function Demo() {
         setResult({ status: 'success', ...sent });
         // sent: the form starts over, so the same request cannot go out twice
         form.resetFields();
+        note.current = null;
         setValues(INITIAL);
         setDirty(false);
         window.scrollTo({ top: 0 });
@@ -240,13 +310,15 @@ export default function Demo() {
   const rangeHelp = [
     noticeOf(type) && `Mulai paling awal ${formatRange(earliestOf(type), earliestOf(type))} (${noticeOf(type)} hari dari hari ini).`,
     days ? `${fmt(days)} hari kerja${offDays.length ? `, ${offDays.length} hari libur / akhir pekan tidak dihitung` : ''}.` : 'Akhir pekan dan hari libur tidak dihitung.',
-    days && rule.balance ? `Sisa saldo jadi ${fmt(after)} hari.` : '',
+    days && rule.balance
+      ? `Sisa saldo ${balances.map((b) => `${balances.length > 1 || b.year !== THIS_YEAR ? `${b.year} ` : ''}jadi ${fmt(b.after)} hari`).join(', ')}.`
+      : '',
   ]
     .filter(Boolean)
     .join(' ');
 
   return (
-    <HrShell active="leave-new" title="Ajukan cuti" user={HR_EMPLOYEE} breadcrumb={[{ title: 'Cuti', href: '#' }, { title: 'Ajukan cuti' }]}>
+    <HrShell active="leave-new" title="Ajukan cuti" user={HR_EMPLOYEE} breadcrumb={[{ title: 'Cuti' }, { title: 'Ajukan cuti' }]}>
       {result && (
         <div ref={resultRef} tabIndex={-1} className="mb-4 outline-none">
           {result.status === 'success' ? (
@@ -254,7 +326,7 @@ export default function Demo() {
               type="success"
               showIcon
               message={`Cuti ${result.leaveType.toLowerCase()} ${formatRange(result.range[0], result.range[1])} diajukan`}
-              description={`${fmt(result.days)} hari kerja · menunggu persetujuan ${result.first ? `${result.first.approver.name} (${result.first.title.toLowerCase()})` : 'atasan'}. Delegasi: ${result.delegate}.`}
+              description={`${fmt(result.days)} hari kerja · menunggu persetujuan ${result.first ? `${result.first.approver.name} (${result.first.title.toLowerCase()})` : 'atasan'}. Pengganti: ${result.delegate}.`}
               action={
                 <Button size="small" href="#" onClick={(e) => e.preventDefault()}>
                   Lihat pengajuan
@@ -292,7 +364,18 @@ export default function Demo() {
         draft={{ key: DRAFT_KEY, storage: draftStorage, exclude: ['files'], onRestore: restored }}
         dirtyGuard
         onValuesChange={(changed, all) => {
-          setValues(all);
+          // a doctor's note only goes with sick leave: set it aside on another type, bring it back with sick leave
+          if ('type' in changed && changed.type !== 'Sakit' && all.files?.length) {
+            note.current = all.files;
+            form.setFieldsValue({ files: undefined });
+            setValues({ ...all, files: undefined });
+            message.info(`Surat dokter tidak ikut dikirim untuk cuti ${changed.type.toLowerCase()}`);
+          } else if (changed.type === 'Sakit' && note.current) {
+            const files = note.current;
+            note.current = null;
+            form.setFieldsValue({ files });
+            setValues({ ...all, files });
+          } else setValues(all);
           setDirty(true);
           if (result?.status === 'success') setResult(null);
           // the date rules depend on the type and on half a day
@@ -321,18 +404,52 @@ export default function Demo() {
                     </Form.Item>
                   </Col>
                 )}
+                {/* focus lands here after a suggestion was taken: its button is gone then */}
+                <Col span={24}>
+                  <div ref={suggestedRef} tabIndex={-1} className="outline-none">
+                    {short && (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        className="mb-5"
+                        message="Saldo cuti tahunan tidak cukup"
+                        description={
+                          <>
+                            <span className="block">
+                              {balances
+                                .filter((b) => b.after < 0)
+                                .map((b) => `Kurang ${fmt(-b.after)} hari untuk ${b.year}`)
+                                .join(', ')}
+                              . Anda bisa memilih salah satu:
+                            </span>
+                            <span className="mt-2 flex flex-wrap gap-2">
+                              {shorter && (
+                                <Button size="small" onClick={() => suggest({ range: shorter })}>
+                                  Pendekkan jadi {formatRange(...shorter)} ({fmt(workingDays(...shorter))} hari)
+                                </Button>
+                              )}
+                              <Button size="small" onClick={() => suggest({ type: 'Tanpa upah' })}>
+                                Ajukan sebagai cuti tanpa upah
+                              </Button>
+                            </span>
+                          </>
+                        }
+                      />
+                    )}
+                  </div>
+                </Col>
                 {holidays.length > 0 && (
                   <Col span={24}>
-                    <Alert type="info" showIcon className="mb-5" message={`Hari libur dalam rentang: ${holidays.map((d) => `${HOLIDAYS[d]} (${formatRange(d, d)})`).join(', ')}`} />
+                    <Alert type="info" showIcon className="mb-5" message={`Hari libur dalam rentang: ${holidays.map((d) => `${HOLIDAYS[d]} (${formatRange(d, d)})`).join(', ')}`} description={holidays.some((d) => COLLECTIVE_LEAVE.includes(d)) ? COLLECTIVE_LEAVE_NOTE : undefined} />
                   </Col>
                 )}
                 <Col xs={24} md={12}>
-                  <Form.Item name="delegate" label="Delegasi tugas" rules={[{ required: true, message: 'Pilih rekan yang menggantikan' }]} extra="Rekan yang menangani pekerjaan Anda selama cuti">
-                    <Select showSearch options={DELEGATES} placeholder="Cari nama rekan" />
+                  <Form.Item name="delegate" label="Pengganti selama cuti" rules={[{ required: true, message: 'Pilih rekan yang menggantikan' }]} extra={delegateAway ? `${values.delegate} ${delegateAway}. Sebaiknya pilih rekan lain.` : 'Rekan yang menangani pekerjaan Anda selama cuti'}>
+                    <Select showSearch options={delegates} placeholder="Cari nama rekan" />
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={12}>
-                  <Form.Item name="contact" label="Kontak selama cuti" rules={[{ pattern: /^[0-9+\- ]{8,16}$/, message: 'Nomor telepon 8-16 digit' }]}>
+                  <Form.Item name="contact" label="Kontak selama cuti" rules={[{ pattern: /^[0-9+\- ]{8,16}$/, message: 'Isi 8–16 karakter: hanya angka, spasi, + dan -' }]}>
                     <Input inputMode="tel" placeholder="mis. 0812 3456 7890" />
                   </Form.Item>
                 </Col>
@@ -365,31 +482,49 @@ export default function Demo() {
 
           <Col xs={24} lg={9}>
             <Card title="Saldo cuti tahunan" className="mb-4">
-              <Statistic variant="tile" icon={<CalendarCheckIcon />} color={after < 0 ? 'danger' : 'primary'} title="Sisa setelah pengajuan ini" value={fmt(after)} suffix="hari" />
-              <Progress percent={Math.max(0, (after / ANNUAL_QUOTA) * 100)} showInfo={false} size="small" status={after < 0 ? 'exception' : 'normal'} className="mt-4" aria-label={`Sisa saldo ${fmt(after)} dari ${ANNUAL_QUOTA} hari`} />
-              <dl className="mt-3 grid grid-cols-2 gap-2 text-center text-xs">
-                <div className="rounded-md bg-black/[0.04] px-2 py-1.5 dark:bg-white/[0.06]">
-                  <dt className="text-ink/65 dark:text-ink-dark/65">Jatah 2026</dt>
-                  <dd className="text-sm font-semibold tabular-nums">{ANNUAL_QUOTA}</dd>
-                </div>
-                <div className="rounded-md bg-black/[0.04] px-2 py-1.5 dark:bg-white/[0.06]">
-                  <dt className="text-ink/65 dark:text-ink-dark/65">Terpakai</dt>
-                  <dd className="text-sm font-semibold tabular-nums">{ME.used}</dd>
-                </div>
-                <div className="rounded-md bg-black/[0.04] px-2 py-1.5 dark:bg-white/[0.06]">
-                  <dt className="text-ink/65 dark:text-ink-dark/65">Sudah diajukan</dt>
-                  <dd className="text-sm font-semibold tabular-nums">{fmt(BOOKED)}</dd>
-                </div>
-                <div className="rounded-md bg-black/[0.04] px-2 py-1.5 dark:bg-white/[0.06]">
-                  <dt className="text-ink/65 dark:text-ink-dark/65">Pengajuan ini</dt>
-                  <dd className="text-sm font-semibold tabular-nums">{fmt(rule.balance ? days : 0)}</dd>
-                </div>
-              </dl>
+              <div className="grid gap-5">
+                {balances.map((b) => (
+                  <section key={b.year} aria-label={`Saldo cuti ${b.year}`}>
+                    <Statistic
+                      variant="tile"
+                      icon={<CalendarCheckIcon />}
+                      color={b.after < 0 ? 'danger' : 'primary'}
+                      title={balances.length > 1 ? `Sisa ${b.year} setelah pengajuan ini` : 'Sisa setelah pengajuan ini'}
+                      value={fmt(b.after)}
+                      suffix="hari"
+                    />
+                    <Progress
+                      percent={Math.max(0, (b.after / b.quota) * 100)}
+                      showInfo={false}
+                      size="small"
+                      status={b.after < 0 ? 'exception' : 'normal'}
+                      className="mt-4"
+                      aria-label={`Sisa saldo ${b.year}: ${fmt(b.after)} dari ${b.quota} hari`}
+                    />
+                    {/* a small sum: quota, what is gone, what is left now, and this request */}
+                    <dl className="mt-3 text-sm">
+                      {[
+                        [`Jatah ${b.year}`, b.quota],
+                        ['Terpakai', -b.used],
+                        ['Sudah diajukan', -b.booked],
+                        ['Sisa sekarang', b.left, true],
+                        ['Pengajuan ini', -b.days],
+                      ].map(([label, n, strong]) => (
+                        <div key={label} className={`flex items-baseline justify-between gap-3 py-1 ${strong ? 'border-t border-line font-semibold dark:border-line-dark' : ''}`}>
+                          <dt className={strong ? '' : 'text-ink/65 dark:text-ink-dark/65'}>{label}</dt>
+                          <dd className="tabular-nums">{fmt(n || 0)} hari</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                ))}
+              </div>
               {!rule.balance && type && <p className="mt-3 text-xs text-ink/65 dark:text-ink-dark/65">Cuti {type.toLowerCase()} tidak memotong saldo tahunan.</p>}
+              <p className="mt-3 text-xs text-ink/65 dark:text-ink-dark/65">{COLLECTIVE_LEAVE_NOTE}</p>
             </Card>
 
             <Card title="Yang akan menyetujui" extra={days ? <Tag color="processing">{fmt(days)} hari kerja</Tag> : null}>
-              {approvers.length ? <ApprovalFlow items={approvers} locale={{ waiting: 'Belum' }} /> : <Empty description="Pilih jenis dan tanggal cuti dulu" />}
+              {approvers.length ? <ApprovalFlow items={approvers} locale={{ waiting: 'Menunggu' }} /> : <Empty description="Pilih jenis dan tanggal cuti dulu" />}
             </Card>
           </Col>
         </Row>

@@ -47,6 +47,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   sentence on every tab.
 - Templates, Master barang: Undo after deactivating or activating; an item no document uses can be deleted, with Undo.
 - Templates, Kotak persetujuan: the summary tiles filter the list, and "Lihat semua keputusan" opens the older decisions.
+- Templates, Daftar cuti: the view, tab, search and filters are kept in the page address; "Unduh Excel" downloads a real
+  file and says which requests are in it.
+- Templates, Form cuti: when the balance is too low the page offers shorter dates or unpaid leave; colleagues who are on
+  leave in the same days are marked in the list of substitutes.
 - Templates, Dashboard anggaran: "Unduh laporan" downloads a real Excel or CSV file, named after the period and location.
 - Templates, Keuangan: `finMenu(toVerify)` builds the finance menu with a live count.
 - Templates, Audit log: an empty state to try, the data time with "Muat ulang" on the page, and search in notes and IP
@@ -87,6 +91,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Templates, Keuangan: plain Indonesian ("Portal Keuangan", "Penggantian biaya", "Pusat biaya", "Cocok dengan PO",
   "Barang belum diterima"); the approval types in `templates-fin-shared/_data.js` changed with them. "Vendor" and
   "Invoice" stay, as the people who use these pages say them.
+- Templates, SDM: "Portal SDM", "Beranda", "Pengganti" (was "Delegasi"), "Sisa waktu" (was "SLA"); leave types
+  are a colored dot and text, and sick leave no longer has the warning color; the pages say that collective leave does not use the annual balance.
+- Templates, SDM: `templates-hr-shared/_data.js` has `annualBalance`, `balanceEffect`, `isShort` and `leaveDuring` in
+  place of `availableBalance` and `reservedDays`: every year has its own balance.
+- Templates, Dashboard SDM: weeks are date ranges ("23–27 Nov") and the running week is marked; the headcount change is
+  a number of people ("+3 orang").
 - Templates, Reimbursement: the policy says what happens with an amount over the limit; the page is called "Ajukan klaim"
   like its menu item.
 - Templates, Laporan: the KPI icons share one color instead of status colors.
@@ -137,6 +147,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the table fits without scrolling sideways.
 - Templates, Pengguna & hak akses: unticking "Lihat" says which other rights go along, also to screen readers.
 - Templates, Audit log: an empty log no longer reads like a filter that matches nothing.
+- Templates, SDM: approvers really have 2 working days; weekends and holidays were counted before.
+- Templates, SDM: leave in the next year, or across New Year, uses the balance of the year each day falls in.
+- Templates, Daftar cuti and Dashboard SDM: Setujui is disabled with its reason when the balance is too low; the list
+  shows "Hari kerja" and the data time.
+- Templates, Form cuti: the balance card shows what is left now next to what is left after; a doctor's note is not sent
+  with another leave type and comes back with sick leave; approvers read "Menunggu"; the contact error says which
+  characters are allowed.
+- Templates, Dashboard SDM: a holiday in the date panel reads "Hari libur (…) · n orang cuti", no longer as a schedule.
 - Templates, Reimbursement: the labels of the expense lines belong to their fields and mark required ones; the summary no
   longer says "Ditransfer" twice; the result names the finance director for claims above Rp 5.000.000; on a phone the
   lines use the full width.
@@ -3482,6 +3500,8 @@ Still open (2026-12-23):
   panel and a date + time panel need their own design; the browser inputs work with keyboard and screen
   readers).
 - DatePicker (Web Components): `picker="month"` still uses the browser's input.
+- RangePicker (React): typing a start date after the current end swaps the two, so the old end becomes the start and
+  has to be typed again.
 - DatePicker / RangePicker (Blazor): no `DisabledDate` (a function; it lives in the browser).
 - Select: undo of a remove / clear is keyboard-only (Ctrl+Z, announced); there is no visible "Undo" button
   yet.
@@ -3799,34 +3819,6 @@ Still open (2026-12-23):
 - Templates, Halaman error 404: the frame and the Result both say "Halaman tidak ditemukan", and the page
   does not show the address that was asked for.
 - Input.Password: has no built-in Caps Lock hint; the sign-in template detects it in the page code.
-- Templates, Daftar cuti: the approve button of a request with too little balance still looks active and
-  only explains the problem in a message after the click.
-- Templates, Daftar cuti: the "Hari" column title does not say these are working days.
-- Templates, Daftar cuti: the "Data per" date is only read by screen readers, not shown on screen.
-- Templates, Daftar cuti: the tab and filters are not kept in the URL.
-- Templates, Daftar cuti: the export button does not say which rows (tab, filters) it exports.
-- Templates, SDM group: the approval deadline is described as 2 working days but counted as 48 calendar
-  hours.
-- Templates, SDM group: the sample data does not say whether collective leave (cuti bersama) takes from the
-  annual balance.
-- Templates, SDM group: sick leave uses the warning color, which reads as a problem; a neutral color would
-  fit better.
-- Templates, Form cuti: the balance card shows only the balance after the request, not the current balance
-  next to it.
-- Templates, Form cuti: attachments stay in the form value when the type changes away from sick leave.
-- Templates, Form cuti: the approval list says "Belum" where "Menunggu" would be clearer.
-- Templates, Form cuti: the contact field error does not say which characters are allowed (spaces, +, -).
-- Templates, Form cuti: the delegate list does not mark colleagues who are on leave at the same time.
-- Templates, Form cuti: the balance card always says "Jatah 2026", even for leave in the next year.
-- Templates, Form cuti: when the balance is too low the page does not suggest a shorter leave or unpaid
-  leave.
-- Templates, Dashboard SDM: some wording still uses less plain terms in places (e.g. "vs").
-- Templates, Dashboard SDM: holidays inside a leave period are counted as "jadwal" in the date panel; it
-  should say "Hari libur · n orang cuti".
-- Templates, Dashboard SDM: week labels like "M1 Des" should be date ranges ("30 Nov–4 Des"), and the
-  unfinished week should be marked.
-- Templates, Dashboard SDM: the headcount trend shows only a percentage, not the absolute change ("+3
-  orang").
 - Templates, Pipeline penjualan: moving a deal out of Won/Lost asks nothing and the old lost reason stays on
   the deal (only hidden).
 - Templates, Pipeline penjualan: "Win rate" is English and shows 0% when no deal is closed yet.

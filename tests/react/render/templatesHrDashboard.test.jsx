@@ -39,7 +39,7 @@ describe('HR dashboard template', () => {
     const tile = screen.getAllByText('Kehadiran hari ini').map((el) => el.closest('[data-slot="statistic"]')).find(Boolean);
     expect(tile.textContent).toMatch(/96,4\s*%/);
     // 11 working days before today average 95,98%: 96,4 - 95,98 = 0,4 points
-    expect(within(tile).getByText(/vs rata-rata 11 hari kerja sebelumnya \(96%\)/)).toBeTruthy();
+    expect(within(tile).getByText(/dibanding rata-rata 11 hari kerja sebelumnya \(96%\)/)).toBeTruthy();
     expect(within(tile).getAllByText(/0,4 poin/).length).toBeGreaterThan(0);
     expect(screen.getByLabelText(/hari ini 96,4%/)).toBeTruthy();
   });
@@ -90,5 +90,15 @@ describe('HR dashboard template', () => {
     await user.click(screen.getByRole('radio', { name: 'Kosong' }));
     expect(screen.getByText('Tidak ada yang cuti hari ini.')).toBeTruthy();
     expect(screen.getByText('Tidak ada pengajuan cuti yang menunggu keputusan')).toBeTruthy();
+  }, 20000);
+
+  it('names a holiday in the date panel with who is on leave, and marks the running week and the headcount change', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    expect(within(tileOf('Jumlah karyawan')).getAllByText(/3 orang/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Minggu 30 Nov–4 Des masih berjalan/)).toBeTruthy();
+    const day = document.querySelector('[data-date="2026-12-25"]') ?? screen.getAllByText('25')[0];
+    await user.click(day);
+    expect(await screen.findByText(/25 Des 2026 · Hari libur \(Hari Raya Natal\) · \d+ orang cuti/)).toBeTruthy();
   }, 20000);
 });

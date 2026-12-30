@@ -1,7 +1,7 @@
 // HR app frame: the shared Shell from templates-shared with the HR menu, user and notifications.
 import { Badge, CalendarDaysIcon, CalendarPlusIcon, ClockIcon, GaugeIcon, SettingsIcon, UsersIcon } from '@/components';
 import { Shell } from '../templates-shared/_shell.jsx';
-import { HR_SELF, NOW, pendingCount } from './_data.js';
+import { HR_SELF, LEAVES, NOW, pendingCount } from './_data.js';
 
 /** The HR menu; `pending` is the number of leave requests waiting for a decision (the badge). */
 export const hrMenu = (pending = pendingCount()) => [
@@ -9,7 +9,7 @@ export const hrMenu = (pending = pendingCount()) => [
     type: 'group',
     label: 'Menu utama',
     children: [
-      { key: 'hr-dashboard', label: 'Dashboard', icon: <GaugeIcon /> },
+      { key: 'hr-dashboard', label: 'Beranda', icon: <GaugeIcon /> },
       {
         key: 'leave',
         label: 'Cuti',
@@ -30,12 +30,14 @@ export const hrMenu = (pending = pendingCount()) => [
   },
 ];
 
+const FAJAR = LEAVES.find((l) => l.employee === 'Fajar Nugroho' && l.status === 'Menunggu');
+
 /** The HR notifications; the first one counts the waiting requests. */
 export const hrNotifications = (pending = pendingCount()) => [
   pending > 0
     ? { key: 1, type: 'warning', title: `${pending} pengajuan cuti menunggu keputusan Anda`, time: NOW - 15 * 6e4 }
     : { key: 1, type: 'success', title: 'Semua pengajuan cuti sudah diputuskan', time: NOW - 15 * 6e4, read: true },
-  { key: 2, avatar: { name: 'Fajar Nugroho' }, title: 'Fajar Nugroho mengajukan cuti tahunan 7 hari', time: NOW - 2 * 36e5 },
+  { key: 2, avatar: { name: 'Fajar Nugroho' }, title: `${FAJAR.employee} mengajukan cuti ${FAJAR.type.toLowerCase()} ${FAJAR.days} hari kerja`, time: FAJAR.submitted },
   { key: 3, type: 'info', title: 'Rekap kehadiran November siap diunduh', time: NOW - 27 * 36e5, read: true },
 ];
 
@@ -54,5 +56,5 @@ export const HR_EMPLOYEE = { name: 'Rina Kartika', description: 'Staf Akuntansi'
  */
 export function HrShell({ pending, ...props }) {
   const live = typeof pending === 'number';
-  return <Shell app="HR Portal" menu={live ? hrMenu(pending) : HR_MENU} user={HR_MANAGER} notifications={live ? hrNotifications(pending) : HR_NOTIFICATIONS} {...props} />;
+  return <Shell app="Portal SDM" menu={live ? hrMenu(pending) : HR_MENU} user={HR_MANAGER} notifications={live ? hrNotifications(pending) : HR_NOTIFICATIONS} {...props} />;
 }

@@ -648,13 +648,14 @@ export default function Image(props: ImageProps) {
             onClick={() => (group ? group.open(id) : setOpen(true))}
             {...slot(
               'mask',
-              'absolute inset-0 flex cursor-zoom-in items-center justify-center gap-1.5 bg-black/45 text-sm font-medium text-white opacity-0 transition-opacity outline-none hover:opacity-100 focus-visible:opacity-100 [&_svg]:size-4'
+              '@container absolute inset-0 flex cursor-zoom-in items-center justify-center gap-1.5 bg-black/45 text-sm font-medium text-white opacity-0 transition-opacity outline-none hover:opacity-100 focus-visible:opacity-100 [&_svg]:size-4'
             )}
           >
             {options.mask ?? (
               <>
                 <Eye />
-                {locale.preview}
+                {/* a small thumbnail has room for the icon only; the button's aria-label says the rest */}
+                <span className="hidden @min-[6rem]:inline">{locale.preview}</span>
               </>
             )}
           </button>

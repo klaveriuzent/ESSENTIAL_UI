@@ -26,7 +26,9 @@ describe('tabs recipe', () => {
   it('tabsOverflow: which ends have tabs out of view', () => {
     assert.deepEqual(tabsOverflow(null, false), { start: false, end: false });
     assert.deepEqual(tabsOverflow(box({ clientWidth: 300, scrollWidth: 300 }), false), { start: false, end: false });
-    assert.deepEqual(tabsOverflow(box({ clientWidth: 0, scrollWidth: 300 }), false), { start: false, end: false }); // hidden strip
+    assert.deepEqual(tabsOverflow(box({ clientWidth: 0, scrollWidth: 0 }), false), { start: false, end: false }); // hidden strip
+    // squeezed to nothing by its neighbours: still out of view, or the arrows would come and go without end
+    assert.deepEqual(tabsOverflow(box({ clientWidth: 0, scrollWidth: 300 }), false), { start: false, end: true });
     assert.deepEqual(tabsOverflow(box({ clientWidth: 300, scrollWidth: 900 }), false), { start: false, end: true });
     assert.deepEqual(tabsOverflow(box({ clientWidth: 300, scrollWidth: 900, scrollLeft: 300 }), false), { start: true, end: true });
     assert.deepEqual(tabsOverflow(box({ clientWidth: 300, scrollWidth: 900, scrollLeft: 600 }), false), { start: true, end: false });

@@ -262,7 +262,9 @@ export function tabsOverflow(list: HTMLElement | null | undefined, vertical: boo
   const pos = Math.abs(vertical ? list.scrollTop : list.scrollLeft);
   const view = vertical ? list.clientHeight : list.clientWidth;
   const full = vertical ? list.scrollHeight : list.scrollWidth;
-  if (!view || full - view < 2) return { start: false, end: false };
+  // a strip squeezed to no width at all still has tabs out of view: calling that "fits" would hide the arrows, give
+  // the strip its width back and show them again, without end (a strip with display: none has no content size either)
+  if (full - view < 2) return { start: false, end: false };
   return { start: pos > 1, end: pos + view < full - 1 };
 }
 

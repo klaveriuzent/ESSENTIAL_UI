@@ -6,6 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- SelectionBar: the confirm button of an action with `confirm` repeats the action's label ("Delete") instead of "OK".
+  An own `okText` still wins.
+- `npm run qa:visual` starts a fresh browser for every 40 runs and tries demos that did not load once more. Before, one
+  browser did all runs, slowed down and stopped answering, so the last demos were not checked.
+
+### Fixed
+- Tabs (all packages): a tab bar with almost no room (for example beside a wide search box on a phone) no longer shows and
+  hides its scroll arrows without end. In React this stopped the page with "Maximum update depth exceeded".
+- ApprovalInbox: on phones the search box has its own line above the tabs. Before, it left no room for the tabs, and the
+  component could fail to show at all.
+- Image: a small thumbnail shows only the eye icon on hover instead of a cut-off "Preview".
+- Typography: the copy button beside a cut Paragraph or Title is centered on the last line and keeps its distance from the
+  "more" button. Before, it was squeezed and sat too low.
+- Rate: no more warning in the console about hints that the keyboard cannot reach; the hints of its stars belong to the
+  slider, which takes the focus and shows them.
+- Docs site: the approval inbox template no longer scrolls sideways on phones, the button of the CommandPalette search
+  example fits on phones, and the state switch of the ExtractReview example has a name for screen readers.
+- Docs site: the SelectionBar examples are fully in Indonesian instead of mixing in English texts.
+- `npm run a11y`: when the docs site itself loads slowly it is tried again and then reported as skipped, instead of
+  stopping the run and losing the results of all demos.
+
 ## [0.8.1] - 2026-12-29
 
 ### Changed
@@ -3477,8 +3499,7 @@ Still open (2026-12-23):
 - ApprovalInbox: the row checkbox is named with the document number only ("PR-0012"), not "Select PR-0012".
 - ApprovalInbox: the time-left badge uses the same icon for "on time" and "almost out of time" (a SlaBadge
   matter).
-- ApprovalInbox: on phones the search box keeps a fixed width next to the tabs and the row buttons are 32
-  px, below a 44 px touch target.
+- ApprovalInbox: on phones the row buttons are 32 px, below a 44 px touch target.
 - ApprovalMatrix: the band list has no column headings ("Amount" / "Approvers"); the `amount` and
   `approvers` locale texts are unused there.
 - ApprovalMatrix: the Indonesian band labels use the symbol ">" ("> Rp 50.000.000") instead of words such as

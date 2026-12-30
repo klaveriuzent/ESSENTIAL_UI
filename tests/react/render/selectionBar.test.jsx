@@ -135,6 +135,9 @@ describe('SelectionBar behaviour', () => {
     expect(within(bar).getByRole('separator')).toBeTruthy();
     fireEvent.click(within(bar).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Delete 12 items?')).toBeTruthy();
+    // the confirm button names the action too, instead of a bare "OK"
+    expect(screen.queryByRole('button', { name: 'OK' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Delete' }).length).toBe(2);
   });
 
   it('reports a failed or partly failed action with Retry, and locks the bar while busy', async () => {

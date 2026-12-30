@@ -95,9 +95,15 @@ export function decorationTags(d: {
   return tags;
 }
 
-/** The copy button next to the text: a 24 px target that does not make the line taller. */
+/** The copy button next to the text: a 24 px target. */
 export const TYPOGRAPHY_COPY =
-  'ms-0.5 -my-1 inline-flex size-6 cursor-pointer items-center justify-center rounded align-middle text-primary-strong hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light [:where(&)_svg]:size-3.5';
+  'ms-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-primary-strong hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light [:where(&)_svg]:size-3.5';
+
+/** The copy button in a line of text: it does not make the line taller. */
+export const TYPOGRAPHY_COPY_INLINE = '-my-1 align-middle';
+
+/** The copy button beside a cut block: exactly as high as the last line, so its icon is centered on that line. */
+export const TYPOGRAPHY_COPY_BESIDE_CUT = 'my-[calc((1lh-1.5rem)/2)]';
 
 /** Extra classes of the copy button after copying failed. */
 export const TYPOGRAPHY_COPY_FAILED = 'text-danger-strong dark:text-danger-light';

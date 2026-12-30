@@ -451,7 +451,7 @@ export default function Demo() {
         {/* Preview only: remove this bar in your app */}
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-dashed border-black/15 px-3 py-2 text-sm dark:border-white/20">
           <span className="text-ink/65 dark:text-ink-dark/65">Pratinjau</span>
-          <span className="flex flex-wrap items-center gap-2">
+          <span className="flex max-w-full flex-wrap items-center gap-2">
             <span id={`${previewId}-state`}>Keadaan</span>
             <Segmented size="small" aria-labelledby={`${previewId}-state`} options={PREVIEWS} value={mode} onChange={setMode} />
           </span>

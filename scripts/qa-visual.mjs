@@ -34,7 +34,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { demoMeta, eachWithPages, launchBrowser, listDemos, openDemo, parseArgs, startServer } from './browser.mjs';
+import { demoMeta, eachInBatches, launchBrowser, listDemos, openDemo, parseArgs, startServer } from './browser.mjs';
 
 const args = parseArgs();
 const widths = String(args.widths ?? '375,1280').split(',').map(Number).filter(Boolean);
@@ -208,6 +208,9 @@ function layoutChecks(cardSel) {
       // swipe rows keep their actions under the row until it is swiped
       const sw = a.closest('[data-slot="swipe-action"]');
       if (sw && sw === b.closest('[data-slot="swipe-action"]')) continue;
+      // buttons placed over their neighbour on purpose: the "more" button of a conversation (its row keeps that
+      // space free) and the arrows on a splitter's divider (shown on hover)
+      if ([a, b].some((el) => el.matches('[data-slot="conversations-more"], [data-slot="splitter-collapse"]'))) continue;
       const ra = rects[i];
       const rb = rects[j];
       if (ra.width < 2 || ra.height < 2 || rb.width < 2 || rb.height < 2) continue;
@@ -248,12 +251,14 @@ async function measureDocsBox(page, base, width) {
 }
 
 const server = await startServer({ url: args.url, port: Number(args.port ?? 5219) });
-const browser = await launchBrowser({ port: Number(args['cdp-port'] ?? 9359), width: widths[0], height });
+const launch = () => launchBrowser({ port: Number(args['cdp-port'] ?? 9359), width: widths[0], height });
 const boxWidth = {};
 {
+  const browser = await launch();
   const page = await browser.newPage();
   for (const w of widths) boxWidth[w] = (await measureDocsBox(page, server.url, w).catch(() => 0)) || Math.min(w - 98, 1000);
   await page.close();
+  await browser.close();
 }
 console.log(`Demo box width per screen width: ${widths.map((w) => `${w}px -> ${boxWidth[w]}px`).join(', ')}`);
 if (shotDir) mkdirSync(shotDir, { recursive: true });
@@ -334,35 +339,45 @@ async function runJob(page, { id, theme, width }) {
   return { status: 'checked', findings: [...uniq.values()] };
 }
 
+const check = async (job, page) => {
+  let res = await runJob(page, job).catch((e) => ({ status: 'skipped', reason: e.message.split('\n')[0], findings: [] }));
+  // a finding may come from a file saved by someone else mid-run: check once more before reporting
+  if (res.status !== 'checked' || res.findings.length) {
+    const again = await runJob(page, job).catch((e) => ({ status: 'skipped', reason: e.message.split('\n')[0], findings: [] }));
+    if (again.status === 'checked' && (!again.findings.length || res.status !== 'checked')) res = again;
+    else if (again.status === 'checked') {
+      // keep only what shows up both times
+      const keys = new Set(again.findings.map((f) => `${f.rule}|${f.message}`));
+      res.findings = res.findings.filter((f) => keys.has(`${f.rule}|${f.message}`));
+    }
+  }
+  let shot = null;
+  if (shotDir && res.status === 'checked' && res.findings.length) {
+    shot = join(shotDir, `${job.id.replace(/\//g, '__')}-${job.width}-${job.theme}.png`);
+    try {
+      writeFileSync(shot, await page.screenshot());
+    } catch {
+      shot = null;
+    }
+  }
+  report.push({ ...job, ...res, shot });
+  done++;
+  const n = res.findings.length;
+  process.stdout.write(`[${done}/${jobs.length}] ${job.id} ${job.width}px ${job.theme}: ${res.status === 'skipped' ? `skipped (${res.reason})` : n ? `${n} finding(s)` : 'ok'}\n`);
+};
+
 try {
-  await eachWithPages(browser, jobs, concurrency, async (job, page) => {
-    let res = await runJob(page, job).catch((e) => ({ status: 'skipped', reason: e.message.split('\n')[0], findings: [] }));
-    // a finding may come from a file saved by someone else mid-run: check once more before reporting
-    if (res.status !== 'checked' || res.findings.length) {
-      const again = await runJob(page, job).catch((e) => ({ status: 'skipped', reason: e.message.split('\n')[0], findings: [] }));
-      if (again.status === 'checked' && (!again.findings.length || res.status !== 'checked')) res = again;
-      else if (again.status === 'checked') {
-        // keep only what shows up both times
-        const keys = new Set(again.findings.map((f) => `${f.rule}|${f.message}`));
-        res.findings = res.findings.filter((f) => keys.has(`${f.rule}|${f.message}`));
-      }
-    }
-    let shot = null;
-    if (shotDir && res.status === 'checked' && res.findings.length) {
-      shot = join(shotDir, `${job.id.replace(/\//g, '__')}-${job.width}-${job.theme}.png`);
-      try {
-        writeFileSync(shot, await page.screenshot());
-      } catch {
-        shot = null;
-      }
-    }
-    report.push({ ...job, ...res, shot });
-    done++;
-    const n = res.findings.length;
-    process.stdout.write(`[${done}/${jobs.length}] ${job.id} ${job.width}px ${job.theme}: ${res.status === 'skipped' ? `skipped (${res.reason})` : n ? `${n} finding(s)` : 'ok'}\n`);
-  });
+  // a fresh browser every 40 runs: one browser for all of them slows down and in the end stops answering
+  await eachInBatches(launch, jobs, concurrency, check, 40);
+  // a demo that did not load gets one more try in a fresh browser
+  const again = report.filter((r) => r.status === 'skipped');
+  if (again.length) {
+    process.stdout.write(`Trying ${again.length} skipped run(s) again\n`);
+    for (const r of again) report.splice(report.indexOf(r), 1);
+    done -= again.length;
+    await eachInBatches(launch, again.map(({ id, theme, width }) => ({ id, theme, width })), concurrency, check, 40);
+  }
 } finally {
-  await browser.close();
   server.close();
 }
 

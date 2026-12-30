@@ -750,6 +750,8 @@ export default function ApprovalInbox<T extends ApprovalInboxItem = ApprovalInbo
         activeKey={tab}
         onChange={(k) => setTab(k as InboxTab) /* the tab keys are TAB_KEYS */}
         destroyOnHidden
+        // phones: the search box gets a line of its own above the tabs, which would have no room beside it
+        classNames={searchable ? { nav: 'max-sm:flex-wrap', extra: 'max-sm:order-first max-sm:w-full max-sm:pb-2 max-sm:pl-0' } : undefined}
         tabBarExtraContent={
           searchable ? (
             <div ref={searchRef}>
@@ -761,7 +763,7 @@ export default function ApprovalInbox<T extends ApprovalInboxItem = ApprovalInbo
                 aria-label={locale.search}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className={slot.cls('search', 'w-56')}
+                className={slot.cls('search', 'w-56 max-sm:w-full')}
                 style={slot.sty('search')}
               />
             </div>

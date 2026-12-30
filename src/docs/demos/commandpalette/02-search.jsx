@@ -40,7 +40,10 @@ export default function Demo() {
   const [last, setLast] = useState(null);
   return (
     <div className="space-y-3">
-      <Button onClick={() => setOpen(true)}>Cari PO (coba ketik "00105", "Sinar" atau "gagal")</Button>
+      <Button onClick={() => setOpen(true)}>Cari PO</Button>
+      <Typography.Text type="secondary" className="block text-sm">
+        Coba ketik "00105", "Sinar", atau "gagal".
+      </Typography.Text>
       <Typography.Text type="secondary" className="block text-sm">
         Terakhir dipilih: {last ?? '-'}
       </Typography.Text>

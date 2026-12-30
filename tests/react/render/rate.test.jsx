@@ -2,6 +2,7 @@
 // through the locale, the read-only image, and what it takes from Form / Form.Item.
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { resetTooltipWarning } from '@klaveriuzent/essential-ui-core/recipes/tooltip.js';
 import { idID } from '@klaveriuzent/essential-ui-core/locale/id_ID.js';
 import ConfigProvider from '@/components/ConfigProvider/ConfigProvider.tsx';
 import Form from '@/components/Form/Form.tsx';
@@ -137,5 +138,13 @@ describe('Rate', () => {
     fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' });
     expect(hint).toHaveTextContent('Cukup');
     expect(items(container)[0].firstElementChild.className).toContain('motion-reduce:transform-none');
+  });
+
+  it('does not warn about its own star hints: the slider around them takes the focus', () => {
+    resetTooltipWarning();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<Rate aria-label="Nilai" tooltips={['Buruk', 'Cukup', 'Baik']} count={3} />);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

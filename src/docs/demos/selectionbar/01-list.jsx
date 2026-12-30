@@ -6,7 +6,7 @@
  * control: placement = top* | bottom
  */
 import { useState } from 'react';
-import { Checkbox, List, SelectionBar, message } from '@/components';
+import { Checkbox, List, SelectionBar, idID, message } from '@/components';
 
 const docs = ['Invoice INV-0912 · CV Sinar Abadi', 'Invoice INV-0913 · PT Teknik Nusantara', 'Invoice INV-0914 · CV Mitra Sejahtera', 'Invoice INV-0915 · PT Karya Utama', 'Invoice INV-0916 · CV Lestari Jaya'];
 
@@ -30,7 +30,7 @@ export default function Demo({ placement = 'top' }) {
           { key: 'pay', label: 'Jadwalkan bayar', type: placement === 'top' ? 'primary' : undefined, onClick: () => message.success(`${picked.length} invoice dijadwalkan`) },
           { key: 'hold', label: 'Tahan', onClick: () => message.info('Ditahan') },
         ]}
-        locale={{ selected: (n) => `${n} invoice dipilih`, selectedOf: (n, t) => `${n} dari ${t} invoice dipilih` }}
+        locale={{ ...idID.SelectionBar, selected: (n) => `${n} invoice dipilih`, selectedOf: (n, t) => `${n} dari ${t} invoice dipilih` }}
       />
       <List
         bordered

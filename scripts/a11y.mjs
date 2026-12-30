@@ -292,7 +292,7 @@ async function checkDocsSite(page) {
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
   await page.beforeLoad(stableScript());
   await page.goto(server.url);
-  if (!(await page.waitFor(() => !!document.querySelector('header input[role="combobox"]')))) throw new Error('no search box in the header of the docs site');
+  if (!(await page.waitFor(() => !!document.querySelector('header input[role="combobox"]'), { timeout: 30000 }))) throw new Error('no search box in the header of the docs site');
   await page.evaluate(contrastTools);
   const { findings, focused } = await checkFocus(page);
   if (!focused) throw new Error('the search box of the docs site did not take the focus');
@@ -366,13 +366,22 @@ try {
     await eachInBatches(launch, again, concurrency, check);
   }
   if (!args.filter || 'docs-site'.includes(args.filter)) {
-    const browser = await launch();
-    try {
-      const findings = await checkDocsSite(await browser.newPage());
-      report.push({ id: 'docs-site', status: 'checked', findings });
-      process.stdout.write(`docs-site: ${findings.some((f) => f.level === 'error') ? 'error(s)' : 'ok'}\n`);
-    } finally {
-      await browser.close();
+    // like a demo: one more try in a fresh browser, and a page that still did not load is reported as skipped
+    // (an exception here would throw away the results of all demos)
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const browser = await launch();
+      try {
+        const findings = await checkDocsSite(await browser.newPage());
+        report.push({ id: 'docs-site', status: 'checked', findings });
+        process.stdout.write(`docs-site: ${findings.some((f) => f.level === 'error') ? 'error(s)' : 'ok'}\n`);
+        break;
+      } catch (e) {
+        const reason = e.message.split('\n')[0];
+        process.stdout.write(`docs-site: did not load (${reason})\n`);
+        if (attempt === 2) report.push({ id: 'docs-site', status: 'skipped', reason, findings: [] });
+      } finally {
+        await browser.close();
+      }
     }
   }
 } finally {

@@ -4,7 +4,9 @@ import { copyText } from '@klaveriuzent/essential-ui-core/recipes/code-block.js'
 import {
   TYPOGRAPHY_CONTENT_FOCUSABLE,
   TYPOGRAPHY_COPY,
+  TYPOGRAPHY_COPY_BESIDE_CUT,
   TYPOGRAPHY_COPY_FAILED,
+  TYPOGRAPHY_COPY_INLINE,
   TYPOGRAPHY_COPY_FEEDBACK_MS,
   TYPOGRAPHY_DECORATION,
   TYPOGRAPHY_EXPAND,
@@ -329,7 +331,7 @@ function useBase(props: TypographyCommon, { tag, root, inline, rest, ellipsis: e
       onMouseLeave={holdOff('hover')}
       onFocus={holdOn('focus')}
       onBlur={holdOff('focus')}
-      {...slot('copy', cx(TYPOGRAPHY_COPY, copyState === 'failed' && TYPOGRAPHY_COPY_FAILED))}
+      {...slot('copy', cx(TYPOGRAPHY_COPY, cut && !inline ? TYPOGRAPHY_COPY_BESIDE_CUT : TYPOGRAPHY_COPY_INLINE, copyState === 'failed' && TYPOGRAPHY_COPY_FAILED))}
     >
       {copyIcon}
     </button>

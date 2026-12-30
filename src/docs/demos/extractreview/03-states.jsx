@@ -33,6 +33,7 @@ export default function Demo() {
   return (
     <div className="space-y-3">
       <Segmented
+        aria-label="Keadaan panel"
         options={OPTIONS}
         value={state === 'done' ? undefined : state}
         onChange={(v) => {

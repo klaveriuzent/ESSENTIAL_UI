@@ -36,7 +36,8 @@ export interface SelectionBarAction {
   disabled?: boolean;
   /**
    * Ask before running: true (a question with the count, e.g. "Delete 12 items?"), the question, a function of the
-   * count, or { title, description, okText }. Without a description the bubble says how many items it applies to.
+   * count, or { title, description, okText }. Without a description the bubble says how many items it applies to;
+   * without okText the confirm button repeats the action's label.
    */
   confirm?: boolean | ReactNode | ((count: number) => ReactNode) | { title: ReactNode; description?: ReactNode; okText?: ReactNode };
   /**
@@ -449,7 +450,7 @@ export default function SelectionBar(props: SelectionBarProps) {
     );
     if (!c) return b;
     return (
-      <Popconfirm key={a.key} title={c.title} description={c.description} okText={c.okText} okButtonProps={{ danger: a.danger }} onConfirm={() => run(a) as void | PromiseLike<unknown>} placement={bottom ? 'top' : 'bottom'}>
+      <Popconfirm key={a.key} title={c.title} description={c.description} okText={c.okText ?? (typeof a.label === 'string' ? a.label : undefined) /* the button names the action, not "OK" */} okButtonProps={{ danger: a.danger }} onConfirm={() => run(a) as void | PromiseLike<unknown>} placement={bottom ? 'top' : 'bottom'}>
         {b}
       </Popconfirm>
     );

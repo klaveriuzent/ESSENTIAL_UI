@@ -171,7 +171,8 @@ export function FloatingTrigger({
   useEffect(() => {
     const wrapper = triggerRef.current;
     if (!tooltip || openProp !== undefined || !wrapper || !(triggers.includes('hover') || triggers.includes('focus'))) return;
-    if (!wrapStop && !wrapper.querySelector(FOCUSABLE_ENABLED)) warnTooltipTrigger();
+    // a part of a slider (a star of Rate) is no Tab stop of its own: the slider takes the focus and says its value
+    if (!wrapStop && !wrapper.querySelector(FOCUSABLE_ENABLED) && !wrapper.closest('[role="slider"]')) warnTooltipTrigger();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Position once the panel has a size, and follow the trigger on scroll / resize.

@@ -5,7 +5,7 @@
  * description.en: Danger actions always come last after a separator. confirm: true asks with the real count ("Delete 3 items?"). While one action runs the bar is locked. An onClick that returns { ok, failed } shows "2 succeeded, 1 failed" with a "Retry" button; a rejected Promise shows "The action failed". hiddenCount names the selected items that filters hide.
  */
 import { useState } from 'react';
-import { Checkbox, List, SelectionBar, Switch, message } from '@/components';
+import { Checkbox, List, SelectionBar, Switch, idID, message } from '@/components';
 
 const items = [
   { id: 1, name: 'Permintaan barang PB-0311', status: 'Draf' },
@@ -29,6 +29,7 @@ export default function Demo() {
         <Switch size="small" checked={draftOnly} onChange={setDraftOnly} /> Hanya draf
       </label>
       <SelectionBar
+        locale={idID.SelectionBar}
         count={picked.length}
         total={shown.length}
         hiddenCount={hidden}

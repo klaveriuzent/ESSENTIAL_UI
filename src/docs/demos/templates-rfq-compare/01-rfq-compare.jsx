@@ -1,8 +1,8 @@
 /**
  * title: Perbandingan penawaran vendor
  * title.en: Vendor quotation comparison
- * description: Halaman perbandingan siap salin untuk satu permintaan penawaran (RFQ): DocumentHeader dengan status, jumlah vendor yang sudah mengirim, dan sisa waktu; Table dengan satu kolom per vendor (kolom barang tetap di kiri saat digeser, area geser bisa difokus dan digeser dengan keyboard) berisi harga satuan dan jumlah per barang, lalu subtotal, PPN 11%, total, waktu kirim, termin bayar, garansi, masa berlaku, dan skor vendor. Nilai terbaik di setiap baris diberi latar hijau lewat onCell plus ikon dan teks, jadi artinya tidak hanya lewat warna; barang yang tidak ditawarkan dan vendor yang belum mengirim ditandai. VendorScorecard.Compare menampilkan rapor vendor. Pemenang dipilih di Form (belum ada pilihan di awal); bila bukan harga terendah, alasan wajib diisi. Setelah diajukan, fokus pindah ke hasil, ApprovalFlow menampilkan rantai persetujuan (direktur ikut bila total di atas Rp 50 juta), dan pengajuan bisa ditarik selama manajer belum menyetujui. Keadaan sebagian vendor, belum ada penawaran, memuat, dan gagal bisa dicoba dari bilah pratinjau.
- * description.en: A ready-to-copy comparison page for one request for quotation (RFQ): DocumentHeader with the status, how many vendors have sent a quotation, and the time left; a Table with one column per vendor (the item column stays on the left while scrolling, the scroll area takes focus and scrolls with the keyboard) holding the unit price and amount per item, then the subtotal, 11% VAT, total, delivery time, payment terms, warranty, validity and vendor score. The best value in every row gets a green background through onCell plus an icon and text, so the meaning does not rely on color alone; items not offered and vendors that have not replied are marked. VendorScorecard.Compare shows the vendor scorecards. The winner is picked in a Form (nothing is chosen at first); when it is not the lowest price, a reason is required. Once submitted, focus moves to the result, ApprovalFlow shows the approval chain (the director joins when the total is above Rp 50 million), and the submission can be withdrawn until the manager approves. The partial, no quotations yet, loading and failed states can be tried from the preview bar.
+ * description: Halaman perbandingan siap salin untuk satu permintaan penawaran (RFQ): DocumentHeader dengan status, jumlah vendor yang sudah mengirim, dan sisa waktu; Table dengan satu kolom per vendor (kolom barang tetap di kiri saat digeser, area geser bisa difokus dan digeser dengan keyboard) berisi harga satuan dan jumlah per barang, lalu subtotal, PPN 11%, total, waktu kirim, termin bayar, garansi, masa berlaku, dan skor vendor. Nilai terbaik di setiap baris diberi latar hijau lewat onCell plus ikon dan teks, jadi artinya tidak hanya lewat warna; barang yang tidak ditawarkan dan vendor yang belum mengirim ditandai. VendorScorecard.Compare menampilkan rapor vendor. Pemenang dipilih di Form (belum ada pilihan di awal); bila bukan harga terendah, alasan wajib diisi, dan ada peringatan bila penawarannya bisa habis sebelum semua penyetuju memutuskan. Setelah diajukan, fokus pindah ke hasil, ApprovalFlow menampilkan rantai persetujuan (direktur ikut bila total di atas Rp 50 juta), dan pengajuan bisa ditarik selama manajer belum menyetujui. Keadaan sebagian vendor, belum ada penawaran, memuat, dan gagal bisa dicoba dari bilah pratinjau.
+ * description.en: A ready-to-copy comparison page for one request for quotation (RFQ): DocumentHeader with the status, how many vendors have sent a quotation, and the time left; a Table with one column per vendor (the item column stays on the left while scrolling, the scroll area takes focus and scrolls with the keyboard) holding the unit price and amount per item, then the subtotal, 11% VAT, total, delivery time, payment terms, warranty, validity and vendor score. The best value in every row gets a green background through onCell plus an icon and text, so the meaning does not rely on color alone; items not offered and vendors that have not replied are marked. VendorScorecard.Compare shows the vendor scorecards. The winner is picked in a Form (nothing is chosen at first); when it is not the lowest price, a reason is required, and a warning shows when the quotation may expire before every approver has decided. Once submitted, focus moves to the result, ApprovalFlow shows the approval chain (the director joins when the total is above Rp 50 million), and the submission can be withdrawn until the manager approves. The partial, no quotations yet, loading and failed states can be tried from the preview bar.
  * iframe: 1250
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -34,13 +34,15 @@ import {
   message,
 } from '@/components';
 import { Shell } from '../templates-shared/_shell.jsx';
-import { NOW, QUOTATIONS, RFQ, SCORECARD_ID, SLA_ID, VENDOR, VENDOR_CRITERIA, formatDate, gradeOf, rupiah } from '../templates-shared/_data.js';
+import { DAY, NOW, QUOTATIONS, RFQ, SCORECARD_ID, SLA_ID, VENDOR, VENDOR_CRITERIA, formatDate, gradeOf, rupiah } from '../templates-shared/_data.js';
 
 const DIRECTOR_LIMIT = 50_000_000;
 const STATUS = {
   open: { label: 'Penawaran masuk', color: 'processing' },
-  pending: { label: 'Menunggu approval', color: 'warning' },
+  pending: { label: 'Menunggu persetujuan', color: 'warning' },
 };
+// how long each approver may take at most; a quotation has to stay valid until the last one
+const DAYS_PER_APPROVER = 7;
 const LOWEST_PRICE = 'Harga total paling rendah';
 const REASONS = ['Waktu kirim paling cepat', 'Skor vendor paling baik', 'Garansi lebih panjang', 'Termin bayar lebih longgar', LOWEST_PRICE];
 const FORM_NAME = 'rfq-decision';
@@ -83,7 +85,7 @@ const rowsOf = (offers) =>
     { key: 'ppn', kind: 'money', label: 'PPN 11%', value: (o) => o.ppn },
     { key: 'total', kind: 'total', label: 'Total termasuk PPN 11%', value: (o) => o.total, best: 'min', completeOnly: true },
     { key: 'lead', kind: 'term', label: 'Waktu kirim', value: (o) => o.leadDays, best: 'min', show: (v) => `${v} hari` },
-    { key: 'terms', kind: 'term', label: 'Termin bayar', value: (o) => o.terms, best: 'max', show: (v) => `${v} hari setelah invoice` },
+    { key: 'terms', kind: 'term', label: 'Termin bayar', value: (o) => o.terms, best: 'max', show: (v) => `${v} hari setelah tagihan` },
     { key: 'warranty', kind: 'term', label: 'Garansi', value: (o) => o.warranty, best: 'max', show: (v) => `${v} bulan` },
     { key: 'valid', kind: 'term', label: 'Penawaran berlaku s.d.', value: (o) => o.validUntil, best: 'max', show: (v) => formatDate(v) },
     { key: 'score', kind: 'score', label: 'Skor vendor', value: (o) => o.score, best: 'max' },
@@ -149,6 +151,10 @@ export default function Demo() {
   const chosen = winner ? offerOf[winner] : null;
   const needsReason = !!chosen && chosen.vendor !== cheapest?.vendor;
   const reasonOptions = needsReason ? REASONS.filter((r) => r !== LOWEST_PRICE) : REASONS;
+  // approvers after the purchasing staff, and the latest day the last of them may decide
+  const approverCount = chosen && chosen.total > DIRECTOR_LIMIT ? 2 : 1;
+  const decidedBy = NOW + approverCount * DAYS_PER_APPROVER * DAY;
+  const expiresFirst = !!chosen && chosen.validUntil < decidedBy;
   const ready = preview === 'data' || preview === 'partial';
 
   useEffect(() => {
@@ -191,7 +197,6 @@ export default function Demo() {
     const reason = [...(values.reasons ?? []), values.note?.trim()].filter(Boolean).join('; ');
     focusNext.current = 'result';
     setSubmitted({ vendor: values.winner, reason: reason || LOWEST_PRICE, managerApproved: false });
-    message.success(`${offerOf[values.winner].name} diajukan sebagai pemenang`);
   };
 
   const withdraw = () => {
@@ -267,7 +272,7 @@ export default function Demo() {
             return (
               <span className="block">
                 <span className="block tabular-nums">{best ? <Best>{price}</Best> : price}</span>
-                {v > 0 && <span className="block text-xs text-ink/65 tabular-nums dark:text-ink-dark/65">= {rupiah(v * item.qty)}</span>}
+                {v > 0 && <span className="block text-xs text-ink/65 tabular-nums dark:text-ink-dark/65">Jumlah: {rupiah(v * item.qty)}</span>}
               </span>
             );
           }
@@ -296,7 +301,7 @@ export default function Demo() {
 
   return (
     <ConfigProvider locale={idID}>
-      <Shell active="rfq" title="Perbandingan penawaran" breadcrumb={[{ title: 'Purchase Order', href: '#' }, { title: 'Perbandingan penawaran', href: '#' }, { title: RFQ.number }]}>
+      <Shell active="rfq" title="Perbandingan penawaran" breadcrumb={[{ title: 'Pesanan pembelian' }, { title: 'Perbandingan penawaran' }, { title: RFQ.number }]}>
         {/* Preview only: remove this bar in your app */}
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-dashed border-black/15 px-3 py-2 text-sm dark:border-white/20">
           <span className="text-ink/65 dark:text-ink-dark/65">Pratinjau</span>
@@ -350,7 +355,8 @@ export default function Demo() {
                   dataSource={ready ? rows : []}
                   columns={columns}
                   pagination={false}
-                  scroll={{ x: 'max-content' }}
+                  // its own height, so the vendor names stay in view while scrolling down; it ends inside a row, so it is clear more follows
+                  scroll={{ x: 'max-content', y: 456 }}
                   size="middle"
                   loading={preview === 'loading'}
                   error={preview === 'error' ? 'Penawaran tidak bisa dimuat. Periksa koneksi lalu coba lagi.' : false}
@@ -439,10 +445,19 @@ export default function Demo() {
                         : `Lebih mahal ${rupiah(chosen.total - cheapest.total)} dari ${cheapest.name}; alasan wajib diisi.`}
                     </p>
                   )}
+                  {expiresFirst && (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      className="mb-3"
+                      message={`Penawaran ini bisa habis sebelum disetujui (berlaku sampai ${formatDate(chosen.validUntil)})`}
+                      description={`Persetujuan ${approverCount} orang bisa sampai ${formatDate(decidedBy)}, paling lama ${DAYS_PER_APPROVER} hari per orang. Minta ${chosen.name} memperpanjang masa berlakunya.`}
+                    />
+                  )}
                   <Form.Item name="reasons" label="Alasan" required={needsReason} rules={[reasonRule]} extra={needsReason ? 'Pilih minimal satu alasan atau tulis catatan di bawah.' : undefined}>
                     <Checkbox.Group options={reasonOptions} className="grid gap-1.5" />
                   </Form.Item>
-                  <Form.Item name="note" label="Catatan untuk approver">
+                  <Form.Item name="note" label="Catatan untuk penyetuju">
                     <Input.TextArea rows={3} maxLength={500} showCount placeholder="mis. Pelatihan mulai bulan depan, butuh barang dalam dua minggu" />
                   </Form.Item>
                   <div className="flex justify-end">

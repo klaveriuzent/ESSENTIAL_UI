@@ -36,6 +36,7 @@ import {
   Switch,
   Table,
   Tag,
+  Trash2Icon,
   downloadBytes,
   idID,
   initialsOf,
@@ -44,6 +45,7 @@ import {
 } from '@/components';
 import { CommonShell, COMMON_USER } from '../templates-common-shared/_menu.jsx';
 import { CATEGORIES, ITEMS, NOW, UNITS, formatDate, qty, rupiah } from '../templates-common-shared/_data.js';
+import { useUrlState } from '../templates-shared/_url.js';
 
 const option = (v) => ({ label: v, value: v });
 const CODE_PATTERN = /^BRG-\d{4}$/;
@@ -51,6 +53,14 @@ const nextCode = (rows) => `BRG-${Math.max(1000, ...rows.map((r) => Number(r.cod
 const sameName = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 const STATUS_WORD = { active: 'aktif', inactive: 'nonaktif', all: '' };
 const PAGE_SIZE = 10;
+// the address keeps the filters: ?cari=kertas&kategori=ATK&status=semua
+const STATUS_PARAM = { active: 'aktif', inactive: 'nonaktif', all: 'semua' };
+const statusOf = (param) => Object.keys(STATUS_PARAM).find((k) => STATUS_PARAM[k] === param);
+const VIEW = { cari: '', kategori: '', status: STATUS_PARAM.active };
+const VALID = { kategori: (v) => CATEGORIES.includes(v), status: (v) => !!statusOf(v) };
+
+/** The code field: letters turn into capitals while typing, so "brg-1027" is fine too. */
+const CodeInput = ({ onChange, ...props }) => <Input {...props} onChange={(e) => onChange?.(e.target.value.toUpperCase())} />;
 
 /** Whether an item passes the search, the category and the status choice. */
 const matches = (r, { q, category, status }) =>
@@ -174,14 +184,19 @@ function ItemDrawer({ editing, rows, onClose, onSave }) {
           <Form.Item
             name="code"
             label="Kode barang"
-            extra={isNew ? 'Format BRG-1234. Kode tidak bisa diubah setelah disimpan.' : 'Kode tidak bisa diubah karena sudah dipakai di dokumen.'}
+            extra={isNew ? 'Format BRG-1234. Kode tidak bisa diubah setelah disimpan.' : 'Kode tidak bisa diubah setelah disimpan.'}
             rules={[
               { required: true, message: 'Kode wajib diisi' },
               { pattern: CODE_PATTERN, message: 'Gunakan format BRG-1234' },
-              { validator: (_, v) => (isNew && rows.some((r) => r.code === v) ? Promise.reject(new Error('Kode ini sudah dipakai')) : Promise.resolve()) },
+              {
+                validator: (_, v) => {
+                  const owner = isNew && rows.find((r) => r.code === v);
+                  return owner ? Promise.reject(new Error(`Kode ini sudah dipakai ${owner.name}. Kode berikutnya yang kosong: ${nextCode(rows)}`)) : Promise.resolve();
+                },
+              },
             ]}
           >
-            <Input disabled={!isNew} maxLength={8} />
+            <CodeInput disabled={!isNew} maxLength={8} />
           </Form.Item>
           <Form.Item
             name="name"
@@ -209,9 +224,9 @@ function ItemDrawer({ editing, rows, onClose, onSave }) {
             </Form.Item>
           </div>
           <Form.Item name="description" label="Keterangan">
-            <Input.TextArea rows={3} maxLength={200} showCount placeholder="Spesifikasi singkat, merek tidak perlu" />
+            <Input.TextArea rows={3} maxLength={200} showCount placeholder="mis. ukuran, warna, atau bahan" />
           </Form.Item>
-          <Form.Item name="active" label="Status" valuePropName="checked" extra="Barang nonaktif tidak bisa dipilih di PR baru, tetapi tetap ada di dokumen lama.">
+          <Form.Item name="active" label="Status" valuePropName="checked" extra="Barang nonaktif tidak bisa dipilih di permintaan (PR) dan pesanan pembelian (PO) baru, tetapi tetap ada di dokumen lama.">
             <Switch checkedChildren="Aktif" unCheckedChildren="Nonaktif" />
           </Form.Item>
         </Form>
@@ -222,9 +237,13 @@ function ItemDrawer({ editing, rows, onClose, onSave }) {
 
 export default function Demo() {
   const [rows, setRows] = useState(ITEMS);
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState();
-  const [status, setStatus] = useState('active');
+  const [view, changeView] = useUrlState(VIEW, VALID);
+  const search = view.cari;
+  const category = view.kategori || undefined;
+  const status = statusOf(view.status);
+  const setSearch = (v) => changeView({ cari: v });
+  const setCategory = (v) => changeView({ kategori: v });
+  const setStatus = (v) => changeView({ status: STATUS_PARAM[v] });
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState([]);
   const [editing, setEditing] = useState(null); // { mode: 'add' | 'edit', item? }
@@ -338,6 +357,46 @@ export default function Demo() {
   const setActive = (codes, active) =>
     setRows((list) => list.map((x) => (codes.includes(x.code) ? { ...x, active, updatedAt: NOW, updatedBy: COMMON_USER.name } : x)));
 
+  /** A message with Undo that puts these items back as they were (and leaves later changes to other items alone). */
+  const sayWithUndo = (content, before, undone) =>
+    message.success({
+      content,
+      action: {
+        label: 'Urungkan',
+        onClick: () => {
+          const old = new Map(before.map((r) => [r.code, r]));
+          setRows((list) => list.map((r) => old.get(r.code) ?? r));
+          message.info(undone);
+        },
+      },
+    });
+
+  /** Only for an item no document uses, e.g. one entered by mistake. */
+  const remove = (r) => {
+    Modal.confirm({
+      title: `Hapus ${r.name}?`,
+      content: `${r.code} belum dipakai di dokumen mana pun, jadi aman dihapus.`,
+      okText: 'Hapus',
+      cancelText: 'Batal',
+      okButtonDanger: true,
+      onOk: () => {
+        const at = rows.findIndex((x) => x.code === r.code);
+        setRows((list) => list.filter((x) => x.code !== r.code));
+        message.success({
+          content: `${r.code} dihapus`,
+          action: {
+            label: 'Urungkan',
+            onClick: () => {
+              setRows((list) => (list.some((x) => x.code === r.code) ? list : [...list.slice(0, at), r, ...list.slice(at)]));
+              message.info(`${r.code} dikembalikan`);
+            },
+          },
+        });
+      },
+      afterClose: () => later(() => searchEl()?.focus()),
+    });
+  };
+
   const toggleActive = (r) => {
     const deactivate = r.active;
     // where focus goes afterwards: the same row when it stays in the list, else the next (or previous) row, else the search
@@ -345,8 +404,8 @@ export default function Demo() {
     Modal.confirm({
       title: deactivate ? `Nonaktifkan ${r.name}?` : `Aktifkan lagi ${r.name}?`,
       content: deactivate
-        ? 'Barang ini tidak bisa dipilih lagi di PR dan PO baru. Dokumen lama yang memakainya tidak berubah, dan Anda bisa mengaktifkannya lagi kapan saja.'
-        : 'Barang ini bisa dipilih lagi di PR dan PO baru.',
+        ? 'Barang ini tidak bisa dipilih lagi di permintaan (PR) dan pesanan pembelian (PO) baru. Dokumen lama yang memakainya tidak berubah, dan Anda bisa mengaktifkannya lagi kapan saja.'
+        : 'Barang ini bisa dipilih lagi di permintaan (PR) dan pesanan pembelian (PO) baru.',
       okText: deactivate ? 'Nonaktifkan' : 'Aktifkan',
       cancelText: 'Batal',
       okButtonDanger: deactivate,
@@ -358,7 +417,7 @@ export default function Demo() {
           focusCode = near?.getAttribute('data-code') ?? null;
         }
         setActive([r.code], !deactivate);
-        message.success(deactivate ? `${r.code} dinonaktifkan` : `${r.code} aktif lagi`);
+        sayWithUndo(deactivate ? `${r.code} dinonaktifkan` : `${r.code} aktif lagi`, [r], `${r.code} ${deactivate ? 'aktif lagi' : 'kembali nonaktif'}`);
       },
       afterClose: () => later(() => (focusCode ? actionButton(focusCode) : searchEl())?.focus()),
     });
@@ -420,15 +479,13 @@ export default function Demo() {
         </span>
       ),
     },
-    { title: 'Kategori', dataIndex: 'category', hidden: true },
     { title: 'Satuan', dataIndex: 'unit', width: 80, responsive: ['sm'] },
-    { title: 'Harga standar', dataIndex: 'price', align: 'right', width: 140, sorter: (a, b) => a.price - b.price, render: (v) => <span className="tabular-nums">{rupiah(v)}</span>, exportNumFmt: '#,##0' },
-    { title: 'Stok min.', dataIndex: 'minStock', align: 'right', width: 90, render: qty, exportNumFmt: '#,##0', responsive: ['sm'] },
+    { title: 'Harga standar', dataIndex: 'price', align: 'right', width: 140, sorter: (a, b) => a.price - b.price, render: (v) => <span className="tabular-nums">{rupiah(v)}</span> },
+    { title: 'Stok min.', dataIndex: 'minStock', align: 'right', width: 90, render: qty, responsive: ['sm'] },
     {
       title: 'Status',
       dataIndex: 'active',
       width: 100,
-      exportValue: (v) => (v ? 'Aktif' : 'Nonaktif'),
       render: (v) => (
         <Tag variant="dot" color={v ? 'success' : 'default'}>
           {v ? 'Aktif' : 'Nonaktif'}
@@ -441,7 +498,6 @@ export default function Demo() {
       width: 170,
       responsive: ['md'],
       sorter: (a, b) => a.updatedAt - b.updatedAt,
-      exportValue: (v) => new Date(v),
       render: (v, r) => (
         <span className="flex items-center gap-2">
           <Avatar size={24} variant="gradient">
@@ -460,7 +516,6 @@ export default function Demo() {
       width: 56,
       align: 'center',
       fixed: 'right',
-      exportable: false,
       render: (_, r) => (
         <Dropdown
           trigger={['click']}
@@ -471,11 +526,13 @@ export default function Demo() {
               { key: 'copy', label: 'Duplikat jadi barang baru', icon: <CopyIcon /> },
               { type: 'divider' },
               r.active ? { key: 'toggle', label: 'Nonaktifkan', icon: <PowerIcon />, danger: true } : { key: 'toggle', label: 'Aktifkan lagi', icon: <PowerIcon /> },
+              { key: 'delete', label: 'Hapus', icon: <Trash2Icon />, danger: true, disabled: r.used, disabledReason: 'Sudah dipakai di dokumen, hanya bisa dinonaktifkan' },
             ],
             onClick: ({ key }) => {
               if (key === 'edit') setEditing({ mode: 'edit', item: r });
-              if (key === 'copy') setEditing({ mode: 'add', item: { ...r, code: nextCode(rows), name: `${r.name} (salinan)`, active: true } });
+              if (key === 'copy') setEditing({ mode: 'add', item: { ...r, code: nextCode(rows), name: `${r.name} (salinan)`, active: true, used: false } });
               if (key === 'toggle') toggleActive(r);
+              if (key === 'delete') remove(r);
             },
           }}
         >
@@ -493,7 +550,7 @@ export default function Demo() {
       active
     );
     setSelected([]);
-    message.success(active ? `${list.length} barang aktif lagi` : `${list.length} barang dinonaktifkan`);
+    sayWithUndo(active ? `${list.length} barang aktif lagi` : `${list.length} barang dinonaktifkan`, list, `${list.length} barang ${active ? 'kembali nonaktif' : 'aktif lagi'}`);
   };
   const bulkActions = [
     {
@@ -514,13 +571,25 @@ export default function Demo() {
       disabled: !pickedActive.length,
       confirm: {
         title: `Nonaktifkan ${pickedActive.length} barang?`,
-        description: 'Barang ini tidak bisa dipilih lagi di PR dan PO baru. Dokumen lama tidak berubah.',
+        description: 'Barang ini tidak bisa dipilih lagi di permintaan (PR) dan pesanan pembelian (PO) baru. Dokumen lama tidak berubah.',
         okText: 'Nonaktifkan',
       },
       onClick: () => bulk(pickedActive, false),
     },
   ];
 
+  const [exporting, setExporting] = useState(false);
+  const exportShown = async () => {
+    setExporting(true);
+    try {
+      downloadBytes(await writeXlsx([{ name: 'Barang', rows: sheetOf(shown) }]), 'master-barang.xlsx');
+      message.success(`${shown.length} barang diekspor`);
+    } catch {
+      message.error('File gagal dibuat. Coba lagi.');
+    } finally {
+      if (alive.current) setExporting(false);
+    }
+  };
   const openAdd = () => setEditing({ mode: 'add' });
   const openImport = () => setImporting(true);
   const closeImport = () => {
@@ -564,7 +633,7 @@ export default function Demo() {
 
   return (
     <ConfigProvider locale={idID}>
-      <CommonShell active="master-items" title="Master barang" breadcrumb={[{ title: 'Master data', href: '#' }, { title: 'Barang' }]}>
+      <CommonShell active="master-items" title="Master barang" breadcrumb={[{ title: 'Master data' }, { title: 'Barang' }]}>
         {/* Preview only: remove this bar in your app */}
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-dashed border-black/15 px-3 py-2 text-sm dark:border-white/20">
           <span className="text-ink/65 dark:text-ink-dark/65">Pratinjau</span>
@@ -614,6 +683,9 @@ export default function Demo() {
               <Button icon={<FileSpreadsheetIcon />} onClick={openImport}>
                 Impor Excel
               </Button>
+              <Button icon={<DownloadIcon />} loading={exporting} disabled={!shown.length} disabledReason="Tidak ada barang untuk diekspor" onClick={exportShown}>
+                Ekspor Excel
+              </Button>
               <Button type="primary" icon={<PlusIcon />} onClick={openAdd}>
                 Tambah barang
               </Button>
@@ -636,7 +708,6 @@ export default function Demo() {
                 rowClassName={(r) => (r.code === flash ? 'bg-primary/10 dark:bg-primary/20' : '')}
                 scroll={{ x: 'max-content' }}
                 size="middle"
-                exportable={{ filename: 'master-barang', formats: ['xlsx', 'csv'], sheetName: 'Barang', separator: ';' }}
                 aria-label="Daftar barang"
               />
             </div>

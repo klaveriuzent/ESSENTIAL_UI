@@ -43,7 +43,7 @@ describe('quotation comparison template', () => {
     await user.click(submitButton());
     const withdraw = await screen.findByRole('button', { name: 'Tarik pengajuan' });
     await waitFor(() => expect(document.activeElement?.contains(withdraw)).toBe(true));
-    expect(within(header()).getByText('Menunggu approval')).toBeTruthy();
+    expect(within(header()).getByText('Menunggu persetujuan')).toBeTruthy();
     withdraw.focus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Tarik pengajuan' })).toBeNull());
@@ -65,6 +65,15 @@ describe('quotation comparison template', () => {
     await user.click(screen.getByRole('button', { name: 'Manajer menyetujui' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Tarik pengajuan' })).toBeNull());
     expect(screen.getByText(/tidak bisa ditarik lagi/)).toBeTruthy();
+  }, 20000);
+
+  it('warns when the chosen quotation may expire before the approval ends', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await user.click(screen.getByRole('radio', { name: /PT Oscar Perkasa Abadi/ }));
+    expect(screen.queryByText(/bisa habis sebelum disetujui/)).toBeNull();
+    await user.click(screen.getByRole('radio', { name: /CV November Jaya/ }));
+    expect(await screen.findByText(/bisa habis sebelum disetujui \(berlaku sampai 14 Des 2026\)/)).toBeTruthy();
   }, 20000);
 
   it('shows subtotal and VAT before the total', () => {

@@ -9109,7 +9109,7 @@ export const pages = [
     'templates',
     { id: 'Halaman umum', en: 'Common pages' },
     {
-      id: 'Halaman yang dipakai hampir semua modul aplikasi bisnis, siap salin dan hanya memakai komponen ESSENTIAL UI: master data, kotak masuk persetujuan, laporan, pengguna dan hak akses, riwayat perubahan, serta login dan halaman error. Menu dan data contoh ada di templates-common-shared; bingkai aplikasi memakai templates-shared yang sama dengan template lain.',
+      id: 'Halaman yang dipakai hampir semua modul aplikasi bisnis, siap salin dan hanya memakai komponen ESSENTIAL UI: master data, kotak masuk persetujuan, laporan, pengguna dan hak akses, riwayat aktivitas, serta login dan halaman error. Menu dan data contoh ada di templates-common-shared; bingkai aplikasi memakai templates-shared yang sama dengan template lain.',
       en: 'Pages almost every module of a business app needs, ready to copy and built only from ESSENTIAL UI components: master data, an approval inbox, a report, users and permissions, an audit log, and sign-in and error pages. The menu and sample data live in templates-common-shared; the app frame is the same templates-shared as the other templates.',
     },
     ['templates-master-data', 'templates-approval-inbox', 'templates-report', 'templates-roles', 'templates-audit-log', 'templates-auth']

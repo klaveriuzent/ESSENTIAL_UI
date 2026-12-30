@@ -8,22 +8,23 @@ import Demo from '../../../src/docs/demos/templates-roles/01-roles.jsx';
 
 afterEach(() => {
   act(() => message.destroy());
+  window.history.replaceState(null, '', '/');
 });
 
 // a closed Modal stays in the page with the hidden class (no stylesheet in the test page)
 const shown = (els) => els.filter((el) => !el.closest('.hidden'));
 const dialog = () => shown(screen.getAllByRole('dialog'))[0];
 const openRoles = async (user) => user.click(screen.getByRole('tab', { name: /Peran & hak akses/ }));
-const approvePr = () => screen.getByRole('checkbox', { name: 'Purchase Request: Setujui (berisiko)' });
+const approvePr = () => screen.getByRole('checkbox', { name: 'Permintaan pembelian: Setujui (berisiko)' });
 
 describe('roles template', () => {
   it('marks risky rights for screen readers too', async () => {
     const user = userEvent.setup();
     render(<Demo />);
     await openRoles(user);
-    expect(screen.getByRole('checkbox', { name: 'Purchase Request: Hapus (berisiko)' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Permintaan pembelian: Hapus (berisiko)' })).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'Pengguna & hak akses: Lihat (berisiko)' })).toBeTruthy();
-    expect(screen.getByRole('checkbox', { name: 'Purchase Request: Lihat' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Permintaan pembelian: Lihat' })).toBeTruthy();
   }, 20000);
 
   it('sums up the change before saving and undoes it afterwards', async () => {
@@ -33,7 +34,7 @@ describe('roles template', () => {
     await user.click(approvePr());
     expect(screen.getByText('1 perubahan belum disimpan')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Simpan' }));
-    expect(await screen.findByText('Simpan hak akses Staf Purchasing?')).toBeTruthy();
+    expect(await screen.findByText('Simpan hak akses Staf Pembelian?')).toBeTruthy();
     expect(within(dialog()).getByText('+1 hak, −0 hak, berlaku untuk 4 pengguna')).toBeTruthy();
     await user.click(within(dialog()).getByRole('button', { name: 'Simpan' }));
     const undo = await screen.findByRole('button', { name: 'Urungkan' }, { timeout: 5000 });
@@ -49,7 +50,7 @@ describe('roles template', () => {
     await openRoles(user);
     await user.click(approvePr());
     await user.click(screen.getByRole('button', { name: 'Simpan' }));
-    await screen.findByText('Simpan hak akses Staf Purchasing?');
+    await screen.findByText('Simpan hak akses Staf Pembelian?');
     await user.click(within(dialog()).getByRole('button', { name: 'Simpan' }));
     const retry = await within(dialog()).findByRole('button', { name: 'Coba lagi' }, { timeout: 5000 });
     expect(within(dialog()).getByText(/Gagal menyimpan/)).toBeTruthy();
@@ -63,7 +64,7 @@ describe('roles template', () => {
     render(<Demo />);
     await openRoles(user);
     await user.click(approvePr());
-    await user.click(screen.getAllByRole('link', { name: 'Administrasi' })[0]);
+    await user.click(screen.getAllByRole('link', { name: 'Beranda' })[0]);
     expect(await screen.findByText('Simpan perubahan hak akses sebelum pindah?')).toBeTruthy();
     expect(within(dialog()).getByRole('button', { name: 'Buang perubahan' })).toBeTruthy();
     await user.click(within(dialog()).getByRole('button', { name: 'Tetap di sini' }));
@@ -85,7 +86,7 @@ describe('roles template', () => {
     await user.click(within(dialog()).getByRole('button', { name: 'Jadikan Administrator' }));
     expect(await screen.findByText('Galih Saputro sekarang Administrator')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Urungkan' }));
-    expect(await screen.findByText('Galih Saputro kembali menjadi Staf Purchasing')).toBeTruthy();
+    expect(await screen.findByText('Galih Saputro kembali menjadi Staf Pembelian')).toBeTruthy();
   }, 20000);
 
   it('says why your own row actions are disabled', async () => {
@@ -105,5 +106,15 @@ describe('roles template', () => {
     const table = screen.getByRole('table', { name: 'Daftar pengguna' });
     expect(within(table).getAllByRole('row').length).toBe(5);
     expect(within(table).getByText('Galih Saputro')).toBeTruthy();
+  }, 20000);
+
+  it('says which rights go along when Lihat is unticked, and opens the role in the address', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/?tab=peran&peran=finance');
+    render(<Demo />);
+    expect(screen.getByRole('heading', { name: 'Staf Keuangan' })).toBeTruthy();
+    await user.click(screen.getByRole('checkbox', { name: 'Hutang usaha: Lihat' }));
+    const note = screen.getByText('Hutang usaha: buat, ubah, setujui ikut dilepas, karena butuh hak lihat.');
+    expect(note.closest('[role="status"]')).toBeTruthy();
   }, 20000);
 });

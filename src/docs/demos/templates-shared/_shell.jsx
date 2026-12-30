@@ -21,8 +21,17 @@ import {
   idID,
   useAdminLayout,
 } from '@/components';
+import { NOW, REQUESTS, VENDOR_POS } from './_data.js';
 
-export const MENU = [
+// counted from the sample data, so the badges match the lists they lead to
+const WAITING = REQUESTS.filter((r) => r.status === 'Diajukan');
+const TO_RECEIVE = VENDOR_POS.filter((p) => p.status === 'Terbit' || p.status === 'Diterima sebagian').length;
+const NEAR_DEADLINE = WAITING.filter((r) => r.deadline > NOW && r.deadline - NOW <= 8 * 36e5).length;
+
+const countBadge = (n, text) => (n > 0 ? <Badge count={n} label={`${n} ${text}`} title={`${n} ${text}`} /> : undefined);
+
+/** The purchasing menu; pass the live number of waiting requests when the page changes them. */
+export const purchasingMenu = (waiting = WAITING.length) => [
   {
     type: 'group',
     label: 'Menu utama',
@@ -30,21 +39,21 @@ export const MENU = [
       { key: 'dashboard', label: 'Dashboard', icon: <GaugeIcon /> },
       {
         key: 'pr',
-        label: 'Purchase Request',
+        label: 'Permintaan pembelian',
         icon: <ClipboardListIcon />,
         children: [
-          { key: 'pr-list', label: 'Daftar PR', extra: <Badge count={4} /> },
+          { key: 'pr-list', label: 'Daftar PR', extra: countBadge(waiting, 'PR menunggu persetujuan') },
           { key: 'pr-new', label: 'Buat PR', icon: <FilePlus2Icon /> },
         ],
       },
       {
         key: 'po',
-        label: 'Purchase Order',
+        label: 'Pesanan pembelian',
         icon: <ShoppingCartIcon />,
         children: [
           { key: 'rfq', label: 'Perbandingan penawaran' },
           { key: 'po-new', label: 'Buat PO', icon: <FilePlus2Icon /> },
-          { key: 'gr', label: 'Penerimaan barang', extra: <Badge count={2} /> },
+          { key: 'gr', label: 'Penerimaan barang', extra: countBadge(TO_RECEIVE, 'PO menunggu barang') },
         ],
       },
       { key: 'vendors', label: 'Vendor', icon: <Building2Icon /> },
@@ -57,9 +66,10 @@ export const MENU = [
   },
 ];
 
-const NOW = Date.UTC(2026, 11, 4, 2, 0, 0);
+export const MENU = purchasingMenu();
+
 const NOTIFICATIONS = [
-  { key: 1, type: 'warning', title: '2 PR mendekati batas SLA approval', time: NOW - 20 * 6e4 },
+  { key: 1, type: 'warning', title: `${NEAR_DEADLINE} PR mendekati batas waktu persetujuan`, time: NOW - 20 * 6e4 },
   { key: 2, avatar: { name: 'Sari Dewi' }, title: 'Sari Dewi menyetujui PR-2026-0142', time: NOW - 3 * 36e5 },
   { key: 3, type: 'info', title: 'Laporan pembelian November siap', time: NOW - 26 * 36e5, read: true },
 ];

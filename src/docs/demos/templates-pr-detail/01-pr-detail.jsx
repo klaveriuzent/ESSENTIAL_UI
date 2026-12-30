@@ -1,7 +1,7 @@
 /**
  * title: Detail Purchase Request
  * title.en: Purchase request detail
- * description: Halaman detail siap salin: DocumentHeader dengan nomor, status, siapa yang ditunggu, total termasuk PPN, tanggal dibutuhkan, sisa SLA, dan tombol keputusan. Setujui meminta konfirmasi berisi nomor, total, dan penyetuju berikutnya; tolak dan minta revisi wajib beralasan lewat ReasonModal. Saat menyimpan tombol menunggu, dan bila gagal dialog tetap terbuka dengan isiannya. Status PR tetap Diajukan sampai langkah terakhir disetujui. Setelah memutuskan, tombol diganti catatan keputusan Anda; alasan dan jamnya juga tercatat di rantai approval (ApprovalFlow) dan riwayat (Timeline). Rincian di Descriptions dengan lampiran yang bisa dibuka; barang di LineItems mode baca; diskusi di CommentThread; Cetak membuka pratinjau PrintLayout. Di layar sempit kolom kanan turun ke bawah dan bilah keputusan menempel di bawah. Pilih keadaan untuk melihat tampilan memuat, gagal simpan, PR tidak ditemukan, dan pengguna yang tidak berhak memutuskan.
+ * description: Halaman detail siap salin: DocumentHeader dengan nomor, status, siapa yang ditunggu, total termasuk PPN, tanggal dibutuhkan, sisa SLA, dan tombol keputusan. Setujui meminta konfirmasi berisi nomor, total, dan penyetuju berikutnya; tolak dan minta revisi wajib beralasan lewat ReasonModal. Saat menyimpan tombol menunggu, dan bila gagal dialog tetap terbuka dengan isiannya. Status PR tetap Diajukan sampai langkah terakhir disetujui. Setelah memutuskan, tombol diganti catatan keputusan Anda; alasan dan jamnya juga tercatat di rantai persetujuan (ApprovalFlow) dan riwayat (Timeline). Rincian di Descriptions dengan lampiran yang bisa dibuka; barang di LineItems mode baca; diskusi di CommentThread; Cetak membuka pratinjau PrintLayout. Di layar sempit kolom kanan turun ke bawah dan bilah keputusan menempel di bawah. Pilih keadaan untuk melihat tampilan memuat, gagal simpan, PR tidak ditemukan, dan pengguna yang tidak berhak memutuskan.
  * description.en: A ready-to-copy detail page: DocumentHeader with the number, status, who is awaited, the total including VAT, the need-by date, the SLA left and the decision buttons. Approve asks for a confirmation with the number, total and next approver; reject and ask for a revision need a reason through ReasonModal. While saving the button waits, and on failure the dialog stays open with its input. The request stays Submitted until the last step approves. After deciding, the buttons give way to a note of your decision; its reason and time are also recorded in the approval chain (ApprovalFlow) and the history (Timeline). Details in Descriptions with attachments that open; items in read-only LineItems; discussion in CommentThread; Print opens a PrintLayout preview. On narrow screens the right column moves below and a decision bar sticks to the bottom. Pick a state to see loading, a failed save, a request that is not found, and a user who may not decide.
  * iframe: 900
  * control: keadaan = normal* | memuat | gagal simpan | tidak ditemukan | tidak berhak
@@ -73,7 +73,7 @@ const PLAN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">
   .map((x) => `<circle cx="${x}" cy="28" r="6"/>`)
   .join('')}<circle cx="28" cy="130" r="6"/><circle cx="372" cy="130" r="6"/></g><text x="200" y="230" font-family="sans-serif" font-size="12" text-anchor="middle" fill="#64748b">Titik merah: stop kontak baru (lantai 3)</text></svg>`;
 const PLAN_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(PLAN_SVG)}`;
-const CSV = ['Barang;Qty;Satuan;Harga', ...LINES.map((l) => `${l.item};${l.qty};${l.unit};${l.price}`)].join('\n');
+const CSV = ['Barang;Banyaknya;Satuan;Harga', ...LINES.map((l) => `${l.item};${l.qty};${l.unit};${l.price}`)].join('\n');
 const CSV_URL = `data:text/csv;charset=utf-8,${encodeURIComponent(CSV)}`;
 
 const FIRST_COMMENTS = [
@@ -198,7 +198,7 @@ export default function Demo({ keadaan = 'normal' }) {
     { key: 'print', label: 'Pratinjau cetak', icon: <PrinterIcon />, overflow: true, onClick: () => setPrinting(true) },
   ];
 
-  const breadcrumb = [{ title: 'Purchase Request', href: '#' }, { title: PR.number }];
+  const breadcrumb = [{ title: 'Permintaan pembelian' }, { title: 'Daftar PR', href: '#/pr' }, { title: PR.number }];
 
   if (keadaan === 'tidak ditemukan') {
     return (
@@ -260,7 +260,7 @@ export default function Demo({ keadaan = 'normal' }) {
     <Shell active="pr-list" title={PR.number} titleHeading={false} breadcrumb={breadcrumb}>
       <div className="mb-4 overflow-hidden rounded-lg border border-line dark:border-line-dark">
         <DocumentHeader
-          type="Purchase Request"
+          type="Permintaan pembelian (PR)"
           number={PR.number}
           title={PR.title}
           status={status}
@@ -289,7 +289,7 @@ export default function Demo({ keadaan = 'normal' }) {
               items={[
                 { label: 'Pemohon', children: PR.requester },
                 { label: 'Departemen', children: PR.department },
-                { label: 'Cost center', children: PR.costCenter },
+                { label: 'Pusat biaya', children: PR.costCenter },
                 { label: 'Dibutuhkan', children: formatDate(PR.needBy) },
                 { label: 'Prioritas', children: <Tag color="warning">{PR.priority}</Tag> },
                 { label: 'Diajukan', children: formatDateTime(PR.submitted) },
@@ -325,7 +325,7 @@ export default function Demo({ keadaan = 'normal' }) {
           </Card>
         </Col>
         <Col xs={24} xl={8}>
-          <Card title="Approval" className="h-full">
+          <Card title="Persetujuan" className="h-full">
             <ApprovalFlow items={steps} />
           </Card>
         </Col>
@@ -338,7 +338,7 @@ export default function Demo({ keadaan = 'normal' }) {
           <Card title="Diskusi" className="h-full">
             <CommentThread
               items={comments}
-              users={['Sari Dewi', 'Budi Santoso', 'Andi Pratama']}
+              users={['Sari Dewi', 'Budi Santoso', 'Agus Salim']}
               currentUser={me}
               placeholder="Tulis komentar, @ untuk menyebut"
               locale={idID.CommentThread}
@@ -410,7 +410,7 @@ export default function Demo({ keadaan = 'normal' }) {
         open={!!reason}
         title={reason === 'reject' ? `Tolak ${PR.number}` : `Minta revisi ${PR.number}`}
         description={reason === 'reject' ? `${PR.requester} menerima alasan ini dan PR berhenti di sini.` : `PR kembali ke ${PR.requester} untuk diperbaiki dan diajukan lagi.`}
-        reasons={reason === 'reject' ? ['Anggaran tidak cukup', 'Bisa memakai stok', 'Bukan prioritas'] : ['Lengkapi spesifikasi', 'Tambah penawaran pembanding', 'Perbaiki cost center']}
+        reasons={reason === 'reject' ? ['Anggaran tidak cukup', 'Bisa memakai stok', 'Bukan prioritas'] : ['Lengkapi spesifikasi', 'Tambah penawaran pembanding', 'Perbaiki pusat biaya']}
         required
         danger={reason === 'reject'}
         okText={reason === 'reject' ? 'Tolak' : 'Kirim revisi'}
@@ -422,7 +422,7 @@ export default function Demo({ keadaan = 'normal' }) {
         <div className="overflow-x-auto">
           <PrintLayout
             company={{ name: 'PT Contoh Sejahtera', address: 'Jl. Contoh Raya No. 1, Jakarta 10110', contact: 'Telp. (021) 555 0100 · purchasing@contoh.example' }}
-            title="PURCHASE REQUEST"
+            title="PERMINTAAN PEMBELIAN"
             number={PR.number}
             status={status}
             meta={[
@@ -436,7 +436,7 @@ export default function Demo({ keadaan = 'normal' }) {
               {[
                 ['Judul', PR.title],
                 ['Pemohon', `${PR.requester} (${PR.department})`],
-                ['Cost center', PR.costCenter],
+                ['Pusat biaya', PR.costCenter],
                 ['Catatan', PR.note],
               ].map(([k, v]) => (
                 <div key={k} className="contents">
@@ -450,7 +450,7 @@ export default function Demo({ keadaan = 'normal' }) {
               columns={[
                 { key: 'no', title: 'No', align: 'center', width: '7%' },
                 { key: 'item', title: 'Barang / jasa' },
-                { key: 'qty', title: 'Qty', align: 'right', width: '12%', render: (v, r) => `${v} ${r.unit}` },
+                { key: 'qty', title: 'Banyaknya', align: 'right', width: '12%', render: (v, r) => `${v} ${r.unit}` },
                 { key: 'price', title: 'Harga satuan', align: 'right', width: '18%', render: rupiah },
                 { key: 'amount', title: 'Jumlah', align: 'right', width: '18%', render: rupiah },
               ]}

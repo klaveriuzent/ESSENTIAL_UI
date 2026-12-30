@@ -14,6 +14,7 @@ import {
   Column,
   ConfigProvider,
   Empty,
+  Grid,
   FileSpreadsheetIcon,
   Modal,
   Pie,
@@ -35,6 +36,7 @@ import {
 } from '@/components';
 import { CommonShell, COMMON_USER } from '../templates-common-shared/_menu.jsx';
 import { CATEGORIES, COMPANY, DEPARTMENTS, HOUR, MONTHS, NOW, PURCHASES, formatDate, formatTime, qty, rupiah, shortRupiah } from '../templates-common-shared/_data.js';
+import { useUrlState } from '../templates-shared/_url.js';
 
 const YEAR = 2026;
 // "today" in the company time zone (WIB); a period that holds it is still running
@@ -113,6 +115,10 @@ function summarize(rows, dim) {
   return list.sort((a, b) => groupTotal(b.group) - groupTotal(a.group) || a.group.localeCompare(b.group) || b.amount - a.amount);
 }
 
+// the address keeps the choices: ?periode=q3&departemen=IT,Gudang&per=vendor
+const VIEW = { periode: 'q4', departemen: [], per: 'department' };
+const VALID = { periode: (v) => !!periodOf(v), departemen: (v) => DEPARTMENTS.includes(v), per: (v) => Object.hasOwn(DIMENSIONS, v) };
+
 // Preview only: lets you try the page states. Remove it in your app and use your own loading/error flags.
 const PREVIEWS = [
   { label: 'Data', value: 'data' },
@@ -129,9 +135,11 @@ const HEAD = { bold: true, fill: '#EEF2F7', border: true };
 const b = (value) => ({ value, style: BOLD });
 
 export default function Demo() {
-  const [periodKey, setPeriodKey] = useState('q4');
-  const [depts, setDepts] = useState([]);
-  const [dim, setDim] = useState('department');
+  const [{ periode: periodKey, departemen: depts, per: dim }, changeView] = useUrlState(VIEW, VALID);
+  const setPeriodKey = (v) => changeView({ periode: v });
+  const setDepts = (v) => changeView({ departemen: v });
+  const setDim = (v) => changeView({ per: v });
+  const wide = Grid.useBreakpoint().md;
   const [printing, setPrinting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [preview, setPreviewState] = useState('data');
@@ -190,19 +198,20 @@ export default function Demo() {
   const byGroup = groupNames.map((g) => ({ name: g, value: sum(table.filter((r) => r.group === g), (r) => r.amount) }));
 
   const avg = (r) => (r.poCount ? r.amount / r.poCount : 0);
+  // on a phone the average and the share leave the table (the Excel file and the printout keep them)
   const columns = [
-    { title: subLabel, dataIndex: 'name', width: 220 },
-    { title: 'Jumlah PO', dataIndex: 'poCount', align: 'right', width: 110, render: qty, aggregate: 'sum', aggregateRender: (v) => <strong className="tabular-nums">{qty(v)}</strong> },
+    { title: subLabel, dataIndex: 'name', width: wide ? 220 : 120 },
+    { title: wide ? 'Jumlah PO' : 'PO', dataIndex: 'poCount', align: 'right', width: wide ? 110 : 55, render: qty, aggregate: 'sum', aggregateRender: (v) => <strong className="tabular-nums">{qty(v)}</strong> },
     {
-      title: 'Nilai pembelian',
+      title: wide ? 'Nilai pembelian' : 'Nilai',
       dataIndex: 'amount',
       align: 'right',
-      width: 170,
+      width: wide ? 170 : 130,
       render: (v) => <span className="tabular-nums">{rupiah(v)}</span>,
       aggregate: 'sum',
       aggregateRender: (v) => <strong className="tabular-nums">{rupiah(v)}</strong>,
     },
-    {
+    wide && {
       title: 'Rata-rata per PO',
       key: 'avg',
       align: 'right',
@@ -211,14 +220,17 @@ export default function Demo() {
       aggregate: (list) => avg({ amount: sum(list, (r) => r.amount), poCount: sum(list, (r) => r.poCount) }),
       aggregateRender: (v) => <strong className="tabular-nums">{rupiah(v)}</strong>,
     },
-    { title: 'Porsi', dataIndex: 'share', align: 'right', width: 90, render: percent, aggregate: 'sum', aggregateRender: (v) => <strong className="tabular-nums">{percent(v)}</strong> },
-  ];
+    wide && { title: 'Porsi', dataIndex: 'share', align: 'right', width: 90, render: percent, aggregate: 'sum', aggregateRender: (v) => <strong className="tabular-nums">{percent(v)}</strong> },
+  ].filter(Boolean);
 
   // grouped rows for the Excel file and the printout: group, its lines, then its subtotal
   const groups = groupNames.map((g) => {
     const lines = table.filter((r) => r.group === g);
     return { name: g, lines, poCount: sum(lines, (r) => r.poCount), amount: sum(lines, (r) => r.amount), share: sum(lines, (r) => r.share) };
   });
+
+  // why the file and the printout are not available, shown on the buttons
+  const blocked = loading ? 'Tunggu sampai laporan selesai dimuat' : failed ? 'Laporan gagal dimuat, muat ulang dulu' : rows.length ? undefined : 'Tidak ada data untuk pilihan ini';
 
   const fileName = `laporan-pembelian-${periodKey}.xlsx`;
   const exportExcel = async () => {
@@ -297,7 +309,7 @@ export default function Demo() {
 
   return (
     <ConfigProvider locale={idID}>
-      <CommonShell active="report" title="Laporan pembelian" breadcrumb={[{ title: 'Laporan', href: '#' }, { title: 'Pembelian' }]}>
+      <CommonShell active="report" title="Laporan pembelian" breadcrumb={[{ title: 'Laporan' }, { title: 'Pembelian' }]}>
         {/* Preview only: remove this bar in your app */}
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-dashed border-black/15 px-3 py-2 text-sm dark:border-white/20">
           <span className="text-ink/65 dark:text-ink-dark/65">Pratinjau</span>
@@ -330,10 +342,10 @@ export default function Demo() {
               />
             </div>
             <span className="flex w-full flex-wrap gap-2 lg:ml-auto lg:w-auto">
-              <Button icon={<FileSpreadsheetIcon />} onClick={exportExcel} loading={exporting} disabled={!rows.length}>
+              <Button icon={<FileSpreadsheetIcon />} onClick={exportExcel} loading={exporting} disabled={!!blocked} disabledReason={blocked}>
                 {exporting ? 'Membuat file…' : 'Ekspor Excel'}
               </Button>
-              <Button icon={<PrinterIcon />} onClick={() => setPrinting(true)} disabled={!rows.length}>
+              <Button icon={<PrinterIcon />} onClick={() => setPrinting(true)} disabled={!!blocked} disabledReason={blocked}>
                 Pratinjau cetak
               </Button>
             </span>
@@ -347,6 +359,8 @@ export default function Demo() {
           <span>
             <time dateTime={new Date(NOW).toISOString()}>{DATA_AS_OF}</time>
           </span>
+          <span>PO = pesanan pembelian</span>
+          {!span.prevLabel && <span>Tanpa perbandingan: belum ada data untuk periode sebelum {period.label}</span>}
         </p>
 
         <Row gutter={[16, 16]} className="mb-4">
@@ -368,7 +382,7 @@ export default function Demo() {
           </Col>
           <Col xs={24} sm={12} xl={6}>
             <Card className="h-full">
-              <Statistic variant="tile" icon={<ReceiptIcon />} color="info" title="Jumlah PO" value={pos} formatter={qty} loading={loading} error={statError} period={span.label} trend={trend(pos, prevPos)} />
+              <Statistic variant="tile" icon={<ReceiptIcon />} color="primary" title="Jumlah PO" value={pos} formatter={qty} loading={loading} error={statError} period={span.label} trend={trend(pos, prevPos)} />
             </Card>
           </Col>
           <Col xs={24} sm={12} xl={6}>
@@ -376,7 +390,7 @@ export default function Demo() {
               <Statistic
                 variant="tile"
                 icon={<BoxesIcon />}
-                color="warning"
+                color="primary"
                 title="Rata-rata per PO"
                 value={pos ? total / pos : 0}
                 formatter={shortRupiah}
@@ -389,7 +403,7 @@ export default function Demo() {
           </Col>
           <Col xs={24} sm={12} xl={6}>
             <Card className="h-full">
-              <Statistic variant="tile" icon={<StoreIcon />} color="success" title="Vendor dipakai" value={vendors} loading={loading} error={statError} period={span.label} />
+              <Statistic variant="tile" icon={<StoreIcon />} color="primary" title="Vendor dipakai" value={vendors} loading={loading} error={statError} period={span.label} />
             </Card>
           </Col>
         </Row>
@@ -450,7 +464,7 @@ export default function Demo() {
               groupRender={(key) => key}
               pagination={false}
               scroll={{ x: 'max-content' }}
-              size="middle"
+              size={wide ? 'middle' : 'small'}
               loading={loading}
               error={failed ? LOAD_ERROR : undefined}
               onRetry={retry}
@@ -469,12 +483,16 @@ export default function Demo() {
                       <Table.Summary.Cell align="right">
                         <strong className="tabular-nums">{rupiah(total)}</strong>
                       </Table.Summary.Cell>
-                      <Table.Summary.Cell align="right">
-                        <strong className="tabular-nums">{rupiah(pos ? total / pos : 0)}</strong>
-                      </Table.Summary.Cell>
-                      <Table.Summary.Cell align="right">
-                        <strong className="tabular-nums">100,0%</strong>
-                      </Table.Summary.Cell>
+                      {wide && (
+                        <>
+                          <Table.Summary.Cell align="right">
+                            <strong className="tabular-nums">{rupiah(pos ? total / pos : 0)}</strong>
+                          </Table.Summary.Cell>
+                          <Table.Summary.Cell align="right">
+                            <strong className="tabular-nums">100,0%</strong>
+                          </Table.Summary.Cell>
+                        </>
+                      )}
                     </Table.Summary.Row>
                   </Table.Summary>
                 ) : null

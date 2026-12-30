@@ -7,13 +7,13 @@
  * iframe: 680
  */
 import { useRef, useState } from 'react';
-import { Button, Card, ChartColumnIcon, ConfigProvider, CopyIcon, GaugeIcon, HouseIcon, InboxIcon, Input, LogInIcon, Result, RotateCwIcon, SearchIcon, SendIcon, WrenchIcon, idID, message } from '@/components';
+import { BoxesIcon, Button, Card, ChartColumnIcon, ConfigProvider, CopyIcon, HouseIcon, InboxIcon, Input, LogInIcon, Result, RotateCwIcon, SearchIcon, SendIcon, WrenchIcon, idID, message } from '@/components';
 import { COMMON_APP, CommonShell } from '../templates-common-shared/_menu.jsx';
 import { HOUR, NOW, formatDateTime, formatTime } from '../templates-common-shared/_data.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const POPULAR = [
-  { icon: <GaugeIcon />, label: 'Dashboard' },
+  { icon: <BoxesIcon />, label: 'Barang' },
   { icon: <InboxIcon />, label: 'Persetujuan' },
   { icon: <ChartColumnIcon />, label: 'Laporan pembelian' },
 ];

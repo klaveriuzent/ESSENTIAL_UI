@@ -64,6 +64,17 @@ describe('purchase request list template', () => {
     expect(await screen.findByRole('button', { name: /Setujui \(2\)/ })).toBeTruthy();
   }, 20000);
 
+  it('shows the data time, counts the waiting requests in the menu and offers to export every filtered row', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    expect(screen.getByText('Data per 4 Des 2026, 09.00 WIB').className).not.toMatch(/sr-only/);
+    const waiting = Number(screen.getByRole('tab', { name: /^Diajukan/ }).textContent.replace(/\D/g, ''));
+    expect(screen.getAllByText(`${waiting} PR menunggu persetujuan`).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Ekspor semua hasil (36)' })).toBeTruthy();
+    await user.click(screen.getByRole('tab', { name: /^Diajukan/ }));
+    expect(screen.getByRole('button', { name: `Ekspor semua hasil (${waiting})` })).toBeTruthy();
+  }, 20000);
+
   it('opens the detail from the request number and goes back to the same tab', async () => {
     const user = userEvent.setup();
     render(<Demo />);

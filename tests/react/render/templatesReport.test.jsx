@@ -8,6 +8,7 @@ import Demo from '../../../src/docs/demos/templates-report/01-report.jsx';
 
 afterEach(() => {
   act(() => message.destroy());
+  window.history.replaceState(null, '', '/');
 });
 
 const tileOf = (title) => screen.getAllByText(title).map((el) => el.closest('[data-slot="statistic"]')).find(Boolean);
@@ -42,9 +43,18 @@ describe('purchasing report template', () => {
     await user.click(screen.getByRole('radio', { name: 'Gagal' }));
     const reload = screen.getAllByRole('button', { name: /Muat ulang/ });
     expect(reload.length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /Ekspor Excel/ }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: /Ekspor Excel/ }).getAttribute('aria-disabled')).toBe('true');
     await user.click(screen.getByRole('radio', { name: 'Kosong' }));
     await user.click(screen.getByRole('button', { name: 'Lihat Kuartal 3 2026' }));
     expect(within(tileOf('Total pembelian')).getByText('dibanding Kuartal 2 2026')).toBeTruthy();
   }, 20000);
+
+  it('opens the period from the address and says why there is no comparison', () => {
+    window.history.replaceState(null, '', '/?periode=q2&per=vendor&departemen=IT,TidakAda');
+    render(<Demo />);
+    expect(screen.getByText('Tanpa perbandingan: belum ada data untuk periode sebelum Kuartal 2 2026')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Vendor' }).checked).toBe(true);
+    expect(screen.getAllByText('IT').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/TidakAda/)).toBeNull();
+  });
 });

@@ -25,6 +25,8 @@ export const REQUESTS = Array.from({ length: 36 }, (_, i) => {
     submitted,
     deadline,
     status,
+    // who decides next, for requests that wait for a decision
+    waitingFor: status !== 'Diajukan' ? null : i % 10 === 0 ? { name: 'Hendra Wijaya', role: 'Kepala departemen' } : { name: 'Sari Dewi', role: 'Manajer purchasing' },
   };
 });
 
@@ -36,14 +38,15 @@ export const SLA_ID = {
   doneOnTime: 'selesai tepat waktu',
   doneLate: (d) => `selesai terlambat ${d}`,
   due: 'Batas',
-  // hari, jam, menit, detik
-  units: { d: 'h', h: 'j', m: 'm', s: 'd' },
+  units: { d: ' hari', h: ' jam', m: ' mnt', s: ' dtk' },
   lang: 'id',
 };
 
 export const rupiah = (v) => `Rp ${Math.round(v).toLocaleString('id-ID')}`;
 export const shortRupiah = (v) => (v >= 1e9 ? `Rp ${(v / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 1 })} M` : `Rp ${(v / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`);
 export const formatDate = (v) => new Date(v).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+/** When the sample data was taken, as shown on the pages: "Data per 4 Des 2026, 09.00 WIB". */
+export const DATA_TIME = `Data per ${new Date(NOW).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' })}, ${new Date(NOW).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })} WIB`;
 
 export const MONTHS = ['Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 export const SPEND_BY_MONTH = MONTHS.flatMap((month, i) => [
@@ -98,10 +101,10 @@ export const SCORECARD_ID = {
 /** Indonesian texts for ThreeWayMatch. */
 export const MATCH_ID = {
   item: 'Barang',
-  po: 'Purchase order',
+  po: 'PO',
   gr: 'Penerimaan',
   invoice: 'Invoice',
-  qty: 'Qty',
+  qty: 'Jumlah',
   price: 'Harga',
   amount: 'Nilai',
   variance: 'Selisih',
@@ -114,7 +117,7 @@ export const MATCH_ID = {
   accept: 'Terima selisih',
   statuses: { match: 'Cocok', tolerance: 'Dalam toleransi', mismatch: 'Tidak cocok', 'missing-gr': 'Belum diterima', 'missing-invoice': 'Belum ditagih', accepted: 'Selisih diterima' },
   summary: (c, n) => `${c.match + c.accepted} dari ${n} baris beres`,
-  toleranceNote: (tol) => `Toleransi: qty ${tol.qtyPercent ?? 0}%, harga ${tol.pricePercent ?? 0}%`,
+  toleranceNote: (tol) => `Toleransi: jumlah ${tol.qtyPercent ?? 0}%, harga ${tol.pricePercent ?? 0}%`,
 };
 
 /** Indonesian texts for TaxSummary on purchase documents. */

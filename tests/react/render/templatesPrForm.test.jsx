@@ -58,6 +58,23 @@ describe('purchase request form template', () => {
     expect(summary.textContent).not.toMatch(/merah/);
   }, 20000);
 
+  it('offers only the cost centers of the chosen department and drops one that no longer fits', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    const pick = async (label, option) => {
+      await user.click(screen.getByRole('combobox', { name: label }));
+      await user.click(await screen.findByRole('option', { name: option }));
+    };
+    await pick(/Departemen/, 'Produksi');
+    await user.click(screen.getByRole('combobox', { name: /Pusat biaya/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['CC-101-10 · Produksi Line 1', 'CC-101-20 · Produksi Line 2']);
+    await user.click(screen.getByRole('option', { name: /Line 2/ }));
+    // IT has one cost center: it replaces the one of Produksi
+    await pick(/Departemen/, 'IT');
+    expect(await screen.findByText('CC-301-00 · IT')).toBeTruthy();
+    expect(screen.queryByText('CC-101-20 · Produksi Line 2')).toBeNull();
+  }, 20000);
+
   it('offers the saved draft back and shows when it was saved', async () => {
     const user = userEvent.setup();
     seedDraft();

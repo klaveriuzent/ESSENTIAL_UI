@@ -1,8 +1,8 @@
 /**
  * title: Kotak masuk persetujuan
  * title.en: Approval inbox
- * description: Satu antrean persetujuan untuk semua jenis dokumen (PR, PO, cuti, reimbursement) siap salin: kotak ringkasan (menunggu, mendesak, lewat SLA, total nilai) yang memakai jam yang sama dengan daftar dan sisa SLA, chip jenis dokumen dengan jumlahnya (Tag.CheckableTag), lalu ApprovalInbox dengan tab Semua / Mendesak / Delegasi, pencarian, sisa SLA per dokumen, serta centang beberapa dokumen untuk setujui atau tolak sekaligus. Setujui satu dokumen menampilkan pesan dengan Urungkan (onUndo); selama simpan tombol terkunci, dan sesudah baris hilang tombol baris berikutnya terkunci sebentar agar klik kedua tidak ikut memutuskan dokumen lain. Klik baris membuka pratinjau di kanan (di layar sempit di Drawer): isi per jenis, lampiran, alur persetujuan, dan tautan detail, lalu Setujui, Minta revisi, atau Tolak dengan ReasonModal. Sesudah memutuskan, pratinjau menampilkan hasilnya dengan Urungkan dan "Buka berikutnya" (dokumen berikutnya tidak langsung terbuka). Gagal simpan menampilkan pesan dengan Coba lagi dan dokumen tetap di daftar. Bilah Pratinjau menampilkan keadaan memuat, gagal memuat, kosong ("Semua beres"), dan simpan gagal. Keputusan Anda tercatat di Timeline. Bingkai aplikasi memakai templates-shared/_shell.jsx dengan menu dari templates-common-shared/_menu.jsx.
- * description.en: One ready-to-copy approval queue for every kind of document (purchase requests, purchase orders, leave, expense claims): summary tiles (waiting, urgent, past SLA, total value) that use the same clock as the list and the SLA left, document type chips with counts (Tag.CheckableTag), then ApprovalInbox with All / Urgent / Delegated tabs, search, the SLA left per document, and ticking several documents to approve or reject at once. Approving one document shows a message with Undo (onUndo); buttons are locked while saving, and once the row leaves, the next row's buttons stay locked for a moment so a second click does not decide another document. Clicking a row opens a preview on the right (in a Drawer on narrow screens): content per type, attachments, the approval flow and a detail link, then Approve, Ask for revision, or Reject with ReasonModal. After a decision the preview shows the result with Undo and "Open next" (the next document does not open by itself). A failed save shows a message with Try again and the document stays in the list. The Preview bar shows the loading, load failed, empty ("All done") and save failed states. Your decisions are logged in a Timeline. The app frame uses templates-shared/_shell.jsx with the menu from templates-common-shared/_menu.jsx.
+ * description: Satu antrean persetujuan untuk semua jenis dokumen (PR, PO, cuti, penggantian biaya) siap salin: kotak ringkasan (menunggu, mendesak, lewat SLA, total nilai) yang bisa diklik untuk menyaring daftar dan memakai jam yang sama dengan daftar dan sisa SLA, chip jenis dokumen dengan jumlahnya (Tag.CheckableTag), lalu ApprovalInbox dengan tab Semua / Mendesak / Delegasi, pencarian, sisa SLA per dokumen, serta centang beberapa dokumen untuk setujui atau tolak sekaligus. Setujui satu dokumen menampilkan pesan dengan Urungkan (onUndo); selama simpan tombol terkunci, dan sesudah baris hilang tombol baris berikutnya terkunci sebentar agar klik kedua tidak ikut memutuskan dokumen lain. Klik baris membuka pratinjau di kanan (di layar sempit di Drawer): isi per jenis, lampiran, alur persetujuan, dan tautan detail, lalu Setujui, Minta revisi, atau Tolak dengan ReasonModal. Sesudah memutuskan, pratinjau menampilkan hasilnya dengan Urungkan dan "Buka berikutnya" (dokumen berikutnya tidak langsung terbuka). Gagal simpan menampilkan pesan dengan Coba lagi dan dokumen tetap di daftar. Bilah Pratinjau menampilkan keadaan memuat, gagal memuat, kosong ("Semua beres"), dan simpan gagal. Keputusan Anda tercatat di Timeline. Bingkai aplikasi memakai templates-shared/_shell.jsx dengan menu dari templates-common-shared/_menu.jsx.
+ * description.en: One ready-to-copy approval queue for every kind of document (purchase requests, purchase orders, leave, expense claims): summary tiles (waiting, urgent, past SLA, total value) that filter the list when clicked and use the same clock as the list and the SLA left, document type chips with counts (Tag.CheckableTag), then ApprovalInbox with All / Urgent / Delegated tabs, search, the SLA left per document, and ticking several documents to approve or reject at once. Approving one document shows a message with Undo (onUndo); buttons are locked while saving, and once the row leaves, the next row's buttons stay locked for a moment so a second click does not decide another document. Clicking a row opens a preview on the right (in a Drawer on narrow screens): content per type, attachments, the approval flow and a detail link, then Approve, Ask for revision, or Reject with ReasonModal. After a decision the preview shows the result with Undo and "Open next" (the next document does not open by itself). A failed save shows a message with Try again and the document stays in the list. The Preview bar shows the loading, load failed, empty ("All done") and save failed states. Your decisions are logged in a Timeline. The app frame uses templates-shared/_shell.jsx with the menu from templates-common-shared/_menu.jsx.
  * iframe: 980
  */
 import { useEffect, useId, useRef, useState } from 'react';
@@ -54,6 +54,8 @@ const LINK = 'font-medium text-primary hover:underline dark:text-primary-light';
 const wait = () => new Promise((r) => setTimeout(r, 600));
 // after a row leaves, the buttons of the row that moves into its place stay locked this long
 const LOCK_MS = 1000;
+// decisions shown at first; the rest opens with "Lihat semua keputusan"
+const LOG_SHOWN = 6;
 
 const PREVIEWS = [
   { label: 'Normal', value: 'normal' },
@@ -78,7 +80,7 @@ const rebase = (shift) => APPROVALS.map((d) => ({ ...d, submittedAt: new Date(ms
 /** Attachments per document (sample). In your app they come with the document. */
 function attachmentsOf(doc) {
   if (doc.type === 'Cuti') return doc.leave.kind === 'Cuti sakit' ? [{ name: 'Surat keterangan dokter.pdf', size: '220 KB' }] : [];
-  if (doc.type === 'Reimbursement') return doc.claims.map((c, i) => ({ name: `Nota ${c.category.toLowerCase()} ${i + 1}.jpg`, size: `${180 + i * 40} KB` }));
+  if (doc.type === 'Penggantian biaya') return doc.claims.map((c, i) => ({ name: `Nota ${c.category.toLowerCase()} ${i + 1}.jpg`, size: `${180 + i * 40} KB` }));
   if (doc.type === 'PO') return [{ name: `Penawaran ${doc.vendor}.pdf`, size: '310 KB' }];
   return [{ name: 'Penawaran harga pembanding.pdf', size: '410 KB' }];
 }
@@ -98,7 +100,7 @@ function Go({ to, what, children }) {
   return (
     <a
       href={to}
-      className={`inline-flex items-center gap-1 text-sm ${LINK}`}
+      className={`inline-flex min-w-0 items-center gap-1 text-sm ${LINK}`}
       onClick={(e) => {
         e.preventDefault();
         message.info(`Di aplikasi Anda, tautan ini membuka ${what}`);
@@ -127,18 +129,18 @@ function DocBody({ doc }) {
       />
     );
   }
-  const lines = doc.type === 'Reimbursement' ? doc.claims.map((c, i) => ({ key: i, ...c })) : doc.lines.map((l, i) => ({ key: i, ...l, total: l.qty * l.price }));
+  const lines = doc.type === 'Penggantian biaya' ? doc.claims.map((c, i) => ({ key: i, ...c })) : doc.lines.map((l, i) => ({ key: i, ...l, total: l.qty * l.price }));
   const columns =
-    doc.type === 'Reimbursement'
+    doc.type === 'Penggantian biaya'
       ? [
           { title: 'Tanggal', dataIndex: 'date', width: 90, render: shortDay },
           { title: 'Jenis biaya', dataIndex: 'category' },
-          { title: 'Jumlah', dataIndex: 'amount', align: 'right', render: rupiah },
+          { title: 'Nilai', dataIndex: 'amount', align: 'right', render: rupiah },
         ]
       : [
           { title: 'Barang', dataIndex: 'name' },
-          { title: 'Qty', dataIndex: 'qty', align: 'right', width: 90, render: (v, r) => `${v} ${r.unit}` },
-          { title: 'Jumlah', dataIndex: 'total', align: 'right', render: rupiah },
+          { title: 'Jumlah', dataIndex: 'qty', align: 'right', width: 90, render: (v, r) => `${v} ${r.unit}` },
+          { title: 'Nilai', dataIndex: 'total', align: 'right', render: rupiah },
         ];
   return (
     <div className="grid gap-3">
@@ -155,7 +157,7 @@ function DocBody({ doc }) {
         dataSource={lines}
         columns={columns}
         scroll={{ x: 'max-content' }}
-        aria-label={doc.type === 'Reimbursement' ? 'Rincian klaim' : 'Daftar barang'}
+        aria-label={doc.type === 'Penggantian biaya' ? 'Rincian klaim' : 'Daftar barang'}
         summary={() => (
           <Table.Summary>
             <Table.Summary.Row>
@@ -178,7 +180,7 @@ function DocContext({ doc }) {
   const files = attachmentsOf(doc);
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <section aria-label="Lampiran">
+      <section aria-label="Lampiran" className="min-w-0">
         <h3 className="mb-2 text-sm font-semibold">Lampiran ({files.length})</h3>
         {files.length ? (
           <ul className="grid gap-1">
@@ -196,7 +198,7 @@ function DocContext({ doc }) {
           <p className="text-sm text-ink/65 dark:text-ink-dark/65">Tidak ada lampiran</p>
         )}
       </section>
-      <section aria-label="Alur persetujuan">
+      <section aria-label="Alur persetujuan" className="min-w-0">
         <h3 className="mb-2 text-sm font-semibold">Alur persetujuan</h3>
         <Timeline items={flowOf(doc)} />
       </section>
@@ -206,6 +208,18 @@ function DocContext({ doc }) {
 
 /** Preview of one document with the decision buttons. */
 function Preview({ doc, busy, failed, onApprove, onRevise, onReject, onRetry }) {
+  const phone = !Grid.useBreakpoint().sm;
+  const buttons = [
+    <Button key="reject" danger icon={<XIcon />} onClick={onReject} disabled={!!busy}>
+      Tolak
+    </Button>,
+    <Button key="revise" icon={<RotateCcwIcon />} onClick={onRevise} disabled={!!busy}>
+      Minta revisi
+    </Button>,
+    <Button key="approve" type="primary" icon={<CheckIcon />} onClick={onApprove} loading={busy === 'approve'} disabled={!!busy && busy !== 'approve'}>
+      Setujui
+    </Button>,
+  ];
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -250,15 +264,8 @@ function Preview({ doc, busy, failed, onApprove, onRevise, onReject, onRetry }) 
         />
       )}
       <div className="grid gap-2 border-t border-line pt-4 sm:flex sm:flex-wrap sm:justify-end dark:border-line-dark">
-        <Button danger icon={<XIcon />} onClick={onReject} disabled={!!busy}>
-          Tolak
-        </Button>
-        <Button icon={<RotateCcwIcon />} onClick={onRevise} disabled={!!busy}>
-          Minta revisi
-        </Button>
-        <Button type="primary" icon={<CheckIcon />} onClick={onApprove} loading={busy === 'approve'} disabled={!!busy && busy !== 'approve'}>
-          Setujui
-        </Button>
+        {/* stacked on a phone: the main choice on top, in the same order for the keyboard */}
+        {phone ? buttons.reverse() : buttons}
       </div>
     </div>
   );
@@ -301,11 +308,17 @@ export default function Demo() {
   const wide = Grid.useBreakpoint().xl;
   const previewId = useId();
   // one clock for the whole page: the tiles, the inbox and the SLA badges all judge against it
-  const [now] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, []);
   const [start] = useState(() => rebase(now - NOW));
   const [mode, setMode] = useState('normal');
   const [items, setItems] = useState(start);
   const [types, setTypes] = useState([]);
+  const [quick, setQuick] = useState(null); // 'urgent' | 'late': picked with a summary tile
+  const [allLog, setAllLog] = useState(false);
   const [openKey, setOpenKey] = useState(start[0].key);
   const [outcome, setOutcome] = useState(null); // { key, number, decision, nextKey } after deciding in the preview
   const [busy, setBusy] = useState(null); // decision being saved from the preview
@@ -317,6 +330,12 @@ export default function Demo() {
   const [log, setLog] = useState(() => [
     { key: 'l1', time: now - 50 * 6e4, text: 'PR-2026-0416 · Oli dan filter mesin', decision: 'approve' },
     { key: 'l2', time: now - 22 * HOUR, text: 'PO-2026-000776 · Meja lipat ruang rapat', decision: 'reject', reason: 'Minta penawaran pembanding' },
+    { key: 'l3', time: now - 27 * HOUR, text: 'PO-2026-000781 · Suku cadang mesin potong', decision: 'revise', reason: 'Jumlah perlu dicek lagi' },
+    { key: 'l4', time: now - 46 * HOUR, text: 'CT-2026-0302 · Cuti tahunan 2 hari', decision: 'approve' },
+    { key: 'l5', time: now - 49 * HOUR, text: 'RB-2026-0198 · Parkir dan tol kunjungan vendor', decision: 'approve' },
+    { key: 'l6', time: now - 70 * HOUR, text: 'PR-2026-0409 · Lemari arsip ruang HRD', decision: 'reject', reason: 'Melebihi anggaran' },
+    { key: 'l7', time: now - 73 * HOUR, text: 'PO-2026-000768 · Kabel data dan stop kontak', decision: 'approve' },
+    { key: 'l8', time: now - 95 * HOUR, text: 'PR-2026-0401 · Sarung tangan kerja', decision: 'approve' },
   ]);
   const listRef = useRef(null);
   const itemsRef = useRef(items);
@@ -336,7 +355,12 @@ export default function Demo() {
   const loading = mode === 'loading';
   const loadError = mode === 'error';
   const list = mode === 'empty' || loading || loadError ? [] : items;
-  const shown = types.length ? list.filter((i) => types.includes(i.type)) : list;
+  const isLate = (i) => ms(i.deadline) < now;
+  // the rule of the inbox's Urgent tab: marked urgent, or the deadline is within 24 hours (or past)
+  const isUrgent = (i) => i.urgent || ms(i.deadline) - now <= 24 * HOUR;
+  const ofType = types.length ? list.filter((i) => types.includes(i.type)) : list;
+  const passes = (i) => (!types.length || types.includes(i.type)) && (quick !== 'late' || isLate(i)) && (quick !== 'urgent' || isUrgent(i));
+  const shown = list.filter(passes);
   const open = list.find((i) => i.key === openKey);
 
   /** Removes the decided documents, logs them and locks the row buttons for a moment. */
@@ -375,7 +399,7 @@ export default function Demo() {
     setBusy(decision);
     setFailed(null);
     try {
-      const rest = itemsRef.current.filter((i) => i.key !== doc.key && (!types.length || types.includes(i.type)));
+      const rest = itemsRef.current.filter((i) => i.key !== doc.key && passes(i));
       const next = [...rest].sort((a, b) => ms(a.deadline) - ms(b.deadline))[0];
       await save([doc.key], decision, reason);
       if (!alive.current) return true;
@@ -416,15 +440,19 @@ export default function Demo() {
     root?.querySelector('[data-slot="approval-inbox-item"][tabindex="0"]')?.focus() ?? root?.querySelector('[data-slot="approval-inbox-empty"]')?.focus();
   };
 
-  // the tiles count what the inbox shows (same type chips, same clock) with the rule of its Urgent tab:
-  // marked urgent, or the deadline is within 24 hours (or past)
-  const urgent = shown.filter((i) => i.urgent || ms(i.deadline) - now <= 24 * HOUR);
+  // the tiles count the chosen document types with the same clock as the inbox; the first three also filter the list
   const tiles = [
-    { title: 'Menunggu Anda', value: shown.length, icon: <InboxIcon />, color: 'primary' },
-    { title: 'Mendesak', value: urgent.length, icon: <HourglassIcon />, color: 'warning' },
-    { title: 'Lewat SLA', value: shown.filter((i) => ms(i.deadline) < now).length, icon: <AlarmClockIcon />, color: 'danger' },
-    { title: 'Total nilai', value: sum(shown, (i) => i.amount ?? 0), icon: <WalletIcon />, color: 'info', formatter: shortRupiah },
+    { title: 'Menunggu Anda', value: ofType.length, icon: <InboxIcon />, color: 'primary', filter: null, action: 'Tampilkan semua yang menunggu Anda' },
+    { title: 'Mendesak', value: ofType.filter(isUrgent).length, icon: <HourglassIcon />, color: 'warning', filter: 'urgent', action: 'Saring: mendesak' },
+    { title: 'Lewat SLA', value: ofType.filter(isLate).length, icon: <AlarmClockIcon />, color: 'danger', filter: 'late', action: 'Saring: lewat SLA' },
+    { title: 'Total nilai', value: sum(ofType, (i) => i.amount ?? 0), icon: <WalletIcon />, color: 'info', formatter: shortRupiah },
   ];
+
+  // keeps the number while the dialog closes
+  const askingDoc = asking && list.find((i) => i.key === asking.keys[0]);
+  const lastAsked = useRef('');
+  if (askingDoc) lastAsked.current = askingDoc.number;
+  const askingNumber = lastAsked.current;
 
   const nextDoc = outcome?.nextKey != null ? list.find((i) => i.key === outcome.nextKey) : undefined;
   let preview;
@@ -447,7 +475,7 @@ export default function Demo() {
 
   return (
     <ConfigProvider locale={idID}>
-      <CommonShell active="approval-inbox" title="Persetujuan" breadcrumb={[{ title: 'Persetujuan' }]}>
+      <CommonShell active="approval-inbox" waiting={list.length} title="Persetujuan" breadcrumb={[{ title: 'Persetujuan' }]}>
         {/* Preview only: remove this bar in your app */}
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-dashed border-black/15 px-3 py-2 text-sm dark:border-white/20">
           <span className="text-ink/65 dark:text-ink-dark/65">Pratinjau</span>
@@ -460,8 +488,18 @@ export default function Demo() {
         <Row gutter={[16, 16]} className="mb-4">
           {tiles.map((t) => (
             <Col key={t.title} xs={24} sm={12} xl={6}>
-              <Card className="h-full">
+              <Card className={`relative h-full ${t.filter && quick === t.filter ? 'ring-2 ring-primary/60' : ''}`} hoverable={!!t.action}>
                 <Statistic variant="tile" icon={t.icon} color={t.color} title={t.title} value={t.value} formatter={t.formatter} loading={loading} />
+                {t.action && (
+                  <button
+                    type="button"
+                    aria-pressed={quick === t.filter}
+                    onClick={() => setQuick(quick === t.filter ? null : t.filter)}
+                    className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    <span className="sr-only">{t.action}</span>
+                  </button>
+                )}
               </Card>
             </Col>
           ))}
@@ -480,6 +518,14 @@ export default function Demo() {
                   </Tag.CheckableTag>
                 ))}
               </div>
+              {quick && (
+                <p role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  Hanya {quick === 'late' ? 'yang lewat SLA' : 'yang mendesak'}: {shown.length} dokumen
+                  <Button size="small" onClick={() => setQuick(null)}>
+                    Tampilkan semua
+                  </Button>
+                </p>
+              )}
               <div ref={listRef}>
                 <ApprovalInbox
                   items={shown}
@@ -505,8 +551,9 @@ export default function Demo() {
                       <div
                         role="button"
                         tabIndex={-1}
+                        aria-current={item.key === openKey ? 'true' : undefined}
                         onClick={a.open}
-                        className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 border-l-2 py-3 pr-2 pl-2 ${wide && item.key === openKey ? 'border-primary' : 'border-transparent'}`}
+                        className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 border-l-2 py-3 pr-2 pl-2 ${wide && item.key === openKey ? 'border-primary bg-primary/[0.08] dark:bg-primary/20' : 'border-transparent'}`}
                       >
                         <div className="min-w-0 flex-1 basis-56">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -539,7 +586,7 @@ export default function Demo() {
               {wide && <Card title="Pratinjau dokumen">{preview}</Card>}
               <Card title="Keputusan Anda">
                 <Timeline
-                  items={log.slice(0, 6).map((l) => ({
+                  items={(allLog ? log : log.slice(0, LOG_SHOWN)).map((l) => ({
                     key: l.key,
                     color: DECISION[l.decision].color,
                     title: l.fresh ? 'baru saja' : `${shortDay(l.time)} ${formatTime(l.time)}`,
@@ -551,6 +598,11 @@ export default function Demo() {
                     ),
                   }))}
                 />
+                {log.length > LOG_SHOWN && (
+                  <Button type="link" className="px-0" aria-expanded={allLog} onClick={() => setAllLog((v) => !v)}>
+                    {allLog ? 'Tampilkan lebih sedikit' : `Lihat semua keputusan (${log.length})`}
+                  </Button>
+                )}
               </Card>
             </div>
           </Col>
@@ -568,7 +620,7 @@ export default function Demo() {
 
         <ReasonModal
           open={!!asking}
-          title={asking?.mode === 'revise' ? 'Kembalikan untuk revisi' : `Tolak ${asking?.keys.length ?? 0} dokumen`}
+          title={asking?.mode === 'revise' ? `Kembalikan ${askingNumber} untuk revisi` : `Tolak ${askingNumber}`}
           description={
             <>
               {asking?.mode === 'revise' ? 'Pemohon bisa memperbaiki lalu mengajukan lagi.' : 'Alasan ini dikirim ke pemohon lewat email dan notifikasi.'}

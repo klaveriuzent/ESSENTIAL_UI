@@ -39,6 +39,11 @@ import {
 } from '@/components';
 import { CommonShell, COMMON_USER } from '../templates-common-shared/_menu.jsx';
 import { ACTIONS, DAY, DEPARTMENTS, HOUR, MODULES, NOW, PERMISSIONS, ROLES, USERS, USER_STATUSES, formatDateTime } from '../templates-common-shared/_data.js';
+import { useUrlState } from '../templates-shared/_url.js';
+
+// the address keeps the open tab and the chosen role: ?tab=peran&peran=finance
+const VIEW = { tab: 'pengguna', peran: 'purchasing' };
+const VALID = { tab: (v) => v === 'pengguna' || v === 'peran', peran: (v) => ROLES.some((r) => r.key === v) };
 
 const roleOf = (key) => ROLES.find((r) => r.key === key);
 const roleOptions = ROLES.map((r) => ({ label: r.label, value: r.key }));
@@ -68,7 +73,7 @@ function diff(before, after) {
   return { added, removed };
 }
 
-/** Rights grouped per module: "Purchase Request: Hapus, Setujui", with a warning mark on the risky ones. */
+/** Rights grouped per module: "Permintaan pembelian: Hapus, Setujui", with a warning mark on the risky ones. */
 function RightsList({ items }) {
   const groups = MODULES.map((m) => ({ module: m, actions: items.filter((i) => i.module.key === m.key).map((i) => i.action) })).filter((g) => g.actions.length);
   return (
@@ -396,8 +401,13 @@ const FIRST_CHANGES = {
 };
 
 /** ---------- Roles & permissions tab ---------- */
-function RolesTab({ users, saved, draft, setDraft, changes: lastChanges, load, onRetryLoad, onSave, onShowMembers }) {
-  const [roleKey, setRoleKey] = useState('purchasing');
+function RolesTab({ roleKey, onRoleChange, users, saved, draft, setDraft, changes: lastChanges, load, onRetryLoad, onSave, onShowMembers }) {
+  // what a tick changed besides itself, said next to the unsaved count (also to screen readers)
+  const [sideEffect, setSideEffect] = useState('');
+  const setRoleKey = (key) => {
+    setSideEffect('');
+    onRoleChange(key);
+  };
   const role = roleOf(roleKey);
   const perms = draft[roleKey];
   const locked = !!role.locked;
@@ -414,9 +424,26 @@ function RolesTab({ users, saved, draft, setDraft, changes: lastChanges, load, o
     return mod.actions.filter((a) => next.includes(a));
   };
   const update = (fn) => setDraft((d) => ({ ...d, [roleKey]: fn(d[roleKey]) }));
-  const setCell = (mod, action, on) => update((p) => ({ ...p, [mod.key]: setAction(p[mod.key], mod, action, on) }));
-  const setRow = (mod, on) => update((p) => ({ ...p, [mod.key]: on ? [...mod.actions] : [] }));
-  const setColumn = (action, on) => update((p) => Object.fromEntries(MODULES.map((m) => [m.key, m.actions.includes(action) ? setAction(p[m.key], m, action, on) : p[m.key]])));
+  const setCell = (mod, action, on) => {
+    const before = perms[mod.key];
+    const lost = before.filter((a) => a !== 'view');
+    if (!on && action === 'view' && lost.length) setSideEffect(`${mod.label}: ${lost.map((a) => actionLabel(a).toLowerCase()).join(', ')} ikut dilepas, karena butuh hak lihat.`);
+    else if (on && action !== 'view' && !before.includes('view')) setSideEffect(`${mod.label}: lihat ikut dicentang.`);
+    else setSideEffect('');
+    update((p) => ({ ...p, [mod.key]: setAction(p[mod.key], mod, action, on) }));
+  };
+  const setRow = (mod, on) => {
+    setSideEffect('');
+    update((p) => ({ ...p, [mod.key]: on ? [...mod.actions] : [] }));
+  };
+  const setColumn = (action, on) => {
+    const others = MODULES.reduce((n, m) => n + perms[m.key].filter((a) => a !== 'view').length, 0);
+    const added = MODULES.filter((m) => m.actions.includes(action) && !perms[m.key].includes('view')).length;
+    if (!on && action === 'view' && others) setSideEffect(`${others} hak lain di semua modul ikut dilepas, karena butuh hak lihat.`);
+    else if (on && action !== 'view' && added) setSideEffect(`Lihat ikut dicentang di ${added} modul.`);
+    else setSideEffect('');
+    update((p) => Object.fromEntries(MODULES.map((m) => [m.key, m.actions.includes(action) ? setAction(p[m.key], m, action, on) : p[m.key]])));
+  };
 
   const columnState = (action) => {
     const mods = MODULES.filter((m) => m.actions.includes(action));
@@ -540,9 +567,9 @@ function RolesTab({ users, saved, draft, setDraft, changes: lastChanges, load, o
                 Terakhir diubah oleh {last.by} pada {formatDateTime(last.at)}
               </span>
             )}
-            <Go to={`/admin/riwayat-perubahan?modul=hak-akses&peran=${roleKey}`} what={`riwayat perubahan hak akses ${role.label}`}>
+            <Go to={`/admin/riwayat-aktivitas?modul=hak-akses&peran=${roleKey}`} what={`riwayat aktivitas hak akses ${role.label}`}>
               <HistoryIcon className="size-3.5" aria-hidden="true" />
-              Riwayat perubahan
+              Riwayat aktivitas
             </Go>
           </p>
         </div>
@@ -569,9 +596,14 @@ function RolesTab({ users, saved, draft, setDraft, changes: lastChanges, load, o
         {!locked && (
           <div className="sticky bottom-0 z-10 -mx-1 mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-white px-1 py-3 dark:border-line-dark dark:bg-surface-dark">
             <span role="status" className="mr-auto text-sm text-ink/75 dark:text-ink-dark/75">
-              {dirty ? `${changes} perubahan belum disimpan` : ''}
+              {dirty && sideEffect && <span className="block">{sideEffect}</span>}
+              <span className="block">{dirty ? `${changes} perubahan belum disimpan` : ''}</span>
             </span>
-            <Button disabled={!dirty} onClick={() => setDraft((d) => ({ ...d, [roleKey]: clone(saved[roleKey]) }))}>
+            <Button disabled={!dirty} onClick={() => {
+                setSideEffect('');
+                setDraft((d) => ({ ...d, [roleKey]: clone(saved[roleKey]) }));
+              }}
+            >
               Buang perubahan
             </Button>
             <Button type="primary" disabled={!dirty || !ready} onClick={() => onSave(roleKey)}>
@@ -610,7 +642,8 @@ export default function Demo({ keadaan = 'normal' }) {
   const [saved, setSaved] = useState(() => clone(PERMISSIONS));
   const [draft, setDraft] = useState(() => clone(PERMISSIONS));
   const [lastChanges, setLastChanges] = useState(FIRST_CHANGES);
-  const [tab, setTab] = useState('users');
+  const [{ tab, peran: roleKey }, changeView] = useUrlState(VIEW, VALID);
+  const setTab = (key) => changeView({ tab: key }, { push: true });
   const [roleFilter, setRoleFilter] = useState();
   const [load, setLoad] = useState(keadaan === 'memuat' ? 'loading' : keadaan === 'gagal memuat' ? 'error' : 'ready');
   const [saving, setSaving] = useState(null); // { keys, error, busy } of the save dialog
@@ -734,7 +767,7 @@ export default function Demo({ keadaan = 'normal' }) {
 
   return (
     <ConfigProvider locale={idID}>
-      <CommonShell active="users" title="Pengguna & hak akses" onNavigate={onNavigate} breadcrumb={[{ title: 'Administrasi', href: '#' }, { title: 'Pengguna & hak akses' }]}>
+      <CommonShell active="users" title="Pengguna & hak akses" onNavigate={onNavigate} breadcrumb={[{ title: 'Administrasi' }, { title: 'Pengguna & hak akses' }]}>
         <div ref={pageRef}>
           <Card>
             <Tabs
@@ -742,7 +775,7 @@ export default function Demo({ keadaan = 'normal' }) {
               onChange={setTab}
               items={[
                 {
-                  key: 'users',
+                  key: 'pengguna',
                   label: (
                     <span className="flex items-center gap-2">
                       <UsersIcon className="size-4" aria-hidden="true" />
@@ -752,7 +785,7 @@ export default function Demo({ keadaan = 'normal' }) {
                   children: <UsersTab users={users} setUsers={setUsers} role={roleFilter} setRole={setRoleFilter} rights={saved} />,
                 },
                 {
-                  key: 'roles',
+                  key: 'peran',
                   label: (
                     <span className="flex items-center gap-2">
                       <ShieldCheckIcon className="size-4" aria-hidden="true" />
@@ -762,6 +795,8 @@ export default function Demo({ keadaan = 'normal' }) {
                   ),
                   children: (
                     <RolesTab
+                      roleKey={roleKey}
+                      onRoleChange={(key) => changeView({ peran: key }, { push: true })}
                       users={users}
                       saved={saved}
                       draft={draft}
@@ -772,7 +807,7 @@ export default function Demo({ keadaan = 'normal' }) {
                       onSave={(key) => setSaving({ keys: [key], busy: false, error: null })}
                       onShowMembers={(key) => {
                         setRoleFilter(key);
-                        setTab('users');
+                        setTab('pengguna');
                       }}
                     />
                   ),

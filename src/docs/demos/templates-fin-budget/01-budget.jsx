@@ -632,7 +632,7 @@ export default function Demo() {
                         <Go to={`#/keuangan/persetujuan/${encodeURIComponent(v)}`} what={`${v}: ${r.title}`}>
                           {v}
                         </Go>
-                        <span className={`block max-w-64 truncate text-xs ${MUTED}`}>{r.title}</span>
+                        <span className={`block max-w-40 truncate text-xs ${MUTED}`}>{r.title}</span>
                       </span>
                     ),
                   },

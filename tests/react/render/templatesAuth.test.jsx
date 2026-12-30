@@ -60,6 +60,21 @@ describe('forgot password template', () => {
   }, 20000);
 });
 
+describe('new password step', () => {
+  it('asks for length instead of letter patterns, and refuses the name in the email', async () => {
+    const user = userEvent.setup();
+    await toCodeStep(user);
+    await user.click(codeBoxes()[0]);
+    await user.keyboard('123456');
+    const field = await screen.findByLabelText('Kata sandi baru', {}, { timeout: 5000 });
+    await user.type(field, 'hana suka kopi pagi');
+    expect(screen.queryByText('Semua syarat terpenuhi.')).toBeNull();
+    await user.clear(field);
+    await user.type(field, 'sepeda biru di teras');
+    expect(screen.getByText('Semua syarat terpenuhi.')).toBeTruthy();
+  }, 20000);
+});
+
 describe('sign-in template', () => {
   it('says when Caps Lock is on', () => {
     render(<SignIn />);

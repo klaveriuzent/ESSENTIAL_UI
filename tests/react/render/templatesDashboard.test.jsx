@@ -46,6 +46,15 @@ describe('purchasing dashboard template', () => {
     expect(await screen.findByText(new RegExp(`membuka detail ${numbers[0].textContent}`))).toBeTruthy();
   }, 20000);
 
+  it('says who has to decide in the queue and compares approval time per department', () => {
+    render(<Demo />);
+    const card = screen.getByRole('link', { name: 'Lihat semua' }).closest('[data-slot="card"]');
+    expect(within(card).getByRole('columnheader', { name: 'Menunggu' })).toBeTruthy();
+    expect(within(card).getAllByText(/^(Kepala departemen|Manajer purchasing)$/)).toHaveLength(5);
+    expect(screen.getByRole('heading', { name: 'Lama persetujuan per departemen (jam), 1–4 Des 2026' })).toBeTruthy();
+    expect(screen.getByText(/Paling lama Pemeliharaan \(30 jam\), paling cepat IT \(14 jam\)\. Rata-rata 21 jam/)).toBeTruthy();
+  });
+
   it('changes the KPIs with the period filter', async () => {
     const user = userEvent.setup();
     render(<Demo />);

@@ -2,7 +2,7 @@
 // bulk scope, focus after rows leave, loading / error / empty states.
 import { describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ApprovalInbox from '@/components/ApprovalInbox/ApprovalInbox.tsx';
 import DocumentHeader from '@/components/DocumentHeader/DocumentHeader.tsx';
@@ -33,6 +33,20 @@ function Inbox({ approve = async () => {}, ...props }) {
 const row = (number) => screen.getAllByRole('listitem').find((li) => li.getAttribute('aria-label')?.includes(number));
 
 describe('ApprovalInbox', () => {
+  it('a document becomes urgent while the page stays open', () => {
+    vi.useFakeTimers();
+    try {
+      // 24 hours and 2 minutes left: not urgent yet
+      const deadline = new Date(Date.now() + 24 * 36e5 + 2 * 6e4).toISOString();
+      render(<ApprovalInbox items={[{ ...ITEMS[0], deadline }]} />);
+      expect(screen.getByRole('tab', { name: /Urgent/ }).textContent).toContain('0');
+      act(() => vi.advanceTimersByTime(4 * 6e4));
+      expect(screen.getByRole('tab', { name: /Urgent/ }).textContent).toContain('1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a narrow inbox gives the search box its own line, whatever the screen width; a wide one keeps it beside the tabs', () => {
     const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(320);
     const first = render(<Inbox />);

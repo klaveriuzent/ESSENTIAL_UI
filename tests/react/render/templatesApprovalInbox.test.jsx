@@ -1,7 +1,7 @@
 // Approval inbox page template: one clock for tiles, tabs and SLA badges; approve shows the result with Undo and
 // never opens the next document by itself; a failed save keeps the document; the load / empty states.
 import { afterEach, describe, expect, it } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { message } from '@/components';
 import Demo from '../../../src/docs/demos/templates-approval-inbox/01-approval-inbox.jsx';
@@ -84,5 +84,30 @@ describe('approval inbox template', () => {
     expect(rows().length).toBeGreaterThan(0);
     await pick(user, 'Kosong');
     expect(screen.getAllByText(/Semua beres/).length).toBeGreaterThan(0);
+  }, 20000);
+
+  it('a summary tile filters the list and marks itself as pressed', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    const all = rows().length;
+    await user.click(screen.getByRole('button', { name: 'Saring: lewat SLA' }));
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Saring: lewat SLA' }).getAttribute('aria-pressed')).toBe('true');
+    expect(tile('Menunggu Anda')).toBe(String(all));
+    await user.click(screen.getByRole('button', { name: 'Tampilkan semua' }));
+    expect(rows()).toHaveLength(all);
+  }, 20000);
+
+  it('names the document in the reject dialog, marks the open one, and shows older decisions on request', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await user.click(within(rows()[0]).getByText('PO-2026-000781'));
+    expect(rows()[0].querySelector('[aria-current="true"]')).toBeTruthy();
+    const drawer = await screen.findByRole('dialog');
+    await user.click(within(drawer).getByRole('button', { name: /^Tolak$/ }));
+    expect(await screen.findByText('Tolak PO-2026-000781')).toBeTruthy();
+    expect(screen.queryByText(/PR-2026-0401/)).toBeNull();
+    fireEvent.click(screen.getByText('Lihat semua keputusan (8)'));
+    expect(screen.getByText(/PR-2026-0401/)).toBeTruthy();
   }, 20000);
 });

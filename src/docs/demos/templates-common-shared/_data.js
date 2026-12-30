@@ -35,7 +35,7 @@ export const SLA_ID = {
   doneOnTime: 'selesai tepat waktu',
   doneLate: (d) => `selesai terlambat ${d}`,
   due: 'Batas',
-  units: { d: 'h', h: 'j', m: 'm', s: 'd' },
+  units: { d: ' hari', h: ' jam', m: ' mnt', s: ' dtk' },
   lang: 'id',
 };
 
@@ -71,7 +71,7 @@ const ITEM_BASE = [
   ['Stop kontak 4 lubang', 'Elektronik', 'Pcs', 76000],
 ];
 
-/** Item master: 26 items, every seventh one inactive. */
+/** Item master: 26 items, every seventh one inactive, the newest not used on a document yet. */
 export const ITEMS = ITEM_BASE.map(([name, category, unit, price], i) => ({
   key: `BRG-${1001 + i}`,
   code: `BRG-${1001 + i}`,
@@ -82,16 +82,18 @@ export const ITEMS = ITEM_BASE.map(([name, category, unit, price], i) => ({
   minStock: [10, 20, 50, 5, 25, 100][i % 6],
   description: '',
   active: i % 7 !== 5,
+  // on at least one document; an item that never was may be deleted
+  used: i !== ITEM_BASE.length - 1,
   updatedAt: NOW - ((i * 17) % 60) * DAY - ((i * 5) % 9) * HOUR,
   updatedBy: PEOPLE[(i * 3) % 4],
 }));
 
 // ---------- approval inbox ----------
 export const DOC_TYPES = {
-  PR: { label: 'Purchase Request', color: 'processing' },
-  PO: { label: 'Purchase Order', color: 'purple' },
+  PR: { label: 'Permintaan pembelian (PR)', color: 'processing' },
+  PO: { label: 'Pesanan pembelian (PO)', color: 'purple' },
   Cuti: { label: 'Cuti', color: 'success' },
-  Reimbursement: { label: 'Reimbursement', color: 'warning' },
+  'Penggantian biaya': { label: 'Penggantian biaya', color: 'warning' },
 };
 
 const doc = (i, d) => ({ key: d.number, submittedAt: new Date(NOW - d.age * HOUR).toISOString(), deadline: new Date(NOW + d.left * HOUR).toISOString(), ...d, order: i });
@@ -122,7 +124,7 @@ export const APPROVALS = [
     note: 'Mesin potong 2 berhenti sejak Senin.',
   }),
   doc(4, {
-    type: 'Reimbursement', number: 'RB-2026-0207', title: 'Perjalanan dinas Surabaya', requester: 'Nadia Rahmawati', department: 'Produksi', amount: 3_275_000, age: 18, left: 30,
+    type: 'Penggantian biaya', number: 'RB-2026-0207', title: 'Perjalanan dinas Surabaya', requester: 'Nadia Rahmawati', department: 'Produksi', amount: 3_275_000, age: 18, left: 30,
     claims: [
       { date: '2026-11-24', category: 'Transportasi', amount: 1_850_000 },
       { date: '2026-11-24', category: 'Hotel', amount: 1_100_000 },
@@ -151,7 +153,7 @@ export const APPROVALS = [
     note: 'Surat dokter terlampir.',
   }),
   doc(8, {
-    type: 'Reimbursement', number: 'RB-2026-0211', title: 'Biaya pelatihan K3', requester: 'Lestari Ayu', department: 'HRD', amount: 2_500_000, age: 12, left: 84, delegatedFrom: 'Arief Kurniawan',
+    type: 'Penggantian biaya', number: 'RB-2026-0211', title: 'Biaya pelatihan K3', requester: 'Lestari Ayu', department: 'HRD', amount: 2_500_000, age: 12, left: 84, delegatedFrom: 'Arief Kurniawan',
     claims: [{ date: '2026-11-28', category: 'Pelatihan', amount: 2_500_000 }],
   }),
   doc(9, {
@@ -205,21 +207,21 @@ export const ACTIONS = [
 ];
 /** Modules and the actions that make sense for each. */
 export const MODULES = [
-  { key: 'pr', label: 'Purchase Request', actions: ['view', 'create', 'edit', 'delete', 'approve'] },
-  { key: 'po', label: 'Purchase Order', actions: ['view', 'create', 'edit', 'delete', 'approve'] },
+  { key: 'pr', label: 'Permintaan pembelian', actions: ['view', 'create', 'edit', 'delete', 'approve'] },
+  { key: 'po', label: 'Pesanan pembelian', actions: ['view', 'create', 'edit', 'delete', 'approve'] },
   { key: 'gr', label: 'Penerimaan barang', actions: ['view', 'create', 'edit', 'delete'] },
   { key: 'master', label: 'Master data', actions: ['view', 'create', 'edit', 'delete'] },
   { key: 'ap', label: 'Hutang usaha', actions: ['view', 'create', 'edit', 'delete', 'approve'] },
-  { key: 'hr', label: 'Cuti & reimbursement', actions: ['view', 'create', 'edit', 'delete', 'approve'] },
+  { key: 'hr', label: 'Cuti & penggantian biaya', actions: ['view', 'create', 'edit', 'delete', 'approve'] },
   { key: 'report', label: 'Laporan', actions: ['view'] },
   { key: 'users', label: 'Pengguna & hak akses', actions: ['view', 'create', 'edit', 'delete'] },
 ];
 export const ROLES = [
   { key: 'admin', label: 'Administrator', description: 'Semua akses, termasuk pengguna dan hak akses. Tidak bisa diubah.', locked: true, color: 'error' },
   { key: 'manager', label: 'Manajer', description: 'Menyetujui dokumen departemennya dan melihat laporan.', color: 'purple' },
-  { key: 'purchasing', label: 'Staf Purchasing', description: 'Membuat PR dan PO, mengelola master barang.', color: 'processing' },
+  { key: 'purchasing', label: 'Staf Pembelian', description: 'Membuat PR dan PO, mengelola master barang.', color: 'processing' },
   { key: 'warehouse', label: 'Staf Gudang', description: 'Mencatat penerimaan barang dan melihat PO.', color: 'cyan' },
-  { key: 'finance', label: 'Staf Keuangan', description: 'Memproses hutang usaha dan reimbursement.', color: 'warning' },
+  { key: 'finance', label: 'Staf Keuangan', description: 'Memproses hutang usaha dan penggantian biaya.', color: 'warning' },
   { key: 'auditor', label: 'Auditor', description: 'Hanya melihat semua data, tanpa mengubah.', color: 'default' },
 ];
 const all = (mod) => mod.actions;
@@ -289,7 +291,7 @@ export const AUDIT_ACTIONS = {
   login: { label: 'Masuk', color: 'default' },
   export: { label: 'Ekspor', color: 'default' },
 };
-export const AUDIT_MODULES = ['Master data', 'Purchase Request', 'Purchase Order', 'Hutang usaha', 'Pengguna & hak akses', 'Laporan', 'Sistem'];
+export const AUDIT_MODULES = ['Master data', 'Permintaan pembelian', 'Pesanan pembelian', 'Hutang usaha', 'Pengguna & hak akses', 'Laporan', 'Sistem'];
 /** Labels and formats of the fields that appear in before / after records. */
 export const AUDIT_FIELDS = {
   name: { label: 'Nama' },
@@ -334,23 +336,23 @@ const MOP = { id: 'BRG-1014', label: 'Cairan pembersih lantai' };
 /** Newest first: a few days of changes across modules. Some records have several entries (their history). */
 export const AUDIT_LOG = [
   ev(1, 12, 'Galih Saputro', 'update', 'Master data', TONER, { name: 'Toner printer laser', category: 'Elektronik', unit: 'Pcs', price: 655000, minStock: 5, active: true }, { name: 'Toner printer laser', category: 'Elektronik', unit: 'Pcs', price: 685000, minStock: 8, active: true }, 'Harga baru dari penawaran vendor Desember'),
-  ev(2, 25, 'Arief Kurniawan', 'approve', 'Purchase Request', { id: 'PR-2026-0416', label: 'Oli dan filter mesin' }, { status: 'Diajukan' }, { status: 'Disetujui', note: 'Silakan lanjut ke PO' }),
-  ev(3, 48, 'Hana Puspita', 'permission', 'Pengguna & hak akses', { id: 'Staf Gudang', label: 'Peran Staf Gudang' }, { permissions: 'Penerimaan barang: lihat, buat, ubah\nPurchase Order: lihat' }, { permissions: 'Penerimaan barang: lihat, buat, ubah, hapus\nPurchase Order: lihat\nMaster data: lihat' }),
+  ev(2, 25, 'Arief Kurniawan', 'approve', 'Permintaan pembelian', { id: 'PR-2026-0416', label: 'Oli dan filter mesin' }, { status: 'Diajukan' }, { status: 'Disetujui', note: 'Silakan lanjut ke PO' }),
+  ev(3, 48, 'Hana Puspita', 'permission', 'Pengguna & hak akses', { id: 'Staf Gudang', label: 'Peran Staf Gudang' }, { permissions: 'Penerimaan barang: lihat, buat, ubah\nPesanan pembelian: lihat' }, { permissions: 'Penerimaan barang: lihat, buat, ubah, hapus\nPesanan pembelian: lihat\nMaster data: lihat' }),
   ev(4, 70, 'Fajar Nugroho', 'export', 'Laporan', { id: 'LAP-PEMBELIAN', label: 'Laporan pembelian Nov 2026' }, null, null, 'Diekspor ke Excel (.xlsx)'),
-  ev(5, 95, 'Nadia Rahmawati', 'create', 'Purchase Request', { id: 'PR-2026-0422', label: 'Alat keselamatan untuk lini 3' }, null, { title: 'Alat keselamatan untuk lini 3', department: 'Produksi', amount: 14960000, status: 'Diajukan' }),
-  ev(6, 130, 'Hana Puspita', 'update', 'Pengguna & hak akses', { id: 'U-011', label: 'Bagas Pratama' }, { role: 'Staf Gudang', department: 'Gudang', email: 'bagas.pratama@contoh.example' }, { role: 'Staf Purchasing', department: 'Produksi', email: 'bagas.pratama@contoh.example' }, 'Pindah ke tim purchasing'),
+  ev(5, 95, 'Nadia Rahmawati', 'create', 'Permintaan pembelian', { id: 'PR-2026-0422', label: 'Alat keselamatan untuk lini 3' }, null, { title: 'Alat keselamatan untuk lini 3', department: 'Produksi', amount: 14960000, status: 'Diajukan' }),
+  ev(6, 130, 'Hana Puspita', 'update', 'Pengguna & hak akses', { id: 'U-011', label: 'Bagas Pratama' }, { role: 'Staf Gudang', department: 'Gudang', email: 'bagas.pratama@contoh.example' }, { role: 'Staf Pembelian', department: 'Produksi', email: 'bagas.pratama@contoh.example' }, 'Pindah ke tim pembelian'),
   ev(7, 180, 'Galih Saputro', 'update', 'Master data', MOP, { name: 'Cairan pembersih lantai', price: 24000, active: true }, { name: 'Cairan pembersih lantai', price: 24000, active: false }, 'Diganti barang dengan kemasan 5 liter'),
   ev(8, 240, 'Lestari Ayu', 'update', 'Hutang usaha', { id: 'INV-2026-1187', label: 'Tagihan CV Mitra Contoh Jaya' }, { status: 'Perlu verifikasi', due: '15 Des 2026', amount: 12450000 }, { status: 'Siap bayar', due: '15 Des 2026', amount: 12450000 }),
   ev(9, 300, 'Hana Puspita', 'login', 'Sistem', { id: 'Sesi', label: 'Masuk ke aplikasi' }, null, null, 'Berhasil, dengan kode OTP'),
-  ev(10, 22 * 60, 'Arief Kurniawan', 'reject', 'Purchase Order', { id: 'PO-2026-000776', label: 'Meja lipat ruang rapat' }, { status: 'Diajukan' }, { status: 'Ditolak', note: 'Minta penawaran pembanding dari vendor lain' }),
+  ev(10, 22 * 60, 'Arief Kurniawan', 'reject', 'Pesanan pembelian', { id: 'PO-2026-000776', label: 'Meja lipat ruang rapat' }, { status: 'Diajukan' }, { status: 'Ditolak', note: 'Minta penawaran pembanding dari vendor lain' }),
   ev(11, 23 * 60, 'Galih Saputro', 'update', 'Master data', HELM, { name: 'Helm pengaman', category: 'Alat keselamatan', unit: 'Pcs', price: 89000, minStock: 20 }, { name: 'Helm keselamatan', category: 'Alat keselamatan', unit: 'Pcs', price: 95000, minStock: 25 }),
-  ev(12, 24 * 60 + 40, 'Rizky Maulana', 'update', 'Purchase Order', { id: 'PO-2026-000790', label: 'Toner dan perlengkapan cetak' }, { vendor: 'PT Sumber Contoh Makmur', delivery: '10 Des 2026', amount: 8120000 }, { vendor: 'PT Cahaya Contoh Elektrik', delivery: '12 Des 2026', amount: 7890000 }, 'Vendor lain memberi harga lebih rendah'),
+  ev(12, 24 * 60 + 40, 'Rizky Maulana', 'update', 'Pesanan pembelian', { id: 'PO-2026-000790', label: 'Toner dan perlengkapan cetak' }, { vendor: 'PT Sumber Contoh Makmur', delivery: '10 Des 2026', amount: 8120000 }, { vendor: 'PT Cahaya Contoh Elektrik', delivery: '12 Des 2026', amount: 7890000 }, 'Vendor lain memberi harga lebih rendah'),
   ev(13, 26 * 60, 'Fajar Nugroho', 'login', 'Sistem', { id: 'Sesi', label: 'Gagal masuk' }, null, null, 'Kata sandi salah (percobaan ke-2)'),
-  ev(14, 27 * 60, 'Hana Puspita', 'create', 'Pengguna & hak akses', { id: 'U-015', label: 'Yoga Ramadhan' }, null, { role: 'Staf Purchasing', department: 'IT', email: 'yoga.ramadhan@contoh.example' }, 'Undangan dikirim lewat email'),
+  ev(14, 27 * 60, 'Hana Puspita', 'create', 'Pengguna & hak akses', { id: 'U-015', label: 'Yoga Ramadhan' }, null, { role: 'Staf Pembelian', department: 'IT', email: 'yoga.ramadhan@contoh.example' }, 'Undangan dikirim lewat email'),
   ev(15, 29 * 60, 'Galih Saputro', 'update', 'Master data', TONER, { name: 'Toner printer laser', category: 'Elektronik', unit: 'Pcs', price: 640000, minStock: 5, active: true }, { name: 'Toner printer laser', category: 'Elektronik', unit: 'Pcs', price: 655000, minStock: 5, active: true }),
   ev(16, 46 * 60, 'Teguh Wibowo', 'delete', 'Master data', { id: 'BRG-0998', label: 'Barang contoh salah input' }, { name: 'Barang contoh salah input', category: 'ATK', unit: 'Pcs', price: 1000 }, null, 'Terdaftar dobel'),
-  ev(17, 48 * 60, 'Arief Kurniawan', 'approve', 'Purchase Order', { id: 'PO-2026-000781', label: 'Suku cadang mesin potong' }, { status: 'Diajukan' }, { status: 'Disetujui' }),
-  ev(18, 50 * 60, 'Nadia Rahmawati', 'update', 'Purchase Request', { id: 'PR-2026-0419', label: 'Kain majun dan lakban' }, { title: 'Kain majun', amount: 900000, note: '' }, { title: 'Kain majun dan lakban', amount: 1275000, note: 'Ditambah lakban 30 pcs' }),
+  ev(17, 48 * 60, 'Arief Kurniawan', 'approve', 'Pesanan pembelian', { id: 'PO-2026-000781', label: 'Suku cadang mesin potong' }, { status: 'Diajukan' }, { status: 'Disetujui' }),
+  ev(18, 50 * 60, 'Nadia Rahmawati', 'update', 'Permintaan pembelian', { id: 'PR-2026-0419', label: 'Kain majun dan lakban' }, { title: 'Kain majun', amount: 900000, note: '' }, { title: 'Kain majun dan lakban', amount: 1275000, note: 'Ditambah lakban 30 pcs' }),
   ev(19, 52 * 60, 'Galih Saputro', 'create', 'Master data', { id: 'BRG-1026', label: 'Stop kontak 4 lubang' }, null, { name: 'Stop kontak 4 lubang', category: 'Elektronik', unit: 'Pcs', price: 76000, minStock: 10, active: true }),
   ev(20, 70 * 60, 'Galih Saputro', 'create', 'Master data', TONER, null, { name: 'Toner printer laser', category: 'Elektronik', unit: 'Pcs', price: 640000, minStock: 5, active: true }),
   ev(21, 72 * 60, 'Lestari Ayu', 'export', 'Hutang usaha', { id: 'AP-AGING', label: 'Umur hutang per vendor' }, null, null, 'Diekspor ke Excel (.xlsx)'),

@@ -81,7 +81,7 @@ describe('vendor profile template', () => {
     await user.click(screen.getByRole('button', { name: 'Aksi lain' }));
     await user.click(await screen.findByRole('menuitem', { name: /Blokir vendor/ }));
     await user.click(await screen.findByRole('button', { name: 'Sering terlambat kirim' }));
-    await user.click(within(dialog()).getByRole('button', { name: 'Blokir' }));
+    await user.click(within(dialog()).getByRole('button', { name: 'Blokir vendor' }));
     expect(await screen.findByText('PO baru tidak bisa dibuat selama vendor diblokir.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Aksi lain' }));
     await user.click(await screen.findByRole('menuitem', { name: /Buka blokir/ }));
@@ -104,6 +104,25 @@ describe('vendor profile template', () => {
     expect(await screen.findByText('Ada dokumen yang kedaluwarsa')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Tetap buat PO' })).toBeTruthy();
   }, 20000);
+
+  it('changes the contact details and Undo brings the old ones back', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await user.click(screen.getByRole('button', { name: 'Ubah data' }));
+    const phone = await screen.findByRole('textbox', { name: /Telepon/ });
+    await user.clear(phone);
+    await user.type(phone, '(021) 555 0999');
+    await user.click(screen.getByRole('button', { name: 'Simpan perubahan' }));
+    expect(await screen.findByText('(021) 555 0999')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Urungkan' }));
+    expect(await screen.findByText('(021) 555 0227')).toBeTruthy();
+  }, 20000);
+
+  it('explains why the order count and the order history differ', () => {
+    render(<Demo />);
+    expect(screen.getByText(/1 PO dibatalkan tidak dihitung/)).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Riwayat PO (16)' })).toBeTruthy();
+  });
 
   it('announces loading and shows placeholders', () => {
     render(<Demo keadaan="memuat" />);

@@ -1,8 +1,8 @@
 /**
  * title: Penerimaan barang
  * title.en: Goods receipt
- * description: Halaman penerimaan barang atas PO siap salin: DocumentHeader dengan nomor, status, keterangan draf (ada perubahan / disimpan pukul …), dan aksi (cetak bukti terima, simpan draf, posting, tolak seluruh kiriman lewat ReasonModal); data pengiriman (surat jalan, tanggal) diisi lebih dulu; lalu EditableGrid berisi jumlah diterima sekarang, ditolak, alasan, dan sisa yang belum datang, dengan kolom Barang dan Terima sekarang paling kiri agar tetap terlihat di HP. Kelebihan kirim boleh dicatat asal kelebihannya ditolak, barang yang ditolak wajib diberi alasan (required berupa fungsi), dan sisa ditulis "Lengkap" / "Kurang 8" selain diwarnai lewat cellStatus. Selama posting belum bisa, daftar penyebab di atas tabel membawa ke sel atau isian yang perlu dibereskan. Posting meminta konfirmasi berisi ringkasan dengan "Kembali" sebagai fokus awal, tombol memuat selama diproses, dan bila gagal pesan dengan "Coba lagi" tanpa kehilangan isian. Pindah halaman lewat breadcrumb atau menu saat ada perubahan menawarkan Simpan draf / Buang / Kembali. Foto bukti lewat Upload picture-card (wajib bila ada barang ditolak), daftar sisa dengan tombol pengingat ke vendor, riwayat penerimaan sebagian di Timeline, dan ThreeWayMatch untuk melihat PO, penerimaan, dan invoice berdampingan.
- * description.en: A ready-to-copy goods receipt page against a purchase order: DocumentHeader with the number, status, a draft note (unsaved changes / saved at …) and actions (print the receipt, save draft, post, reject the whole delivery through ReasonModal); the delivery data (delivery note, date) comes first; then an EditableGrid with the quantity received now, rejected, the reason and what is still to come, with Item and Received now leftmost so both stay in view on a phone. An over-delivery can be recorded as long as the extra is rejected, rejected goods need a reason (required as a function), and what is still to come reads "Lengkap" / "Kurang 8" besides its cellStatus color. While posting is not possible yet, a list above the grid names each cause and takes you to the cell or field. Posting asks first in a summary dialog with "Kembali" focused, the button loads while it runs, and a failure shows a message with "Coba lagi" and keeps every input. Leaving through the breadcrumb or menu with unsaved changes offers Save draft / Discard / Go back. Photo proof through a picture-card Upload (required once anything is rejected), a list of what is still to come with a reminder to the vendor, the history of partial receipts in a Timeline, and ThreeWayMatch to see the order, receipts and invoice side by side.
+ * description: Halaman penerimaan barang atas PO siap salin: DocumentHeader dengan nomor, status, keterangan draf (ada perubahan / disimpan pukul …), dan aksi (cetak bukti terima, simpan draf, posting, tolak seluruh kiriman lewat ReasonModal); data pengiriman (surat jalan, tanggal) diisi lebih dulu; lalu EditableGrid berisi jumlah diterima sekarang, ditolak, alasan, dan sisa yang belum datang, dengan kolom Barang dan Terima sekarang paling kiri agar tetap terlihat di HP. Kelebihan kirim boleh dicatat asal kelebihannya ditolak, barang yang ditolak wajib diberi alasan (required berupa fungsi), dan sisa ditulis "Lengkap" / "Kurang 8" selain diwarnai lewat cellStatus. Selama posting belum bisa, daftar penyebab di atas tabel membawa ke sel atau isian yang perlu dibereskan. Posting meminta konfirmasi berisi ringkasan dengan "Kembali" sebagai fokus awal, tombol memuat selama diproses, dan bila gagal pesan dengan "Coba lagi" tanpa kehilangan isian. Pindah halaman lewat breadcrumb atau menu saat ada perubahan menawarkan Simpan draf / Buang / Kembali. Foto bukti lewat Upload picture-card (setiap foto dipasangkan ke barangnya; barang yang ditolak wajib punya foto), daftar sisa dengan pengingat ke vendor yang bisa dibaca dan diubah sebelum dikirim, riwayat penerimaan sebagian di Timeline, dan ThreeWayMatch untuk melihat PO, penerimaan, dan invoice berdampingan.
+ * description.en: A ready-to-copy goods receipt page against a purchase order: DocumentHeader with the number, status, a draft note (unsaved changes / saved at …) and actions (print the receipt, save draft, post, reject the whole delivery through ReasonModal); the delivery data (delivery note, date) comes first; then an EditableGrid with the quantity received now, rejected, the reason and what is still to come, with Item and Received now leftmost so both stay in view on a phone. An over-delivery can be recorded as long as the extra is rejected, rejected goods need a reason (required as a function), and what is still to come reads "Lengkap" / "Kurang 8" besides its cellStatus color. While posting is not possible yet, a list above the grid names each cause and takes you to the cell or field. Posting asks first in a summary dialog with "Kembali" focused, the button loads while it runs, and a failure shows a message with "Coba lagi" and keeps every input. Leaving through the breadcrumb or menu with unsaved changes offers Save draft / Discard / Go back. Photo proof through a picture-card Upload (each photo is tied to its item; a rejected item needs one), a list of what is still to come with a reminder to the vendor that can be read and changed before it is sent, the history of partial receipts in a Timeline, and ThreeWayMatch to see the order, receipts and invoice side by side.
  * iframe: 1300
  * control: keadaan = normal* | gagal posting
  */
@@ -31,6 +31,7 @@ import {
   ReasonModal,
   Row,
   SaveIcon,
+  Select,
   SendIcon,
   Statistic,
   Tag,
@@ -42,7 +43,7 @@ import {
   message,
 } from '@/components';
 import { Shell } from '../templates-shared/_shell.jsx';
-import { MATCH_ID, NOW, RECEIPTS, RECEIVING_PO, VENDOR, formatDate, isoDate, rupiah } from '../templates-shared/_data.js';
+import { DAY, MATCH_ID, NOW, RECEIPTS, RECEIVING_PO, VENDOR, formatDate, isoDate, rupiah } from '../templates-shared/_data.js';
 
 const DOC = { number: 'GR-2026-0418', receiver: 'Bayu Saputra' };
 const PO = RECEIVING_PO;
@@ -67,6 +68,15 @@ const FIRST_PHOTOS = [
   { uid: 'f1', name: 'kiriman-tiba.jpg', status: 'done', url: photo('#dbeafe', '#d97706'), type: 'image/svg+xml' },
   { uid: 'f2', name: 'kabel-tray-penyok.jpg', status: 'done', url: photo('#fee2e2', '#b45309'), type: 'image/svg+xml' },
 ];
+
+// which grid line a photo proves; ALL = the delivery as a whole
+const ALL = 'all';
+const FIRST_LINKS = { f1: ALL, f2: 'ELK-011' };
+const linkOf = (links, file) => links[file.uid] ?? ALL;
+
+/** Whole days past the delivery date (0 = today, negative = still to go). */
+const LATE_DAYS = Math.floor((NOW - PO.due) / DAY);
+const DUE_TEXT = LATE_DAYS > 0 ? `lewat ${LATE_DAYS} hari` : LATE_DAYS === 0 ? 'hari ini' : `${-LATE_DAYS} hari lagi`;
 
 /** Open on the order before this receipt, accepted now, and what is still to come after it. */
 const withRest = (row) => {
@@ -151,8 +161,10 @@ export default function Demo({ keadaan = 'normal' }) {
   const [rows, setRows] = useState(FIRST_ROWS);
   const [gridErrors, setGridErrors] = useState(() => new Map());
   const [photos, setPhotos] = useState(FIRST_PHOTOS);
+  const [links, setLinks] = useState(FIRST_LINKS);
+  const [reminder, setReminder] = useState(null); // text of the reminder to the vendor while its preview is open
   const [formValues, setFormValues] = useState(FIRST_FORM);
-  const [saved, setSaved] = useState({ rows: FIRST_ROWS, photos: FIRST_PHOTOS, form: FIRST_FORM, at: null });
+  const [saved, setSaved] = useState({ rows: FIRST_ROWS, photos: FIRST_PHOTOS, links: FIRST_LINKS, form: FIRST_FORM, at: null });
   const [preview, setPreview] = useState(null);
   const [status, setStatus] = useState('draft');
   const [rejectAll, setRejectAll] = useState(false);
@@ -193,7 +205,8 @@ export default function Demo({ keadaan = 'normal' }) {
   const rejectedValue = rejectedRows.reduce((s, r) => s + r.rejected * r.price, 0);
   const complete = view.filter((r) => r.remaining === 0).length;
   const toCome = view.filter((r) => r.remaining > 0);
-  const needsPhoto = rows.some((r) => r.rejected > 0) && photos.length === 0;
+  // every rejected line needs a photo of its own
+  const unproven = useMemo(() => rows.filter((r) => r.rejected > 0 && !photos.some((p) => linkOf(links, p) === r.key)), [rows, photos, links]);
 
   // everything that keeps "Posting penerimaan" off, each with the cell or field to go to
   const blockers = useMemo(() => {
@@ -212,12 +225,12 @@ export default function Demo({ keadaan = 'normal' }) {
     });
     list.push(...own);
     if (!rows.some((r) => r.now > 0)) list.push({ key: 'none', row: 0, column: 'now', text: 'Belum ada barang yang diisi di kolom Terima sekarang' });
-    if (needsPhoto) list.push({ key: 'photo', photo: true, text: 'Foto bukti belum ada; wajib bila ada barang ditolak' });
+    for (const r of unproven) list.push({ key: `photo:${r.key}`, photo: true, text: `${r.code} ${r.item}: belum ada foto bukti barang yang ditolak` });
     return list;
-  }, [locked, formValues, rows, gridErrors, needsPhoto]);
+  }, [locked, formValues, rows, gridErrors, unproven]);
   const ready = blockers.length === 0;
 
-  const dirty = !locked && (!sameRows(rows, saved.rows) || photos !== saved.photos || !sameForm(formValues, saved.form));
+  const dirty = !locked && (!sameRows(rows, saved.rows) || photos !== saved.photos || links !== saved.links || !sameForm(formValues, saved.form));
 
   const goTo = (b) => {
     if (b.field) {
@@ -246,14 +259,30 @@ export default function Demo({ keadaan = 'normal' }) {
     setGridErrors(info?.errors ?? new Map());
   };
 
+  // a new photo goes to the first rejected line that has none yet, else to the whole delivery; it can be changed below it
+  const changePhotos = (fileList) => {
+    const known = new Set(photos.map((p) => p.uid));
+    const open = unproven.map((r) => r.key);
+    const added = fileList.filter((p) => !known.has(p.uid)).map((p) => [p.uid, open.shift() ?? ALL]);
+    setPhotos(fileList);
+    if (added.length) setLinks((l) => ({ ...l, ...Object.fromEntries(added) }));
+  };
+  const photoOptions = [{ value: ALL, label: 'Seluruh kiriman' }, ...rows.map((r) => ({ value: r.key, label: `${r.code} ${r.item}` }))];
+
+  const askReminder = () =>
+    setReminder(
+      `Yth. ${VENDOR_INFO.contact},\n\nBarang ${PO.number} berikut belum kami terima (batas kirim ${formatDate(PO.due)}, ${DUE_TEXT}):\n${toCome.map((r) => `- ${r.item}: ${r.remaining} ${r.unit}`).join('\n')}\n\nMohon kabari tanggal kirimnya. Terima kasih.`,
+    );
+
   const saveDraft = () => {
     const at = timeNow();
-    setSaved({ rows, photos, form: formValues, at });
+    setSaved({ rows, photos, links, form: formValues, at });
     message.success(`Draf ${DOC.number} disimpan pukul ${at}`);
   };
   const discard = () => {
     setRows(saved.rows);
     setPhotos(saved.photos);
+    setLinks(saved.links);
     setFormValues(saved.form);
     form.setFieldsValue(saved.form);
     setGridErrors(new Map());
@@ -327,7 +356,7 @@ export default function Demo({ keadaan = 'normal' }) {
       if (!mounted.current) return;
       setConfirming(false);
       setStatus('posted');
-      setSaved((s) => ({ ...s, rows, photos, form: formValues }));
+      setSaved((s) => ({ ...s, rows, photos, links, form: formValues }));
       message.success(`${DOC.number} diposting · stok ${PO.warehouse} bertambah`);
     } catch {
       if (mounted.current) setPostError('Server tidak menjawab, jadi stok belum bertambah. Semua isian Anda masih ada; periksa koneksi lalu coba lagi.');
@@ -400,7 +429,7 @@ export default function Demo({ keadaan = 'normal' }) {
 
   return (
     <ConfigProvider locale={idID}>
-      <Shell active="gr" title="Penerimaan barang" onNavigate={onNavigate} breadcrumb={[{ title: 'Purchase Order', href: '#' }, { title: 'Penerimaan barang', href: '#' }, { title: DOC.number }]}>
+      <Shell active="gr" title="Penerimaan barang" onNavigate={onNavigate} breadcrumb={[{ title: 'Pesanan pembelian' }, { title: 'Daftar PO', href: '#/po' }, { title: 'Penerimaan barang' }, { title: DOC.number }]}>
         <div ref={pageRef}>
           <DocumentHeader
             type="Penerimaan barang"
@@ -411,9 +440,9 @@ export default function Demo({ keadaan = 'normal' }) {
             actions={actions}
             extra={draftNote}
             meta={[
-              { label: 'Purchase order', value: PO.number },
+              { label: 'Nomor PO', value: PO.number },
               { label: 'Gudang', value: PO.warehouse },
-              { label: 'Batas kirim', value: `${formatDate(PO.due)} (lewat 1 hari)` },
+              { label: 'Batas kirim', value: `${formatDate(PO.due)} (${DUE_TEXT})` },
               { label: 'Penerima', value: DOC.receiver },
             ]}
             className="mb-4 rounded-lg border"
@@ -426,7 +455,7 @@ export default function Demo({ keadaan = 'normal' }) {
                   type="success"
                   showIcon
                   message={`${DOC.number} diposting`}
-                  description={toCome.length ? `${toCome.length} barang masih ditunggu dari ${VENDOR_INFO.name}; PO tetap terbuka.` : `Semua barang ${PO.number} sudah diterima; PO selesai.`}
+                  description={toCome.length ? `${toCome.length} jenis barang masih ditunggu dari ${VENDOR_INFO.name}; PO tetap terbuka.` : `Semua barang ${PO.number} sudah diterima; PO selesai.`}
                 />
               ) : (
                 <Alert type="error" showIcon message="Seluruh kiriman ditolak" description={`${rejectNote}. Vendor diberi tahu untuk mengirim ulang.`} />
@@ -455,7 +484,7 @@ export default function Demo({ keadaan = 'normal' }) {
             </Col>
             <Col xs={24} sm={12} xl={6}>
               <Card className="h-full">
-                <Statistic variant="tile" icon={<TruckIcon />} color="warning" title="Masih ditunggu" value={toCome.length} suffix="barang" />
+                <Statistic variant="tile" icon={<TruckIcon />} color="warning" title="Masih ditunggu" value={toCome.length} suffix="jenis barang" />
                 <p className="mt-2 text-xs text-ink/65 dark:text-ink-dark/65">Termasuk pengganti barang yang ditolak</p>
               </Card>
             </Col>
@@ -540,7 +569,7 @@ export default function Demo({ keadaan = 'normal' }) {
             <Col xs={24} xl={14}>
               <Card title="Foto bukti" className="h-full">
                 <p className="mb-3 text-sm text-ink/65 dark:text-ink-dark/65">
-                  Foto kiriman saat tiba dan barang yang ditolak. Gambar, maks. 6 file.{rows.some((r) => r.rejected > 0) && ' Wajib minimal satu foto karena ada barang ditolak.'}
+                  Foto kiriman saat tiba dan barang yang ditolak. Gambar, maks. 6 file.{rows.some((r) => r.rejected > 0) && ' Setiap barang yang ditolak wajib punya minimal satu foto.'}
                 </p>
                 <div id={photoId}>
                   <Upload
@@ -550,7 +579,7 @@ export default function Demo({ keadaan = 'normal' }) {
                     maxCount={6}
                     beforeUpload={() => false}
                     fileList={photos}
-                    onChange={({ fileList }) => setPhotos(fileList)}
+                    onChange={({ fileList }) => changePhotos(fileList)}
                     onPreview={(file) => setPreview({ src: file.url ?? file.thumbUrl, alt: file.name })}
                     disabled={locked}
                   >
@@ -558,6 +587,24 @@ export default function Demo({ keadaan = 'normal' }) {
                     <span className="text-ink/70 dark:text-ink-dark/70">Tambah foto</span>
                   </Upload>
                 </div>
+                {photos.length > 0 && (
+                  <ul className="mt-4 grid gap-2" aria-label="Barang di setiap foto">
+                    {photos.map((p) => (
+                      <li key={p.uid} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                        <span className="min-w-0 flex-1 basis-40 truncate">{p.name}</span>
+                        <Select
+                          size="small"
+                          className="w-full sm:w-64"
+                          aria-label={`Barang di foto ${p.name}`}
+                          options={photoOptions}
+                          value={linkOf(links, p)}
+                          disabled={locked}
+                          onChange={(v) => setLinks((l) => ({ ...l, [p.uid]: v }))}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </Card>
             </Col>
             <Col xs={24} xl={10}>
@@ -566,7 +613,7 @@ export default function Demo({ keadaan = 'normal' }) {
                 className="h-full"
                 extra={
                   toCome.length > 0 && (
-                    <Button size="small" icon={<BellRingIcon />} onClick={() => message.success(`Pengingat dikirim ke ${VENDOR_INFO.contact}`)}>
+                    <Button size="small" icon={<BellRingIcon />} onClick={askReminder}>
                       Ingatkan vendor
                     </Button>
                   )
@@ -587,8 +634,8 @@ export default function Demo({ keadaan = 'normal' }) {
                           <span className="block font-semibold tabular-nums">
                             {r.remaining} {r.unit}
                           </span>
-                          <Tag color="warning" className="mt-1">
-                            Lewat batas kirim
+                          <Tag color={LATE_DAYS > 0 ? 'warning' : 'default'} className="mt-1">
+                            {LATE_DAYS > 0 ? `Lewat ${LATE_DAYS} hari` : `Batas kirim ${DUE_TEXT}`}
                           </Tag>
                         </span>
                       </li>
@@ -671,6 +718,27 @@ export default function Demo({ keadaan = 'normal' }) {
           }
         >
           <p className="text-sm">Isian penerimaan {DOC.number} belum disimpan. Simpan sebagai draf agar bisa dilanjutkan nanti, atau buang perubahannya.</p>
+        </Modal>
+
+        <Modal
+          open={reminder !== null}
+          title={`Ingatkan ${VENDOR_INFO.name}`}
+          okText="Kirim pengingat"
+          cancelText="Batal"
+          okButtonProps={{ disabled: !reminder?.trim() }}
+          onOk={() => {
+            setReminder(null);
+            message.success(`Pengingat dikirim ke ${VENDOR_INFO.contact} (${VENDOR_INFO.email})`);
+          }}
+          onCancel={() => setReminder(null)}
+        >
+          <p className="mb-3 text-sm">
+            Dikirim lewat email ke {VENDOR_INFO.contact} ({VENDOR_INFO.email}). Email yang sudah terkirim tidak bisa ditarik.
+          </p>
+          <label htmlFor={`${ids}-reminder`} className="mb-1 block text-sm font-medium">
+            Isi pesan
+          </label>
+          <Input.TextArea id={`${ids}-reminder`} rows={9} value={reminder ?? ''} onChange={(e) => setReminder(e.target.value)} />
         </Modal>
 
         <ReasonModal

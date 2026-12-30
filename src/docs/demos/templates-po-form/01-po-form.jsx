@@ -1,8 +1,8 @@
 /**
  * title: Buat Purchase Order
  * title.en: Create a purchase order
- * description: Halaman PO siap salin: DocumentHeader dengan nomor, status, pratinjau cetak, dan "Ubah PO" untuk membuka lagi PO yang sudah terbit atau menunggu persetujuan (selama itu semua isian dan centang PR terkunci). PR yang sudah disetujui dipilih lewat Table dengan pilihan baris, lalu barangnya masuk ke LineItems (kolom PR asal lewat columns; harga dan qty masih bisa diubah sesuai penawaran vendor); melepas centang PR memberi pesan berapa barang yang dihapus dengan tombol Urungkan. Vendor dipilih dengan Select berpencarian, lalu kontak, termin standar, dan nilai vendornya tampil; termin yang sudah dipilih sendiri tidak ditimpa saat vendor diganti. Bilah aksi yang menempel di bawah berisi total, batas persetujuan, Simpan draf (dengan keadaan menyimpan dan jam tersimpan), dan Terbitkan PO. Terbitkan memeriksa isian (ringkasan galat bertautan), lalu membuka ringkasan vendor, total, dan tanggal kirim; tombolnya berputar selama mengirim dan bila gagal ada pesan dengan Coba lagi. Pratinjau cetak membuka PrintLayout bertanda DRAF di Modal dengan tombol Cetak di bawah.
- * description.en: A ready-to-copy purchase order page: DocumentHeader with the number, status, print preview and "Edit PO" to reopen an order that was issued or waits for approval (meanwhile every field and request checkbox is locked). Approved requests are picked in a Table with row selection, and their items flow into LineItems (a source request column through columns; price and quantity can still follow the vendor's quotation); unticking a request says how many items were removed and offers Undo. The vendor is picked in a searchable Select, then its contact, standard terms and grade show; a payment term the user picked is kept when the vendor changes. A bar stuck to the bottom holds the total, the approval limit, Save draft (with a saving state and the time it was saved) and Issue PO. Issue checks the fields (a linked error summary), then opens a summary of vendor, total and delivery date; the button spins while sending, and a failure shows a message with Try again. Print preview opens PrintLayout marked DRAF in a Modal with a Print button at the bottom.
+ * description: Halaman PO siap salin: DocumentHeader dengan nomor, status, pratinjau cetak, dan "Ubah PO" untuk membuka lagi PO yang sudah terbit atau menunggu persetujuan (selama itu semua isian dan centang PR terkunci). PR yang sudah disetujui dipilih lewat Table dengan pilihan baris, lalu barangnya masuk ke LineItems (kolom PR asal lewat columns; harga dan qty masih bisa diubah sesuai penawaran vendor); melepas centang PR memberi pesan berapa barang yang dihapus dengan tombol Urungkan. Vendor dipilih dengan Select berpencarian, lalu kontak, termin standar, dan nilai vendornya tampil; termin yang sudah dipilih sendiri tidak ditimpa saat vendor diganti. Bilah aksi yang menempel di bawah berisi total, batas persetujuan, Simpan draf (dengan keadaan menyimpan dan jam tersimpan), dan Terbitkan PO. Terbitkan memeriksa isian (ringkasan galat bertautan), lalu membuka ringkasan vendor, total, dan tanggal kirim; tombolnya memuat selama mengirim dan bila gagal ada pesan dengan Coba lagi. Pratinjau cetak membuka PrintLayout bertanda DRAF di Modal dengan tombol Cetak di bawah. Pindah halaman lewat menu atau breadcrumb bertanya dulu bila ada perubahan yang belum disimpan.
+ * description.en: A ready-to-copy purchase order page: DocumentHeader with the number, status, print preview and "Edit PO" to reopen an order that was issued or waits for approval (meanwhile every field and request checkbox is locked). Approved requests are picked in a Table with row selection, and their items flow into LineItems (a source request column through columns; price and quantity can still follow the vendor's quotation); unticking a request says how many items were removed and offers Undo. The vendor is picked in a searchable Select, then its contact, standard terms and grade show; a payment term the user picked is kept when the vendor changes. A bar stuck to the bottom holds the total, the approval limit, Save draft (with a saving state and the time it was saved) and Issue PO. Issue checks the fields (a linked error summary), then opens a summary of vendor, total and delivery date; the button spins while sending, and a failure shows a message with Try again. Print preview opens PrintLayout marked DRAF in a Modal with a Print button at the bottom. Leaving through the menu or the breadcrumb asks first while there are unsaved changes.
  * iframe: 1200
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -37,7 +37,7 @@ import {
   idID,
   message,
 } from '@/components';
-import { Shell } from '../templates-shared/_shell.jsx';
+import { HOME_HREF, Shell } from '../templates-shared/_shell.jsx';
 import { APPROVED_PRS, DAY, NOW, TAX_PO_ID, VENDOR, VENDORS, formatDate, gradeOf, isoDate, rupiah } from '../templates-shared/_data.js';
 
 const NUMBER = 'PO-2026-0231';
@@ -46,10 +46,10 @@ const APPROVAL_LIMIT = 50_000_000;
 const UNITS = ['Pcs', 'Unit', 'Rim', 'Box', 'Pak', 'Roll', 'Batang', 'Pail', 'Set', 'Stel', 'Pasang', 'Lot'];
 const STATUS = {
   draft: { label: 'Draf', color: 'default' },
-  pending: { label: 'Menunggu approval', color: 'warning' },
+  pending: { label: 'Menunggu persetujuan', color: 'warning' },
   issued: { label: 'Terbit', color: 'success' },
 };
-const termLabel = (d) => (d ? `${d} hari setelah invoice` : 'Tunai saat barang diterima');
+const termLabel = (d) => (d ? `${d} hari setelah tagihan` : 'Tunai saat barang diterima');
 const PAYMENT_TERMS = [0, 14, 30, 45, 60].map((d) => ({ label: termLabel(d), value: d }));
 const DELIVERY_TERMS = ['Franco gudang pembeli', 'Ambil di gudang vendor', 'Kirim bertahap sesuai jadwal'].map((v) => ({ label: v, value: v }));
 const WAREHOUSES = [
@@ -66,7 +66,7 @@ const INITIAL = {
   delivery: DELIVERY_TERMS[0].value,
   deliveryDate: isoDate(NOW + 10 * DAY),
   warehouse: WAREHOUSES[0].value,
-  note: 'Cantumkan nomor PO di surat jalan dan invoice.\nBarang rusak atau tidak sesuai spesifikasi dikembalikan atas biaya vendor.',
+  note: 'Cantumkan nomor PO di surat jalan dan tagihan.\nBarang rusak atau tidak sesuai spesifikasi dikembalikan atas biaya vendor.',
   lines: APPROVED_PRS.filter((p) => FIRST_PRS.includes(p.number)).flatMap((p) => p.lines),
 };
 
@@ -74,7 +74,7 @@ const linesRule = {
   validator: (_, lines) => {
     const list = lines ?? [];
     if (!list.length) return Promise.reject(new Error('Pilih minimal satu PR atau tambah barang'));
-    if (list.some((l) => !l.item || !(l.qty > 0) || !(l.price > 0))) return Promise.reject(new Error('Setiap baris barang perlu nama, qty, dan harga'));
+    if (list.some((l) => !l.item || !(l.qty > 0) || !(l.price > 0))) return Promise.reject(new Error('Setiap baris barang perlu nama, jumlah, dan harga'));
     return Promise.resolve();
   },
 };
@@ -121,12 +121,53 @@ export default function Demo() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, status]);
 
+  // the side menu, the breadcrumb, the brand and the user menu ask first too (in your app: the router's leave guard)
+  const asking = useRef(false);
+  const askLeave = (go) => {
+    if (asking.current) return;
+    asking.current = true;
+    Modal.confirm({
+      title: 'Buang perubahan PO ini?',
+      content: draft.savedAt ? 'Perubahan sejak draf terakhir disimpan akan hilang.' : 'Isian PO ini belum disimpan dan akan hilang.',
+      cancelText: 'Lanjut mengisi',
+      okText: 'Buang perubahan',
+      okButtonDanger: true,
+      onOk: () => {
+        setDirty(false);
+        go();
+      },
+      afterClose: () => {
+        asking.current = false;
+      },
+    });
+  };
+  const onNavigate = (target, e) => {
+    if (target.current || !dirty || status !== 'draft') return;
+    e.preventDefault();
+    askLeave(target.go);
+  };
+  // this page draws its own breadcrumb in the DocumentHeader, so its links ask here
+  const crumbs = [{ title: 'Beranda', href: HOME_HREF }, { title: 'Pesanan pembelian' }, { title: 'Daftar PO', href: '#/po' }, { title: NUMBER }].map((c) =>
+    c.href
+      ? {
+          ...c,
+          onClick: (e) => {
+            if (!dirty || status !== 'draft') return;
+            e.preventDefault();
+            askLeave(() => {
+              window.location.hash = c.href;
+            });
+          },
+        }
+      : c
+  );
+
   const locked = status !== 'draft';
   const vendor = VENDOR[values.vendor];
   const lines = useMemo(() => values.lines ?? [], [values.lines]);
   const tax = useMemo(() => computeTax(lines, { ppnRate: 0.11 }), [lines]);
   const needsApproval = tax.total > APPROVAL_LIMIT;
-  const submitLabel = needsApproval ? 'Ajukan approval' : 'Terbitkan PO';
+  const submitLabel = needsApproval ? 'Ajukan persetujuan' : 'Terbitkan PO';
   // categories of the picked requests the vendor does not usually supply
   const otherCategories = vendor ? [...new Set(prKeys.map((k) => PR[k].category))].filter((c) => !vendor.categories.includes(c)) : [];
 
@@ -238,24 +279,41 @@ export default function Demo() {
     { key: 'edit', label: 'Ubah PO', icon: <PencilIcon />, type: 'primary', statuses: ['issued', 'pending'], onClick: reopen },
   ];
 
+  /** A category the chosen vendor does not usually supply: said in words, not only by the tag color. */
+  const offCategory = (category) => !!vendor && !vendor.categories.includes(category);
   const prColumns = [
-    { title: 'Nomor PR', dataIndex: 'number', width: 130, render: (v) => <span className="font-medium">{v}</span> },
+    // phones show only the title (with the number under it) and the value, so the table does not scroll sideways
+    { title: 'Nomor PR', dataIndex: 'number', width: 120, responsive: ['md'], render: (v) => <span className="font-medium">{v}</span> },
     {
       title: 'Judul',
       dataIndex: 'title',
-      width: 220,
+      width: 148,
       render: (v, r) => (
         <span className="block min-w-0">
-          <span className="block truncate">{v}</span>
-          <span className="block text-xs text-ink/65 dark:text-ink-dark/65">
-            {r.department} · {r.requester}
+          <span className="block md:truncate">{v}</span>
+          <span className="block text-xs text-ink/65 md:hidden dark:text-ink-dark/65">
+            {r.number} · {r.category}
+            {offCategory(r.category) && ' (di luar pasokan vendor)'}
+          </span>
+          <span className="block text-xs text-ink/65 max-md:hidden dark:text-ink-dark/65">
+            {r.department} · {r.requester} · {r.lines.length} barang
           </span>
         </span>
       ),
     },
-    { title: 'Kategori', dataIndex: 'category', width: 110, render: (v) => <Tag color={vendor && !vendor.categories.includes(v) ? 'warning' : 'default'}>{v}</Tag> },
-    { title: 'Barang', key: 'lines', width: 80, align: 'right', render: (_, r) => <span className="tabular-nums">{r.lines.length}</span> },
-    { title: 'Nilai', dataIndex: 'amount', width: 140, align: 'right', render: (v) => <span className="tabular-nums">{rupiah(v)}</span> },
+    {
+      title: 'Kategori',
+      dataIndex: 'category',
+      width: 140,
+      responsive: ['md'],
+      render: (v) => (
+        <span className="block">
+          <Tag color={offCategory(v) ? 'warning' : 'default'}>{v}</Tag>
+          {offCategory(v) && <span className="block text-xs text-amber-800 dark:text-warning">di luar pasokan vendor</span>}
+        </span>
+      ),
+    },
+    { title: 'Nilai', dataIndex: 'amount', width: 115, align: 'right', render: (v) => <span className="tabular-nums">{rupiah(v)}</span> },
   ];
 
   const lockReason = status === 'issued' ? 'PO sudah terbit. Pilih "Ubah PO" untuk mengubahnya.' : 'PO menunggu persetujuan. Pilih "Ubah PO" untuk mengubahnya.';
@@ -266,10 +324,10 @@ export default function Demo() {
   return (
     <ConfigProvider locale={idID}>
       {/* the page has one h1 (the PO number in DocumentHeader), so the frame gets no title, only the tab name */}
-      <Shell active="po-new" documentTitle="Buat Purchase Order">
+      <Shell active="po-new" documentTitle="Buat PO" onNavigate={onNavigate}>
         <DocumentHeader
-          breadcrumb={<Breadcrumb items={[{ title: 'Beranda', href: '#' }, { title: 'Purchase Order', href: '#' }, { title: NUMBER }]} />}
-          type="Purchase Order"
+          breadcrumb={<Breadcrumb items={crumbs} />}
+          type="Pesanan pembelian (PO)"
           number={NUMBER}
           title={vendor ? `untuk ${vendor.name}` : 'Vendor belum dipilih'}
           status={status}
@@ -278,7 +336,7 @@ export default function Demo() {
           meta={[
             { label: 'Dibuat oleh', value: 'Rina Kartika' },
             { label: 'Tanggal', value: formatDate(NOW) },
-            { label: 'Dari PR', value: prKeys.length ? `${prKeys.length} PR` : '-' },
+            { label: 'PR asal', value: prKeys.length ? `${prKeys.length} PR` : '-' },
             { label: 'Total', value: rupiah(tax.total) },
           ]}
           className="mb-4 rounded-lg border"
@@ -325,6 +383,7 @@ export default function Demo() {
                 )}
                 <Table
                   rowKey="number"
+                  aria-label="PR yang sudah disetujui"
                   dataSource={APPROVED_PRS}
                   columns={prColumns}
                   rowSelection={{ selectedRowKeys: prKeys, onChange: pickRequests, getCheckboxProps: () => (locked ? { disabled: true, disabledReason: lockReason } : {}) }}
@@ -335,8 +394,8 @@ export default function Demo() {
               </Card>
             </Col>
             <Col xs={24} xl={9}>
-              <Card title="Vendor" className="h-full">
-                <Form.Item name="vendor" label="Vendor" rules={[{ required: true, message: 'Pilih vendor' }]}>
+              <Card title="Data vendor" className="h-full">
+                <Form.Item name="vendor" label="Nama vendor" rules={[{ required: true, message: 'Pilih vendor' }]}>
                   <Select showSearch placeholder="Cari nama vendor" options={VENDORS.map((v) => ({ label: `${v.name} · ${v.categories.join(', ')}`, value: v.key }))} />
                 </Form.Item>
                 {vendor && (
@@ -354,7 +413,7 @@ export default function Demo() {
                         { label: 'Kontak', children: `${vendor.contact} · ${vendor.role}` },
                         { label: 'Telepon', children: vendor.phone },
                         { label: 'Email', children: vendor.email },
-                        { label: 'Termin standar', children: vendor.terms ? `${vendor.terms} hari` : 'Tunai' },
+                        { label: 'Termin standar', children: termLabel(vendor.terms) },
                       ]}
                     />
                   </>
@@ -516,13 +575,13 @@ export default function Demo() {
             <PrintLayout
               toolbar={false}
               company={{ name: 'PT Contoh Sejahtera', address: 'Jl. Contoh Raya No. 1, Jakarta 10110', contact: 'Telp. (021) 555 0100 · purchasing@contoh.example' }}
-              title="PURCHASE ORDER"
+              title="PESANAN PEMBELIAN"
               number={NUMBER}
               status={status === 'draft' ? 'DRAF' : status === 'pending' ? 'Menunggu persetujuan' : undefined}
               meta={[
                 { label: 'Tanggal', value: formatDate(NOW) },
-                { label: 'Termin', value: values.payment ? `${values.payment} hari` : 'Tunai' },
-                { label: 'Kirim s.d.', value: values.deliveryDate ? formatDate(values.deliveryDate) : '-' },
+                { label: 'Termin', value: termLabel(values.payment) },
+                { label: 'Kirim paling lambat', value: values.deliveryDate ? formatDate(values.deliveryDate) : '-' },
               ]}
               footerNote={status === 'issued' ? NUMBER : `${NUMBER} · DRAF`}
               signatures={[
@@ -530,7 +589,7 @@ export default function Demo() {
                 { role: 'Disetujui', title: 'Manajer Purchasing' },
                 { role: 'Diterima vendor', title: vendor?.name },
               ]}
-              footer="PO ini dibuat melalui sistem. Nomor PO wajib dicantumkan di surat jalan dan invoice."
+              footer="PO ini dibuat melalui sistem. Nomor PO wajib dicantumkan di surat jalan dan tagihan."
             >
               <div className="mb-4 grid gap-4 sm:grid-cols-2">
                 <div>
@@ -540,7 +599,7 @@ export default function Demo() {
                     <div className="text-neutral-600">
                       {vendor.address}
                       <br />
-                      UP: {vendor.contact} · {vendor.phone}
+                      Untuk perhatian: {vendor.contact} · {vendor.phone}
                     </div>
                   )}
                 </div>
@@ -558,7 +617,7 @@ export default function Demo() {
                 columns={[
                   { key: 'no', title: 'No', align: 'center', width: '6%' },
                   { key: 'item', title: 'Barang', render: (v, r) => (r.pr ? `${v} (${r.pr})` : v) },
-                  { key: 'qty', title: 'Qty', align: 'right', width: '13%', render: (v, r) => `${v ?? 0} ${r.unit ?? ''}` },
+                  { key: 'qty', title: 'Banyaknya', align: 'right', width: '13%', render: (v, r) => `${v ?? 0} ${r.unit ?? ''}` },
                   { key: 'price', title: 'Harga satuan', align: 'right', width: '17%', render: (v) => rupiah(v ?? 0) },
                   { key: 'amount', title: 'Jumlah', align: 'right', width: '17%', render: rupiah },
                 ]}

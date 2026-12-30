@@ -1,22 +1,24 @@
 /**
  * title: Dashboard pengadaan
  * title.en: Purchasing dashboard
- * description: Halaman dashboard siap salin: filter periode dan waktu data di atas, empat kotak KPI (Statistic variant tile dengan periode, pembanding yang setara, dan tren), antrean persetujuan yang paling dekat batas SLA tepat di bawahnya, nilai PR dan PO per bulan (Column), status PR (Pie dengan warna yang sama seperti Tag status), pemakaian anggaran per departemen (BudgetMeter), dan lama persetujuan (Line). Setiap angka, status, dan departemen membuka daftar yang tersaring. Keadaan memuat, gagal per kartu, dan kosong bisa dicoba dari bilah pratinjau.
- * description.en: A ready-to-copy dashboard: a period filter and data time on top, four KPI tiles (Statistic tile variant with period, a like-for-like comparison and trend), the approval queue closest to its SLA right below them, request vs order value per month (Column), request status (Pie in the same colors as the status Tags), budget use per department (BudgetMeter), and approval time (Line). Every number, status and department opens the filtered list. The loading, per-card failure and empty states can be tried from the preview bar.
+ * description: Halaman dashboard siap salin: filter periode dan waktu data di atas, empat kotak KPI (Statistic variant tile dengan periode, pembanding yang setara, dan tren), antrean persetujuan yang paling dekat batas SLA tepat di bawahnya, nilai PR dan PO per bulan (Column), status PR (Pie dengan warna yang sama seperti Tag status), pemakaian anggaran per departemen (BudgetMeter), dan lama persetujuan per departemen dengan garis rata-rata (Bar). Setiap angka, status, dan departemen membuka daftar yang tersaring. Keadaan memuat, gagal per kartu, dan kosong bisa dicoba dari bilah pratinjau.
+ * description.en: A ready-to-copy dashboard: a period filter and data time on top, four KPI tiles (Statistic tile variant with period, a like-for-like comparison and trend), the approval queue closest to its SLA right below them, request vs order value per month (Column), request status (Pie in the same colors as the status Tags), budget use per department (BudgetMeter), and approval time per department with a line at the average (Bar). Every number, status and department opens the filtered list. The loading, per-card failure and empty states can be tried from the preview bar.
  * iframe: 980
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import { BudgetMeter, Card, CircleCheckIcon, ClipboardListIcon, Col, Column, HourglassIcon, Line, Pie, Row, Segmented, SlaBadge, Statistic, Table, Tag, Tiny, WalletIcon, message } from '@/components';
+import { Bar, BudgetMeter, Card, CircleCheckIcon, ClipboardListIcon, Col, Column, HourglassIcon, Pie, Row, Segmented, SlaBadge, Statistic, Table, Tiny, WalletIcon, message } from '@/components';
 import { Shell } from '../templates-shared/_shell.jsx';
-import { BUDGETS, MONTHS, PR_BY_STATUS, REQUESTS, SPEND_BY_MONTH, STATUSES, WEEKLY_APPROVAL_HOURS, WEEKLY_PR, SLA_ID, rupiah, shortRupiah } from '../templates-shared/_data.js';
+import { BUDGETS, PR_BY_STATUS, REQUESTS, SPEND_BY_MONTH, STATUSES, WEEKLY_APPROVAL_HOURS, WEEKLY_PR, SLA_ID, rupiah, shortRupiah } from '../templates-shared/_data.js';
 
 // December has only run up to the 4th: its column and point say so, and the KPIs compare it with 1-4 November.
 const PARTIAL = 'Des (1–4)';
 const monthLabel = (m) => (m === 'Des' ? PARTIAL : m);
 
-// Average approval time per month (hours); June is only used as the comparison for Sep-Nov.
+// Average approval time per month (hours), behind the KPI and its comparison.
 const HOURS = { Jun: 36, Jul: 34, Agu: 31, Sep: 29, Okt: 27, Nov: 24, Des: 21 };
-const approvalHours = MONTHS.map((month) => ({ month: monthLabel(month), hours: HOURS[month] }));
+// How far each department is from the average (hours); the differences add up to 0, so the KPI stays the average.
+const DEPARTMENT_DIFF = { Pemeliharaan: 9, Produksi: 5, Gudang: 1, Keuangan: -3, HRD: -5, IT: -7 };
+const hoursByDepartment = (average) => Object.entries(DEPARTMENT_DIFF).map(([department, d]) => ({ department, hours: Math.round((average + d) * 10) / 10 }));
 const spend = SPEND_BY_MONTH.map((r) => ({ ...r, month: monthLabel(r.month), type: r.type.startsWith('PR') ? 'Nilai PR' : 'Nilai PO' }));
 const poOf = (month) => SPEND_BY_MONTH.find((r) => r.month === month && r.type === 'PO terbit').value;
 const avg = (list) => list.reduce((s, v) => s + v, 0) / list.length;
@@ -141,6 +143,8 @@ export default function Demo() {
   const isLoading = (key) => preview === 'loading' || retrying.includes(key);
   const errorOf = (key, text) => (failed.includes(key) ? text : undefined);
 
+  const departmentRows = hoursByDepartment(p.hours);
+  const [slowest, fastest] = [departmentRows[0], departmentRows[departmentRows.length - 1]];
   const statusRows = empty ? [] : p.status;
   const count = p.status.reduce((s, r) => s + r.count, 0);
   const approved = round1((p.status.find((r) => r.status === 'Disetujui').count / count) * 100);
@@ -263,6 +267,7 @@ export default function Demo() {
               size="small"
               pagination={false}
               rowKey="key"
+              aria-label="Antrean persetujuan PR"
               dataSource={empty || isLoading('queue') ? [] : queue}
               loading={isLoading('queue')}
               locale={{ emptyText: 'Tidak ada PR yang menunggu persetujuan' }}
@@ -280,7 +285,17 @@ export default function Demo() {
                 { title: 'Judul', dataIndex: 'title' },
                 { title: 'Departemen', dataIndex: 'department' },
                 { title: 'Nilai', dataIndex: 'amount', align: 'right', render: rupiah },
-                { title: 'Status', dataIndex: 'status', render: (s) => <Tag color={STATUSES[s]}>{s}</Tag> },
+                // every row here is "Diajukan", so the column says who has to decide
+                {
+                  title: 'Menunggu',
+                  dataIndex: 'waitingFor',
+                  render: (w) => (
+                    <span className="block">
+                      {w.name}
+                      <span className="block text-xs text-ink/65 dark:text-ink-dark/65">{w.role}</span>
+                    </span>
+                  ),
+                },
                 { title: 'Sisa SLA', key: 'sla', render: (_, r) => <SlaBadge variant="bar" start={r.submitted} deadline={r.deadline} locale={SLA_ID} /> },
               ]}
             />
@@ -355,22 +370,22 @@ export default function Demo() {
           </Card>
         </Col>
         <Col xs={24} xl={16}>
-          <Card title="Lama persetujuan per bulan (jam), Jul–Des 2026" className="h-full">
-            <Line
-              data={empty ? [] : approvalHours}
-              xField="month"
-              yField="hours"
-              smooth
-              point
-              area
-              height={220}
+          <Card title={`Lama persetujuan per departemen (jam), ${p.range}`} className="h-full">
+            <Bar
+              data={empty ? [] : departmentRows}
+              xField="hours"
+              yField="department"
+              label
+              height={240}
+              referenceLine={{ value: round1(p.hours), label: 'Rata-rata' }}
               loading={isLoading('hours')}
               error={errorOf('hours', 'Data lama persetujuan tidak bisa dimuat.')}
               onRetry={() => retry('hours')}
               emptyText="Belum ada PR yang disetujui"
-              meta={{ hours: { alias: 'Jam' } }}
-              summary={`Turun dari ${HOURS.Jul} jam di Juli ke ${HOURS.Des} jam di 1–4 Desember.`}
-              aria-label="Rata-rata lama persetujuan per bulan"
+              meta={{ hours: { alias: 'Lama persetujuan', formatter: (v) => `${fmt1(v)} jam` }, department: { alias: 'Departemen' } }}
+              summary={`Paling lama ${slowest.department} (${fmt1(slowest.hours)} jam), paling cepat ${fastest.department} (${fmt1(fastest.hours)} jam). Rata-rata ${fmt1(p.hours)} jam.`}
+              tableToggle
+              aria-label={`Rata-rata lama persetujuan per departemen, ${p.range}`}
             />
           </Card>
         </Col>

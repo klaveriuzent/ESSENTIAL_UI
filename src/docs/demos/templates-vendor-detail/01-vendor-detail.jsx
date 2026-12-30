@@ -26,6 +26,8 @@ import {
   Empty,
   EyeIcon,
   Form,
+  HourglassIcon,
+  Input,
   Modal,
   PencilIcon,
   PlusIcon,
@@ -98,6 +100,9 @@ const tabFromUrl = () => {
   return TABS.includes(tab) ? tab : null;
 };
 
+const TERMS = [0, 14, 30, 45, 60].map((d) => ({ value: d, label: d ? `${d} hari setelah tagihan` : 'Tunai saat barang diterima' }));
+const EDIT_FIELDS = ['contact', 'role', 'phone', 'email', 'terms', 'address'];
+
 const FIRST_NOTES = [
   { key: 'a1', type: 'activity', author: 'Rina Kartika', content: `mencatat evaluasi Q3: skor ${V.history[2].score} (nilai ${gradeOf(V.history[2].score)})`, time: NOW - 66 * DAY, color: 'warning' },
   {
@@ -118,7 +123,11 @@ export default function Demo({ keadaan = 'normal' }) {
 
 function VendorPage({ keadaan }) {
   const isNew = keadaan === 'vendor baru';
-  const vendor = isNew ? NEW_V : V;
+  const [edits, setEdits] = useState({});
+  const [editing, setEditing] = useState(false);
+  const [editDirty, setEditDirty] = useState(false);
+  const [editForm] = Form.useForm();
+  const vendor = { ...(isNew ? NEW_V : V), ...edits };
   const pos = isNew ? [] : VENDOR_POS;
   const me = 'Rina Kartika';
 
@@ -232,6 +241,28 @@ function VendorPage({ keadaan }) {
     saveDoc({ type: form.getFieldValue('type') });
   };
 
+  // --- change the contact details, with Undo
+  const openEdit = () => {
+    setEditDirty(false);
+    setEditing(true);
+  };
+  const saveEdit = (values) => {
+    const before = edits;
+    setEdits({ ...edits, ...Object.fromEntries(EDIT_FIELDS.map((k) => [k, values[k]])) });
+    const noteKey = addNote({ type: 'activity', content: 'mengubah data vendor', color: 'primary' });
+    setEditing(false);
+    message.success({
+      content: `Data ${vendor.name} disimpan`,
+      action: {
+        label: 'Urungkan',
+        onClick: () => {
+          setEdits(before);
+          setNotes((list) => list.filter((n) => n.key !== noteKey));
+        },
+      },
+    });
+  };
+
   // --- block / unblock, both recorded in the notes
   const unblock = () =>
     Modal.confirm({
@@ -261,7 +292,7 @@ function VendorPage({ keadaan }) {
     });
   };
 
-  const breadcrumb = [{ title: 'Vendor', href: '#' }, { title: vendor.name }];
+  const breadcrumb = [{ title: 'Daftar vendor', href: '#/vendor' }, { title: vendor.name }];
 
   if (load === 'missing' || load === 'error') {
     const missing = load === 'missing';
@@ -295,7 +326,7 @@ function VendorPage({ keadaan }) {
           </p>
           <Card loading className="mb-4" />
           <Row gutter={[16, 16]} className="mb-4">
-            {['Belanja 2026', 'PO tahun ini', 'Kirim tepat waktu', 'PO terbuka'].map((t) => (
+            {['Belanja 2026', 'PO tahun ini', 'Kirim tepat waktu', 'Nilai PO terbuka'].map((t) => (
               <Col key={t} xs={24} sm={12} xl={6}>
                 <Card className="h-full">
                   <Statistic variant="tile" title={t} loading />
@@ -324,7 +355,15 @@ function VendorPage({ keadaan }) {
       dataIndex: 'number',
       width: 130,
       render: (v) => (
-        <a href="#" className="font-medium text-primary hover:underline dark:text-primary-light">
+        // in your app: your router link with the same address
+        <a
+          href={`#/po/${v}`}
+          onClick={(e) => {
+            e.preventDefault();
+            message.info(`Di aplikasi Anda, tautan ini membuka ${v}`);
+          }}
+          className="font-medium text-primary hover:underline dark:text-primary-light"
+        >
           {v}
         </a>
       ),
@@ -347,7 +386,7 @@ function VendorPage({ keadaan }) {
       title: 'Pengiriman',
       dataIndex: 'late',
       width: 130,
-      render: (v, r) => (r.status !== 'Selesai' ? <span className="text-ink/65 dark:text-ink-dark/65">-</span> : v ? <Tag color="warning">Terlambat {v} hari</Tag> : <Tag color="success">Tepat waktu</Tag>),
+      render: (v, r) => (r.status !== 'Selesai' ? <span className="text-ink/65 dark:text-ink-dark/65">{r.status === 'Dibatalkan' ? 'Tidak dikirim' : 'Belum selesai'}</span> : v ? <Tag color="warning">Terlambat {v} hari</Tag> : <Tag color="success">Tepat waktu</Tag>),
     },
   ];
 
@@ -417,12 +456,9 @@ function VendorPage({ keadaan }) {
           <Descriptions
             column={{ xs: 1, md: 2 }}
             items={[
-              { label: 'Nama', children: vendor.name },
-              { label: 'Kode vendor', children: vendor.key },
               { label: 'NPWP', children: vendor.npwp },
-              { label: 'Termin standar', children: `${vendor.terms} hari setelah invoice` },
+              { label: 'Termin standar', children: TERMS.find((t) => t.value === vendor.terms)?.label },
               { label: 'Rekening', children: vendor.bank },
-              { label: 'Kategori', children: vendor.categories.join(', ') },
               { label: 'Alamat', children: vendor.address, span: 'filled' },
               { label: 'Kontak', children: `${vendor.contact} · ${vendor.role}` },
               { label: 'Telepon', children: vendor.phone },
@@ -535,7 +571,7 @@ function VendorPage({ keadaan }) {
             </div>
             <div className="flex flex-col items-end gap-1">
               <div className="flex flex-wrap gap-2">
-                <Button icon={<PencilIcon />} onClick={() => message.info('Ubah data vendor')}>
+                <Button icon={<PencilIcon />} onClick={openEdit}>
                   Ubah data
                 </Button>
                 <Button type="primary" icon={<PlusIcon />} disabled={!!blocked} disabledReason={blocked ? 'Vendor diblokir. Buka blokir dulu untuk membuat PO.' : undefined} onClick={createPo}>
@@ -549,7 +585,7 @@ function VendorPage({ keadaan }) {
                     onClick: ({ key }) => (key === 'block' ? setBlocking(true) : unblock()),
                   }}
                 >
-                  <Button icon={<EllipsisIcon />} aria-label="Aksi lain" />
+                  <Button icon={<EllipsisIcon />}>Aksi lain</Button>
                 </Dropdown>
               </div>
               {blocked && <p className="text-sm text-danger-strong dark:text-danger-light">PO baru tidak bisa dibuat selama vendor diblokir.</p>}
@@ -597,7 +633,7 @@ function VendorPage({ keadaan }) {
           <Col xs={24} sm={12} xl={6}>
             <Card className="h-full">
               <Statistic variant="tile" icon={<ClipboardListIcon />} color="info" title="PO tahun ini" value={active.length} />
-              <p className="mt-2 text-xs text-ink/65 dark:text-ink-dark/65">{active.length ? `Rata-rata ${shortRupiah(spend / active.length)} per PO` : 'Belum ada PO'}</p>
+              <p className="mt-2 text-xs text-ink/65 dark:text-ink-dark/65">{active.length ? `Rata-rata ${shortRupiah(spend / active.length)} per PO${pos.length > active.length ? ` · ${pos.length - active.length} PO dibatalkan tidak dihitung` : ''}` : 'Belum ada PO'}</p>
             </Card>
           </Col>
           <Col xs={24} sm={12} xl={6}>
@@ -619,7 +655,7 @@ function VendorPage({ keadaan }) {
           </Col>
           <Col xs={24} sm={12} xl={6}>
             <Card className="h-full">
-              <Statistic variant="tile" icon={<ClipboardListIcon />} color="warning" title="PO terbuka" value={open.reduce((s, p) => s + p.amount, 0)} formatter={shortRupiah} />
+              <Statistic variant="tile" icon={<HourglassIcon />} color="warning" title="Nilai PO terbuka" value={open.reduce((s, p) => s + p.amount, 0)} formatter={shortRupiah} />
               <p className="mt-2 text-xs text-ink/65 dark:text-ink-dark/65">{open.length} PO menunggu barang</p>
             </Card>
           </Col>
@@ -695,14 +731,62 @@ function VendorPage({ keadaan }) {
           )}
         </Modal>
 
+        <Modal
+          open={editing}
+          title={`Ubah data ${vendor.name}`}
+          dirty={editDirty}
+          destroyOnHidden
+          okText="Simpan perubahan"
+          cancelText="Batal"
+          onOk={() => editForm.submit()}
+          onCancel={() => setEditing(false)}
+        >
+          {editing && (
+            <Form form={editForm} layout="vertical" requiredMark initialValues={Object.fromEntries(EDIT_FIELDS.map((k) => [k, vendor[k]]))} onValuesChange={() => setEditDirty(true)} onFinish={saveEdit}>
+              <Row gutter={16}>
+                <Col xs={24} sm={12}>
+                  <Form.Item name="contact" label="Nama kontak" rules={[{ required: true, whitespace: true, message: 'Isi nama kontak' }]}>
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <Form.Item name="role" label="Jabatan">
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <Form.Item name="phone" label="Telepon" rules={[{ required: true, whitespace: true, message: 'Isi nomor telepon' }]}>
+                    <Input type="tel" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <Form.Item name="email" label="Email" rules={[{ required: true, message: 'Isi email' }, { type: 'email', message: 'Tulis email lengkap, mis. nama@vendor.example' }]}>
+                    <Input type="email" />
+                  </Form.Item>
+                </Col>
+                <Col span={24}>
+                  <Form.Item name="terms" label="Termin standar">
+                    <Select options={TERMS} />
+                  </Form.Item>
+                </Col>
+                <Col span={24}>
+                  <Form.Item name="address" label="Alamat" rules={[{ required: true, whitespace: true, message: 'Isi alamat' }]}>
+                    <Input.TextArea rows={2} />
+                  </Form.Item>
+                </Col>
+              </Row>
+            </Form>
+          )}
+        </Modal>
+
         <ReasonModal
           open={blocking}
-          title={`Blokir ${vendor.name}`}
+          title={`Blokir vendor ${vendor.name}`}
           description="Vendor yang diblokir tidak bisa dipilih di PO baru. PO yang sudah terbit tetap berjalan."
           reasons={['Dokumen legal tidak lengkap', 'Kualitas barang berulang kali buruk', 'Sering terlambat kirim', 'Dalam pemeriksaan internal']}
           required
           danger
-          okText="Blokir"
+          okText="Blokir vendor"
           onOk={(text) => {
             setBlocked(text);
             setBlocking(false);

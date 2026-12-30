@@ -8,6 +8,7 @@ import Demo from '../../../src/docs/demos/templates-master-data/01-master-data.j
 
 afterEach(() => {
   act(() => message.destroy());
+  window.history.replaceState(null, '', '/');
 });
 
 const drawer = () => screen.queryByRole('dialog', { name: /Tambah barang|Ubah BRG/ });
@@ -119,4 +120,44 @@ describe('item master template', () => {
     expect(screen.queryByRole('button', { name: /Ubah BRG-1002/ })).toBeNull();
     expect(await screen.findByText('2 barang dinonaktifkan')).toBeTruthy();
   }, 20000);
+
+  it('undoes a deactivation', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await user.click(screen.getByRole('button', { name: 'Aksi untuk BRG-1001' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Nonaktifkan/ }));
+    await user.click(within(await confirmBox()).getByRole('button', { name: 'Nonaktifkan' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Ubah BRG-1001/ })).toBeNull());
+    await user.click(await screen.findByRole('button', { name: 'Urungkan' }));
+    expect(await screen.findByRole('button', { name: /^Ubah BRG-1001/ })).toBeTruthy();
+  }, 20000);
+
+  it('names who uses a taken code and the next free one, and writes the code in capitals', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await user.click(screen.getAllByRole('button', { name: 'Tambah barang' })[0]);
+    await waitFor(() => expect(drawer()).toBeTruthy());
+    const code = within(drawer()).getByLabelText(/Kode barang/);
+    await user.clear(code);
+    await user.type(code, 'brg-1001');
+    expect(code.value).toBe('BRG-1001');
+    await user.click(within(drawer()).getByRole('button', { name: 'Simpan barang' }));
+    expect((await within(drawer()).findAllByText('Kode ini sudah dipakai Kertas HVS A4 80 g. Kode berikutnya yang kosong: BRG-1027')).length).toBeGreaterThan(0);
+  }, 20000);
+
+  it('deletes only an item no document uses, with Undo; the address opens the filtered list', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/?cari=stop&status=semua&kategori=tidakada');
+    render(<Demo />);
+    expect(screen.getByLabelText('Cari kode atau nama barang').value).toBe('stop');
+    await user.click(screen.getByRole('button', { name: 'Aksi untuk BRG-1026' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Hapus/ }));
+    await user.click(within(await confirmBox()).getByRole('button', { name: 'Hapus' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Ubah BRG-1026/ })).toBeNull());
+    await user.click(await screen.findByRole('button', { name: 'Urungkan' }));
+    expect(await screen.findByRole('button', { name: /^Ubah BRG-1026/ })).toBeTruthy();
+    await user.clear(screen.getByLabelText('Cari kode atau nama barang'));
+    await user.click(screen.getByRole('button', { name: 'Aksi untuk BRG-1001' }));
+    expect(await screen.findByText('Sudah dipakai di dokumen, hanya bisa dinonaktifkan')).toBeTruthy();
+  }, 30000);
 });

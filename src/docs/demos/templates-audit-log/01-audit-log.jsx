@@ -1,14 +1,15 @@
 /**
- * title: Riwayat perubahan
+ * title: Riwayat aktivitas
  * title.en: Audit log
  * description: Halaman jejak audit siap salin: siapa mengubah apa dan kapan. Filter tanggal lewat RangePicker dengan pilihan cepat, pengguna, modul, jenis aksi (pilihan ganda), dan pencarian nomor atau nama data. Table dikelompokkan per hari (groupBy), dengan jam, pengguna, aksi berwarna, modul, data, dan ringkasan field yang berubah; kolom IP bisa ditampilkan lewat pilihan kolom dan semuanya bisa diekspor ke Excel. Bawaannya 7 hari terakhir; jam ditulis dalam WIB, juga di file ekspor (yang memuat sebelum dan sesudah tiap field, IP, dan perangkat). Gagal masuk punya aksi sendiri berwarna bahaya. Keadaan memuat, gagal, dan tanpa akses bisa dicoba dari bilah pratinjau. Klik baris atau nomor data untuk Drawer detail: Descriptions (waktu sampai detik, pengguna, IP, perangkat, catatan, tautan ke data yang diubah atau tanda bila sudah dihapus), DiffViewer per field yang membandingkan sebelum dan sesudah (bisa hanya yang berubah), dan Timeline riwayat data yang sama untuk berpindah ke perubahan lain. Bingkai aplikasi memakai templates-shared/_shell.jsx dengan menu dari templates-common-shared/_menu.jsx.
  * description.en: A ready-to-copy audit trail page: who changed what and when. A date filter through RangePicker with quick ranges, the user, the module, the kind of action (multiple choice), and a search on the record number or name. The Table is grouped per day (groupBy), with the time, user, colored action, module, record, and a summary of the changed fields; the IP column can be shown through the column chooser and everything exports to Excel. It starts at the last 7 days; times are written in WIB, in the export file too (which holds the before and after of each field, the IP and the device). A failed sign-in has its own action in a danger color. The loading, failed and no-access states can be tried from the preview bar. Click a row or the record number for a detail Drawer: Descriptions (time to the second, user, IP, device, note, a link to the changed record or a mark once it was deleted), a field-by-field DiffViewer comparing before and after (optionally only the changes), and a Timeline of the same record's history to move to another change. The app frame uses templates-shared/_shell.jsx with the menu from templates-common-shared/_menu.jsx.
  * iframe: 900
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Alert, Avatar, Button, Card, ConfigProvider, DatePicker, Descriptions, DiffViewer, Drawer, FilterXIcon, HistoryIcon, Input, Result, SearchIcon, Segmented, Select, Switch, Table, Tag, Timeline, idID, initialsOf } from '@/components';
+import { Alert, Avatar, Button, Card, ConfigProvider, DatePicker, Descriptions, DiffViewer, Drawer, FilterXIcon, HistoryIcon, Input, Result, RotateCwIcon, SearchIcon, Segmented, Select, Switch, Table, Tag, Timeline, idID, initialsOf } from '@/components';
 import { CommonShell } from '../templates-common-shared/_menu.jsx';
 import { AUDIT_ACTIONS, AUDIT_FIELDS, AUDIT_LOG as RAW_LOG, AUDIT_MODULES, DAY, HOUR, NOW, formatDate, formatDateTime, formatDay, formatTime, isoDay, rupiah } from '../templates-common-shared/_data.js';
+import { useUrlState } from '../templates-shared/_url.js';
 
 // A failed sign-in gets its own action, in a danger color, so it does not look like a normal sign-in
 const ACTIONS = { ...AUDIT_ACTIONS, loginFailed: { label: 'Gagal masuk', color: 'error' } };
@@ -42,6 +43,7 @@ const PREVIEWS = [
   { label: 'Data', value: 'data' },
   { label: 'Memuat', value: 'loading' },
   { label: 'Gagal', value: 'error' },
+  { label: 'Kosong', value: 'empty' },
   { label: 'Tanpa akses', value: 'denied' },
 ];
 
@@ -50,6 +52,12 @@ const recordHref = (e) => (e.module === 'Sistem' ? null : `#${encodeURIComponent
 
 const option = (v) => ({ label: v, value: v });
 const USERS = [...new Set(AUDIT_LOG.map((e) => e.user))].sort();
+// the address keeps the filters, so a filtered view can be shared:
+// ?tanggal=2026-12-01,2026-12-04 (or semua) &pengguna= &modul= &aksi=update,delete &cari=
+const DATES = /^\d{4}-\d\d-\d\d,\d{4}-\d\d-\d\d$/;
+const VIEW = { tanggal: DEFAULT_RANGE.join(), pengguna: '', modul: '', aksi: [], cari: '' };
+const VALID = { tanggal: (v) => v === 'semua' || DATES.test(v), pengguna: (v) => USERS.includes(v), modul: (v) => AUDIT_MODULES.includes(v), aksi: (v) => Object.hasOwn(ACTIONS, v) };
+
 const hasDiff = (e) => !!(e.before || e.after);
 const keysOf = (e) => [...new Set([...Object.keys(e.before ?? {}), ...Object.keys(e.after ?? {})])];
 const changedKeys = (e) => keysOf(e).filter((k) => (e.before ?? {})[k] !== (e.after ?? {})[k]);
@@ -60,18 +68,36 @@ const fieldValue = (k, v) => {
   return f?.money ? rupiah(v) : f?.render ? f.render(v) : String(v);
 };
 
+/** "Modul: lihat, buat" lines as a map of module to rights. */
+const rightsOf = (text) => new Map((text ?? '').split('\n').filter(Boolean).map((line) => [line.split(': ')[0], line.split(': ')[1].split(', ')]));
+/** The rights in `a` that `b` does not have: "Penerimaan barang (hapus), Master data (lihat)". */
+const rightsOnlyIn = (a, b) =>
+  [...a]
+    .map(([module, rights]) => [module, rights.filter((r) => !b.get(module)?.includes(r))])
+    .filter(([, rights]) => rights.length)
+    .map(([module, rights]) => `${module} (${rights.join(', ')})`)
+    .join(', ');
+
 /** One line that says what changed. */
 function summaryOf(e) {
   if (e.action === 'create') return 'Data baru dibuat';
   if (e.action === 'delete') return 'Data dihapus';
   if (!hasDiff(e)) return e.note ?? '-';
   const keys = changedKeys(e);
+  if (e.action === 'approve' || e.action === 'reject') {
+    const note = e.after?.note;
+    return `Status: ${e.before?.status} → ${e.after?.status}${note ? `, dengan catatan “${note}”` : ''}`;
+  }
   if (keys.length === 1) {
     const k = keys[0];
-    if (k === 'permissions') return 'Hak akses diubah';
+    if (k === 'permissions') {
+      const [before, after] = [rightsOf(e.before?.[k]), rightsOf(e.after?.[k])];
+      const [added, removed] = [rightsOnlyIn(after, before), rightsOnlyIn(before, after)];
+      return [added && `Hak ditambah: ${added}`, removed && `Hak dicabut: ${removed}`].filter(Boolean).join('. ');
+    }
     return `${fieldLabel(k)}: ${fieldValue(k, e.before?.[k]) || '(kosong)'} → ${fieldValue(k, e.after?.[k]) || '(kosong)'}`;
   }
-  return `${keys.length} field diubah: ${keys.map(fieldLabel).join(', ')}`;
+  return `${keys.length} isian diubah: ${keys.map(fieldLabel).join(', ')}`;
 }
 
 /** Every changed field with its before and after value, plus the note: the full change for the export file. */
@@ -94,15 +120,26 @@ function Person({ name }) {
 }
 
 export default function Demo() {
-  const [range, setRange] = useState(DEFAULT_RANGE);
+  const [view, changeView] = useUrlState(VIEW, VALID);
+  const range = useMemo(() => (view.tanggal === 'semua' ? null : view.tanggal.split(',')), [view.tanggal]);
+  const user = view.pengguna || undefined;
+  const moduleName = view.modul || undefined;
+  const actions = view.aksi;
+  const search = view.cari;
   const [preview, setPreview] = useState('data');
   const previewId = useId();
   const titleRef = useRef(null);
   const focusTitle = useRef(false);
-  const [user, setUser] = useState();
-  const [moduleName, setModuleName] = useState();
-  const [actions, setActions] = useState([]);
-  const [search, setSearch] = useState('');
+  const [reloading, setReloading] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  /** Stands in for asking the server again. */
+  const reload = () => {
+    setPreview('data');
+    setReloading(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setReloading(false), 800);
+  };
   const [openKey, setOpenKey] = useState(null);
   const [onlyChanged, setOnlyChanged] = useState(false);
 
@@ -115,18 +152,12 @@ export default function Demo() {
         (!user || e.user === user) &&
         (!moduleName || e.module === moduleName) &&
         (!actions.length || actions.includes(e.action)) &&
-        (!q || e.record.id.toLowerCase().includes(q) || e.record.label.toLowerCase().includes(q))
+        (!q || [e.record.id, e.record.label, e.note, e.after?.note, e.ip].some((t) => t?.toLowerCase().includes(q)))
       );
     });
   }, [range, user, moduleName, actions, search]);
   const filtered = !!(!sameRange(range, DEFAULT_RANGE) || user || moduleName || actions.length || search);
-  const reset = () => {
-    setRange(DEFAULT_RANGE);
-    setUser(undefined);
-    setModuleName(undefined);
-    setActions([]);
-    setSearch('');
-  };
+  const reset = () => changeView(VIEW);
 
   const open = AUDIT_LOG.find((e) => e.key === openKey);
   const history = open ? AUDIT_LOG.filter((e) => e.record.id === open.record.id && e.module === open.module) : [];
@@ -184,7 +215,7 @@ export default function Demo() {
       title: 'Perubahan',
       exportTitle: 'Perubahan (sebelum → sesudah)',
       key: 'summary',
-      width: 300,
+      width: 255,
       render: (_, e) => <span className="line-clamp-2 text-sm">{summaryOf(e)}</span>,
       exportValue: (_, e) => detailOf(e),
     },
@@ -197,7 +228,7 @@ export default function Demo() {
 
   return (
     <ConfigProvider locale={idID}>
-      <CommonShell active="audit-log" title="Riwayat perubahan" breadcrumb={[{ title: 'Administrasi', href: '#' }, { title: 'Riwayat perubahan' }]}>
+      <CommonShell active="audit-log" title="Riwayat aktivitas" breadcrumb={[{ title: 'Administrasi' }, { title: 'Riwayat aktivitas' }]}>
         {/* Preview only: remove this bar in your app */}
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-dashed border-black/15 px-3 py-2 text-sm dark:border-white/20">
           <span className="text-ink/65 dark:text-ink-dark/65">Pratinjau</span>
@@ -211,27 +242,27 @@ export default function Demo() {
           <Card>
             <Result
               status="403"
-              title="Tidak punya akses ke riwayat perubahan"
-              subTitle="Riwayat perubahan hanya bisa dilihat administrator dan auditor. Minta akses ke administrator aplikasi bila Anda perlu memeriksanya."
+              title="Tidak punya akses ke riwayat aktivitas"
+              subTitle="Riwayat aktivitas hanya bisa dilihat administrator dan auditor. Minta akses ke administrator aplikasi bila Anda perlu memeriksanya."
             />
           </Card>
         ) : (
           <Card>
             <div className="flex flex-wrap items-center gap-3">
-              <DatePicker.RangePicker value={range} onChange={setRange} presets={PRESETS} placeholder={['Dari tanggal', 'Sampai tanggal']} aria-label="Rentang tanggal" className="w-full sm:w-72" />
-              <Select value={user} onChange={setUser} allowClear showSearch placeholder="Semua pengguna" aria-label="Pengguna" options={USERS.map(option)} className="w-full sm:w-48" />
-              <Select value={moduleName} onChange={setModuleName} allowClear placeholder="Semua modul" aria-label="Modul" options={AUDIT_MODULES.map(option)} className="w-full sm:w-48" />
+              <DatePicker.RangePicker value={range} onChange={(v) => changeView({ tanggal: v?.[0] && v[1] ? v.join() : 'semua' })} presets={PRESETS} placeholder={['Dari tanggal', 'Sampai tanggal']} aria-label="Rentang tanggal" className="w-full sm:w-72" />
+              <Select value={user} onChange={(v) => changeView({ pengguna: v })} allowClear showSearch placeholder="Semua pengguna" aria-label="Pengguna" options={USERS.map(option)} className="w-full sm:w-48" />
+              <Select value={moduleName} onChange={(v) => changeView({ modul: v })} allowClear placeholder="Semua modul" aria-label="Modul" options={AUDIT_MODULES.map(option)} className="w-full sm:w-48" />
               <Select
                 mode="multiple"
                 value={actions}
-                onChange={setActions}
+                onChange={(v) => changeView({ aksi: v })}
                 allowClear
                 placeholder="Semua aksi"
                 aria-label="Jenis aksi"
                 options={Object.entries(ACTIONS).map(([value, a]) => ({ label: a.label, value }))}
                 className="w-full sm:w-56"
               />
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} prefix={<SearchIcon />} allowClear placeholder="Cari nomor atau nama data" aria-label="Cari nomor atau nama data" className="w-full sm:w-60" />
+              <Input value={search} onChange={(e) => changeView({ cari: e.target.value })} prefix={<SearchIcon />} allowClear placeholder="Cari nomor, nama, catatan, atau IP" aria-label="Cari nomor, nama, catatan, atau IP" className="w-full sm:w-72" />
               {filtered && (
                 <Button type="text" icon={<FilterXIcon />} onClick={reset}>
                   Hapus filter
@@ -239,13 +270,23 @@ export default function Demo() {
               )}
             </div>
 
+            <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink/65 dark:text-ink-dark/65">
+              <time dateTime={new Date(NOW).toISOString()}>
+                Data per {formatDate(NOW)}, {formatTime(NOW)} WIB
+              </time>
+              <Button size="small" type="text" icon={<RotateCwIcon />} loading={reloading} onClick={reload}>
+                Muat ulang
+              </Button>
+              <span>Riwayat tidak bisa diubah atau dihapus.</span>
+            </p>
+
             <Table
               className="mt-4"
               rowKey="key"
               dataSource={preview === 'data' ? shown : []}
-              loading={preview === 'loading'}
-              error={preview === 'error' ? 'Riwayat perubahan tidak bisa dimuat. Periksa koneksi lalu coba lagi.' : false}
-              onRetry={() => setPreview('data')}
+              loading={preview === 'loading' || reloading}
+              error={preview === 'error' ? 'Riwayat aktivitas tidak bisa dimuat. Periksa koneksi lalu coba lagi.' : false}
+              onRetry={reload}
               columns={columns}
               groupBy={(e) => isoDay(e.time)}
               groupRender={(_, list) => formatDay(list[0].time)}
@@ -254,9 +295,9 @@ export default function Demo() {
               scroll={{ x: 'max-content' }}
               size="middle"
               columnChooser
-              exportable={{ filename: 'riwayat-perubahan', formats: ['xlsx', 'csv'], sheetName: 'Riwayat', separator: ';' }}
-              aria-label="Riwayat perubahan"
-              locale={{ emptyText: 'Tidak ada aktivitas yang cocok dengan filter' }}
+              exportable={{ filename: 'riwayat-aktivitas', formats: ['xlsx', 'csv'], sheetName: 'Riwayat', separator: ';' }}
+              aria-label="Riwayat aktivitas"
+              locale={{ emptyText: filtered ? 'Tidak ada aktivitas yang cocok dengan filter' : 'Belum ada aktivitas dalam 7 hari terakhir' }}
             />
           </Card>
         )}
@@ -353,7 +394,7 @@ export default function Demo() {
                   />
                 </section>
               )}
-              <p className="text-xs text-ink/65 dark:text-ink-dark/65">Riwayat tidak bisa diubah atau dihapus. Data per {formatDate(AUDIT_LOG[0].time)}.</p>
+              <p className="text-xs text-ink/65 dark:text-ink-dark/65">Riwayat tidak bisa diubah atau dihapus.</p>
             </div>
           )}
         </Drawer>

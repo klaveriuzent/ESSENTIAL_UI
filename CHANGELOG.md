@@ -31,6 +31,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Scatter: `trend` draws the best-fitting straight line through all points, or one per series (`'series'`), with a sentence
   for screen readers (locale `trend`). Core: `linearTrend()` in `Chart/chartMarks.js`.
 - Charts: locale key `Chart` also has `line`, `area`, `scatter`, `dualAxes`, `sCurve`, `waterfall`, `gantt`, `total` and `target`.
+- Templates, Daftar PR: "Ekspor semua hasil" downloads every row of the current tab, filters and search as Excel or CSV,
+  without selecting rows first.
+- Templates, Penerimaan barang: each photo is tied to an item or to the whole delivery; a rejected item needs its own photo
+  before posting. "Ingatkan vendor" shows the message first, so it can be changed before it is sent.
+- Templates, Perbandingan RFQ: a warning when the chosen quotation may expire before all approvers have decided.
+- Templates, Vendor profile: "Ubah data" opens a form for the contact, terms and address, with Undo.
+- Templates, shared frame: `purchasingMenu(waiting)` builds the purchasing menu with a live count, and `DATA_TIME` holds the
+  "Data per ... WIB" text.
+- Templates, shared: `useUrlState` in `templates-shared/_url.js` keeps filters, tabs and choices in the page address.
+  Pengaturan (tab), Master barang, Laporan, Riwayat aktivitas (filters) and Pengguna & hak akses (tab, role) use it, so a
+  reload or a shared link opens the same view.
+- Templates, Umum: `commonMenu(waiting)` and the `waiting` prop of `CommonShell` keep the approval badge up to date.
+- Templates, Pengaturan: "Kembalikan ke bawaan" with Undo for notifications and approval rules, and a heading with one
+  sentence on every tab.
+- Templates, Master barang: Undo after deactivating or activating; an item no document uses can be deleted, with Undo.
+- Templates, Kotak persetujuan: the summary tiles filter the list, and "Lihat semua keputusan" opens the older decisions.
+- Templates, Audit log: an empty state to try, the data time with "Muat ulang" on the page, and search in notes and IP
+  addresses.
 
 ### Changed
 - BottomSheet: at most 640 px wide and centered on a wide screen (it spanned the whole width).
@@ -46,6 +64,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - notification (all packages): a card is a group named by its type and title instead of `role="alert"` / `role="status"`,
   which some screen readers read twice. Errors still interrupt; a warning now waits its turn. The close button is named
   after its card ("Close PO approved" instead of "Close"). Tests that look for these roles or the name "Close" need an update.
+- Templates, purchasing pages: plain Indonesian for the last English labels ("Permintaan pembelian", "Pesanan pembelian",
+  "Pusat biaya", "Persetujuan", "penyetuju", "tagihan"), and breadcrumbs without links to `#`.
+- Templates: the time left reads "3 jam" and "2 hari 4 jam" instead of "3j" and "2h 4j", on every page that uses `SLA_ID`.
+- Templates, Dashboard pengadaan: the queue says who has to decide instead of repeating "Diajukan", and approval time is
+  shown per department with a line at the average instead of twice per month.
+- Templates, Vendor profile: company details no longer repeat the page header, the menu button shows "Aksi lain", and the
+  tiles say how many cancelled orders are left out.
+- Templates, Umum: plain Indonesian ("Permintaan pembelian (PR)", "Pesanan pembelian (PO)", "Penggantian biaya", "Aturan
+  persetujuan", "Staf Pembelian"); the menu says "Beranda" like the breadcrumb, which no longer links to `#`. The document
+  type key `Reimbursement` in `templates-common-shared/_data.js` is now `Penggantian biaya`.
+- Templates, Audit log: the page is called "Riwayat aktivitas", as it also lists sign-ins and exports; a change of rights
+  names the rights, and a decision shows its note.
+- Templates, Master barang: import and export sit next to each other; the export is an Excel file of the shown items (no
+  longer CSV).
+- Templates, Lupa kata sandi and Pengaturan: a new password needs 12 characters; the forgotten password page no longer asks
+  for capitals and digits, but refuses common passwords and the name in the email.
+- Templates, Laporan: the KPI icons share one color instead of status colors.
 
 ### Fixed
 - Templates, Booking ruang, and the room booking example of Scheduler: the end time is checked again when the start time
@@ -73,6 +108,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   changes the zoom instead of opening that row; the fold button is 24 px (was 20).
 - Docs site: the notification examples, the form example of Drawer, and the titles and labels of the Line, Area, Tiny and
   Gantt examples are in Indonesian; the Gantt example uses the built-in Indonesian texts.
+- Templates, Buat PO: the side menu, breadcrumb and user menu ask before unsaved changes are lost; a category the vendor does
+  not supply is named in words, not only by color; on phones the request table no longer scrolls sideways.
+- Templates, Form PR: the cost center list follows the chosen department.
+- Templates, shared frame: menu badges are counted from the sample data and say what they count to screen readers.
+- Templates, Daftar PR: the data time is shown on screen.
+- Templates, Detail PR: the @mention list offers the finance director, who is part of the approval.
+- Templates, Penerimaan barang: how late a delivery is, is worked out from the dates; "2 jenis barang" instead of "2 barang".
+- Templates, Perbandingan RFQ: vendor names stay in view while scrolling down, item amounts are labelled, and submitting
+  no longer says the same thing twice.
+- ApprovalInbox (React): urgency is checked again every minute, so the Urgent tab and the row tags no longer fall behind the
+  SLA badges on a page that stays open.
+- Templates, Pengaturan: Save goes off again when the saved value is typed back; a changed email mentions the confirmation
+  link; the sample department matches the job title.
+- Templates, Master barang: a taken code names the item that uses it and the next free code; codes are written in capitals.
+- Templates, Kotak persetujuan: the open document has a background and `aria-current`; the reject and revise dialogs name the
+  document; on a phone "Setujui" comes first; a long attachment name no longer covers the approval flow.
+- Templates, Laporan: a note says why there is no comparison; the export and print buttons say why they are off; on a phone
+  the table fits without scrolling sideways.
+- Templates, Pengguna & hak akses: unticking "Lihat" says which other rights go along, also to screen readers.
+- Templates, Audit log: an empty log no longer reads like a filter that matches nothing.
+- Templates, Daftar cuti and Dashboard anggaran: the time left is no longer cut off.
 
 ## [0.8.2] - 2026-12-30
 
@@ -3564,7 +3620,6 @@ Still open (2026-12-23):
 - VendorScorecard: the vendor name is always an `h3`; there is no prop for the heading level.
 - VendorScorecard.Compare: the sticky rank and vendor cells keep their own background, so the row hover
   shade does not reach them.
-- Templates (RFQ compare): the winner is still preselected and a submitted winner can't be withdrawn.
 - PrintLayout: page numbers and `footerNote` use @page margin boxes, which not every browser prints yet;
   there is no in-flow fallback.
 - PrintLayout: the document title is a `div`, not a heading with a settable level.
@@ -3716,112 +3771,10 @@ Still open (2026-12-23):
 - Barcode: the value text sits inside the SVG image and there is no copy button, so it is hard to select and
   copy.
 - Barcode: the asset label demo uses a blank margin of 6 bar widths, below the recommended 10.
-- Templates, Daftar PR: the "Data per …" date is only read by screen readers, not shown on screen.
-- Templates, Daftar PR: there is no "export all filtered results" without selecting rows first.
-- Templates, shared frame: the menu badges (e.g. 4 on Daftar PR) are fixed numbers, not counted from the
-  sample requests.
-- Templates, shared frame: SLA time units in the sample texts are single letters (h/j/m/d), which can be
-  unclear.
-- Templates, Detail PR: some labels are still in English ("Purchase Request", "Cost center", "Approval").
-- Templates, Detail PR: the @mention list offers Andi Pratama, who is not involved, but not Agus Salim.
-- Templates, Form PR: the page title "Buat Purchase Request" differs from the breadcrumb "Buat PR", and the
-  note label still says "approver" in place of "penyetuju".
-- Templates, Form PR: the cost center list is not filtered by the chosen department.
-- Templates, Form PO: the category tag for a category the vendor does not usually supply is told apart by
-  color only.
-- Templates, Form PO: wording is mixed ("Menunggu approval" status tag, "Dari PR: 2 PR", card title and
-  field label both "Vendor", the payment term reads differently in the print and the form).
 - Templates, Form PO: tax is labelled "PPN 11%"; if PPN 12% on a DPP of 11/12 is meant, the labels should
   say so.
-- Templates, Form PO: the request table is about 680 px wide and scrolls sideways on a 375 px screen instead
-  of showing only title and value.
-- Templates, Penerimaan barang: photo proof is not tied to a grid line.
-- Templates, Penerimaan barang: "Purchase Order" / "Purchase order" are written both ways, "2 barang" counts
-  lines, and some texts still say "qty".
-- Templates, Penerimaan barang: "(lewat 1 hari)" and "Lewat batas kirim" are fixed texts, not computed from
-  the dates.
-- Templates, Penerimaan barang: "Ingatkan vendor" sends at once, without a preview or undo.
 - Templates, Penerimaan barang: there is no way to pick the order or scan a delivery note when the page is
   opened directly.
-- Templates, Perbandingan RFQ: a toast and the result alert say the same thing after submitting.
-- Templates, Perbandingan RFQ: some English terms remain ("Menunggu approval", "approver", "invoice",
-  "Purchase Order").
-- Templates, Perbandingan RFQ: item amounts are shown as "= Rp …" instead of a labelled "Jumlah: Rp …".
-- Templates, Perbandingan RFQ: the vendor names in the table header do not stay visible while scrolling
-  down.
-- Templates, Perbandingan RFQ: no warning when the winning quotation expires before the approval can finish.
-- Templates, Vendor profile: the vendor name, code and categories repeat in the company details below the
-  page header.
-- Templates, Vendor profile: "PO tahun ini" counts 15 orders while the order history lists 16 (cancelled
-  orders), the "PO terbuka" tile shows an amount although its title reads as a count, and two tiles use the
-  same icon.
-- Templates, Vendor profile: the "…" menu button is named "Aksi lain" for screen readers but shows no word.
-- Templates, Vendor profile: the block dialog title could read "Blokir vendor"; an order not yet finished
-  shows "-" in the delivery column instead of words.
-- Templates, Vendor profile: order numbers link to "#" and "Ubah data" only shows a message.
-- Templates, Dashboard pengadaan: the Status column of the approval queue always says "Diajukan"; the
-  current approver would be more useful.
-- Templates, Dashboard pengadaan: approval time is shown twice (KPI mini chart and the monthly line chart);
-  a per-department breakdown would say more.
-- Templates, Pengaturan: Save stays on when a value is changed back to the saved one.
-- Templates, Pengaturan: no "Kembalikan ke bawaan" (with Undo) for notifications and approval rules.
-- Templates, Pengaturan: tab panels have no heading or short intro sentence.
-- Templates, Pengaturan: some copy can still be clearer (PR/SLA not explained once; mixed "saya"/"Anda"
-  elsewhere).
-- Templates, Pengaturan: the active tab is not kept in the URL, so a direct link to "Keamanan" is not
-  possible.
-- Templates, Pengaturan: sample department does not match the job title, and changing the email does not
-  mention a confirmation link.
-- Templates, Master data: the deactivate message has no Undo.
-- Templates, Master data: "Kode ini sudah dipakai" does not say who uses the code or suggest the next free
-  one, and the code is not upper-cased automatically.
-- Templates, Master data: wording mixes "PR baru" and "PR dan PO baru", the hint "merek tidak perlu" is
-  unclear, and PR/PO are not explained.
-- Templates, Master data: import sits in the page toolbar while export sits in the Table toolbar.
-- Templates, Master data: the "Master data" breadcrumb links to "#" instead of being plain text.
-- Templates, Master data: an item entered by mistake and never used cannot be deleted, only deactivated.
-- Templates, Master data: search, category and status are not kept in the URL and are lost on reload.
-- Templates, Umum menu: the menu says "Dashboard" while the breadcrumb says "Beranda".
-- Templates, Umum menu: the "10" badge has no words (e.g. "10 menunggu persetujuan").
-- Templates, Umum data: English terms ("Purchase Request", "Reimbursement") are mixed with Indonesian ones.
-- Templates, Kotak persetujuan: the open document is marked only by a colored left border, without
-  aria-current or a background.
-- Templates, Kotak persetujuan: the summary tiles cannot be clicked to filter the list.
-- Templates, Kotak persetujuan: the reject / revise dialog title says "Tolak 1 dokumen" instead of naming
-  the document number.
-- Templates, Kotak persetujuan: on a 375 px screen the decision buttons stack with "Tolak" on top and
-  "Setujui" last.
-- Templates, Kotak persetujuan: the item table still says "Qty" instead of "Jumlah", and the page title does
-  not match the breadcrumb wording.
-- Templates, Kotak persetujuan: the decision log shows only the last 6 entries without a "Lihat semua
-  keputusan" link.
-- Templates, Kotak persetujuan: ApprovalInbox judges urgency at the time it opens, while SlaBadge keeps
-  counting, so after the page stays open for hours a badge can turn "terlambat" before the tiles and the
-  Urgent tab do.
-- Templates, Laporan: when there is no previous period (Kuartal 2, Semester 1, Tahun) the KPIs show no trend
-  and no note saying why.
-- Templates, Laporan: the KPI icons use status colors (info, warning, success) only as decoration.
-- Templates, Laporan: the export and print buttons are disabled without saying why when there is no data.
-- Templates, Laporan: period, departments and grouping are not kept in the page address.
-- Templates, Laporan: the "Laporan" breadcrumb links to "#" instead of a report list.
-- Templates, Laporan: "PO" is never written out once.
-- Templates, Laporan: on a 375 px screen the table needs about 750 px and scrolls sideways; "Rata-rata per
-  PO" and "Porsi" are not hidden on narrow screens.
-- Templates, Pengguna & hak akses: the active tab and the selected role are not kept in the page address.
-- Templates, Pengguna & hak akses: the "Administrasi" breadcrumb still points to "#" instead of a real page.
-- Templates, Pengguna & hak akses: unticking "Lihat" clears the other actions of that module without
-  announcing it.
-- Templates, Audit log: the empty text is the same for "no activity yet" and "nothing matches the filters".
-- Templates, Audit log: the filters are not kept in the URL, so a filtered view cannot be shared as a link.
-- Templates, Audit log: some wording is still rough ("2 field diubah", "Hak akses diubah" without naming the
-  rights, the status note in approvals).
-- Templates, Audit log: the page name "Riwayat perubahan" is narrower than its content (sign-ins and exports
-  too).
-- Templates, Audit log: the read-only note and the "Data per" time sit only in the drawer, without a time or
-  a reload button on the page.
-- Templates, Audit log: the "Administrasi" breadcrumb links to "#".
-- Templates, Audit log: search covers only the record number and name, not the note or IP, and the field
-  does not say so.
 - Table: there is no export-only column and no time zone option for exported dates, so the audit log page
   converts times to a WIB wall-clock Date itself (a local time inside a daylight-saving gap could still
   shift by an hour).
@@ -3830,8 +3783,6 @@ Still open (2026-12-23):
 - Templates, Halaman masuk: the "Untuk mencoba: contoh123" hint has no note to remove it before going live.
 - Templates, Halaman error 404: the frame and the Result both say "Halaman tidak ditemukan", and the page
   does not show the address that was asked for.
-- Templates, Login & halaman error: a few English words remain ("reimbursement", "dashboard", "SSO").
-- Templates, Lupa kata sandi: the password rules stress letter patterns instead of length (min. 12).
 - Input.Password: has no built-in Caps Lock hint; the sign-in template detects it in the page code.
 - Templates, Reimbursement: the page title "Ajukan reimbursement" differs from the menu label "Ajukan
   klaim".
@@ -3959,8 +3910,6 @@ Still open (2026-12-23):
   helper.
 - Templates, Booking ruang: the empty My bookings list has no "Pesan ruang" button.
 - Templates, Booking ruang: the "room too small" warning does not offer larger free rooms.
-- Templates, Buat PO: has no leave guard for the side menu and breadcrumb, only the browser's warning on
-  closing the tab.
 - Form (React): Form.Item has no `shouldUpdate` (no render function that follows other fields' values).
 - Form: `dirtyGuard` counts the form as saved only after a successful submit; there is no way to mark it
   saved after a draft is saved to the server, so pages that save drafts keep their own leave warning.

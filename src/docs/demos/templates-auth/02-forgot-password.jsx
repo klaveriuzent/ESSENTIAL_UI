@@ -14,10 +14,12 @@ const MAX_CODE_TRIES = 5;
 const RESEND_SECONDS = 60;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+// length matters most; there is no rule about capitals or digits, which only leads to patterns like "Rahasia1"
+const COMMON_PASSWORDS = ['password', 'katasandi', 'rahasia', 'qwerty', '123456', 'admin'];
 const RULES = [
-  { text: 'Minimal 8 karakter', test: (v) => v.length >= 8 },
-  { text: 'Ada huruf besar dan huruf kecil', test: (v) => /[A-Z]/.test(v) && /[a-z]/.test(v) },
-  { text: 'Ada angka', test: (v) => /\d/.test(v) },
+  { text: 'Minimal 12 karakter. Beberapa kata yang mudah diingat sudah cukup kuat', test: (v) => [...v].length >= 12 },
+  { text: 'Bukan kata sandi yang umum, seperti “password123456”', test: (v) => v.length > 0 && !COMMON_PASSWORDS.some((w) => v.toLowerCase().replaceAll(' ', '').startsWith(w)) },
+  { text: 'Tidak memuat nama di email Anda', test: (v, email) => v.length > 0 && !email.split('@')[0].split(/[^a-z]+/i).some((w) => w.length > 2 && v.toLowerCase().includes(w.toLowerCase())) },
 ];
 const countdown = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -56,7 +58,7 @@ export default function Demo() {
   const mounted = useRef(true);
   const moved = useRef(false);
   const cancelled = wrong >= MAX_CODE_TRIES;
-  const rulesMet = RULES.every((r) => r.test(password));
+  const rulesMet = RULES.every((r) => r.test(password, email));
 
   useEffect(() => {
     mounted.current = true;
@@ -262,18 +264,18 @@ export default function Demo() {
                   <Form.Item
                     name="password"
                     label="Kata sandi baru"
-                    rules={[{ required: true, message: 'Isi kata sandi baru' }, { validator: (_, v) => (!v || RULES.every((r) => r.test(v)) ? Promise.resolve() : Promise.reject(new Error('Kata sandi belum memenuhi syarat'))) }]}
+                    rules={[{ required: true, message: 'Isi kata sandi baru' }, { validator: (_, v) => (!v || RULES.every((r) => r.test(v, email)) ? Promise.resolve() : Promise.reject(new Error('Kata sandi belum memenuhi syarat'))) }]}
                   >
                     <Input.Password autoComplete="new-password" aria-describedby={rulesId} onChange={(e) => setPassword(e.target.value)} />
                   </Form.Item>
                   <ul id={rulesId} className="-mt-2 mb-1 grid gap-1 text-sm" aria-label="Syarat kata sandi">
                     {RULES.map((r) => {
-                      const ok = r.test(password);
+                      const ok = r.test(password, email);
                       return (
-                        <li key={r.text} className={`flex items-center gap-2 ${ok ? 'text-success-strong dark:text-success-light' : 'text-ink/70 dark:text-ink-dark/70'}`}>
-                          {ok ? <CheckIcon className="size-4" aria-hidden="true" /> : <CircleIcon className="size-4" aria-hidden="true" />}
+                        <li key={r.text} className={`flex items-start gap-2 ${ok ? 'text-success-strong dark:text-success-light' : 'text-ink/70 dark:text-ink-dark/70'}`}>
+                          {ok ? <CheckIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> : <CircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
                           {r.text}
-                          <span className="sr-only">{ok ? '(terpenuhi)' : '(belum)'}</span>
+                          <span className="sr-only"> {ok ? '(terpenuhi)' : '(belum)'}</span>
                         </li>
                       );
                     })}

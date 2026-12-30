@@ -1,7 +1,7 @@
 /**
  * title: Halaman masuk
  * title.en: Sign-in page
- * description: Halaman masuk siap salin tanpa bingkai aplikasi: panel merek di kiri (disembunyikan di layar sempit) dan Form di kanan dengan email kantor, kata sandi (Input.Password) dengan petunjuk "Caps Lock aktif", Ingat saya, tautan lupa kata sandi, tombol Masuk yang berputar saat memeriksa, dan Masuk dengan SSO perusahaan. Kata sandi yang salah memunculkan Alert dengan sisa percobaan; setelah tiga kali salah, tombol Masuk dikunci sampai jam yang disebut, lalu terbuka sendiri. Bila server tidak terjangkau, Alert "Tidak bisa terhubung" muncul dan isian tetap utuh. Berhasil masuk menampilkan Result dan fokus pindah ke judulnya. Untuk mencoba, pakai kata sandi contoh123; email yang diawali gagal@ meniru server yang tidak terjangkau. Warna memakai token tema sehingga ikut mode gelap.
+ * description: Halaman masuk siap salin tanpa bingkai aplikasi: panel merek di kiri (disembunyikan di layar sempit) dan Form di kanan dengan email kantor, kata sandi (Input.Password) dengan petunjuk "Caps Lock aktif", Ingat saya, tautan lupa kata sandi, tombol Masuk yang berputar saat memeriksa, dan Masuk dengan akun perusahaan (SSO). Kata sandi yang salah memunculkan Alert dengan sisa percobaan; setelah tiga kali salah, tombol Masuk dikunci sampai jam yang disebut, lalu terbuka sendiri. Bila server tidak terjangkau, Alert "Tidak bisa terhubung" muncul dan isian tetap utuh. Berhasil masuk menampilkan Result dan fokus pindah ke judulnya. Untuk mencoba, pakai kata sandi contoh123; email yang diawali gagal@ meniru server yang tidak terjangkau. Warna memakai token tema sehingga ikut mode gelap.
  * description.en: A ready-to-copy sign-in page without the app frame: a brand panel on the left (hidden on narrow screens) and a Form on the right with the work email, the password (Input.Password) with a "Caps Lock is on" hint, Remember me, a forgot password link, a Sign in button that spins while checking, and Sign in with company SSO. A wrong password shows an Alert with the attempts left; after three wrong tries the Sign in button locks until the stated time, then unlocks by itself. When the server cannot be reached, a "Cannot connect" Alert shows and the fields keep their values. A successful sign-in shows a Result and moves focus to its title. To try it, use the password contoh123; an email starting with gagal@ acts like an unreachable server. Colors use the theme tokens, so it follows dark mode.
  * iframe: 720
  */
@@ -23,7 +23,7 @@ async function login(email, password) {
   return password === 'contoh123';
 }
 const FEATURES = [
-  { icon: <CheckCheckIcon />, text: 'Setujui PR, PO, cuti, dan reimbursement dari satu kotak masuk' },
+  { icon: <CheckCheckIcon />, text: 'Setujui PR, PO, cuti, dan penggantian biaya dari satu kotak masuk' },
   { icon: <TimerIcon />, text: 'Pantau batas waktu persetujuan sebelum terlambat' },
   { icon: <ShieldCheckIcon />, text: 'Hak akses per peran dan riwayat setiap perubahan' },
 ];
@@ -133,8 +133,8 @@ export default function Demo() {
                 title="Berhasil masuk"
                 subTitle={`Selamat datang kembali, ${user}.`}
                 extra={
-                  <Button type="primary" onClick={() => message.info('Buka dashboard')}>
-                    Buka dashboard
+                  <Button type="primary" onClick={() => message.info('Buka beranda')}>
+                    Buka beranda
                   </Button>
                 }
               />
@@ -204,8 +204,8 @@ export default function Demo() {
                   atau
                   <span className="h-px flex-1 bg-line dark:bg-line-dark" />
                 </div>
-                <Button size="large" block icon={<KeyRoundIcon />} onClick={() => message.info('Mengarahkan ke halaman SSO perusahaan…')}>
-                  Masuk dengan SSO perusahaan
+                <Button size="large" block icon={<KeyRoundIcon />} onClick={() => message.info('Membuka halaman masuk perusahaan…')}>
+                  Masuk dengan akun perusahaan (SSO)
                 </Button>
 
                 <p className="mt-8 text-center text-xs text-ink/65 dark:text-ink-dark/65">

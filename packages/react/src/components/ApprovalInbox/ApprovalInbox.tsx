@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
+import { useNow } from '../../lib/useNow.ts';
 import { Check, Search, X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import Alert from '../Alert/Alert.tsx';
@@ -323,8 +324,8 @@ export default function ApprovalInbox<T extends ApprovalInboxItem = ApprovalInbo
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
-  // urgency is judged against the time the inbox opened, so the list does not reshuffle while read
-  const [now] = useState(() => Date.now());
+  // checked again every minute, so the Urgent tab and the row tags keep up with the SLA badges while the page stays open
+  const now = useNow(60000);
   const counts = useMemo(() => countTabs(items, now), [items, now]);
   const visible = useMemo(() => filterInbox(items, { tab, query, now }), [items, tab, query, now]);
   const visibleKeys = visible.map((i) => i.key);

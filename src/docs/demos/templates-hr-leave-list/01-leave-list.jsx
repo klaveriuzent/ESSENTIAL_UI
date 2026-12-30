@@ -206,7 +206,7 @@ export default function Demo() {
     {
       title: 'Karyawan',
       dataIndex: 'employee',
-      width: 200,
+      width: 180,
       render: (name, r) => (
         <button
           type="button"
@@ -217,7 +217,7 @@ export default function Demo() {
           <Avatar size="small" variant="gradient">
             {initialsOf(name)}
           </Avatar>
-          <span className="min-w-0 max-w-40">
+          <span className="min-w-0 max-w-32">
             <span className="block truncate font-medium text-primary underline-offset-2 hover:underline dark:text-primary-light">{name}</span>
             <span className={`block text-xs ${muted}`}>
               {r.position} · {r.department}
@@ -240,12 +240,12 @@ export default function Demo() {
     {
       title: 'Tanggal',
       dataIndex: 'start',
-      width: 190,
+      width: 165,
       sorter: (a, b) => a.start.localeCompare(b.start),
       render: (_, r) => {
         const clash = r.status === 'Menunggu' ? teamOverlap(rows, r) : [];
         return (
-          <span className="block max-w-48">
+          <span className="block max-w-40">
             <span className="block whitespace-nowrap">{formatRange(r.start, r.end)}</span>
             <span className={`block text-xs ${muted}`}>{r.reason}</span>
             {clash.length > 0 && (
@@ -272,7 +272,7 @@ export default function Demo() {
         return (
           <span className={`block whitespace-nowrap tabular-nums ${after < 0 ? 'font-medium text-danger-strong dark:text-danger-light' : ''}`}>
             {available} → {after} hari
-            {reserved > 0 && <span className={`block text-xs font-normal ${muted}`}>setelah {reserved} hari pengajuan lain</span>}
+            {reserved > 0 && <span className={`block max-w-28 text-xs font-normal whitespace-normal ${muted}`}>setelah {reserved} hari pengajuan lain</span>}
             {after < 0 && <span className="block text-xs">saldo kurang</span>}
           </span>
         );
@@ -283,7 +283,7 @@ export default function Demo() {
     (tab === 'Semua' || tab === 'Menunggu') && {
       title: 'SLA',
       key: 'sla',
-      width: 110,
+      width: 175,
       sorter: bySla,
       render: (_, r) => (r.status === 'Menunggu' ? <SlaBadge variant="text" start={r.submitted} deadline={r.deadline} locale={SLA_ID} /> : <span className={muted}>-</span>),
     },

@@ -59,7 +59,7 @@ describe('goods receipt template', () => {
   it('asks before leaving through the breadcrumb only when something changed', async () => {
     const user = userEvent.setup();
     render(<Demo />);
-    const crumb = () => screen.getAllByRole('link', { name: 'Purchase Order' })[0];
+    const crumb = () => screen.getAllByRole('link', { name: 'Daftar PO' })[0];
     await user.click(crumb());
     expect(screen.queryByText('Simpan perubahan sebelum pindah?')).toBeNull();
     await user.type(noteInput(), 'A');
@@ -81,6 +81,26 @@ describe('goods receipt template', () => {
     expect(await screen.findByText('Seluruh kiriman ditolak')).toBeTruthy();
     const tile = screen.getByText('Nilai diterima kali ini').closest('[data-slot]')?.parentElement ?? document.body;
     expect(within(tile).getByText('Rp 0')).toBeTruthy();
+  }, 20000);
+
+  it('ties photos to items: a rejected item without its own photo blocks posting', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await user.click(screen.getByRole('combobox', { name: 'Barang di foto kabel-tray-penyok.jpg' }));
+    await user.click(await screen.findByRole('option', { name: 'Seluruh kiriman' }));
+    expect(await screen.findByRole('button', { name: 'ELK-011 Kabel tray 2 m: belum ada foto bukti barang yang ditolak' })).toBeTruthy();
+  }, 20000);
+
+  it('shows the reminder before sending it and works out how late the delivery is', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    expect(within(header()).getByText(/\(lewat 1 hari\)/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Ingatkan vendor' }));
+    const text = await screen.findByRole('textbox', { name: 'Isi pesan' });
+    expect(text.value).toContain('PO-2026-0224');
+    expect(screen.queryByText(/^Pengingat dikirim/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Kirim pengingat' }));
+    expect(await screen.findByText(/^Pengingat dikirim ke Taufik Hidayat/)).toBeTruthy();
   }, 20000);
 
   it('puts Barang and Terima sekarang first and spells out what is left', () => {

@@ -1,8 +1,8 @@
 /**
  * title: Daftar Purchase Request
  * title.en: Purchase request list
- * description: Halaman daftar siap salin: tab status dengan jumlahnya, FilterBar (pencarian + chip filter), Table dengan pilihan baris, SelectionBar untuk aksi massal (setujui dengan konfirmasi dan Urungkan, tolak dengan alasan, ekspor), sisa SLA per PR, menu aksi per baris (hapus dengan Urungkan), dan detail PR yang kembali ke tab, filter, dan halaman yang sama. Pilihan yang tersembunyi oleh filter disebutkan dan tidak ikut diproses. Contoh keadaan memuat, gagal, kosong, dan peran tanpa hak menyetujui bisa dicoba dari bilah pratinjau. Bingkai aplikasi (AdminLayout, header, sidebar) ada di templates-shared/_shell.jsx.
- * description.en: A ready-to-copy list page: status tabs with counts, FilterBar (search + filter chips), Table with row selection, SelectionBar for bulk actions (approve with a confirmation and Undo, reject with a reason, export), the SLA left per request, a row action menu (delete with Undo), and a request detail that goes back to the same tab, filters and page. Selected rows hidden by filters are named and left out of the action. The loading, failed, empty and no-approval-right states can be tried from the preview bar. The app frame (AdminLayout, header, sidebar) lives in templates-shared/_shell.jsx.
+ * description: Halaman daftar siap salin: tab status dengan jumlahnya, FilterBar (pencarian + chip filter), Table dengan pilihan baris, SelectionBar untuk aksi massal (setujui dengan konfirmasi dan Urungkan, tolak dengan alasan, ekspor), ekspor semua hasil filter ke Excel atau CSV, sisa SLA per PR, menu aksi per baris (hapus dengan Urungkan), dan detail PR yang kembali ke tab, filter, dan halaman yang sama. Pilihan yang tersembunyi oleh filter disebutkan dan tidak ikut diproses. Contoh keadaan memuat, gagal, kosong, dan peran tanpa hak menyetujui bisa dicoba dari bilah pratinjau. Bingkai aplikasi (AdminLayout, header, sidebar) ada di templates-shared/_shell.jsx.
+ * description.en: A ready-to-copy list page: status tabs with counts, FilterBar (search + filter chips), Table with row selection, SelectionBar for bulk actions (approve with a confirmation and Undo, reject with a reason, export), an export of every filtered row to Excel or CSV, the SLA left per request, a row action menu (delete with Undo), and a request detail that goes back to the same tab, filters and page. Selected rows hidden by filters are named and left out of the action. The loading, failed, empty and no-approval-right states can be tried from the preview bar. The app frame (AdminLayout, header, sidebar) lives in templates-shared/_shell.jsx.
  * iframe: 760
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -34,8 +34,8 @@ import {
   initialsOf,
   message,
 } from '@/components';
-import { Shell } from '../templates-shared/_shell.jsx';
-import { DEPARTMENTS, NOW, REQUESTS, STATUSES, formatDate, SLA_ID, rupiah } from '../templates-shared/_data.js';
+import { Shell, purchasingMenu } from '../templates-shared/_shell.jsx';
+import { DATA_TIME, DEPARTMENTS, NOW, REQUESTS, STATUSES, formatDate, SLA_ID, rupiah } from '../templates-shared/_data.js';
 
 const FIELDS = [
   { key: 'number', label: 'Nomor PR', type: 'text' },
@@ -203,7 +203,7 @@ export default function Demo() {
     {
       title: 'Nomor PR',
       dataIndex: 'number',
-      width: 150,
+      width: 125,
       fixed: 'left',
       render: (v, r) => (
         <a
@@ -219,10 +219,11 @@ export default function Demo() {
         </a>
       ),
     },
-    { title: 'Judul', dataIndex: 'title', width: 220, ellipsis: true, responsive: ['md'] },
+    { title: 'Judul', dataIndex: 'title', width: 150, ellipsis: true, responsive: ['md'] },
     {
       title: 'Pemohon',
       dataIndex: 'requester',
+      exportValue: (name, r) => `${name} (${r.department})`,
       render: (name, r) => (
         <span className="flex items-center gap-2">
           <Avatar size="small" variant="gradient">{initialsOf(name)}</Avatar>
@@ -233,13 +234,13 @@ export default function Demo() {
         </span>
       ),
     },
-    { title: 'Tanggal', dataIndex: 'date', width: 120, render: formatDate, sorter: (a, b) => a.date.localeCompare(b.date), responsive: ['lg'] },
-    { title: 'Nilai', dataIndex: 'amount', align: 'right', width: 150, render: rupiah, sorter: (a, b) => a.amount - b.amount },
-    { title: 'Status', dataIndex: 'status', width: 110, render: (s) => <Tag color={STATUSES[s]}>{s}</Tag> },
+    { title: 'Tanggal', dataIndex: 'date', width: 110, exportValue: (d) => formatDate(d), render: formatDate, sorter: (a, b) => a.date.localeCompare(b.date), responsive: ['lg'] },
+    { title: 'Nilai', dataIndex: 'amount', align: 'right', width: 130, render: rupiah, sorter: (a, b) => a.amount - b.amount },
+    { title: 'Status', dataIndex: 'status', width: 95, render: (s) => <Tag color={STATUSES[s]}>{s}</Tag> },
     {
       title: 'SLA',
       key: 'sla',
-      width: 120,
+      width: 185,
       render: (_, r) => (r.status === 'Diajukan' ? <SlaBadge variant="text" start={r.submitted} deadline={r.deadline} locale={SLA_ID} /> : <span className="text-ink/65 dark:text-ink-dark/65">-</span>),
     },
     {
@@ -314,10 +315,10 @@ export default function Demo() {
     ) : null;
 
   const title = openRow ? openRow.number : 'Daftar PR';
-  const breadcrumb = openRow ? [{ title: 'Purchase Request' }, { title: 'Daftar PR' }, { title: openRow.number }] : [{ title: 'Purchase Request' }, { title: 'Daftar PR' }];
+  const breadcrumb = openRow ? [{ title: 'Permintaan pembelian' }, { title: 'Daftar PR' }, { title: openRow.number }] : [{ title: 'Permintaan pembelian' }, { title: 'Daftar PR' }];
 
   return (
-    <Shell active="pr-list" title={title} breadcrumb={breadcrumb} user={user}>
+    <Shell active="pr-list" title={title} breadcrumb={breadcrumb} user={user} menu={purchasingMenu(rows.filter((r) => r.status === 'Diajukan').length)}>
       {/* Preview only: remove this bar in your app */}
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-dashed border-black/15 px-3 py-2 text-sm dark:border-white/20">
         <span className="text-ink/65 dark:text-ink-dark/65">Pratinjau</span>
@@ -410,7 +411,7 @@ export default function Demo() {
             <Table
               className="mt-4"
               rowKey="key"
-              aria-label="Daftar purchase request"
+              aria-label="Daftar permintaan pembelian (PR)"
               dataSource={preview === 'loading' || preview === 'error' ? [] : shown}
               loading={preview === 'loading'}
               error={preview === 'error' ? 'Daftar PR tidak bisa dimuat. Periksa koneksi lalu coba lagi.' : false}
@@ -420,8 +421,12 @@ export default function Demo() {
               pagination={{ pageSize: PAGE_SIZE, current, onChange: setPage }}
               scroll={{ x: 'max-content' }}
               size="middle"
+              // every row of the current tab, filters and search, on all pages; the selection bar exports only the picked ones
+              exportable={preview === 'data' && { filename: 'daftar-pr', sheetName: 'Daftar PR', formats: ['xlsx', 'csv'] }}
+              locale={{ exportCsv: `Ekspor semua hasil (${shown.length})` }}
             />
           )}
+          <p className="mt-3 text-xs text-ink/65 dark:text-ink-dark/65">{DATA_TIME}</p>
         </Card>
       </div>
 
@@ -482,7 +487,6 @@ export default function Demo() {
         }}
         onCancel={() => setRejecting(false)}
       />
-      <span className="sr-only">Data per {formatDate(NOW)}</span>
     </Shell>
   );
 }

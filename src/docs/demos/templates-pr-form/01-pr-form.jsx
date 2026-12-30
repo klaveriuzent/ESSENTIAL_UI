@@ -11,7 +11,17 @@ import { Shell } from '../templates-shared/_shell.jsx';
 import { DEPARTMENTS, NOW, rupiah } from '../templates-shared/_data.js';
 
 const TODAY = new Date(NOW).toISOString().slice(0, 10);
-const COST_CENTERS = ['CC-101-10 · Produksi Line 1', 'CC-101-20 · Produksi Line 2', 'CC-201-00 · Gudang Pusat', 'CC-301-00 · IT', 'CC-401-00 · Keuangan'].map((c) => ({ label: c, value: c.slice(0, 9) }));
+// cost centers per department: once a department is chosen, only its own are offered
+const COST_CENTERS = [
+  ['Produksi', 'CC-101-10 · Produksi Line 1'],
+  ['Produksi', 'CC-101-20 · Produksi Line 2'],
+  ['Gudang', 'CC-201-00 · Gudang Pusat'],
+  ['IT', 'CC-301-00 · IT'],
+  ['Keuangan', 'CC-401-00 · Keuangan'],
+  ['HRD', 'CC-501-00 · HRD'],
+  ['Pemeliharaan', 'CC-601-00 · Pemeliharaan'],
+].map(([department, c]) => ({ department, label: c, value: c.slice(0, 9) }));
+const centersOf = (department) => (department ? COST_CENTERS.filter((c) => c.department === department) : COST_CENTERS);
 const ITEMS = ['Kabel HDMI 5 m', 'Stop kontak 6 lubang', 'Cat dinding 20 L', 'Kertas A4 80 gsm', 'Toner printer', 'Helm safety', 'Sarung tangan kerja'].map((v) => ({ label: v, value: v }));
 const INITIAL = { priority: 'Normal', lines: [{ key: 1, qty: 1, unit: 'Pcs' }] };
 const MAX_FILE_MB = 10;
@@ -37,7 +47,7 @@ const draftStorage = {
 };
 
 /** What is missing on one line: [] when the line is complete. */
-const missingOf = (l) => [!l.item && 'barang', !(l.qty > 0) && 'qty', !(l.price > 0) && 'harga'].filter(Boolean);
+const missingOf = (l) => [!l.item && 'barang', !(l.qty > 0) && 'jumlah', !(l.price > 0) && 'harga'].filter(Boolean);
 const joinWords = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} dan ${words[words.length - 1]}` : words[0]);
 
 /** At least one line, and every line has an item, a quantity and a price; the message names the first incomplete line. */
@@ -57,7 +67,7 @@ const cellErrors = (lines) =>
     (lines ?? []).map((l) => {
       const e = {};
       if (!l.item) e.item = 'Pilih barang';
-      if (!(l.qty > 0)) e.qty = 'Isi qty di atas 0';
+      if (!(l.qty > 0)) e.qty = 'Isi jumlah di atas 0';
       if (!(l.price > 0)) e.price = 'Isi harga';
       return [String(l.key), e];
     }),
@@ -97,6 +107,7 @@ export default function Demo() {
   const [lines, setLines] = useState(INITIAL.lines);
   const [tried, setTried] = useState(false); // a submit failed validation: show the cell messages
   const [dirty, setDirty] = useState(false);
+  const [department, setDepartment] = useState(undefined);
   const [result, setResult] = useState(null); // { type: 'success', no, title, total } | { type: 'error', text }
   const [fail, setFail] = useState(false);
   const [waitingSave, setWaitingSave] = useState(false);
@@ -129,6 +140,7 @@ export default function Demo() {
     draftStorage.removeItem();
     draft.current = { pending: false, savedAt: null };
     setLines(INITIAL.lines);
+    setDepartment(undefined);
     setTried(false);
     setDirty(false);
     waitingRef.current = false;
@@ -195,6 +207,7 @@ export default function Demo() {
   const onDraftRestored = (values) => {
     setDirty(true);
     setLines(values.lines ?? INITIAL.lines);
+    setDepartment(values.department);
   };
 
   // pretend request: 1.2 s, then a request number or a failure
@@ -208,6 +221,7 @@ export default function Demo() {
         form.resetFields();
         draft.current = { pending: false, savedAt: null };
         setLines(INITIAL.lines);
+        setDepartment(undefined);
         setTried(false);
         setDirty(false);
         window.scrollTo({ top: 0 });
@@ -219,7 +233,7 @@ export default function Demo() {
     );
 
   return (
-    <Shell active="pr-new" title="Buat Purchase Request" onNavigate={onNavigate} breadcrumb={[{ title: 'Purchase Request', href: '#' }, { title: 'Buat PR' }]}>
+    <Shell active="pr-new" title="Buat PR" onNavigate={onNavigate} breadcrumb={[{ title: 'Permintaan pembelian' }, { title: 'Daftar PR', href: '#/pr' }, { title: 'Buat PR' }]}>
       {result && (
         <div ref={resultRef} tabIndex={-1} className="mb-4 outline-none">
           {result.type === 'success' ? (
@@ -264,7 +278,14 @@ export default function Demo() {
         initialValues={INITIAL}
         draft={{ key: DRAFT_KEY, storage: draftStorage, exclude: ['files'], onSave: onDraftSaved, onRestore: onDraftRestored }}
         dirtyGuard
-        onValuesChange={(_, all) => {
+        onValuesChange={(changed, all) => {
+          if ('department' in changed) {
+            setDepartment(changed.department);
+            // a cost center of another department does not fit any more; a department with only one gets it filled in
+            const own = centersOf(changed.department);
+            if (own.length === 1) form.setFieldsValue({ costCenter: own[0].value });
+            else if (!own.some((c) => c.value === all.costCenter)) form.setFieldsValue({ costCenter: undefined });
+          }
           draft.current.pending = true;
           setDirty(true);
           setLines(all.lines ?? []);
@@ -286,8 +307,8 @@ export default function Demo() {
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item name="costCenter" label="Cost center" rules={[{ required: true, message: 'Pilih cost center' }]}>
-                <Select placeholder="Pilih cost center" showSearch options={COST_CENTERS} />
+              <Form.Item name="costCenter" label="Pusat biaya" rules={[{ required: true, message: 'Pilih pusat biaya' }]} extra={department ? `Hanya pusat biaya ${department}` : 'Pilih departemen dulu agar daftarnya lebih pendek'}>
+                <Select placeholder="Pilih pusat biaya" showSearch options={centersOf(department)} />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
@@ -329,7 +350,7 @@ export default function Demo() {
               <p className="mt-1 text-xs text-ink/65 dark:text-ink-dark/65">File dikirim bersama PR saat diajukan; draf tidak menyimpan lampiran</p>
             </Upload.Dragger>
           </Form.Item>
-          <Form.Item name="note" label="Catatan untuk approver">
+          <Form.Item name="note" label="Catatan untuk penyetuju">
             <Input.TextArea rows={3} maxLength={500} showCount placeholder="Alasan kebutuhan, vendor yang disarankan, dan lainnya" />
           </Form.Item>
         </Card>

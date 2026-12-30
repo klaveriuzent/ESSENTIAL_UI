@@ -47,6 +47,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   sentence on every tab.
 - Templates, Master barang: Undo after deactivating or activating; an item no document uses can be deleted, with Undo.
 - Templates, Kotak persetujuan: the summary tiles filter the list, and "Lihat semua keputusan" opens the older decisions.
+- Templates, Dashboard anggaran: "Unduh laporan" downloads a real Excel or CSV file, named after the period and location.
+- Templates, Keuangan: `finMenu(toVerify)` builds the finance menu with a live count.
 - Templates, Audit log: an empty state to try, the data time with "Muat ulang" on the page, and search in notes and IP
   addresses.
 
@@ -80,6 +82,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   longer CSV).
 - Templates, Lupa kata sandi and Pengaturan: a new password needs 12 characters; the forgotten password page no longer asks
   for capitals and digits, but refuses common passwords and the name in the email.
+- Templates: billions are written "Rp 1,4 miliar" instead of "Rp 1,4 M", which could read as millions, on every page that
+  uses `shortRupiah`.
+- Templates, Keuangan: plain Indonesian ("Portal Keuangan", "Penggantian biaya", "Pusat biaya", "Cocok dengan PO",
+  "Barang belum diterima"); the approval types in `templates-fin-shared/_data.js` changed with them. "Vendor" and
+  "Invoice" stay, as the people who use these pages say them.
+- Templates, Reimbursement: the policy says what happens with an amount over the limit; the page is called "Ajukan klaim"
+  like its menu item.
 - Templates, Laporan: the KPI icons share one color instead of status colors.
 
 ### Fixed
@@ -128,6 +137,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the table fits without scrolling sideways.
 - Templates, Pengguna & hak akses: unticking "Lihat" says which other rights go along, also to screen readers.
 - Templates, Audit log: an empty log no longer reads like a filter that matches nothing.
+- Templates, Reimbursement: the labels of the expense lines belong to their fields and mark required ones; the summary no
+  longer says "Ditransfer" twice; the result names the finance director for claims above Rp 5.000.000; on a phone the
+  lines use the full width.
+- Templates, Hutang usaha: after holding an invoice from its Drawer, focus goes to the next row; dates always show the
+  year; the list has a heading; menu badge and notification are counted from the data and say what they count.
+- Templates, Dashboard anggaran: the page says how long approvers have to decide.
 - Templates, Daftar cuti and Dashboard anggaran: the time left is no longer cut off.
 
 ## [0.8.2] - 2026-12-30
@@ -3784,35 +3799,6 @@ Still open (2026-12-23):
 - Templates, Halaman error 404: the frame and the Result both say "Halaman tidak ditemukan", and the page
   does not show the address that was asked for.
 - Input.Password: has no built-in Caps Lock hint; the sign-in template detects it in the page code.
-- Templates, Reimbursement: the page title "Ajukan reimbursement" differs from the menu label "Ajukan
-  klaim".
-- Templates, Reimbursement: field labels in expense lines are plain text not linked to their fields, and
-  required line fields carry no * mark.
-- Templates, Reimbursement: the summary labels both the net and the total row "Ditransfer".
-- Templates, Reimbursement: the success message does not name the finance director for claims above Rp
-  5.000.000, and a toast is not shown along with it.
-- Templates, Reimbursement: the policy does not say whether an amount over the limit is paid in full or only
-  up to the limit.
-- Templates, Reimbursement: "Cost center" and "field" are English words in the page text.
-- Templates, Keuangan: the app name "Finance Portal" and the words "Klaim biaya" / "Utang" are not
-  consistent Indonesian.
-- Templates, Keuangan: the payment queue menu badge shows a bare number without a word.
-- Templates, Keuangan: some data texts use "isian", "Penerimaan barang" and "Jml" inconsistently with the
-  rest.
-- Templates, Keuangan: waiting approval types use English names ("Purchase Request", "Invoice",
-  "Reimbursement"); the budget page keys its colors on them, so they stay until both change together.
-- Templates, Hutang usaha: the "Hutang usaha" breadcrumb links to "#" instead of a real page.
-- Templates, Hutang usaha: some labels use English terms (Vendor, Invoice, 3-way match, Purchase order)
-  instead of Pemasok, Faktur, Cocok 3 arah, Pesanan pembelian.
-- Templates, Hutang usaha: the short KPI amount uses "M" for billions, which can read as millions; short
-  dates in the list have no year.
-- Templates, Hutang usaha: after holding an invoice from the detail Drawer, focus is not returned to its
-  row.
-- Templates, Hutang usaha: the invoice table card has no "Daftar invoice" heading.
-- Templates, Dashboard anggaran: approval types in the shared finance data still use English words
-  ("Purchase Request", "Invoice", "Reimbursement") and the SLA is not explained on the page.
-- Templates, Dashboard anggaran: "Unduh laporan" offers no format choice, and the file name does not carry
-  the period and location.
 - Templates, Daftar cuti: the approve button of a request with too little balance still looks active and
   only explains the problem in a message after the click.
 - Templates, Daftar cuti: the "Hari" column title does not say these are working days.
@@ -3843,8 +3829,6 @@ Still open (2026-12-23):
   orang").
 - Templates, Pipeline penjualan: moving a deal out of Won/Lost asks nothing and the old lost reason stays on
   the deal (only hidden).
-- Templates, Pipeline penjualan: short amounts like "Rp 1,2 M" can be read as millions; no full amount or
-  "miliar" wording.
 - Templates, Pipeline penjualan: "Win rate" is English and shows 0% when no deal is closed yet.
 - Templates, Pipeline penjualan: the column total has no screen reader label ("Total nilai").
 - Templates, Pipeline penjualan: the breadcrumb links to `#` and "Buat penawaran" only shows a message
@@ -3864,8 +3848,8 @@ Still open (2026-12-23):
 - Templates, Dashboard penjualan: KPI icon squares use status colors as decoration.
 - Templates, Dashboard penjualan: funnel stage colors do not follow the stage colors of the Pipeline page.
 - Templates, Dashboard penjualan: the "Pertumbuhan" column does not say what it compares with (2025).
-- Templates, Dashboard penjualan: targets per sales person add up to Rp 28,0 M, the year target is Rp 28,4
-  M, with no "not assigned" row.
+- Templates, Dashboard penjualan: targets per sales person add up to Rp 28,0 miliar, the year target is
+  Rp 28,4 miliar, with no "not assigned" row.
 - Templates, Dashboard penjualan: the weekly revenue sample and the monthly won deals and targets live in
   the page, not in the shared sales data.
 - Templates, Stok barang: the location, search and stock level filters are not kept in the URL.
@@ -4164,6 +4148,8 @@ Still open (2026-12-23):
 
 ### Fixed
 
+- Drawer (React): `afterOpenChange(false)` runs when the closing animation has finished; it was often never called, so
+  code that waits for it (such as moving focus) did not run.
 - Button: an icon after the text in the label (e.g. `Sort <ChevronDownIcon />`) dropped to a second
   line; it now sits on the same line, centered, with the button's gap.
 - BottomSheet, Drawer and Modal: the enter animation now plays every time they open (it was skipped, e.g.

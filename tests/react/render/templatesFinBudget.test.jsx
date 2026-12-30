@@ -1,7 +1,7 @@
 // Budget dashboard template: departments over budget show first in words, the meters count commitments, department
 // names and document numbers link to real addresses, the location filter uses its own numbers, and a budget request
 // can be sent from a row.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { message } from '@/components';
@@ -48,7 +48,7 @@ describe('budget dashboard template', () => {
     expect(row.textContent).toContain('Lewat anggaran');
     // the most urgent row comes first
     expect(within(table).getAllByRole('row')[1]).toBe(row);
-    expect(table.querySelector('tfoot').textContent).toContain('Rp 14,2 M');
+    expect(table.querySelector('tfoot').textContent).toContain('Rp 14,2 miliar');
   });
 
   it('links department names and document numbers to real addresses', async () => {
@@ -103,4 +103,27 @@ describe('budget dashboard template', () => {
     expect(await screen.findByText(/BT-2026-0020 dikirim/)).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('link', { name: 'BT-2026-0020' })).toBeTruthy());
   }, 30000);
+
+  it('downloads the report as Excel or CSV, named after the period and location', async () => {
+    const user = userEvent.setup();
+    const names = [];
+    const url = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+      names.push(this.download);
+    });
+    try {
+      render(<Demo />);
+      await user.click(screen.getByRole('radio', { name: 'Kuartal IV' }));
+      for (const format of ['Excel (.xlsx)', 'CSV (.csv)']) {
+        await user.click(screen.getByRole('button', { name: /Unduh laporan/ }));
+        await user.click(await screen.findByRole('menuitem', { name: format }));
+        await waitFor(() => expect(names).toHaveLength(format.startsWith('Excel') ? 1 : 2));
+      }
+      expect(names).toEqual(['anggaran-2026-kuartal-iv-semua-lokasi.xlsx', 'anggaran-2026-kuartal-iv-semua-lokasi.csv']);
+      expect(screen.getByText(/Penyetuju punya 48 jam/)).toBeTruthy();
+    } finally {
+      [url, revoke, click].forEach((s) => s.mockRestore());
+    }
+  }, 20000);
 });

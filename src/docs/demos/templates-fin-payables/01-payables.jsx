@@ -1,7 +1,7 @@
 /**
  * title: Antrean pembayaran
  * title.en: Payment queue
- * description: Halaman hutang usaha siap salin untuk staf keuangan: empat kotak KPI dari semua data (kotak bisa dipakai sebagai filter), filter umur hutang (1–30, 31–60, >60 hari), Tabs per status dengan jumlah dan total sesuai filter, FilterBar, Table dengan jatuh tempo, status bayar berupa teks (terjadwal, diproses bank, gagal dengan alasan dan Coba lagi, dibayar sebagian), kolom 3-way match, ekspor daftar, dan aksi massal lewat bilah pilihan (pilih semua di tab, hanya baris yang tampil yang diproses). Jadwalkan pembayaran lewat Modal dengan rekening sumber, nominal per invoice untuk pembayaran sebagian, peringatan jadwal lama yang diganti, total, dan terbilang. Setiap perubahan bisa diurungkan dari pesannya; jadwal bisa diubah atau dibatalkan. Klik nomor invoice untuk Drawer detail berisi ThreeWayMatch, TaxSummary, riwayat bayar, dan bukti pengeluaran.
+ * description: Halaman hutang usaha siap salin untuk staf keuangan: empat kotak KPI dari semua data (kotak bisa dipakai sebagai filter), filter umur hutang (1–30, 31–60, >60 hari), Tabs per status dengan jumlah dan total sesuai filter, FilterBar, Table dengan jatuh tempo, status bayar berupa teks (terjadwal, diproses bank, gagal dengan alasan dan Coba lagi, dibayar sebagian), kolom kecocokan PO, penerimaan barang, dan invoice, ekspor daftar, dan aksi massal lewat bilah pilihan (pilih semua di tab, hanya baris yang tampil yang diproses). Jadwalkan pembayaran lewat Modal dengan rekening sumber, nominal per invoice untuk pembayaran sebagian, peringatan jadwal lama yang diganti, total, dan terbilang. Setiap perubahan bisa diurungkan dari pesannya; jadwal bisa diubah atau dibatalkan. Klik nomor invoice untuk Drawer detail berisi ThreeWayMatch, TaxSummary, riwayat bayar, dan bukti pengeluaran.
  * description.en: A ready-to-copy accounts payable page for finance staff: four KPI tiles from all data (tiles work as filters), an aging filter (1–30, 31–60, >60 days), Tabs per status with the count and total of the filtered rows, FilterBar, a Table with the due date, the payment status as text (scheduled, at the bank, failed with the reason and Retry, partly paid), a 3-way match column, list export, and bulk actions in the selection bar (select all in the tab; only shown rows are processed). Schedule payment in a Modal with the source account, an amount per invoice for partial payment, a warning when an old schedule is replaced, and the total in figures and words. Every change can be undone from its message; a schedule can be changed or cancelled. Click an invoice number for a detail Drawer with ThreeWayMatch, TaxSummary, the payment history and a payment voucher.
  * iframe: 980
  */
@@ -48,7 +48,7 @@ import {
 } from '@/components';
 import { Shell } from '../templates-shared/_shell.jsx';
 import { DAY, NOW, SLA_ID, formatDate, rupiah, shortRupiah } from '../templates-shared/_data.js';
-import { FIN_APP, FIN_MENU, FIN_NOTIFICATIONS, FIN_USER } from '../templates-fin-shared/_menu.jsx';
+import { FIN_APP, finMenu, FIN_NOTIFICATIONS, FIN_USER } from '../templates-fin-shared/_menu.jsx';
 import { AP_STATUSES, BANK_ACCOUNTS, FIN_DEPARTMENTS, INVOICES, LOCATIONS, MATCH_STATUSES, TAX_ID, THREE_WAY_ID, TODAY } from '../templates-fin-shared/_data.js';
 
 const FIELDS = [
@@ -71,7 +71,6 @@ const AGING = [
 const BANK_DELAY = 3000; // demo: time the bank takes to confirm a transfer
 const MATCHED = ['match', 'tolerance'];
 
-const shortDate = (v) => new Date(v).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
 const accountLabel = (v) => BANK_ACCOUNTS.find((a) => a.value === v)?.label ?? '-';
 /** What is still owed on an invoice (after partial payments). */
 const rest = (r) => r.payable - (r.paidAmount || 0);
@@ -112,9 +111,9 @@ function DueCell({ row, onRetry }) {
     <span className="block">
       <span className="block tabular-nums">{formatDate(row.due)}</span>
       {row.status === 'paid' ? (
-        <span className="block text-xs text-success-strong dark:text-success-light">Dibayar {shortDate(row.paidAt)}</span>
+        <span className="block text-xs text-success-strong dark:text-success-light">Dibayar {formatDate(row.paidAt)}</span>
       ) : row.payState === 'processing' ? (
-        <span className="block text-xs font-medium text-ink dark:text-ink-dark">Diproses bank · {shortDate(row.scheduled)}</span>
+        <span className="block text-xs font-medium text-ink dark:text-ink-dark">Diproses bank · {formatDate(row.scheduled)}</span>
       ) : row.payState === 'failed' ? (
         <span className="block text-xs text-danger-strong dark:text-danger-light">
           Gagal: {row.failReason}
@@ -123,7 +122,7 @@ function DueCell({ row, onRetry }) {
           </Button>
         </span>
       ) : row.payState === 'scheduled' ? (
-        <span className="block text-xs text-primary-strong dark:text-primary-light">Terjadwal {shortDate(row.scheduled)}</span>
+        <span className="block text-xs text-primary-strong dark:text-primary-light">Terjadwal {formatDate(row.scheduled)}</span>
       ) : (
         <SlaBadge variant="text" start={row.received} deadline={row.due} warnBefore={5 * 864e5} locale={SLA_ID} className="text-xs" />
       )}
@@ -255,6 +254,30 @@ export default function Demo() {
     setScheduling(keys);
   };
 
+  // Holding or releasing an invoice from its Drawer takes the row out of the tab: once the Drawer has closed, the
+  // focus goes to the row now at that place (or the row itself when it stayed), else to the list.
+  const listRef = useRef(null);
+  const leavingRow = useRef(null); // { key, at }
+  const afterDrawer = (isOpen) => {
+    const left = leavingRow.current;
+    if (isOpen || !left) return;
+    leavingRow.current = null;
+    // the reason dialog closes at the same moment and hands focus back first
+    const t = setTimeout(() => {
+      timers.current.delete(t);
+      const buttons = [...(listRef.current?.querySelectorAll('[data-invoice]') ?? [])];
+      const target = buttons.find((b) => b.dataset.invoice === left.key) ?? buttons[Math.min(left.at, buttons.length - 1)] ?? listRef.current;
+      target?.focus();
+    }, 300);
+    timers.current.add(t);
+  };
+  /** Remembers where the open invoice stands in the list, before an action removes it. */
+  const rememberRow = () => {
+    if (!open) return;
+    const buttons = [...(listRef.current?.querySelectorAll('[data-invoice]') ?? [])];
+    leavingRow.current = { key: open.key, at: Math.max(0, buttons.findIndex((b) => b.dataset.invoice === open.key)) };
+  };
+
   const canSchedule = (r) => r.status === 'ready' && r.payState !== 'processing';
   const canHold = (r) => r.status !== 'paid' && r.status !== 'hold' && r.payState !== 'processing';
 
@@ -265,7 +288,7 @@ export default function Demo() {
       width: 170,
       render: (v, r) => (
         <span className="block">
-          <button type="button" onClick={() => setOpenKey(r.key)} className="cursor-pointer font-medium text-primary hover:underline focus-visible:underline dark:text-primary-light">
+          <button type="button" data-invoice={r.key} onClick={() => setOpenKey(r.key)} className="cursor-pointer font-medium text-primary hover:underline focus-visible:underline dark:text-primary-light">
             {v}
           </button>
           <span className="block text-xs text-ink/65 dark:text-ink-dark/65">{r.vendorInvoice}</span>
@@ -296,7 +319,7 @@ export default function Demo() {
       exportValue: (v) => formatDate(v),
     },
     {
-      title: '3-way match',
+      title: 'Cocok dengan PO',
       dataIndex: 'match',
       width: 140,
       responsive: ['md'],
@@ -413,7 +436,7 @@ export default function Demo() {
   };
 
   return (
-    <Shell app={FIN_APP} menu={FIN_MENU} user={FIN_USER} notifications={FIN_NOTIFICATIONS} active="ap-queue" title="Antrean pembayaran" breadcrumb={[{ title: 'Hutang usaha', href: '#' }, { title: 'Antrean pembayaran' }]}>
+    <Shell app={FIN_APP} menu={finMenu(rows.filter((r) => r.status === 'verify').length)} user={FIN_USER} notifications={FIN_NOTIFICATIONS} active="ap-queue" title="Antrean pembayaran" breadcrumb={[{ title: 'Hutang usaha' }, { title: 'Antrean pembayaran' }]}>
       <p className="mb-2 text-xs text-ink/65 dark:text-ink-dark/65">Ringkasan semua invoice (tanpa filter). Klik kotak untuk membuka daftarnya.</p>
       <Row gutter={[16, 16]} className="mb-4">
         {tiles.map((t) => (
@@ -432,7 +455,7 @@ export default function Demo() {
         ))}
       </Row>
 
-      <Card>
+      <Card title="Daftar invoice">
         <Tabs
           activeKey={tab}
           onChange={switchTab}
@@ -462,68 +485,71 @@ export default function Demo() {
           {tab === 'ready' && <span className="text-ink/65 dark:text-ink-dark/65">{shown.filter((r) => r.payState).length} sudah terjadwal atau diproses bank</span>}
         </div>
 
-        <Table
-          className="mt-4"
-          rowKey="key"
-          aria-label={`Invoice ${AP_STATUSES[tab].label.toLowerCase()}`}
-          dataSource={loading ? [] : shown}
-          columns={columns}
-          loading={loading}
-          error={loadError}
-          onRetry={load}
-          locale={tableLocale}
-          exportable={{ filename: `hutang-usaha-${tab}`, formats: ['csv', 'xlsx'], sheetName: 'Hutang usaha', separator: ';' }}
-          rowSelection={
-            tab === 'paid'
-              ? undefined
-              : {
-                  selectedRowKeys: sel,
-                  onChange: setSelected,
-                  getRowLabel: (r) => r.number,
-                  barExtra: (list) => (
-                    <span className="text-ink/65 dark:text-ink-dark/65">
-                      Total <span className="tabular-nums">{rupiah(sum(list))}</span>
-                      {hiddenSel > 0 && ` · ${hiddenSel} terpilih tidak tampil karena filter dan tidak ikut diproses`}
-                    </span>
-                  ),
-                  actions: [
-                    ...(tab === 'verify'
-                      ? [
-                          {
-                            key: 'ready',
-                            type: 'primary',
-                            icon: <CircleCheckIcon />,
-                            label: (() => {
-                              const ok = pick(sel).filter((r) => MATCHED.includes(r.match)).length;
-                              return ok < sel.length ? `Tandai siap bayar (${ok} dari ${sel.length})` : 'Tandai siap bayar';
-                            })(),
-                            disabled: !pick(sel).some((r) => MATCHED.includes(r.match)),
-                            onClick: (keys) => markReady(keys),
-                          },
-                        ]
-                      : []),
-                    ...(tab === 'ready'
-                      ? [
-                          { key: 'schedule', type: 'primary', icon: <CalendarClockIcon />, label: 'Jadwalkan pembayaran', disabled: !pick(sel).some(canSchedule), onClick: (keys) => openSchedule(keys) },
-                          { key: 'cancel', icon: <CalendarXIcon />, label: 'Batalkan jadwal', disabled: !pick(sel).some((r) => r.payState === 'scheduled' || r.payState === 'failed'), onClick: (keys) => cancelSchedule(pick(keys).filter((r) => r.payState === 'scheduled' || r.payState === 'failed').map((r) => r.key)) },
-                        ]
-                      : []),
-                    ...(tab === 'hold' ? [{ key: 'release', icon: <PlayIcon />, label: 'Lepas tahanan', onClick: (keys) => release(keys) }] : []),
-                    ...(tab === 'verify' || tab === 'ready'
-                      ? [{ key: 'hold', danger: true, icon: <CirclePauseIcon />, label: 'Tahan', disabled: !pick(sel).some(canHold), onClick: (keys) => setHolding(pick(keys).filter(canHold).map((r) => r.key)) }]
-                      : []),
-                  ],
-                }
-          }
-          pagination={{ pageSize: 8 }}
-          scroll={{ x: 'max-content' }}
-          size="middle"
-        />
+        <div ref={listRef} tabIndex={-1} className="outline-none">
+          <Table
+            className="mt-4"
+            rowKey="key"
+            aria-label={`Invoice ${AP_STATUSES[tab].label.toLowerCase()}`}
+            dataSource={loading ? [] : shown}
+            columns={columns}
+            loading={loading}
+            error={loadError}
+            onRetry={load}
+            locale={tableLocale}
+            exportable={{ filename: `hutang-usaha-${tab}`, formats: ['csv', 'xlsx'], sheetName: 'Hutang usaha', separator: ';' }}
+            rowSelection={
+              tab === 'paid'
+                ? undefined
+                : {
+                    selectedRowKeys: sel,
+                    onChange: setSelected,
+                    getRowLabel: (r) => r.number,
+                    barExtra: (list) => (
+                      <span className="text-ink/65 dark:text-ink-dark/65">
+                        Total <span className="tabular-nums">{rupiah(sum(list))}</span>
+                        {hiddenSel > 0 && ` · ${hiddenSel} terpilih tidak tampil karena filter dan tidak ikut diproses`}
+                      </span>
+                    ),
+                    actions: [
+                      ...(tab === 'verify'
+                        ? [
+                            {
+                              key: 'ready',
+                              type: 'primary',
+                              icon: <CircleCheckIcon />,
+                              label: (() => {
+                                const ok = pick(sel).filter((r) => MATCHED.includes(r.match)).length;
+                                return ok < sel.length ? `Tandai siap bayar (${ok} dari ${sel.length})` : 'Tandai siap bayar';
+                              })(),
+                              disabled: !pick(sel).some((r) => MATCHED.includes(r.match)),
+                              onClick: (keys) => markReady(keys),
+                            },
+                          ]
+                        : []),
+                      ...(tab === 'ready'
+                        ? [
+                            { key: 'schedule', type: 'primary', icon: <CalendarClockIcon />, label: 'Jadwalkan pembayaran', disabled: !pick(sel).some(canSchedule), onClick: (keys) => openSchedule(keys) },
+                            { key: 'cancel', icon: <CalendarXIcon />, label: 'Batalkan jadwal', disabled: !pick(sel).some((r) => r.payState === 'scheduled' || r.payState === 'failed'), onClick: (keys) => cancelSchedule(pick(keys).filter((r) => r.payState === 'scheduled' || r.payState === 'failed').map((r) => r.key)) },
+                          ]
+                        : []),
+                      ...(tab === 'hold' ? [{ key: 'release', icon: <PlayIcon />, label: 'Lepas tahanan', onClick: (keys) => release(keys) }] : []),
+                      ...(tab === 'verify' || tab === 'ready'
+                        ? [{ key: 'hold', danger: true, icon: <CirclePauseIcon />, label: 'Tahan', disabled: !pick(sel).some(canHold), onClick: (keys) => setHolding(pick(keys).filter(canHold).map((r) => r.key)) }]
+                        : []),
+                    ],
+                  }
+            }
+            pagination={{ pageSize: 8 }}
+            scroll={{ x: 'max-content' }}
+            size="middle"
+          />
+        </div>
       </Card>
 
       <Drawer
         open={!!open}
         onClose={() => setOpenKey(null)}
+        afterOpenChange={afterDrawer}
         title={open ? `${open.number} · ${open.vendor}` : ''}
         size="large"
         footer={
@@ -579,7 +605,7 @@ export default function Demo() {
               column={{ xs: 1, sm: 2 }}
               items={[
                 { label: 'No. invoice vendor', children: open.vendorInvoice },
-                { label: 'Purchase order', children: open.po },
+                { label: 'Pesanan pembelian (PO)', children: open.po },
                 { label: 'Diterima', children: formatDate(open.received) },
                 { label: 'Jatuh tempo', children: formatDate(open.due) },
                 { label: 'NPWP', children: open.npwp },
@@ -746,6 +772,7 @@ export default function Demo() {
         danger
         okText="Tahan"
         onOk={(text) => {
+          rememberRow();
           const withPlan = pick(holding).filter((r) => r.payState).length;
           change(
             holding,

@@ -1,5 +1,5 @@
 /**
- * title: Form reimbursement
+ * title: Form klaim biaya
  * title.en: Reimbursement claim form
  * description: Halaman klaim biaya karyawan siap salin, dari mengisi sampai dibayar. "Klaim saya" di menu membuka daftar klaim (Table) dengan status berupa kata; nomor klaim membuka rinciannya: klaim Perlu revisi menampilkan alasan dan tombol "Perbaiki dan ajukan ulang", klaim Ditolak alasannya, klaim Dibayar tanggal transfer. Form klaim: isian per Card, baris biaya (tanggal, kategori dengan batasnya, keterangan, jumlah, jumlah malam untuk hotel, foto struk lewat Upload dengan batas ukuran) dengan peringatan lewat batas kebijakan, lewat 30 hari, dan struk yang mirip baris lain; tombol Baca struk membuka ExtractReview di Drawer (memuat, gagal + Coba lagi, menutup dengan hasil periksa bertanya dulu). Hapus baris memberi pesan dengan Urungkan. Ajukan memeriksa isian dan semua baris sekaligus (ringkasan galat bertautan), tombolnya menunggu selama mengirim, gagal memberi "Coba lagi"; setelah diajukan isian terkunci dengan "Tarik kembali". Pindah menu atau remah dengan perubahan bertanya "Simpan draf / Buang perubahan / Lanjut mengisi". Uang muka yang lebih besar dari total menampilkan jumlah yang dikembalikan. Menu hanya berisi halaman untuk karyawan. Centang "Simulasi: server gagal" untuk mencoba jalur gagal.
  * description.en: A ready-to-copy employee expense claim page, from filling in to paid. "My claims" in the menu opens a claim list (Table) with the status in words; a claim number opens its details: a claim needing revision shows the reason and "Fix and resubmit", a rejected claim its reason, a paid claim the transfer date. The claim form: fields in Cards, expense lines (date, category with its limit, description, amount, nights for a hotel, receipt photo through Upload with a size limit) with warnings for an amount over the policy limit, a cost older than 30 days and a receipt that looks like another line's; Read receipt opens ExtractReview in a Drawer (loading, failure with Try again, closing with reviewed fields asks first). Removing a line shows a message with Undo. Submit checks the fields and all lines at once (linked error summary), the button waits while sending, a failure offers "Try again"; once submitted the fields lock with "Withdraw". Leaving through the menu or breadcrumb with changes asks "Save draft / Discard changes / Keep editing". A cash advance larger than the total shows the amount to return. The menu holds only the employee's pages. Tick "Simulation: server fails" to try the failure path.
@@ -64,6 +64,8 @@ import {
 const DIRECTOR_LIMIT = 5_000_000;
 /** Costs dated before this are past the claim deadline. */
 const OLDEST_DATE = isoDate(NOW - CLAIM_MAX_AGE_DAYS * 864e5);
+/** Who still has to decide, in the order of the approval chain. */
+const approvedText = (director) => (director ? 'disetujui Sari Dewi, diverifikasi keuangan, dan disetujui direktur keuangan Agus Salim' : 'disetujui Sari Dewi dan diverifikasi keuangan');
 const ACCOUNT = 'Bank A ···5531';
 
 const categoryOf = (value) => CLAIM_CATEGORIES.find((c) => c.value === value);
@@ -82,7 +84,7 @@ const clock = (t) => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', 
 const joinWords = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} dan ${words[words.length - 1]}` : words[0]);
 const POLICY = `Struk wajib untuk setiap baris. Batas: ${CLAIM_CATEGORIES.filter((c) => c.limit > 0)
   .map((c) => `${c.label.toLowerCase()} ${limitText(c)}`)
-  .join(', ')}; ${joinWords(CLAIM_CATEGORIES.filter((c) => !c.limit).map((c) => c.label.toLowerCase()))} tanpa batas. Klaim diajukan paling lambat ${CLAIM_MAX_AGE_DAYS} hari setelah tanggal biaya.`;
+  .join(', ')}; ${joinWords(CLAIM_CATEGORIES.filter((c) => !c.limit).map((c) => c.label.toLowerCase()))} tanpa batas. Biaya di atas batas diganti penuh bila atasan menyetujui alasannya; bila tidak, diganti sampai batasnya. Klaim diajukan paling lambat ${CLAIM_MAX_AGE_DAYS} hari setelah tanggal biaya.`;
 
 /** What is still missing on a line, as short texts (empty = complete). */
 function problemsOf(line) {
@@ -114,6 +116,18 @@ const linesRule = {
   },
 };
 
+/** The visible label of a line field, with the * of a required one; a click on it goes to the field. */
+function LineLabel({ htmlFor, children }) {
+  return (
+    <label htmlFor={htmlFor} className="mb-1 block text-xs font-medium text-ink/65 dark:text-ink-dark/65">
+      {children}
+      <span aria-hidden="true" className="ml-0.5 text-danger-strong dark:text-danger-light">
+        *
+      </span>
+    </label>
+  );
+}
+
 /** One expense line: number and remove button on top, fields in a responsive grid, the receipt and the policy checks below. */
 function ClaimLine({ line, index, similar, showErrors, locked, onChange, onRemove, canRemove }) {
   const n = index + 1;
@@ -121,7 +135,6 @@ function ClaimLine({ line, index, similar, showErrors, locked, onChange, onRemov
   const problems = showErrors ? problemsOf(line) : [];
   const bad = (f) => (problems.includes(f) ? 'error' : undefined);
   const category = categoryOf(line.category);
-  const label = 'mb-1 block text-xs font-medium text-ink/65 dark:text-ink-dark/65';
   const id = (f) => `claim-line-${line.key}-${f}`;
 
   // a Form.Item of its own: the fields of this line do not take the id or the error look of the whole list
@@ -136,11 +149,11 @@ function ClaimLine({ line, index, similar, showErrors, locked, onChange, onRemov
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
-            <span className={label}>Tanggal</span>
+            <LineLabel htmlFor={id('date')}>Tanggal</LineLabel>
             <DatePicker id={id('date')} value={line.date} onChange={(v) => set({ date: v })} max={TODAY} status={bad('tanggal')} placeholder="Pilih tanggal" className="w-full" aria-label={`Tanggal baris ${n}`} />
           </div>
           <div>
-            <span className={label}>Kategori</span>
+            <LineLabel htmlFor={id('category')}>Kategori</LineLabel>
             <Select
               id={id('category')}
               value={line.category}
@@ -150,21 +163,22 @@ function ClaimLine({ line, index, similar, showErrors, locked, onChange, onRemov
               placeholder="Pilih kategori"
               className="w-full"
               aria-label={`Kategori baris ${n}`}
+              aria-required
             />
-            {category && <span className="mt-1 block text-xs text-ink/65 dark:text-ink-dark/65">Batas {limitText(category)}</span>}
+            {category && <span className="mt-1 block text-xs text-ink/65 dark:text-ink-dark/65">{category.limit > 0 ? `Batas ${limitText(category)}` : 'Tanpa batas'}</span>}
           </div>
           <div>
-            <span className={label}>Jumlah</span>
+            <LineLabel htmlFor={id('amount')}>Jumlah</LineLabel>
             <CurrencyInput id={id('amount')} value={line.amount ?? null} onChange={(v) => set({ amount: v })} min={0} status={bad('jumlah')} className="w-full" aria-label={`Jumlah baris ${n}`} />
           </div>
           {category?.per && (
             <div>
-              <span className={label}>Jumlah malam</span>
+              <LineLabel htmlFor={id('nights')}>Jumlah malam</LineLabel>
               <InputNumber id={id('nights')} value={line.nights ?? null} onChange={(v) => set({ nights: v })} min={1} max={30} status={bad('jumlah malam')} className="w-full" aria-label={`Jumlah malam baris ${n}`} />
             </div>
           )}
           <div className={category?.per ? 'sm:col-span-2' : 'sm:col-span-3'}>
-            <span className={label}>Keterangan</span>
+            <LineLabel htmlFor={id('description')}>Keterangan</LineLabel>
             <Input
               id={id('description')}
               value={line.description}
@@ -173,6 +187,7 @@ function ClaimLine({ line, index, similar, showErrors, locked, onChange, onRemov
               placeholder="mis. Taksi ke kantor pelanggan"
               maxLength={80}
               aria-label={`Keterangan baris ${n}`}
+              aria-required
             />
           </div>
         </div>
@@ -186,8 +201,8 @@ function ClaimLine({ line, index, similar, showErrors, locked, onChange, onRemov
           accept="image/*,.pdf"
           disabled={locked}
         >
-          <Button size="small" icon={<CameraIcon />} danger={!!bad('foto struk')} disabled={locked} aria-label={`${line.receipt?.length ? 'Ganti struk' : 'Foto struk'} baris ${n}`}>
-            {line.receipt?.length ? 'Ganti struk' : 'Foto struk'}
+          <Button size="small" icon={<CameraIcon />} danger={!!bad('foto struk')} disabled={locked} aria-label={`${line.receipt?.length ? 'Ganti struk' : 'Foto struk (wajib)'} baris ${n}`}>
+            {line.receipt?.length ? 'Ganti struk' : 'Foto struk (wajib)'}
           </Button>
         </Upload>
         <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
@@ -218,7 +233,7 @@ function ClaimLine({ line, index, similar, showErrors, locked, onChange, onRemov
 function ClaimLinesField({ value, onChange, id, showErrors, locked, onRemove }) {
   const lines = value ?? [];
   return (
-    <div id={id} tabIndex={-1} className="outline-none">
+    <div id={id} tabIndex={-1} className="w-full outline-none">
       <ol className="grid gap-3">
         {lines.map((line, i) => (
           <ClaimLine
@@ -417,7 +432,7 @@ function ClaimForm({ claim, formRef, savedAt, setDirty, onSaveDraft, onSubmitted
   const [lines, setLines] = useState(claim.lines);
   const [advance, setAdvance] = useState(claim.advance ?? 0);
   const [tried, setTried] = useState(false);
-  const [notice, setNotice] = useState(null); // { type: 'success', net, refund, title } | { type: 'error', text }
+  const [notice, setNotice] = useState(null); // { type: 'success', net, refund, title, director } | { type: 'error', text }
   const [fail, setFail] = useState(false);
   const [reading, setReading] = useState(false);
   const [readState, setReadState] = useState('loading'); // loading | error | ready
@@ -503,7 +518,7 @@ function ClaimForm({ claim, formRef, savedAt, setDirty, onSaveDraft, onSubmitted
     if (!reviewTouched) return setReading(false);
     Modal.confirm({
       title: 'Tutup tanpa memakai hasil baca?',
-      content: 'Field yang sudah Anda periksa akan hilang.',
+      content: 'Isian yang sudah Anda periksa akan hilang.',
       cancelText: 'Lanjut memeriksa',
       okText: 'Tutup',
       okButtonDanger: true,
@@ -529,7 +544,7 @@ function ClaimForm({ claim, formRef, savedAt, setDirty, onSaveDraft, onSubmitted
       () => {
         if (!alive.current) return;
         onSubmitted(values);
-        setNotice({ type: 'success', title: values.title, net, refund });
+        setNotice({ type: 'success', title: values.title, net, refund, director: total > DIRECTOR_LIMIT });
         window.scrollTo({ top: 0 });
       },
       (e) => {
@@ -552,8 +567,8 @@ function ClaimForm({ claim, formRef, savedAt, setDirty, onSaveDraft, onSubmitted
               message={`Klaim ${claim.number} "${notice.title}" diajukan`}
               description={
                 notice.refund > 0
-                  ? `Uang muka lebih besar dari total klaim: kembalikan ${rupiah(notice.refund)} ke keuangan setelah disetujui Sari Dewi.`
-                  : `${rupiah(notice.net)} akan ditransfer ke ${ACCOUNT} setelah disetujui Sari Dewi dan diverifikasi keuangan.`
+                  ? `Uang muka lebih besar dari total klaim: kembalikan ${rupiah(notice.refund)} ke keuangan setelah ${approvedText(notice.director)}.`
+                  : `${rupiah(notice.net)} akan ditransfer ke ${ACCOUNT} setelah ${approvedText(notice.director)}.`
               }
               action={
                 <Button size="small" onClick={onOpenList}>
@@ -652,8 +667,8 @@ function ClaimForm({ claim, formRef, savedAt, setDirty, onSaveDraft, onSubmitted
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={12}>
-                  <Form.Item name="costCenter" label="Cost center" rules={[{ required: true, message: 'Pilih cost center' }]}>
-                    <Select placeholder="Pilih cost center" showSearch options={COST_CENTERS} />
+                  <Form.Item name="costCenter" label="Pusat biaya" rules={[{ required: true, message: 'Pilih pusat biaya' }]}>
+                    <Select placeholder="Pilih pusat biaya" showSearch options={COST_CENTERS} />
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={12}>
@@ -716,7 +731,7 @@ function ClaimForm({ claim, formRef, savedAt, setDirty, onSaveDraft, onSubmitted
                 discount={Math.min(used, total)}
                 inWords="total"
                 wordsProps={{ lang: 'id' }}
-                locale={{ subtotal: 'Total klaim', discount: 'Uang muka', net: 'Ditransfer', total: 'Ditransfer', inWords: 'Terbilang' }}
+                locale={{ subtotal: 'Total klaim', discount: 'Uang muka', net: 'Setelah uang muka', total: 'Ditransfer', inWords: 'Terbilang' }}
               />
               {refund > 0 && (
                 <p className="mt-3 rounded-md border border-warning/40 px-3 py-2 text-sm" role="status">
@@ -740,7 +755,7 @@ function ClaimForm({ claim, formRef, savedAt, setDirty, onSaveDraft, onSubmitted
       </Form>
 
       <Drawer open={reading} onClose={closeReader} title="Baca struk" width={980} destroyOnHidden>
-        <p className="mb-3 text-sm text-ink/65 dark:text-ink-dark/65">Periksa hasil baca foto struk, lalu pakai field yang benar untuk menambah satu baris biaya.</p>
+        <p className="mb-3 text-sm text-ink/65 dark:text-ink-dark/65">Periksa hasil baca foto struk, lalu pakai isian yang benar untuk menambah satu baris biaya.</p>
         <ExtractReview
           document={{ src: RECEIPT_SRC, alt: 'Foto struk Rumah Makan Sierra' }}
           fields={RECEIPT_FIELDS}
@@ -818,7 +833,7 @@ export default function Demo() {
   // (in your app: the router and its leave guard)
   const onNavigate = (link, e) => {
     const { key, label } = link;
-    const target = key === 'reimburse-list' || label === 'Klaim saya' || label === 'Reimbursement' ? { view: 'list' } : key === 'reimburse-new' ? { view: 'form' } : { label: label || 'halaman lain' };
+    const target = key === 'reimburse-list' || label === 'Klaim saya' || label === 'Penggantian biaya' ? { view: 'list' } : key === 'reimburse-new' ? { view: 'form' } : { label: label || 'halaman lain' };
     // the demo has no router: the page switches itself instead of following the link
     e.preventDefault();
     if (target.view && target.view === view) return;
@@ -836,11 +851,11 @@ export default function Demo() {
     go(target);
   };
 
-  const title = view === 'list' ? 'Klaim saya' : view === 'detail' ? claim.number : claim.status === 'revision' ? 'Perbaiki klaim' : 'Ajukan reimbursement';
+  const title = view === 'list' ? 'Klaim saya' : view === 'detail' ? claim.number : claim.status === 'revision' ? 'Perbaiki klaim' : PAGES.form;
   const breadcrumb =
     view === 'detail'
-      ? [{ title: 'Reimbursement', href: '#' }, { title: 'Klaim saya', href: '#' }, { title: claim.number }]
-      : [{ title: 'Reimbursement', href: '#' }, { title: view === 'list' ? PAGES.list : PAGES.form }];
+      ? [{ title: 'Penggantian biaya', href: '#' }, { title: 'Klaim saya', href: '#' }, { title: claim.number }]
+      : [{ title: 'Penggantian biaya', href: '#' }, { title: view === 'list' ? PAGES.list : PAGES.form }];
 
   return (
     <Shell app={FIN_APP} menu={EMPLOYEE_MENU} user={EMPLOYEE} notifications={EMPLOYEE_NOTIFICATIONS} active={view === 'form' ? 'reimburse-new' : 'reimburse-list'} title={title} breadcrumb={breadcrumb} onNavigate={onNavigate}>

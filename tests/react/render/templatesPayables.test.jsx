@@ -53,4 +53,18 @@ describe('accounts payable template', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'INV-2026-0604' })).toBeNull(), { timeout: 8000 });
     expect(await screen.findByText(/INV-2026-0604 dibayar/)).toBeTruthy();
   }, 20000);
+
+  it('after holding an invoice from its Drawer, focus goes to the next row and the menu count follows', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await user.click(await screen.findByRole('button', { name: 'INV-2026-0612' }, { timeout: 5000 }));
+    expect(screen.getByRole('heading', { name: 'Daftar invoice' })).toBeTruthy();
+    const drawer = await screen.findByRole('dialog', { name: /INV-2026-0612/ });
+    await user.click(within(drawer).getByRole('button', { name: 'Tahan' }));
+    const ask = await screen.findByRole('dialog', { name: /Tahan 1 invoice/ });
+    await user.click(within(ask).getByText('Faktur pajak belum diterima'));
+    await user.click(within(ask).getByRole('button', { name: 'Tahan' }));
+    await waitFor(() => expect(document.activeElement?.dataset.invoice).toBe('INV-2026-0610'), { timeout: 5000 });
+    expect(screen.getAllByText('7 invoice perlu verifikasi').length).toBeGreaterThan(0);
+  }, 20000);
 });

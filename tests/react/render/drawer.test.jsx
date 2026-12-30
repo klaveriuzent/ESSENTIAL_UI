@@ -177,4 +177,22 @@ describe('Drawer', () => {
       await waitFor(() => expect(opener).toHaveFocus());
     });
   });
+
+  it('afterOpenChange reports the opening and the closing once, also when closed before it finished opening', async () => {
+    const user = userEvent.setup();
+    const after = vi.fn();
+    render(<Harness afterOpenChange={after} />);
+    const opener = screen.getByRole('button', { name: 'Buka' });
+    await user.click(opener);
+    await waitFor(() => expect(after.mock.calls).toEqual([[true]]));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(after.mock.calls).toEqual([[true], [false]]));
+
+    after.mockClear();
+    await user.click(opener);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(after.mock.calls.at(-1)).toEqual([false]));
+    await act(() => new Promise((r) => setTimeout(r, 400)));
+    expect(after.mock.calls.filter(([o]) => o === false)).toHaveLength(1);
+  });
 });

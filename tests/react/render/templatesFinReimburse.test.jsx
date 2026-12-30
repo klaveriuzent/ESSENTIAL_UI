@@ -105,4 +105,33 @@ describe('reimbursement template', () => {
     await waitFor(() => expect(titleField().disabled).toBe(false));
     expect(screen.getByRole('button', { name: 'Ajukan' })).toBeTruthy();
   }, 30000);
+
+  it('the visible label of a line field goes to that field', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    const line = screen.getByRole('listitem', { name: 'Baris biaya 2' });
+    for (const [label, name] of [
+      ['Keterangan', 'Keterangan baris 2'],
+      ['Jumlah', 'Jumlah baris 2'],
+      ['Jumlah malam', 'Jumlah malam baris 2'],
+      ['Kategori', 'Kategori baris 2'],
+      ['Tanggal', 'Tanggal baris 2'],
+    ]) {
+      const el = within(line).getByText(label, { selector: 'label' });
+      await user.click(el);
+      expect(document.getElementById(el.htmlFor), name).toBe(within(line).getByLabelText(name));
+    }
+  }, 20000);
+
+  it('a claim above Rp 5.000.000 names the finance director in the result', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await user.click(screen.getByRole('button', { name: 'Hapus baris 3' }));
+    await user.type(titleField(), 'Kunjungan pelanggan Bandung');
+    const amount = screen.getByRole('textbox', { name: 'Jumlah baris 1' });
+    await user.clear(amount);
+    await user.type(amount, '6000000');
+    await user.click(screen.getByRole('button', { name: 'Ajukan' }));
+    expect(await screen.findByText(/disetujui direktur keuangan Agus Salim/, {}, { timeout: 5000 })).toBeTruthy();
+  }, 30000);
 });

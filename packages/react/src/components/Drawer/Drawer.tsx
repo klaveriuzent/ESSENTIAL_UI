@@ -201,7 +201,7 @@ export default function Drawer(props: DrawerProps) {
   const titleId = useId();
   const discardId = useId();
   const everOpened = useRef(false);
-  const reported = useRef(open);
+  const reported = useRef<boolean | null>(open);
   // "Discard changes?" shown, and the close request it waits for
   const [asking, setAsking] = useState(false);
   const pendingClose = useRef<{ e: DrawerCloseEvent; trigger: DrawerCloseTrigger } | null>(null);
@@ -256,12 +256,18 @@ export default function Drawer(props: DrawerProps) {
   // afterOpenChange fires when the open / close animation has finished.
   useEffect(() => {
     const settled = open ? visible : !mounted;
-    if (settled && reported.current !== open) {
-      reported.current = open;
-      const t = setTimeout(() => afterOpenChange?.(open), open ? DRAWER_DURATION : 0);
-      return () => clearTimeout(t);
-    }
-    return undefined;
+    if (!settled || reported.current === open) return undefined;
+    // closed again before the opening was reported: the close is still reported
+    if (open) reported.current = null;
+    // marked as reported only when it fires: on close, `mounted` is false for one render before the animation starts
+    const t = setTimeout(
+      () => {
+        reported.current = open;
+        afterOpenChange?.(open);
+      },
+      open ? DRAWER_DURATION : 0,
+    );
+    return () => clearTimeout(t);
   }, [open, visible, mounted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (mounted) everOpened.current = true;

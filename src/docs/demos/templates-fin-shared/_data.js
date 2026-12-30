@@ -116,7 +116,7 @@ export const MY_CLAIMS = [
     advance: 0,
     status: 'rejected',
     submitted: isoDate(NOW - 24 * DAY),
-    reason: 'Perlengkapan pameran dibeli lewat Purchase Request, bukan reimbursement. Ajukan PR ke bagian pembelian.',
+    reason: 'Perlengkapan pameran dibeli lewat permintaan pembelian (PR), bukan klaim biaya. Ajukan PR ke bagian pembelian.',
     reasonBy: 'Sari Dewi, Manajer Penjualan',
     reasonAt: isoDate(NOW - 22 * DAY),
     lines: [claimLine(1, 26, 'Perlengkapan kantor', 'Banner dan rak brosur', 1_250_000, 'nota-perlengkapan.jpg')],
@@ -195,14 +195,14 @@ export const EXTRACT_ID = {
   title: 'Hasil baca struk',
   document: 'Foto struk',
   reviewed: (done, total) => `${done} dari ${total} diperiksa`,
-  acceptAbove: (n, pct) => `Terima ${n} field ≥ ${pct}%`,
+  acceptAbove: (n, pct) => `Terima ${n} isian ≥ ${pct}%`,
   accept: 'Terima',
   edit: 'Ubah',
   reject: 'Tolak',
   undo: 'Batalkan',
   save: 'Simpan',
   cancel: 'Batal',
-  submit: (n) => `Pakai ${n} field`,
+  submit: (n) => `Pakai ${n} isian`,
   status: { accepted: 'Diterima', edited: 'Diubah', rejected: 'Ditolak', pending: 'Belum diperiksa' },
   level: { high: 'keyakinan tinggi', medium: 'keyakinan sedang', low: 'keyakinan rendah' },
   was: 'semula',
@@ -223,7 +223,7 @@ export const MATCH_STATUSES = {
   match: { label: 'Cocok', color: 'success' },
   tolerance: { label: 'Dalam toleransi', color: 'warning' },
   mismatch: { label: 'Tidak cocok', color: 'error' },
-  'missing-gr': { label: 'Belum ada GR', color: 'default' },
+  'missing-gr': { label: 'Barang belum diterima', color: 'default' },
 };
 
 const VENDORS = [
@@ -321,10 +321,10 @@ export const BANK_ACCOUNTS = [
 
 export const THREE_WAY_ID = {
   item: 'Barang',
-  po: 'Purchase order',
-  gr: 'Good receive',
+  po: 'Pesanan pembelian (PO)',
+  gr: 'Penerimaan barang',
   invoice: 'Invoice',
-  qty: 'Qty',
+  qty: 'Jumlah',
   price: 'Harga',
   amount: 'Nilai',
   variance: 'Selisih',
@@ -335,9 +335,10 @@ export const THREE_WAY_ID = {
   total: 'Total',
   partial: 'diterima sebagian',
   accept: 'Terima selisih',
-  statuses: { match: 'Cocok', tolerance: 'Dalam toleransi', mismatch: 'Tidak cocok', 'missing-gr': 'Belum ada GR', 'missing-invoice': 'Belum ditagih', accepted: 'Selisih diterima' },
+  statuses: { match: 'Cocok', tolerance: 'Dalam toleransi', mismatch: 'Tidak cocok', 'missing-gr': 'Barang belum diterima', 'missing-invoice': 'Belum ditagih', accepted: 'Selisih diterima' },
   summary: (c, n) => `${c.match + c.accepted} dari ${n} baris beres`,
-  toleranceNote: (tol) => `Toleransi: qty ${tol.qtyPercent}%, harga ${tol.pricePercent}%`,
+  caption: 'Kecocokan pesanan, penerimaan barang, dan invoice',
+  toleranceNote: (tol) => `Toleransi: jumlah ${tol.qtyPercent}%, harga ${tol.pricePercent}%`,
 };
 
 export const TAX_ID = { subtotal: 'Subtotal', discount: 'Diskon', net: 'Harga sebelum PPN', dpp: 'DPP', ppn: 'PPN', total: 'Total invoice', pph: 'PPh', payable: 'Jumlah dibayar', inWords: 'Terbilang', inclusiveNote: 'Harga sudah termasuk PPN' };
@@ -371,14 +372,16 @@ export const SPEND_CATEGORIES = [
   { category: 'Lain-lain', value: 670 },
 ];
 
+/** Hours an approver has to decide. */
+export const APPROVAL_HOURS = 48;
 /** Waiting approvals that spend budget, largest first. */
 export const PENDING_APPROVALS = [
-  { key: 'p1', type: 'Purchase Request', number: 'PR-2026-0161', title: 'Perangkat C untuk staf baru', department: 'IT', amount: 86_500_000, submitted: NOW - 30 * 36e5, deadline: NOW + 18 * 36e5 },
-  { key: 'p2', type: 'Invoice', number: 'INV-2026-0607', title: 'PT Juliet Media · Sewa ruang rapat', department: 'Penjualan', amount: 61_050_000, submitted: NOW - 40 * 36e5, deadline: NOW - 4 * 36e5 },
+  { key: 'p1', type: 'Permintaan pembelian', number: 'PR-2026-0161', title: 'Perangkat C untuk staf baru', department: 'IT', amount: 86_500_000, submitted: NOW - 30 * 36e5, deadline: NOW + 18 * 36e5 },
+  { key: 'p2', type: 'Invoice', number: 'INV-2026-0607', title: 'PT Juliet Media · Sewa ruang rapat', department: 'Penjualan', amount: 61_050_000, submitted: NOW - 52 * 36e5, deadline: NOW - 4 * 36e5 },
   { key: 'p3', type: 'Pindah anggaran', number: 'BT-2026-0019', title: 'IT → Pemasaran, kampanye akhir tahun', department: 'Pemasaran', amount: 50_000_000, submitted: NOW - 20 * 36e5, deadline: NOW + 28 * 36e5 },
-  { key: 'p4', type: 'Purchase Request', number: 'PR-2026-0159', title: 'Jasa kebersihan Cabang Surabaya', department: 'Operasional', amount: 36_000_000, submitted: NOW - 10 * 36e5, deadline: NOW + 38 * 36e5 },
-  { key: 'p5', type: 'Reimbursement', number: 'RB-2026-0321', title: 'Perjalanan dinas Surabaya', department: 'Penjualan', amount: 7_840_000, submitted: NOW - 44 * 36e5, deadline: NOW + 4 * 36e5 },
-  { key: 'p6', type: 'Reimbursement', number: 'RB-2026-0322', title: 'Perlengkapan pelatihan', department: 'SDM', amount: 2_150_000, submitted: NOW - 6 * 36e5, deadline: NOW + 42 * 36e5 },
+  { key: 'p4', type: 'Permintaan pembelian', number: 'PR-2026-0159', title: 'Jasa kebersihan Cabang Surabaya', department: 'Operasional', amount: 36_000_000, submitted: NOW - 10 * 36e5, deadline: NOW + 38 * 36e5 },
+  { key: 'p5', type: 'Penggantian biaya', number: 'RB-2026-0321', title: 'Perjalanan dinas Surabaya', department: 'Penjualan', amount: 7_840_000, submitted: NOW - 44 * 36e5, deadline: NOW + 4 * 36e5 },
+  { key: 'p6', type: 'Penggantian biaya', number: 'RB-2026-0322', title: 'Perlengkapan pelatihan', department: 'SDM', amount: 2_150_000, submitted: NOW - 6 * 36e5, deadline: NOW + 42 * 36e5 },
 ];
 
 /** Location share of the company-wide numbers, for the location filter. */

@@ -16,6 +16,7 @@ import {
   ConfigProvider,
   CurrencyInput,
   DownloadIcon,
+  Dropdown,
   DualAxes,
   Empty,
   Form,
@@ -35,12 +36,14 @@ import {
   Tag,
   WalletIcon,
   Waterfall,
+  downloadBytes,
   message,
+  writeXlsx,
 } from '@/components';
 import { Shell } from '../templates-shared/_shell.jsx';
 import { NOW, SLA_ID, rupiah, shortRupiah } from '../templates-shared/_data.js';
 import { FIN_APP, FIN_MENU, FIN_NOTIFICATIONS, FIN_USER } from '../templates-fin-shared/_menu.jsx';
-import { DEPT_BUDGETS, FIN_MONTHS, PENDING_APPROVALS } from '../templates-fin-shared/_data.js';
+import { APPROVAL_HOURS, DEPT_BUDGETS, FIN_MONTHS, PENDING_APPROVALS } from '../templates-fin-shared/_data.js';
 import { BUDGET_LOCATIONS, BUDGET_PERIODS, CATEGORY_BY_LOCATION, DEPT_BY_LOCATION, MONTHLY_BY_LOCATION, PENDING_LOCATION, REVISION_BY_LOCATION, REVISION_FLOW, TRANSFER_FLOW } from './_data.js';
 
 const JT = 1e6;
@@ -63,7 +66,7 @@ const METER_ID = {
   ofBudget: (a) => `dari ${a}`,
   noBudget: 'Anggaran belum diatur',
 };
-const TYPE_COLORS = { 'Purchase Request': 'processing', Invoice: 'warning', Reimbursement: 'success', 'Pindah anggaran': 'default', 'Tambah anggaran': 'default' };
+const TYPE_COLORS = { 'Permintaan pembelian': 'processing', Invoice: 'warning', 'Penggantian biaya': 'success', 'Pindah anggaran': 'default', 'Tambah anggaran': 'default' };
 const RANK = { over: 0, near: 1, ok: 2 };
 const STATE_TAG = { over: { color: 'error', text: 'Lewat anggaran' }, near: { color: 'warning', text: 'Hampir habis' }, ok: { color: 'success', text: 'Aman' } };
 const LINK = 'font-medium text-primary hover:underline dark:text-primary-light';
@@ -343,11 +346,47 @@ export default function Demo() {
     const number = `BT-2026-${String(20 + sent.length).padStart(4, '0')}`;
     const title = kind === 'transfer' ? `${from.department} → ${target.department}: ${reason.trim()}` : `Tambah anggaran ${target.department}: ${reason.trim()}`;
     setSent((s) => [
-      { key: number, type: kind === 'transfer' ? 'Pindah anggaran' : 'Tambah anggaran', number, title, department: target.department, amount, submitted: NOW, deadline: NOW + 48 * 36e5, location },
+      { key: number, type: kind === 'transfer' ? 'Pindah anggaran' : 'Tambah anggaran', number, title, department: target.department, amount, submitted: NOW, deadline: NOW + APPROVAL_HOURS * 36e5, location },
       ...s,
     ]);
     setRequestFor(null);
     message.success(`${number} dikirim untuk disetujui ${kind === 'transfer' ? `Kepala ${from.department}` : REVISION_FLOW[0]}`);
+  };
+
+  /** The table on screen as rows for a file: heads, one row per department, the total. Amounts are full rupiah. */
+  const reportRows = () => [
+    ['Pusat biaya', 'Departemen', 'Anggaran', 'Realisasi', 'Komitmen PO', 'Sisa', 'Terpakai (%)', 'Status'],
+    ...ranked.map((d) => [d.cc, d.department, ...[d.budget, d.actual, d.committed, d.left].map(Math.round), Math.round(d.ratio * 1000) / 10, STATE_TAG[d.state].text]),
+    ['', 'Total', ...[total.budget, total.actual, total.committed, total.left].map(Math.round), Math.round(((total.actual + total.committed) / total.budget) * 1000) / 10, ''],
+  ];
+  const [saving, setSaving] = useState(false);
+  const downloadReport = async (format) => {
+    // the name says what is inside: anggaran-2026-kuartal-iv-cabang-jakarta.xlsx
+    const name = `anggaran-${p.label.includes('2026') ? '' : '2026-'}${p.label}-${where}`.toLowerCase().replaceAll(' ', '-') + `.${format}`;
+    setSaving(true);
+    try {
+      const rows = reportRows();
+      if (format === 'csv') {
+        // semicolons and a decimal comma, as spreadsheet programs expect with Indonesian settings
+        const text = rows.map((r) => r.map((v) => String(v).replace('.', ',')).join(';')).join('\r\n');
+        downloadBytes(`\uFEFF${text}`, name, 'text/csv;charset=utf-8');
+      } else {
+        const money = { width: 18, numFmt: '#,##0' };
+        const head = [[`Anggaran 2026, ${scope}`], [`${p.range} · realisasi sampai 4 Des 2026`], []];
+        downloadBytes(
+          await writeXlsx([
+            { name: 'Per departemen', rows: [...head, ...rows], freeze: { rows: 4 }, columns: [{ width: 14 }, { width: 20 }, money, money, money, money, { width: 14 }, { width: 18 }] },
+            { name: 'Per kategori', rows: [['Kategori', 'Realisasi'], ...model.categories.map((c) => [c.category, Math.round(c.value)])], columns: [{ width: 28 }, money] },
+          ]),
+          name
+        );
+      }
+      message.success(`${name} diunduh`);
+    } catch {
+      message.error('File gagal dibuat. Coba lagi.');
+    } finally {
+      if (alive.current) setSaving(false);
+    }
   };
 
   const deptLink = (d) => (
@@ -380,9 +419,22 @@ export default function Demo() {
           <span className={`text-sm ${MUTED}`}>
             {p.range} · Realisasi sampai <time dateTime="2026-12-04">4 Des 2026</time>
           </span>
-          <Button className="ml-auto" icon={<DownloadIcon />} onClick={() => message.success('Laporan anggaran diunduh')}>
-            Unduh laporan
-          </Button>
+          <Dropdown
+            trigger={['click']}
+            placement="bottomRight"
+            disabled={!depts.length || loading}
+            menu={{
+              items: [
+                { key: 'xlsx', label: 'Excel (.xlsx)' },
+                { key: 'csv', label: 'CSV (.csv)' },
+              ],
+              onClick: ({ key }) => downloadReport(key),
+            }}
+          >
+            <Button className="ml-auto" icon={<DownloadIcon />} loading={saving} disabled={!depts.length || loading} disabledReason={loading ? 'Tunggu sampai data selesai dimuat' : 'Tidak ada data untuk diunduh'}>
+              Unduh laporan
+            </Button>
+          </Dropdown>
         </div>
 
         {/* What needs action comes first, in words and links, not only in color */}
@@ -639,9 +691,10 @@ export default function Demo() {
                   { title: 'Jenis', dataIndex: 'type', render: (t) => <Tag color={TYPE_COLORS[t]}>{t}</Tag> },
                   { title: 'Departemen', dataIndex: 'department' },
                   { title: 'Nilai', dataIndex: 'amount', align: 'right', render: (v) => <span className="tabular-nums">{rupiah(v)}</span> },
-                  { title: 'Sisa SLA', key: 'sla', render: (_, r) => <SlaBadge variant="text" start={r.submitted} deadline={r.deadline} locale={SLA_ID} /> },
+                  { title: 'Sisa waktu', key: 'sla', render: (_, r) => <SlaBadge variant="text" start={r.submitted} deadline={r.deadline} locale={SLA_ID} /> },
                 ]}
               />
+              <p className={`mt-3 text-xs ${MUTED}`}>Penyetuju punya {APPROVAL_HOURS} jam untuk memutuskan, dihitung sejak dokumen diajukan.</p>
             </Card>
           </Col>
         </Row>

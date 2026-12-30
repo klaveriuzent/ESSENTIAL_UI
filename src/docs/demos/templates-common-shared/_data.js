@@ -16,7 +16,7 @@ export const VENDORS = ['CV Mitra Contoh Jaya', 'PT Sumber Contoh Makmur', 'PT A
 
 // ---------- formats ----------
 export const rupiah = (v) => `${v < 0 ? '-' : ''}Rp ${Math.abs(Math.round(v ?? 0)).toLocaleString('id-ID')}`;
-export const shortRupiah = (v) => (Math.abs(v) >= 1e9 ? `Rp ${(v / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 2 })} M` : `Rp ${(v / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`);
+export const shortRupiah = (v) => (Math.abs(v) >= 1e9 ? `Rp ${(v / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 2 })} miliar` : `Rp ${(v / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`);
 export const qty = (v) => (v == null || v === '' ? '-' : Number(v).toLocaleString('id-ID'));
 // fixed time zone, so the sample times read the same on every machine
 const TZ = 'Asia/Jakarta';

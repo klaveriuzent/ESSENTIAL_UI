@@ -106,4 +106,23 @@ describe('error pages template', () => {
     render(<Errors status="perbaikan" />);
     expect(screen.getByRole('heading', { level: 1, name: /Sedang ada perbaikan/ })).toBeTruthy();
   });
+
+  it('404 names the page once as h1 and shows the address that was asked for', () => {
+    render(<Errors status="404" />);
+    expect(screen.getAllByText('Halaman tidak ditemukan')).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([expect.stringMatching(/Halaman tidak ditemukan$/)]);
+    expect(screen.getByText('/pembelian/pesanan/PO-2026-9999')).toBeTruthy();
+    expect(document.title).toContain('Halaman tidak ditemukan');
+  });
+});
+
+describe('sign-in page outline', () => {
+  it('starts at the h1 and names the browser tab', () => {
+    const before = document.title;
+    const { unmount } = render(<SignIn />);
+    expect(screen.getAllByRole('heading')[0].tagName).toBe('H1');
+    expect(document.title).toMatch(/^Masuk · /);
+    unmount();
+    expect(document.title).toBe(before);
+  });
 });

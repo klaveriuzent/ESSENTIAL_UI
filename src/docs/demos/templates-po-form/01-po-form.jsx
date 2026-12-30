@@ -448,7 +448,9 @@ export default function Demo() {
                   />
                 </Form.Item>
                 <div className="mt-2 w-full md:ml-auto md:max-w-md">
+                  {/* the same amount written the other way: ppnRate={0.12} dpp={{ ratio: 11 / 12, label: '11/12' }} */}
                   <TaxSummary lines={lines} ppnRate={0.11} inWords="total" locale={TAX_PO_ID} />
+                  <p className="mt-2 text-right text-xs text-ink/65 dark:text-ink-dark/65">PPN 11% sama nilainya dengan PPN 12% × DPP nilai lain 11/12.</p>
                 </div>
               </Card>
             </Col>

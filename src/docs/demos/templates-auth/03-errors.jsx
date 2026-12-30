@@ -1,14 +1,15 @@
 /**
  * title: Halaman error 403, 404, 500, sesi berakhir, dan perbaikan
  * title.en: 403, 404, 500, session expired and maintenance pages
- * description: Halaman error memakai Result (pilih lewat tombol di atas contoh). 403, 404, dan 500 ada di dalam bingkai aplikasi. 403 menjelaskan peran pengguna dan halaman yang dituju, dengan tombol Minta akses yang mengirim permintaan ke administrator. 404 memberi pencarian halaman dan tautan ke halaman yang sering dibuka. 500 punya tombol Coba lagi yang berputar saat memuat ulang dan kode referensi yang bisa disalin untuk dilaporkan ke tim IT; bila penyalinan gagal, kodenya dipilih agar bisa disalin sendiri. Tanpa bingkai aplikasi: 500 saat bingkai pun tidak bisa dimuat, sesi berakhir dengan tombol Masuk lagi, dan sedang perbaikan dengan perkiraan selesai. Bingkai aplikasi memakai templates-shared/_shell.jsx dengan menu dari templates-common-shared/_menu.jsx.
- * description.en: Error pages with Result (pick one with the buttons above the example). 403, 404 and 500 sit inside the app frame. 403 explains the user's role and the page they tried to open, with a Request access button that sends a request to the administrator. 404 offers a page search and links to pages people often open. 500 has a Try again button that spins while reloading and a reference code that can be copied to report to the IT team; when copying fails, the code is selected so it can be copied by hand. Without the app frame: 500 for when even the frame cannot load, session expired with a Sign in again button, and maintenance with the expected end time. The app frame uses templates-shared/_shell.jsx with the menu from templates-common-shared/_menu.jsx.
+ * description: Halaman error memakai Result (pilih lewat tombol di atas contoh). 403, 404, dan 500 ada di dalam bingkai aplikasi. 403 menjelaskan peran pengguna dan halaman yang dituju, dengan tombol Minta akses yang mengirim permintaan ke administrator. 404 menampilkan alamat yang diminta, dan memberi pencarian halaman dan tautan ke halaman yang sering dibuka. 500 punya tombol Coba lagi yang berputar saat memuat ulang dan kode referensi yang bisa disalin untuk dilaporkan ke tim IT; bila penyalinan gagal, kodenya dipilih agar bisa disalin sendiri. Tanpa bingkai aplikasi: 500 saat bingkai pun tidak bisa dimuat, sesi berakhir dengan tombol Masuk lagi, dan sedang perbaikan dengan perkiraan selesai. Bingkai aplikasi memakai templates-shared/_shell.jsx dengan menu dari templates-common-shared/_menu.jsx.
+ * description.en: Error pages with Result (pick one with the buttons above the example). 403, 404 and 500 sit inside the app frame. 403 explains the user's role and the page they tried to open, with a Request access button that sends a request to the administrator. 404 shows the address that was asked for, and offers a page search and links to pages people often open. 500 has a Try again button that spins while reloading and a reference code that can be copied to report to the IT team; when copying fails, the code is selected so it can be copied by hand. Without the app frame: 500 for when even the frame cannot load, session expired with a Sign in again button, and maintenance with the expected end time. The app frame uses templates-shared/_shell.jsx with the menu from templates-common-shared/_menu.jsx.
  * control: status = 403 | 404* | 500 | 500-tanpa-bingkai | sesi-berakhir | perbaikan
  * iframe: 680
  */
 import { useRef, useState } from 'react';
 import { BoxesIcon, Button, Card, ChartColumnIcon, ConfigProvider, CopyIcon, HouseIcon, InboxIcon, Input, LogInIcon, Result, RotateCwIcon, SearchIcon, SendIcon, WrenchIcon, idID, message } from '@/components';
 import { COMMON_APP, CommonShell } from '../templates-common-shared/_menu.jsx';
+import { useTabTitle } from '../templates-common-shared/_title.js';
 import { HOUR, NOW, formatDateTime, formatTime } from '../templates-common-shared/_data.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -17,6 +18,8 @@ const POPULAR = [
   { icon: <InboxIcon />, label: 'Persetujuan' },
   { icon: <ChartColumnIcon />, label: 'Laporan pembelian' },
 ];
+// the address that was asked for; in your app: window.location.pathname
+const ADDRESS = '/pembelian/pesanan/PO-2026-9999';
 const REFERENCE = 'ERR-20261204-0912-7F3A';
 const home = (
   <Button type="primary" icon={<HouseIcon />} onClick={() => message.info('Kembali ke beranda')}>
@@ -29,6 +32,7 @@ function Forbidden() {
   return (
     <Result
       status="403"
+      titleLevel={1}
       title="Anda tidak punya akses ke halaman ini"
       subTitle="Halaman Pengguna & hak akses hanya untuk peran Administrator. Peran Anda saat ini: Staf Gudang."
       extra={
@@ -57,7 +61,10 @@ function Forbidden() {
 function NotFound() {
   const [q, setQ] = useState('');
   return (
-    <Result status="404" title="Halaman tidak ditemukan" subTitle="Alamatnya mungkin salah ketik, atau halamannya sudah dipindah." extra={home}>
+    <Result status="404" title="Halaman tidak ditemukan" titleLevel={1} subTitle="Alamatnya mungkin salah ketik, atau halamannya sudah dipindah." extra={home}>
+      <p className="mb-4 text-center text-sm">
+        Alamat yang diminta: <span className="font-mono break-all">{ADDRESS}</span>
+      </p>
       <form
         className="flex gap-2"
         onSubmit={(e) => {
@@ -139,7 +146,7 @@ function ServerError({ titleLevel }) {
         <dt className="text-ink/65 dark:text-ink-dark/65">Waktu</dt>
         <dd>{formatDateTime(NOW)}</dd>
       </dl>
-      <p className="mt-2 text-sm">Bila terus terjadi, kirim kode ini ke tim IT di ext. 1200.</p>
+      <p className="mt-2 text-sm">Bila terus terjadi, kirim kode ini ke tim IT di ekst. 1200.</p>
     </Result>
   );
 }
@@ -176,15 +183,15 @@ function Maintenance() {
         </Button>
       }
     >
-      <p className="text-sm">Data Anda aman dan tidak berubah. Untuk urusan mendesak, hubungi tim IT di ext. 1200.</p>
+      <p className="text-sm">Data Anda aman dan tidak berubah. Untuk urusan mendesak, hubungi tim IT di ekst. 1200.</p>
     </Result>
   );
 }
 
 const PAGES = {
   403: { active: 'users', title: 'Akses ditolak', page: <Forbidden />, user: { name: 'Teguh Wibowo', description: 'Staf Gudang' } },
-  404: { active: '', title: 'Halaman tidak ditemukan', page: <NotFound /> },
-  500: { active: 'report', title: 'Kesalahan server', page: <ServerError /> },
+  404: { active: '', title: 'Halaman tidak ditemukan', crumb: 'Kesalahan 404', page: <NotFound /> },
+  500: { active: 'report', title: 'Kesalahan server', page: <ServerError titleLevel={1} /> },
 };
 // pages shown without the app frame: the frame itself may be what failed, or the user is no longer signed in
 const BARE = {
@@ -194,20 +201,30 @@ const BARE = {
   perbaikan: <Maintenance />,
 };
 
+const BARE_TITLES = { '500-tanpa-bingkai': 'Kesalahan server', 'sesi-berakhir': 'Sesi berakhir', perbaikan: 'Sedang ada perbaikan' };
+
+function BarePage({ title, children }) {
+  useTabTitle(title);
+  return children;
+}
+
 export default function Demo({ status = '404' }) {
   if (BARE[status]) {
     return (
       <ConfigProvider locale={idID}>
-        <main className="flex min-h-[max(680px,100vh)] items-center justify-center bg-page px-4 py-10 text-ink dark:bg-page-dark dark:text-ink-dark">
-          <Card className="w-full max-w-xl">{BARE[status]}</Card>
-        </main>
+        <BarePage key={status} title={BARE_TITLES[status]}>
+          <main className="flex min-h-[max(680px,100vh)] items-center justify-center bg-page px-4 py-10 text-ink dark:bg-page-dark dark:text-ink-dark">
+            <Card className="w-full max-w-xl">{BARE[status]}</Card>
+          </main>
+        </BarePage>
       </ConfigProvider>
     );
   }
   const p = PAGES[status] ?? PAGES[404];
   return (
     <ConfigProvider locale={idID}>
-      <CommonShell key={status} active={p.active} title={p.title} breadcrumb={[{ title: p.title }]} {...(p.user ? { user: p.user } : {})}>
+      {/* the Result holds the page's h1, so the frame shows no title of its own; it still names the browser tab */}
+      <CommonShell key={status} active={p.active} documentTitle={p.title} breadcrumb={[{ title: p.crumb ?? p.title }]} {...(p.user ? { user: p.user } : {})}>
         <Card>{p.page}</Card>
       </CommonShell>
     </ConfigProvider>

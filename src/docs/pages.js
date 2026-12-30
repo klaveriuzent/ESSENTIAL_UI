@@ -7946,8 +7946,8 @@ const entries = [
     group: 'templates',
     title: { id: 'Penerimaan barang', en: 'Goods receipt' },
     description: {
-      id: 'Penerimaan barang atas PO: jumlah diterima dibanding dipesan per baris, barang ditolak dengan alasan, foto bukti, sisa yang belum datang, dan riwayat penerimaan sebagian.',
-      en: 'Receiving goods against a purchase order: received versus ordered quantity per line, rejected goods with a reason, photo proof, what is still to come, and the history of partial receipts.',
+      id: 'Penerimaan barang atas PO: pilih PO dari daftar atau pindai nomor PO / surat jalan, jumlah diterima dibanding dipesan per baris, barang ditolak dengan alasan, foto bukti, sisa yang belum datang, dan riwayat penerimaan sebagian.',
+      en: 'Receiving goods against a purchase order: pick the order from a list or scan its number or the delivery note, received versus ordered quantity per line, rejected goods with a reason, photo proof, what is still to come, and the history of partial receipts.',
     },
     api: [],
   },

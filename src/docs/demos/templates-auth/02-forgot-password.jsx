@@ -8,6 +8,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Alert, ArrowLeftIcon, Button, Card, CheckIcon, CircleIcon, ConfigProvider, Form, Input, InputOTP, MailIcon, Result, Steps, idID, message } from '@/components';
 import { COMMON_APP } from '../templates-common-shared/_menu.jsx';
+import { useTabTitle } from '../templates-common-shared/_title.js';
 
 const STEPS = ['Email', 'Kode', 'Kata sandi baru'];
 const MAX_CODE_TRIES = 5;
@@ -39,6 +40,7 @@ async function storePassword() {
 }
 
 export default function Demo() {
+  useTabTitle('Atur ulang kata sandi');
   const [step, setStep] = useState(0);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');

@@ -1,14 +1,15 @@
 /**
  * title: Halaman masuk
  * title.en: Sign-in page
- * description: Halaman masuk siap salin tanpa bingkai aplikasi: panel merek di kiri (disembunyikan di layar sempit) dan Form di kanan dengan email kantor, kata sandi (Input.Password) dengan petunjuk "Caps Lock aktif", Ingat saya, tautan lupa kata sandi, tombol Masuk yang berputar saat memeriksa, dan Masuk dengan akun perusahaan (SSO). Kata sandi yang salah memunculkan Alert dengan sisa percobaan; setelah tiga kali salah, tombol Masuk dikunci sampai jam yang disebut, lalu terbuka sendiri. Bila server tidak terjangkau, Alert "Tidak bisa terhubung" muncul dan isian tetap utuh. Berhasil masuk menampilkan Result dan fokus pindah ke judulnya. Untuk mencoba, pakai kata sandi contoh123; email yang diawali gagal@ meniru server yang tidak terjangkau. Warna memakai token tema sehingga ikut mode gelap.
- * description.en: A ready-to-copy sign-in page without the app frame: a brand panel on the left (hidden on narrow screens) and a Form on the right with the work email, the password (Input.Password) with a "Caps Lock is on" hint, Remember me, a forgot password link, a Sign in button that spins while checking, and Sign in with company SSO. A wrong password shows an Alert with the attempts left; after three wrong tries the Sign in button locks until the stated time, then unlocks by itself. When the server cannot be reached, a "Cannot connect" Alert shows and the fields keep their values. A successful sign-in shows a Result and moves focus to its title. To try it, use the password contoh123; an email starting with gagal@ acts like an unreachable server. Colors use the theme tokens, so it follows dark mode.
+ * description: Halaman masuk siap salin tanpa bingkai aplikasi: panel merek di kiri (disembunyikan di layar sempit) dan Form di kanan dengan email kantor, kata sandi (Input.Password) dengan petunjuk "Caps Lock aktif", Ingat saya, tautan lupa kata sandi, tombol Masuk yang berputar saat memeriksa, dan Masuk dengan akun perusahaan (SSO). Kata sandi yang salah memunculkan Alert dengan sisa percobaan; setelah tiga kali salah, tombol Masuk dikunci sampai jam yang disebut, lalu terbuka sendiri. Bila server tidak terjangkau, Alert "Tidak bisa terhubung" muncul dan isian tetap utuh. Judul tab browser ikut diatur. Berhasil masuk menampilkan Result dan fokus pindah ke judulnya. Untuk mencoba, pakai kata sandi contoh123; email yang diawali gagal@ meniru server yang tidak terjangkau. Warna memakai token tema sehingga ikut mode gelap.
+ * description.en: A ready-to-copy sign-in page without the app frame: a brand panel on the left (hidden on narrow screens) and a Form on the right with the work email, the password (Input.Password) with a "Caps Lock is on" hint, Remember me, a forgot password link, a Sign in button that spins while checking, and Sign in with company SSO. A wrong password shows an Alert with the attempts left; after three wrong tries the Sign in button locks until the stated time, then unlocks by itself. When the server cannot be reached, a "Cannot connect" Alert shows and the fields keep their values. The browser tab title is set too. A successful sign-in shows a Result and moves focus to its title. To try it, use the password contoh123; an email starting with gagal@ acts like an unreachable server. Colors use the theme tokens, so it follows dark mode.
  * iframe: 720
  */
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, CheckCheckIcon, Checkbox, ConfigProvider, Form, Input, KeyRoundIcon, LockIcon, MailIcon, Result, ShieldCheckIcon, TimerIcon, idID, message } from '@/components';
 import { COMMON_APP } from '../templates-common-shared/_menu.jsx';
 import { COMPANY } from '../templates-common-shared/_data.js';
+import { useTabTitle } from '../templates-common-shared/_title.js';
 
 const MAX_TRIES = 3;
 // how long sign-in stays locked after too many wrong tries (short here so the demo unlocks while you watch)
@@ -20,6 +21,7 @@ const clock = (t) => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', 
 async function login(email, password) {
   await wait(700);
   if (email.startsWith('gagal@') || (typeof navigator !== 'undefined' && navigator.onLine === false)) throw new Error('network');
+  // Preview only: ask your server here and remove the sample password
   return password === 'contoh123';
 }
 const FEATURES = [
@@ -38,6 +40,7 @@ function Logo({ className = '' }) {
 }
 
 export default function Demo() {
+  useTabTitle('Masuk');
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [tries, setTries] = useState(0);
@@ -109,7 +112,8 @@ export default function Demo() {
             <span className="text-lg font-semibold">{COMMON_APP}</span>
           </div>
           <div className="relative">
-            <h2 className="text-3xl leading-tight font-semibold">Semua urusan kantor, satu tempat.</h2>
+            {/* a slogan, not a heading: the page starts at the h1 next to it */}
+            <p className="text-3xl leading-tight font-semibold">Semua urusan kantor, satu tempat.</p>
             <ul className="mt-8 grid gap-4">
               {FEATURES.map((f) => (
                 <li key={f.text} className="flex items-start gap-3">
@@ -141,6 +145,10 @@ export default function Demo() {
             ) : (
               <>
                 <Logo className="mb-6 lg:hidden" />
+                {/* Preview only: remove this note before going live, together with the sample password in login() */}
+                <p className="mb-6 rounded-md border border-dashed border-black/15 px-3 py-2 text-sm text-ink/70 dark:border-white/20 dark:text-ink-dark/70">
+                  Pratinjau: untuk mencoba, pakai kata sandi <strong className="font-semibold">contoh123</strong>
+                </p>
                 <h1 className="text-2xl font-semibold">Masuk ke {COMMON_APP}</h1>
                 <p className="mt-1 mb-6 text-sm text-ink/70 dark:text-ink-dark/70">Gunakan email kantor dan kata sandi Anda.</p>
 
@@ -176,12 +184,9 @@ export default function Demo() {
                     label="Kata sandi"
                     rules={[{ required: true, message: 'Isi kata sandi' }]}
                     extra={
-                      <>
-                        <span role="status" className="block font-medium text-[var(--fg-warning)]">
-                          {capsLock ? 'Caps Lock aktif' : ''}
-                        </span>
-                        Untuk mencoba: contoh123
-                      </>
+                      <span role="status" className="block font-medium text-[var(--fg-warning)]">
+                        {capsLock ? 'Caps Lock aktif' : ''}
+                      </span>
                     }
                   >
                     <Input.Password prefix={<LockIcon />} autoComplete="current-password" size="large" onKeyDown={readCapsLock} onKeyUp={readCapsLock} onBlur={() => setCapsLock(false)} />
@@ -209,7 +214,7 @@ export default function Demo() {
                 </Button>
 
                 <p className="mt-8 text-center text-xs text-ink/65 dark:text-ink-dark/65">
-                  Butuh bantuan? Hubungi tim IT di ext. 1200 ·{' '}
+                  Butuh bantuan? Hubungi tim IT di ekst. 1200 ·{' '}
                   <a href="#" className="text-primary-strong hover:underline dark:text-primary-light">
                     Kebijakan privasi
                   </a>

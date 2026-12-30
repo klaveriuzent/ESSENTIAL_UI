@@ -332,6 +332,25 @@ export const RECEIVING_PO = {
   ],
 };
 
+/** Every order that still waits for goods: the two open ones of VENDOR_POS. */
+export const RECEIVING_POS = [
+  RECEIVING_PO,
+  {
+    number: 'PO-2026-0211',
+    vendor: 'V-0027',
+    pr: 'PR-2026-0098',
+    date: VENDOR_POS[1].date,
+    due: NOW + 3 * DAY,
+    warehouse: 'Gudang Pusat',
+    lines: [
+      { key: 'ELK-011', code: 'ELK-011', item: 'Kabel tray 2 m', unit: 'Batang', ordered: 250, price: 310_000, received: 0, billed: null },
+      { key: 'ELK-005', code: 'ELK-005', item: 'Kabel NYM 3x2,5 mm', unit: 'Roll', ordered: 7, price: 1_250_000, received: 0, billed: null },
+    ],
+  },
+];
+/** Delivery notes the vendor announced for these orders: scanning one finds its order. */
+export const EXPECTED_NOTES = { 'SJ/LT/1213': 'PO-2026-0224', 'SJ/LT/1220': 'PO-2026-0211' };
+
 /** Earlier partial receipts of RECEIVING_PO, oldest first. */
 export const RECEIPTS = [
   { number: 'GR-2026-0391', date: NOW - 6 * DAY, note: 'SJ/LT/1187', by: 'Bayu Saputra', lines: [['Stop kontak 6 lubang', 10, 'Pcs'], ['Kabel tray 2 m', 6, 'Batang']], rejected: [] },

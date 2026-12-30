@@ -70,6 +70,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Templates, Detail tiket: "Eskalasi ke vendor servis" opens a form (vendor, work, cost); reassigning can carry a note for the
   new technician; taking, waiting, going on and reassigning have Undo.
 - Templates, Tiket IT: a click on a summary card shows its tickets.
+- Templates, Penerimaan barang: opened directly, the page starts with the orders that wait for goods; pick one, or scan or
+  type its number or that of the delivery note. A delivery note received before is reported. The open order is kept in the
+  page address, and each order keeps its own draft.
+- Templates, Halaman error 404: the page shows the address that was asked for.
+- Templates, Halaman masuk, Lupa kata sandi and the error pages without the app frame set the browser tab title.
 
 ### Changed
 - BottomSheet: at most 640 px wide and centered on a wide screen (it spanned the whole width).
@@ -208,6 +213,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Templates, Detail tiket: "Kembali" and "Buang dan keluar" leave the page instead of showing a message, "Garansi habis" is
   worked out from the warranty date, and the technician field in "Tugaskan ulang" has a name for screen readers.
 - Templates, Pemesanan ruang: the button stays active with a clash and moves focus to the clash message.
+- Templates, Form PO: a note under the total says that PPN 11% equals PPN 12% on a DPP of 11/12, and the code shows how to
+  print it that way.
+- Templates, Halaman masuk: the slogan in the brand panel is no longer a heading before the page h1, and the sample password
+  sits in its own preview note, marked in the code to be removed before going live.
+- Templates, error pages in the app frame: the title is said once, as the page h1.
 
 ## [0.8.2] - 2026-12-30
 
@@ -3852,18 +3862,9 @@ Still open (2026-12-23):
 - Barcode: the value text sits inside the SVG image and there is no copy button, so it is hard to select and
   copy.
 - Barcode: the asset label demo uses a blank margin of 6 bar widths, below the recommended 10.
-- Templates, Form PO: tax is labelled "PPN 11%"; if PPN 12% on a DPP of 11/12 is meant, the labels should
-  say so.
-- Templates, Penerimaan barang: there is no way to pick the order or scan a delivery note when the page is
-  opened directly.
 - Table: there is no export-only column and no time zone option for exported dates, so the audit log page
   converts times to a WIB wall-clock Date itself (a local time inside a daylight-saving gap could still
   shift by an hour).
-- Templates, Halaman masuk: the brand panel uses an h2 before the page h1, and the demo does not show
-  setting the browser tab title.
-- Templates, Halaman masuk: the "Untuk mencoba: contoh123" hint has no note to remove it before going live.
-- Templates, Halaman error 404: the frame and the Result both say "Halaman tidak ditemukan", and the page
-  does not show the address that was asked for.
 - Input.Password: has no built-in Caps Lock hint; the sign-in template detects it in the page code.
 - Form (React): Form.Item has no `shouldUpdate` (no render function that follows other fields' values).
 - Form: `dirtyGuard` counts the form as saved only after a successful submit; there is no way to mark it

@@ -1,13 +1,16 @@
 // Goods receipt page template: posting asks first and survives a failure, a list names what blocks posting,
 // leaving with unsaved changes asks, a rejected delivery adds nothing, and the fill-in columns come first.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { message } from '@/components';
 import Demo from '../../../src/docs/demos/templates-goods-receipt/01-goods-receipt.jsx';
 
+// most tests start in the order that is being received, as a link to it would
+beforeEach(() => window.history.replaceState(null, '', '/?po=PO-2026-0224'));
 afterEach(() => {
   act(() => message.destroy());
+  window.history.replaceState(null, '', '/');
 });
 
 const header = () => document.querySelector('[data-slot="document-header"]');
@@ -110,4 +113,36 @@ describe('goods receipt template', () => {
     expect(screen.getAllByText('Kurang 2').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Lengkap').length).toBeGreaterThan(0);
   });
+
+  it('starts with picking an order, and a scanned delivery note opens its order with the note filled in', async () => {
+    window.history.replaceState(null, '', '/');
+    const user = userEvent.setup();
+    render(<Demo />);
+    const scan = screen.getByLabelText('Pindai / ketik no. PO atau surat jalan');
+    await user.type(scan, 'SJ/LT/1199{Enter}');
+    expect(screen.getByText(/Surat jalan SJ\/LT\/1199 sudah diterima .* di GR-2026-0402/)).toBeTruthy();
+    await user.clear(scan);
+    await user.type(scan, 'sj/lt/1220{Enter}');
+    expect(window.location.search).toBe('?po=PO-2026-0211');
+    expect(noteInput().value).toBe('SJ/LT/1220');
+    expect(within(header()).getByText('GR-2026-0419')).toBeTruthy();
+    expect(document.activeElement?.contains(header())).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+  }, 20000);
+
+  it('keeps a saved draft and drops discarded changes when going back to the list', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    const toList = () => user.click(screen.getAllByRole('link', { name: 'Penerimaan barang' })[0]);
+    await user.type(noteInput(), 'A');
+    await toList();
+    await user.click(within(dialog()).getByRole('button', { name: 'Simpan draf' }));
+    await user.click(await screen.findByRole('button', { name: 'Lanjutkan draf PO-2026-0224' }));
+    expect(noteInput().value).toBe('SJ/LT/1213A');
+    await user.type(noteInput(), 'B');
+    await toList();
+    await user.click(within(dialog()).getByRole('button', { name: 'Buang perubahan' }));
+    await user.click(await screen.findByRole('button', { name: 'Lanjutkan draf PO-2026-0224' }));
+    expect(noteInput().value).toBe('SJ/LT/1213A');
+  }, 20000);
 });

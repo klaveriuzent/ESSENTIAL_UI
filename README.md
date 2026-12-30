@@ -67,11 +67,11 @@ halaman [Framework & Paket](https://klaveriuzent.github.io/ESSENTIAL_UI/#/framew
 
 | Paket | Untuk | Registry | Versi | Status |
 |---|---|---|---|---|
-| [`@klaveriuzent/essential-ui`](packages/react/README.md) | React (dan Preact lewat `preact/compat`): semua komponen | npm (GitHub Packages) | 0.8.1 | Stabil |
-| `@klaveriuzent/essential-ui-core` | Inti tanpa framework: tema, ikon, teks bahasa, logika bisnis | npm (GitHub Packages) | 0.8.1 | Stabil |
-| [`@klaveriuzent/essential-ui-wc`](packages/wc/README.md) | Web Components `<eui-*>`: HTML biasa, ASP.NET Razor Pages / MVC, Angular, Vue, Svelte, Laravel, Django, HTMX | npm (GitHub Packages) | 0.8.1 | Baru |
-| [`Klaveriuzent.EssentialUI.Blazor`](packages/blazor/README.md) | Blazor: komponen Razor bertipe (`EuiButton`, `EuiTable`, ...) | NuGet (GitHub Packages) | 0.8.1 | Baru |
-| [`@klaveriuzent/essential-ui-vue`](packages/vue/README.md) | Vue 3 / Nuxt: komponen Vue (`EuiButton`, `EuiTable`, ...) dengan `v-model`, slot, event, dan tipe | npm (GitHub Packages) | 0.8.1 | Baru |
+| [`@klaveriuzent/essential-ui`](packages/react/README.md) | React (dan Preact lewat `preact/compat`): semua komponen | npm (GitHub Packages) | 0.8.2 | Stabil |
+| `@klaveriuzent/essential-ui-core` | Inti tanpa framework: tema, ikon, teks bahasa, logika bisnis | npm (GitHub Packages) | 0.8.2 | Stabil |
+| [`@klaveriuzent/essential-ui-wc`](packages/wc/README.md) | Web Components `<eui-*>`: HTML biasa, ASP.NET Razor Pages / MVC, Angular, Vue, Svelte, Laravel, Django, HTMX | npm (GitHub Packages) | 0.8.2 | Baru |
+| [`Klaveriuzent.EssentialUI.Blazor`](packages/blazor/README.md) | Blazor: komponen Razor bertipe (`EuiButton`, `EuiTable`, ...) | NuGet (GitHub Packages) | 0.8.2 | Baru |
+| [`@klaveriuzent/essential-ui-vue`](packages/vue/README.md) | Vue 3 / Nuxt: komponen Vue (`EuiButton`, `EuiTable`, ...) dengan `v-model`, slot, event, dan tipe | npm (GitHub Packages) | 0.8.2 | Baru |
 | Angular, Svelte | Paket khusus, dengan urutan itu | npm | - | Direncanakan |
 
 Sampai paket khusus rilis, Angular dan Svelte memakai

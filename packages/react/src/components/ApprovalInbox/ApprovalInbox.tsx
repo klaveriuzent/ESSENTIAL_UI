@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { Check, Search, X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
@@ -164,10 +164,14 @@ const ICONS = { Check, Search, X };
 // undo keeps the document numbers: the rows may have left the list by the time Undo is clicked
 type Notice = { tone: 'success' | 'error'; text: ReactNode; undo?: { keys: Array<string | number>; label: string }; retry?: () => void };
 
+/** Width of the tab bar (px) under which the search box moves to its own line. */
+const NARROW = 480;
+
 const DEFAULT_LOCALE = {
   tabs: { all: 'All', urgent: 'Urgent', delegated: 'Delegated' },
   search: 'Search number, title, requester',
   selectAll: 'Select all',
+  selectOne: (number) => `Select ${number}`,
   selected: (n) => `${n} selected`,
   clear: 'Clear',
   approve: 'Approve',
@@ -292,6 +296,19 @@ export default function ApprovalInbox<T extends ApprovalInboxItem = ApprovalInbo
   const rowRefs = useRef<Partial<Record<string | number, HTMLLIElement | null>>>({});
   const emptyRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
+  // a narrow inbox (a phone, or a side panel on a wide screen): the search box gets a line of its own above the tabs,
+  // which would have no room beside it
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const bar = searchRef.current?.closest<HTMLElement>('[data-slot="tabs-nav"]');
+    if (!bar) return;
+    const measure = () => setNarrow(bar.offsetWidth > 0 && bar.offsetWidth < NARROW);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [searchable]);
   const baseId = useId();
   const approveDialogId = `${baseId}-approve`;
   const rejectDialogId = `${baseId}-reject`;
@@ -467,7 +484,7 @@ export default function ApprovalInbox<T extends ApprovalInboxItem = ApprovalInbo
   const tabStop = focusKey !== null && visibleKeys.includes(focusKey) ? focusKey : visibleKeys[0];
 
   const iconButton =
-    'flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40';
+    'flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors pointer-coarse:size-11 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40';
 
   const row = (item: T, index: number) => {
     const isSel = selected.includes(item.key);
@@ -479,11 +496,11 @@ export default function ApprovalInbox<T extends ApprovalInboxItem = ApprovalInbo
     const checkbox = (
       // the whole left cell toggles the selection
       <div {...slot('item-check', 'flex shrink-0')}>
-        <Checkbox className="h-full px-3 sm:px-4" checked={isSel} onChange={() => toggle(item.key)} aria-label={item.number} tabIndex={-1} />
+        <Checkbox className="h-full px-3 sm:px-4" checked={isSel} onChange={() => toggle(item.key)} aria-label={locale.selectOne(item.number)} tabIndex={-1} />
       </div>
     );
     const buttons = (
-      <div {...slot('actions', 'flex shrink-0 items-center gap-1 pr-3 sm:pr-4')}>
+      <div {...slot('actions', 'flex shrink-0 items-center gap-1 pr-3 sm:pr-4 pointer-coarse:gap-0')}>
         <Tooltip title={locale.approveOne(item.number)}>
           <button
             type="button"
@@ -750,8 +767,7 @@ export default function ApprovalInbox<T extends ApprovalInboxItem = ApprovalInbo
         activeKey={tab}
         onChange={(k) => setTab(k as InboxTab) /* the tab keys are TAB_KEYS */}
         destroyOnHidden
-        // phones: the search box gets a line of its own above the tabs, which would have no room beside it
-        classNames={searchable ? { nav: 'max-sm:flex-wrap', extra: 'max-sm:order-first max-sm:w-full max-sm:pb-2 max-sm:pl-0' } : undefined}
+        classNames={searchable && narrow ? { nav: 'flex-wrap', extra: 'order-first w-full pb-2 pl-0' } : undefined}
         tabBarExtraContent={
           searchable ? (
             <div ref={searchRef}>
@@ -763,7 +779,7 @@ export default function ApprovalInbox<T extends ApprovalInboxItem = ApprovalInbo
                 aria-label={locale.search}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className={slot.cls('search', 'w-56 max-sm:w-full')}
+                className={slot.cls('search', narrow ? 'w-full' : 'w-56')}
                 style={slot.sty('search')}
               />
             </div>

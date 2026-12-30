@@ -15,16 +15,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 - Tabs (all packages): a tab bar with almost no room (for example beside a wide search box on a phone) no longer shows and
   hides its scroll arrows without end. In React this stopped the page with "Maximum update depth exceeded".
-- ApprovalInbox: on phones the search box has its own line above the tabs. Before, it left no room for the tabs, and the
-  component could fail to show at all.
-- Image: a small thumbnail shows only the eye icon on hover instead of a cut-off "Preview".
+- ApprovalInbox: where it is narrow (a phone, or a side panel on a wide screen) the search box has its own line above the
+  tabs. Before, it left no room for the tabs, and the component could fail to show at all.
+- ApprovalInbox: the approve and reject buttons of a row are 44 px on touch screens, and the checkbox of a row is read as
+  "Select PR-0012" instead of only the number (new text `selectOne`).
+- Image: a small thumbnail shows only the eye icon on hover instead of a cut-off "Preview", and the hover layer is dark
+  enough for its white text on light photos.
+- Image, Waterfall: fades stop with the system setting "reduce motion" on.
+- ExtractReview: a rejected field is no longer faded, so its text keeps enough contrast; it is still struck through and
+  has its "Rejected" tag.
+- ApprovalFlow: the avatar of a waiting step is grey but no longer see-through, so its initials can be read.
+- DiffViewer: a changed field has a pencil icon instead of a pale yellow dot.
 - Typography: the copy button beside a cut Paragraph or Title is centered on the last line and keeps its distance from the
   "more" button. Before, it was squeezed and sat too low.
 - Rate: no more warning in the console about hints that the keyboard cannot reach; the hints of its stars belong to the
   slider, which takes the focus and shows them.
 - Docs site: the approval inbox template no longer scrolls sideways on phones, the button of the CommandPalette search
   example fits on phones, and the state switch of the ExtractReview example has a name for screen readers.
-- Docs site: the SelectionBar examples are fully in Indonesian instead of mixing in English texts.
+- Docs site: the SelectionBar examples and the time left in the first ApprovalInbox example are fully in Indonesian instead of mixing in English texts.
 - `npm run a11y`: when the docs site itself loads slowly it is tried again and then reported as skipped, instead of
   stopping the run and losing the results of all demos.
 
@@ -3375,8 +3383,6 @@ Still open (2026-12-23):
 - Image: the preview dialog and its toolbar share the generic name "Image preview"; not tied to the caption
   yet
 - Image: a long caption in the preview is cut off with an ellipsis instead of wrapping
-- Image: the hover layer uses `bg-black/45`, white text can drop below 4.5:1 on light photos
-- Image: the image fade and hover layer have no `motion-reduce:transition-none`
 - Image: no `aria-busy` on the root while loading and `loading="lazy"` is not the default
 - Image: no separate keyboard shortcut list in the docs (shortcuts are only described in the preview prop
   row)
@@ -3395,7 +3401,6 @@ Still open (2026-12-23):
 - Scatter: axis text is a fixed 12 px and does not follow the system font size.
 - SCurve, Waterfall: the default `aria-label` ('S-curve' / 'Waterfall chart') is English and not in the
   locale
-- Waterfall: bar transitions do not stop for reduced motion (`motion-reduce:transition-none`)
 - Waterfall: the running total shows only in the tooltip and table, not at the connector ends
 - SCurveSchedule: at 375 px the left columns scroll away, so the work item names leave the screen
 - SCurveSchedule: undo history is kept across new `items` from the parent; an outside change and then Ctrl+Z
@@ -3422,7 +3427,6 @@ Still open (2026-12-23):
 - Timeline: the gray line #dee2e6 is about 1.3:1 against the page (decorative)
 - ApprovalFlow: the horizontal layout does not show the approver description (position)
 - ApprovalFlow: the approver name is read twice by screen readers (avatar alt plus name text)
-- ApprovalFlow: the "waiting" avatar uses opacity-45, low contrast
 - ApprovalFlow: notes of rejected / revision levels have no "Reason:" prefix
 - ApprovalFlow: Web Components, Vue and Blazor still have no ApprovalFlow
 - CommentThread: the empty text "No comments yet. Start the conversation." also shows for an empty Activity
@@ -3437,7 +3441,6 @@ Still open (2026-12-23):
 - DiffViewer: the tooLarge note gives no way out (e.g. "compare part by part").
 - DiffViewer: empty data and "no changes" use the same text, and the "—" for an empty value has no
   screen-reader text.
-- DiffViewer: the yellow "changed field" dot has 1.6:1 contrast and no visible icon or text.
 - FlowDiagram: Small targets (the + after an output is 20 px, toolbar buttons 32 px)
 - FlowDiagram: The minimap works by pointer only and is not marked decorative
 - FlowDiagram: The number of validation issues is not announced when it changes
@@ -3496,10 +3499,8 @@ Still open (2026-12-23):
   heading.
 - DocumentHeader: an action's `loading` shows on its button but not on its menu item, and the menu item is
   not locked while it runs.
-- ApprovalInbox: the row checkbox is named with the document number only ("PR-0012"), not "Select PR-0012".
 - ApprovalInbox: the time-left badge uses the same icon for "on time" and "almost out of time" (a SlaBadge
   matter).
-- ApprovalInbox: on phones the row buttons are 32 px, below a 44 px touch target.
 - ApprovalMatrix: the band list has no column headings ("Amount" / "Approvers"); the `amount` and
   `approvers` locale texts are unused there.
 - ApprovalMatrix: the Indonesian band labels use the symbol ">" ("> Rp 50.000.000") instead of words such as
@@ -3558,8 +3559,6 @@ Still open (2026-12-23):
 - AISummary the "AI-generated" badge text is 11 px, below 12 px.
 - ExtractReview: the accessible name of a source box gives only the field name and value, not its confidence
   and review status.
-- ExtractReview: a rejected row is drawn at 60% opacity with a strike-through, which can drop its text below
-  4.5:1 contrast.
 - ExtractReview: the `fieldRender` docs example shows the confidence only as a colored tag, without the
   screen-reader text of the built-in row.
 - AISuggestion: a dismissed suggestion shows again after a reload or remount; the app has to remember the

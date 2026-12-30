@@ -553,7 +553,7 @@ export default function ExtractReview<T extends ExtractReviewField = ExtractRevi
                   onPointerLeave={() => setHot((h) => (h === f.key ? null : h))}
                   onFocus={() => focusBox(f.key)}
                   data-slot="extract-review-field"
-                  className={cx(fieldBase, on ? 'bg-primary/[0.06]' : 'hover:bg-black/[0.02] dark:hover:bg-white/[0.03]', d.status === 'rejected' && 'opacity-60')}
+                  className={cx(fieldBase, on ? 'bg-primary/[0.06]' : 'hover:bg-black/[0.02] dark:hover:bg-white/[0.03]')}
                   style={fieldStyle}
                 >
                   <div className="min-w-0 flex-1">

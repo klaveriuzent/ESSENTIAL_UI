@@ -281,7 +281,7 @@ export default function ApprovalFlow<T extends ApprovalItem = ApprovalItem>(prop
     return (
       // self-start: in a row with a long note the wrapper must not stretch, or the badge slides down
       <span {...slot('avatar', 'relative inline-flex shrink-0 self-start')}>
-        <Avatar src={item.approver?.avatar} alt={name} variant="gradient" seed={name} className={cx(dim(item.status) && 'opacity-45 grayscale')}>
+        <Avatar src={item.approver?.avatar} alt={name} variant="gradient" seed={name} className={cx(dim(item.status) && 'grayscale') /* no opacity: the initials stay readable */}>
           {initialsOf(name)}
         </Avatar>
         {badgeOf(item.status)}
@@ -294,7 +294,7 @@ export default function ApprovalFlow<T extends ApprovalItem = ApprovalItem>(prop
     <span {...slot('avatar', 'relative inline-flex shrink-0 self-start')}>
       <span
         aria-hidden="true"
-        className={cx('flex size-8 items-center justify-center rounded-full bg-page text-ink/65 dark:bg-white/10 dark:text-ink-dark/65 [&_svg]:size-4', dim(g.status) && 'opacity-45')}
+        className="flex size-8 items-center justify-center rounded-full bg-page text-ink/65 dark:bg-white/10 dark:text-ink-dark/65 [&_svg]:size-4"
       >
         <icons.Users />
       </span>

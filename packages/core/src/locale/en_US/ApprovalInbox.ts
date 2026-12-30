@@ -5,6 +5,7 @@ export default {
   tabs: { all: 'All', urgent: 'Urgent', delegated: 'Delegated' },
   search: 'Search number, title, requester',
   selectAll: 'Select all',
+  selectOne: (number) => `Select ${number}`,
   selected: (n) => `${n} selected`,
   clear: 'Clear',
   approve: 'Approve',

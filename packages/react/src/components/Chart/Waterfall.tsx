@@ -176,7 +176,7 @@ export default function Waterfall<T extends object = Record<string, unknown>>(pr
               <path
                 key={i}
                 d={barPath(xAt(i) - w / 2, y0, w, h, 4, negative)}
-                className={cx(!custom[b.kind] && KIND_CLASS[b.kind], active != null && active !== i && 'opacity-60', 'transition-opacity')}
+                className={cx(!custom[b.kind] && KIND_CLASS[b.kind], active != null && active !== i && 'opacity-60', 'transition-opacity motion-reduce:transition-none')}
                 style={custom[b.kind] ? { fill: custom[b.kind] } : undefined}
               />
             );

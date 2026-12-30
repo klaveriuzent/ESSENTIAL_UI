@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import { changeStarts, countChanges, diffFields, diffRows, foldRows, formatDiffValue, wordDiff } from '@klaveriuzent/essential-ui-core/DiffViewer/diffUtils.js';
+import { Pencil } from '../../lib/icons.tsx';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { HTMLAttributes, KeyboardEvent, ReactNode } from 'react';
@@ -630,7 +631,10 @@ function FieldDiff({ oldValue, newValue, fields, hideUnchanged, oldTitle, newTit
               <tr key={f.key} {...rowProps}>
                 <th scope="row" {...(f.changed ? labelOn : labelOff)}>
                   <span className="flex items-center gap-2">
-                    <span className={cx('size-1.5 shrink-0 rounded-full', f.changed ? 'bg-warning' : 'bg-transparent')} aria-hidden="true" />
+                    {/* a pencil, not only a color; an unchanged field keeps the same space free */}
+                    <span className="flex size-3.5 shrink-0 text-amber-700 dark:text-warning [&_svg]:size-3.5" aria-hidden="true">
+                      {f.changed && <Pencil />}
+                    </span>
                     {f.label}
                     {f.changed && <span className="sr-only"> ({locale.changed})</span>}
                   </span>

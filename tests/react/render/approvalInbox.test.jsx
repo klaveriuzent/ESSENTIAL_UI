@@ -33,6 +33,24 @@ function Inbox({ approve = async () => {}, ...props }) {
 const row = (number) => screen.getAllByRole('listitem').find((li) => li.getAttribute('aria-label')?.includes(number));
 
 describe('ApprovalInbox', () => {
+  it('a narrow inbox gives the search box its own line, whatever the screen width; a wide one keeps it beside the tabs', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(320);
+    const first = render(<Inbox />);
+    expect(first.container.querySelector('[data-slot="tabs-nav"]').className).toContain('flex-wrap');
+    expect(first.container.querySelector('[data-slot="tabs-extra"]').className).toContain('order-first');
+    first.unmount();
+    width.mockReturnValue(900);
+    const second = render(<Inbox />);
+    expect(second.container.querySelector('[data-slot="tabs-nav"]').className).not.toContain('flex-wrap');
+    width.mockRestore();
+  });
+
+  it('the checkbox of a row says what it does, and the row buttons are 44 px on touch screens', () => {
+    render(<Inbox />);
+    expect(screen.getByRole('checkbox', { name: 'Select PR-0012' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Approve PR-0012' }).className).toContain('pointer-coarse:size-11');
+  });
+
   it('approves one document at once, says so, and offers Undo; focus moves to the next row', async () => {
     const user = userEvent.setup();
     const onUndo = vi.fn();

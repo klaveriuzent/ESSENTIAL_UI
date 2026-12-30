@@ -8,7 +8,7 @@
  * control: delegation = boolean
  */
 import { useState } from 'react';
-import { ApprovalInbox, message } from '@/components';
+import { ApprovalInbox, idID, message } from '@/components';
 
 const H = 3600 * 1000;
 const at = (hours) => new Date(Date.now() + hours * H).toISOString();
@@ -27,6 +27,7 @@ const LOCALE = {
   tabs: { all: 'Semua', urgent: 'Mendesak', delegated: 'Didelegasikan' },
   search: 'Cari nomor, judul, pemohon',
   selectAll: 'Pilih semua',
+  selectOne: (no) => `Pilih ${no}`,
   selected: (n) => `${n} dipilih`,
   clear: 'Batal pilih',
   approve: 'Setujui',
@@ -65,7 +66,7 @@ const LOCALE = {
   endDelegation: 'Akhiri delegasi',
   list: 'Dokumen menunggu approval',
   reasonModal: { quickReasons: 'Alasan umum', note: 'Catatan', placeholder: 'Jelaskan alasan penolakan', required: 'Isi alasan dulu', cancel: 'Batal' },
-  sla: { left: (d) => `sisa ${d}`, overdue: (d) => `lewat ${d}`, units: { d: 'h', h: 'j', m: 'm', s: 'd' }, lang: 'id' },
+  sla: idID.SlaBadge,
 };
 
 const wait = () => new Promise((r) => setTimeout(r, 600));

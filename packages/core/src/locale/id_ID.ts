@@ -151,6 +151,7 @@ export const idID = {
     tabs: { all: 'Semua', urgent: 'Mendesak', delegated: 'Delegasi' },
     search: 'Cari nomor, judul, pemohon',
     selectAll: 'Pilih semua',
+    selectOne: (number: string) => `Pilih ${number}`,
     selected: (n: number) => `${n} dipilih`,
     clear: 'Batalkan pilihan',
     approve: 'Setujui',

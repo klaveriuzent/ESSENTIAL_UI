@@ -609,7 +609,7 @@ export default function Image(props: ImageProps) {
           onError={onImgError}
           {...imgProps}
           data-slot="image-img"
-          className={tw(slot.cls('img', cx('block size-full object-cover transition-opacity duration-200', status === 'loaded' ? 'opacity-100' : 'opacity-0')), className)}
+          className={tw(slot.cls('img', cx('block size-full object-cover transition-opacity duration-200 motion-reduce:transition-none', status === 'loaded' ? 'opacity-100' : 'opacity-0')), className)}
           style={style ? { ...slot.sty('img'), ...style } : slot.sty('img')}
         />
         {status === 'loading' &&
@@ -648,7 +648,7 @@ export default function Image(props: ImageProps) {
             onClick={() => (group ? group.open(id) : setOpen(true))}
             {...slot(
               'mask',
-              '@container absolute inset-0 flex cursor-zoom-in items-center justify-center gap-1.5 bg-black/45 text-sm font-medium text-white opacity-0 transition-opacity outline-none hover:opacity-100 focus-visible:opacity-100 [&_svg]:size-4'
+              '@container absolute inset-0 flex cursor-zoom-in items-center justify-center gap-1.5 bg-black/60 text-sm font-medium text-white opacity-0 transition-opacity motion-reduce:transition-none outline-none hover:opacity-100 focus-visible:opacity-100 [&_svg]:size-4'
             )}
           >
             {options.mask ?? (

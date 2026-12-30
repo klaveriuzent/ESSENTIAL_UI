@@ -1,8 +1,8 @@
 /**
- * title: Transfer antar gudang
+ * title: Transfer gudang
  * title.en: Warehouse transfer
- * description: Halaman transfer barang siap salin: kepala dokumen dengan status dan tahapan (Steps: draf, diajukan, disetujui, dalam perjalanan, diterima) beserta tombol langkah berikutnya, yang diulang di bawah daftar barang. Form gudang asal dan tujuan (tujuan tidak boleh sama dengan asal), tanggal kirim, kendaraan dan sopir, lalu daftar barang di EditableGrid dengan kolom Kode, Qty kirim, dan Tersedia paling kiri: kode dipilih dari stok gudang asal, kode yang sama tidak boleh dua kali, dan qty melebihi stok tersedia ditandai merah. Mengajukan dengan isian salah menampilkan ringkasan error di atas form dengan tautan ke isian atau sel, dan stok dicek ulang dari daftar barang (juga setelah gudang asal diganti). Persetujuan datang dari kepala gudang tujuan, bukan dari pengaju. "Kirim barang" dan "Konfirmasi diterima" meminta konfirmasi yang menyebut perubahan stok; tombol memuat selama diproses, dan bila gagal ada pesan dengan "Coba lagi" tanpa kehilangan isian. Saat diterima, tiap barang punya Qty diterima, dan selisih wajib diberi alasan. Transfer bisa dibatalkan sampai sebelum diterima lewat ReasonModal. Perubahan yang belum disimpan ditandai, dan pindah halaman menawarkan Simpan draf / Buang / Kembali. Di kanan ada ringkasan dan riwayat (Timeline); di bawah, pratinjau surat jalan PrintLayout A5 mendatar yang ikut berubah dan bisa langsung dicetak.
- * description.en: A ready-to-copy goods transfer page: a document header with status and stages (Steps: draft, submitted, approved, in transit, received) and the next-step button, repeated under the item list. A Form for source and destination warehouse (the destination cannot be the source), ship date, vehicle and driver, then the items in an EditableGrid with Code, Quantity and Available leftmost: the code is picked from the source warehouse stock, a code cannot appear twice, and a quantity above the available stock is marked red. Submitting with wrong input shows an error summary above the form with links to the field or cell, and stock is checked again from the item list (also after the source warehouse changes). Approval comes from the destination warehouse head, not from the person who submitted. "Ship goods" and "Confirm received" ask first and name the stock change; the button loads while it runs, and a failure shows a message with "Try again" and keeps every input. On receipt each item has a Received quantity, and a difference needs a reason. The transfer can be cancelled until it is received through a ReasonModal. Unsaved changes are marked, and leaving the page offers Save draft / Discard / Go back. On the right a summary and history (Timeline); below, an A5 landscape PrintLayout delivery note preview that follows the form and prints right away.
+ * description: Halaman transfer barang siap salin: kepala dokumen dengan status dan tahapan (Steps: draf, diajukan, disetujui, dalam perjalanan, diterima) beserta tombol langkah berikutnya, yang diulang di bawah daftar barang. Form gudang asal dan tujuan (tujuan tidak boleh sama dengan asal, dan langsung diperiksa lagi saat asal diganti), tanggal kirim, kendaraan dan sopir, lalu daftar barang di EditableGrid dengan kolom Kode, Jumlah dikirim, dan Tersedia paling kiri: kode dipilih dari stok gudang asal, kode yang sama tidak boleh dua kali, dan jumlah yang melebihi stok tersedia ditandai merah. Mengajukan dengan isian salah menampilkan ringkasan error di atas form dengan tautan ke isian atau sel, dan stok dicek ulang dari daftar barang (juga setelah gudang asal diganti). Persetujuan datang dari kepala gudang tujuan, bukan dari pengaju. "Kirim barang" dan "Konfirmasi diterima" meminta konfirmasi yang menyebut perubahan stok; tombol memuat selama diproses, dan bila gagal ada pesan dengan "Coba lagi" tanpa kehilangan isian. Saat diterima, tiap barang punya Jumlah diterima, dan selisih wajib diberi alasan. Transfer bisa dibatalkan sampai sebelum diterima lewat ReasonModal. Perubahan yang belum disimpan ditandai, dan pindah halaman menawarkan Simpan draf / Buang / Kembali. Di kanan ada ringkasan dan riwayat (Timeline); di bawah, pratinjau surat jalan PrintLayout A5 mendatar yang ikut berubah dan bisa langsung dicetak.
+ * description.en: A ready-to-copy goods transfer page: a document header with status and stages (Steps: draft, submitted, approved, in transit, received) and the next-step button, repeated under the item list. A Form for source and destination warehouse (the destination cannot be the source, and is checked again when the source changes), ship date, vehicle and driver, then the items in an EditableGrid with Code, Quantity and Available leftmost: the code is picked from the source warehouse stock, a code cannot appear twice, and a quantity above the available stock is marked red. Submitting with wrong input shows an error summary above the form with links to the field or cell, and stock is checked again from the item list (also after the source warehouse changes). Approval comes from the destination warehouse head, not from the person who submitted. "Ship goods" and "Confirm received" ask first and name the stock change; the button loads while it runs, and a failure shows a message with "Try again" and keeps every input. On receipt each item has a Received quantity, and a difference needs a reason. The transfer can be cancelled until it is received through a ReasonModal. Unsaved changes are marked, and leaving the page offers Save draft / Discard / Go back. On the right a summary and history (Timeline); below, an A5 landscape PrintLayout delivery note preview that follows the form and prints right away.
  * iframe: 1500
  * control: keadaan = normal* | gagal simpan
  */
@@ -36,7 +36,7 @@ import {
   message,
 } from '@/components';
 import { Shell } from '../templates-shared/_shell.jsx';
-import { WH_APP, WH_MENU, WH_NOTIFICATIONS, WH_USER } from '../templates-wh-shared/_menu.jsx';
+import { WH_APP, WH_COMPANY, WH_MENU, WH_NOTIFICATIONS, WH_USER } from '../templates-wh-shared/_menu.jsx';
 import { DAY_MS, ITEMS, NOW, WAREHOUSES, formatDate, qty, warehouseName } from '../templates-wh-shared/_data.js';
 
 const NUMBER = 'TRF-2026-0087';
@@ -68,18 +68,6 @@ const WAREHOUSE_OPTIONS = WAREHOUSES.map((w) => ({ label: w.title, value: w.key 
 const byCode = new Map(ITEMS.map((i) => [i.code, i]));
 const FOCUSABLE = 'input:not([type=hidden]):not([disabled]),button:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-const COMPANY = {
-  name: 'PT Contoh Sejahtera',
-  address: 'Jl. Industri Raya No. 12, Bekasi 17530',
-  contact: 'Telp. (021) 555 0123 · gudang@contoh.example',
-  logo: (
-    <svg viewBox="0 0 48 48" className="size-12 shrink-0" aria-hidden="true">
-      <rect width="48" height="48" rx="10" fill="#1e3a8a" />
-      <path d="M12 20 24 13l12 7v15H12Z" fill="#93c5fd" />
-      <path d="M19 35v-8h10v8" fill="#1e3a8a" />
-    </svg>
-  ),
-};
 const PRINT_LOCALE = { print: 'Cetak surat jalan', pageText: (p, n) => ['Halaman ', p, ' dari ', n], hint: 'Yang dicetak hanya surat jalan ini.', signedBy: 'Nama', date: 'Tanggal' };
 
 /** Fills name, unit and the stock available at the source warehouse from the item code. */
@@ -125,8 +113,8 @@ const lineProblems = (lines, source) => {
     else if (!l.available) list.push({ key: `${r}:code`, row: r, column: 'code', text: `${l.code}: tidak ada stok di ${warehouseName(source)}` });
     if (!isBlank(l.code) && !firstRow.has(l.code)) firstRow.set(l.code, r);
     const n = Number(l.qty);
-    if (isBlank(l.qty) || !(n >= 1)) list.push({ key: `${r}:qty`, row: r, column: 'qty', text: `${name}: qty kirim belum diisi` });
-    else if (l.available && n > l.available) list.push({ key: `${r}:qty`, row: r, column: 'qty', text: `${name}: qty kirim ${qty(n)} melebihi stok tersedia (${qty(l.available)})` });
+    if (isBlank(l.qty) || !(n >= 1)) list.push({ key: `${r}:qty`, row: r, column: 'qty', text: `${name}: jumlah dikirim belum diisi` });
+    else if (l.available && n > l.available) list.push({ key: `${r}:qty`, row: r, column: 'qty', text: `${name}: jumlah dikirim ${qty(n)} melebihi stok tersedia (${qty(l.available)})` });
   });
   if (!lines.some((l) => !isBlank(l.code))) list.push({ key: 'none', row: 0, column: 'code', text: 'Tambahkan minimal satu barang' });
   return list;
@@ -136,7 +124,7 @@ const lineProblems = (lines, source) => {
 const receiveProblems = (lines) =>
   lines.flatMap((l, r) => {
     if (isBlank(l.code)) return [];
-    if (isBlank(l.received)) return [{ key: `${r}:received`, row: r, column: 'received', text: `${l.code}: qty diterima belum diisi` }];
+    if (isBlank(l.received)) return [{ key: `${r}:received`, row: r, column: 'received', text: `${l.code}: jumlah diterima belum diisi` }];
     if (Number(l.received) !== Number(l.qty) && !l.diffReason) return [{ key: `${r}:diffReason`, row: r, column: 'diffReason', text: `${l.code}: alasan selisih belum dipilih` }];
     return [];
   });
@@ -239,7 +227,7 @@ export default function Demo({ keadaan = 'normal' }) {
       key: 'code',
       title: 'Kode',
       type: 'select',
-      width: 120,
+      width: 108,
       options: codeOptions,
       required: true,
       readOnly: !draft,
@@ -247,9 +235,9 @@ export default function Demo({ keadaan = 'normal' }) {
     },
     {
       key: 'qty',
-      title: 'Qty kirim',
+      title: 'Jumlah dikirim',
       type: 'number',
-      width: 100,
+      width: 126,
       required: true,
       min: 1,
       precision: 0,
@@ -261,9 +249,9 @@ export default function Demo({ keadaan = 'normal' }) {
       ? [
           {
             key: 'received',
-            title: 'Qty diterima',
+            title: 'Jumlah diterima',
             type: 'number',
-            width: 110,
+            width: 135,
             min: 0,
             precision: 0,
             required: (row) => !isBlank(row.code),
@@ -278,13 +266,13 @@ export default function Demo({ keadaan = 'normal' }) {
             width: 140,
             options: DIFF_REASONS,
             readOnly: !receiving,
-            required: (row) => (!isBlank(row.received) && Number(row.received) !== Number(row.qty) ? 'Qty diterima berbeda dari qty kirim: pilih alasannya' : false),
+            required: (row) => (!isBlank(row.received) && Number(row.received) !== Number(row.qty) ? 'Jumlah diterima berbeda dari jumlah dikirim: pilih alasannya' : false),
           },
         ]
       : []),
-    { key: 'available', title: 'Tersedia', type: 'number', width: 90, readOnly: true },
+    { key: 'available', title: 'Tersedia', type: 'number', width: 88, readOnly: true },
     { key: 'name', title: 'Nama barang', width: 170, readOnly: true },
-    { key: 'unit', title: 'Sat.', width: 70, readOnly: true },
+    { key: 'unit', title: 'Satuan', width: 80, readOnly: true },
     { key: 'note', title: 'Keterangan', width: 180, readOnly: !draft },
   ];
 
@@ -408,7 +396,7 @@ export default function Demo({ keadaan = 'normal' }) {
         message.success(`Barang diterima; stok ${destination} bertambah ${qty(receivedTotal)} unit`);
       }
     } catch {
-      if (mounted.current) setConfirmError(step === 'ship' ? 'Server tidak menjawab, jadi stok belum berubah dan barang belum tercatat dikirim. Coba lagi.' : 'Server tidak menjawab, jadi penerimaan belum tercatat. Isian qty diterima masih ada; coba lagi.');
+      if (mounted.current) setConfirmError(step === 'ship' ? 'Server tidak menjawab, jadi stok belum berubah dan barang belum tercatat dikirim. Coba lagi.' : 'Server tidak menjawab, jadi penerimaan belum tercatat. Isian jumlah diterima masih ada; coba lagi.');
     } finally {
       busyRef.current = false;
       if (mounted.current) setBusy(null);
@@ -471,7 +459,7 @@ export default function Demo({ keadaan = 'normal' }) {
       />
     ),
     approved: <Alert type="info" showIcon message="Disetujui, siap dikirim" description={`Siapkan barang lalu klik Kirim barang. Stok ${source} baru berkurang saat barang dikirim.`} />,
-    transit: <Alert type="warning" showIcon message="Barang dalam perjalanan" description="Saat barang tiba, periksa tiap barang dan isi Qty diterima. Jika berbeda dari qty kirim, pilih alasan selisihnya." />,
+    transit: <Alert type="warning" showIcon message="Barang dalam perjalanan" description="Saat barang tiba, periksa tiap barang dan isi Jumlah diterima. Jika berbeda dari jumlah dikirim, pilih alasan selisihnya." />,
     received: (
       <Alert
         type="success"
@@ -488,7 +476,7 @@ export default function Demo({ keadaan = 'normal' }) {
     { key: 'no', title: 'No', align: 'center', width: '6%' },
     { key: 'code', title: 'Kode', width: '16%' },
     { key: 'item', title: 'Barang' },
-    { key: 'qty', title: 'Qty', align: 'right', width: '14%', render: (v, row) => `${qty(v)} ${row.unit}` },
+    { key: 'qty', title: 'Jumlah', align: 'right', width: '14%', render: (v, row) => `${qty(v)} ${row.unit}` },
     { key: 'note', title: 'Keterangan', width: '24%' },
   ];
 
@@ -502,7 +490,7 @@ export default function Demo({ keadaan = 'normal' }) {
         active="wh-transfer"
         onNavigate={onNavigate}
         title="Transfer gudang"
-        breadcrumb={[{ title: 'Gudang', href: '#' }, { title: 'Transfer gudang', href: '#' }, { title: NUMBER }]}
+        breadcrumb={[{ title: 'Gudang' }, { title: 'Transfer gudang' }, { title: NUMBER }]}
       >
         <div ref={pageRef}>
           <Card className="mb-4">
@@ -599,6 +587,7 @@ export default function Demo({ keadaan = 'normal' }) {
                       <Form.Item
                         name="destination"
                         label="Gudang tujuan"
+                        dependencies={['source']}
                         rules={[
                           { required: true, message: 'Pilih gudang tujuan' },
                           { validator: (_, v) => (v && v === form.getFieldsValue().source ? Promise.reject(new Error('Gudang tujuan harus berbeda dari gudang asal')) : Promise.resolve()) },
@@ -634,7 +623,7 @@ export default function Demo({ keadaan = 'normal' }) {
               <Card title="Barang">
                 <p className="mb-3 text-sm text-ink/65 dark:text-ink-dark/65">
                   {receiving
-                    ? 'Isi Qty diterima sesuai barang yang tiba. Jika berbeda dari qty kirim, pilih alasan selisih: rusak, kurang, atau lebih.'
+                    ? 'Isi Jumlah diterima sesuai barang yang tiba. Jika berbeda dari jumlah dikirim, pilih alasan selisih: rusak, kurang, atau lebih.'
                     : `Pilih kode dari stok ${source}; nama dan stok tersedia terisi sendiri. Satu kode cukup satu baris. Daftar kode juga bisa ditempel dari spreadsheet.`}
                 </p>
                 <EditableGrid
@@ -645,6 +634,7 @@ export default function Demo({ keadaan = 'normal' }) {
                   readOnly={!draft && !receiving}
                   allowAddRow={draft}
                   allowDeleteRow={draft}
+                  showRowNumbers={false}
                   rowLabel={(row, i) => row.code || `Baris ${i + 1}`}
                   height={260}
                   size="small"
@@ -685,7 +675,7 @@ export default function Demo({ keadaan = 'normal' }) {
                 size="A5"
                 orientation="landscape"
                 margin="10mm"
-                company={COMPANY}
+                company={WH_COMPANY}
                 title="SURAT JALAN"
                 number={NUMBER.replace('TRF', 'SJ')}
                 meta={[
@@ -712,7 +702,7 @@ export default function Demo({ keadaan = 'normal' }) {
                     <div className="text-neutral-600">{WAREHOUSES.find((w) => w.key === header.destination)?.address}</div>
                   </div>
                 </div>
-                <PrintLayout.Table columns={printColumns} data={printLines} summary={[{ label: 'Total qty', value: qty(totalQty) }]} />
+                <PrintLayout.Table columns={printColumns} data={printLines} summary={[{ label: 'Jumlah total', value: qty(totalQty) }]} />
                 {header.note && <p className="mt-3 text-neutral-600">Catatan: {header.note}</p>}
               </PrintLayout>
             </div>

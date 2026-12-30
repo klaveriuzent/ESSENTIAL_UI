@@ -10,6 +10,7 @@ import { WH_NOTIFICATIONS } from '../../../src/docs/demos/templates-wh-shared/_m
 
 afterEach(() => {
   act(() => message.destroy());
+  window.history.replaceState(null, '', '/');
 });
 
 // a closed Modal or Drawer can stay in the page with the hidden class (no stylesheet in the test page)
@@ -55,6 +56,7 @@ describe('warehouse stock template', () => {
     const user = userEvent.setup();
     render(<Demo />);
     const low = line('BRG-1003');
+    await user.type(screen.getByPlaceholderText('Cari kode, nama, atau bin'), 'BRG-1003');
     await user.click(screen.getByRole('button', { name: /^Buat PR untuk BRG-1003 / }));
     const dialog = await waitFor(() => dialogTitled('Buat permintaan pembelian'));
     const amount = within(dialog).getByRole('spinbutton', { name: `Jumlah BRG-1003 dalam ${low.unit}` });
@@ -86,6 +88,8 @@ describe('warehouse stock template', () => {
     const user = userEvent.setup();
     render(<Demo />);
     const l = line('BRG-1001');
+    // comfortable stock comes last by default: search for it
+    await user.type(screen.getByPlaceholderText('Cari kode, nama, atau bin'), 'BRG-1001');
     await user.click(screen.getByRole('button', { name: /^BRG-1001 .*lihat detail$/ }));
     const drawer = await waitFor(() => dialogTitled(`BRG-1001 · ${l.name}`));
     await user.click(within(drawer).getByRole('button', { name: /Lihat kartu stok/ }));
@@ -102,5 +106,41 @@ describe('warehouse stock template', () => {
     render(<Demo />);
     await user.click(screen.getByRole('radio', { name: 'Rendah atau habis' }));
     expect(await screen.findByText(`${BELOW_MIN_COUNT} baris stok`)).toBeTruthy();
+  }, 20000);
+
+  const codes = () => screen.getAllByRole('button', { name: /lihat detail$/ }).map((b) => b.textContent);
+
+  it('lists what is out first, then what is low', () => {
+    render(<Demo />);
+    const outCount = STOCK_LINES.filter((l) => stockLevel(l) === 'out').length;
+    const levels = codes().map((c) => STOCK_LINES.filter((l) => l.code === c).map(stockLevel));
+    levels.forEach((l, i) => expect(l).toContain(i < outCount ? 'out' : 'low'));
+  });
+
+  it('filters with a tile, and keeps the filters in the address', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    const tile = screen.getByRole('button', { name: 'Tampilkan hanya barang yang habis' });
+    await user.click(tile);
+    expect(tile.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Habis' }).checked).toBe(true);
+    expect(window.location.search).toBe('?stok=habis');
+    await user.type(screen.getByPlaceholderText('Cari kode, nama, atau bin'), 'kertas');
+    expect(window.location.search).toContain('cari=kertas');
+    // a second click shows everything again
+    await user.click(tile);
+    expect(window.location.search).toBe('');
+  }, 20000);
+
+  it('opens the view of a shared link and ignores unknown values', () => {
+    window.history.replaceState(null, '', '/?lokasi=SBY&stok=rendah');
+    const { unmount } = render(<Demo />);
+    expect(screen.getByRole('radio', { name: 'Rendah atau habis' }).checked).toBe(true);
+    const n = STOCK_LINES.filter((l) => l.warehouse === 'SBY' && stockLevel(l) !== 'ok').length;
+    expect(screen.getByText(`${n} baris stok`)).toBeTruthy();
+    unmount();
+    window.history.replaceState(null, '', '/?lokasi=XX&stok=apa');
+    render(<Demo />);
+    expect(screen.getByText(`${STOCK_LINES.length} baris stok`)).toBeTruthy();
   }, 20000);
 });

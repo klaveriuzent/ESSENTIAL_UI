@@ -1,8 +1,8 @@
 /**
  * title: Daftar stok barang
  * title.en: Stock list
- * description: Halaman stok gudang siap salin: kotak ringkasan (jumlah SKU, nilai persediaan, barang rendah atau habis, barang habis), filter lokasi bertingkat gudang → rak lewat TreeSelect, pencarian kode, nama, atau bin (Enter atau alat scan langsung membuka barangnya, tombol Scan juga bisa memakai kamera bila browser mendukung), lalu Table per barang per lokasi dengan stok fisik, dialokasikan, dalam pemesanan (PO yang belum datang), tersedia, dan stok minimum, semua dengan satuannya. Kolom Kode tetap di kiri saat tabel digeser. Baris di bawah minimum diwarnai lewat rowClassName dan punya tombol "Buat PR" dengan saran jumlah (minimum − tersedia − dalam pemesanan); beberapa barang bisa dipilih sekaligus. Keadaan memuat, gagal, dan kosong bisa dicoba dari bilah pratinjau; waktu data tampil dengan tombol Muat ulang. Klik kode barang untuk membuka Drawer berisi label QRCode dan Barcode yang bisa dicetak, stok di semua lokasi, mutasi terakhir, kartu stok lengkap (rentang tanggal, nomor dokumen, saldo berjalan), dan form transfer yang sudah terisi. Bingkai aplikasi memakai templates-shared/_shell.jsx dengan menu gudang dari templates-wh-shared/_menu.jsx.
- * description.en: A ready-to-copy warehouse stock page: summary tiles (SKU count, stock value, items low or out, items out of stock), a warehouse → rack location filter in a TreeSelect, a search on code, name or bin (Enter or a barcode scanner opens the item at once, the Scan button can also use the camera when the browser supports it), then a Table per item per location with on-hand, allocated, on order (purchase orders not yet received), available and minimum stock, all with their unit. The Code column stays on the left when the table scrolls. Rows below the minimum are tinted through rowClassName and get a "Create PR" button with a suggested quantity (minimum − available − on order); several items can be picked at once. The loading, failed and empty states can be tried from the preview bar; the data time shows with a Reload button. Click an item code to open a Drawer with a printable QRCode and Barcode label, the stock at every location, recent movements, the full stock card (date range, document numbers, running balance) and a prefilled transfer form. The app frame uses templates-shared/_shell.jsx with the warehouse menu from templates-wh-shared/_menu.jsx.
+ * description: Halaman stok gudang siap salin: kotak ringkasan (jumlah SKU, nilai persediaan, barang rendah atau habis, barang habis) yang bisa diklik untuk menyaring daftar, filter lokasi bertingkat gudang → rak lewat TreeSelect, pencarian kode, nama, atau bin (Enter atau alat scan langsung membuka barangnya, tombol Scan juga bisa memakai kamera bila browser mendukung), lalu Table per barang per lokasi dengan stok fisik, dialokasikan, dalam pemesanan (PO yang belum datang), tersedia, dan stok minimum, semua dengan satuannya. Baris yang habis tampil paling atas, lalu yang rendah; lokasi, pencarian, dan tingkat stok tersimpan di alamat halaman. Kolom Kode tetap di kiri saat tabel digeser. Baris di bawah minimum diwarnai lewat rowClassName dan punya tombol "Buat PR" dengan saran jumlah (minimum − tersedia − dalam pemesanan); beberapa barang bisa dipilih sekaligus. Keadaan memuat, gagal, dan kosong bisa dicoba dari bilah pratinjau; waktu data tampil dengan tombol Muat ulang. Klik kode barang untuk membuka Drawer berisi label QRCode dan Barcode yang bisa dicetak, stok di semua lokasi, mutasi terakhir, kartu stok lengkap (rentang tanggal, nomor dokumen, saldo berjalan), dan form transfer yang sudah terisi. Bingkai aplikasi memakai templates-shared/_shell.jsx dengan menu gudang dari templates-wh-shared/_menu.jsx.
+ * description.en: A ready-to-copy warehouse stock page: summary tiles (SKU count, stock value, items low or out, items out of stock) that filter the list when clicked, a warehouse → rack location filter in a TreeSelect, a search on code, name or bin (Enter or a barcode scanner opens the item at once, the Scan button can also use the camera when the browser supports it), then a Table per item per location with on-hand, allocated, on order (purchase orders not yet received), available and minimum stock, all with their unit. Rows that are out come first, then the low ones; the location, search and stock level are kept in the page address. The Code column stays on the left when the table scrolls. Rows below the minimum are tinted through rowClassName and get a "Create PR" button with a suggested quantity (minimum − available − on order); several items can be picked at once. The loading, failed and empty states can be tried from the preview bar; the data time shows with a Reload button. Click an item code to open a Drawer with a printable QRCode and Barcode label, the stock at every location, recent movements, the full stock card (date range, document numbers, running balance) and a prefilled transfer form. The app frame uses templates-shared/_shell.jsx with the warehouse menu from templates-wh-shared/_menu.jsx.
  * iframe: 900
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -44,6 +44,7 @@ import {
   message,
 } from '@/components';
 import { Shell } from '../templates-shared/_shell.jsx';
+import { useUrlState } from '../templates-shared/_url.js';
 import { WH_APP, WH_MENU, WH_NOTIFICATIONS, WH_USER } from '../templates-wh-shared/_menu.jsx';
 import { DAY_MS, LEVELS, LOCATION_TREE, NOW, STOCK_LINES, WAREHOUSES, formatDate, formatDateTime, isoDay, linesOf, qty, reorderQty, rupiah, stockCard, stockLevel, warehouseName } from '../templates-wh-shared/_data.js';
 
@@ -52,10 +53,23 @@ const ROW_TINT = { low: 'bg-warning/[0.07] dark:bg-warning/[0.08]', out: 'bg-dan
 
 // "Rendah atau habis" holds every line below the minimum, the same lines the summary tile counts
 const LEVEL_FILTERS = [
-  { label: 'Semua', value: 'all' },
-  { label: 'Rendah atau habis', value: 'low' },
-  { label: 'Habis', value: 'out' },
+  { label: 'Semua', value: 'semua' },
+  { label: 'Rendah atau habis', value: 'rendah' },
+  { label: 'Habis', value: 'habis' },
 ];
+
+// kept in the page address, so a reload or a shared link opens the same list
+const VIEW = { lokasi: '', cari: '', stok: 'semua' };
+const LOCATION_KEYS = new Set(LOCATION_TREE.flatMap((w) => [w.key, ...w.children.map((r) => r.key)]));
+const VIEW_VALID = { lokasi: (v) => LOCATION_KEYS.has(v), stok: (v) => LEVEL_FILTERS.some((f) => f.value === v) };
+
+/** Most urgent first: out of stock, then low, then the rest; inside a level the largest shortage first. */
+const URGENCY = { out: 0, low: 1, ok: 2 };
+const byUrgency = (a, b) => {
+  const [x, y] = [stockLevel(a), stockLevel(b)];
+  if (x !== y) return URGENCY[x] - URGENCY[y];
+  return (x === 'ok' ? 0 : a.available / a.min - b.available / b.min) || a.code.localeCompare(b.code);
+};
 
 // Preview only: lets you try the page states. Remove it in your app and use your own loading/error flags.
 const PREVIEWS = [
@@ -84,9 +98,7 @@ const CARD_PRESETS = [
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export default function Demo() {
-  const [location, setLocation] = useState();
-  const [search, setSearch] = useState('');
-  const [level, setLevel] = useState('all');
+  const [{ lokasi: location, cari: search, stok: level }, change] = useUrlState(VIEW, VIEW_VALID);
   const [openKey, setOpenKey] = useState(null);
   const [selected, setSelected] = useState([]);
   // lines a purchase request was made for in this session: { [line key]: { pr, qty } }
@@ -109,13 +121,15 @@ export default function Demo() {
   const inLocation = useMemo(() => (location ? data.filter((l) => l.warehouse === location || l.rack === location) : data), [data, location]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return inLocation.filter(
-      (l) =>
-        (level === 'all' ? true : level === 'low' ? stockLevel(l) !== 'ok' : stockLevel(l) === 'out') &&
-        (!q || l.code.toLowerCase().includes(q) || l.name.toLowerCase().includes(q) || l.bin.toLowerCase().includes(q)),
-    );
+    return inLocation
+      .filter(
+        (l) =>
+          (level === 'semua' ? true : level === 'rendah' ? stockLevel(l) !== 'ok' : stockLevel(l) === 'out') &&
+          (!q || l.code.toLowerCase().includes(q) || l.name.toLowerCase().includes(q) || l.bin.toLowerCase().includes(q)),
+      )
+      .sort(byUrgency);
   }, [inLocation, search, level]);
-  const filtering = !!location || search.trim() !== '' || level !== 'all';
+  const filtering = !!location || search.trim() !== '' || level !== 'semua';
 
   const skuCount = new Set(inLocation.map((l) => l.code)).size;
   const value = inLocation.reduce((s, l) => s + l.onHand * l.cost, 0);
@@ -127,11 +141,9 @@ export default function Demo() {
   const failed = preview === 'error';
   const loading = preview === 'loading';
 
-  const clearFilters = () => {
-    setLocation(undefined);
-    setSearch('');
-    setLevel('all');
-  };
+  const clearFilters = () => change(VIEW);
+  // the tiles count the chosen location without the search, so a tile clears the search to show just what it counts
+  const pickLevel = (next) => change({ stok: level === next ? 'semua' : next, cari: '' });
 
   // a scanner types the code and presses Enter: an item code opens the item, a bin shows what is in it
   const findScanned = (text) => {
@@ -143,9 +155,7 @@ export default function Demo() {
       return true;
     }
     if (STOCK_LINES.some((l) => l.bin.toUpperCase() === code)) {
-      setLocation(undefined);
-      setLevel('all');
-      setSearch(code);
+      change({ lokasi: '', stok: 'semua', cari: code });
       return true;
     }
     return false;
@@ -184,7 +194,7 @@ export default function Demo() {
     setRequested((r) => ({ ...r, ...Object.fromEntries(lines.map((l) => [l.key, { pr, qty: (r[l.key]?.qty ?? 0) + l.qty }])) }));
     setSelected([]);
     setReorderLines(null);
-    message.success(`${pr} dibuat sebagai draf untuk ${lines.length} barang. Lanjutkan di Purchase Request untuk diajukan.`);
+    message.success(`${pr} dibuat sebagai draf untuk ${lines.length} barang. Lanjutkan di Permintaan pembelian untuk diajukan.`);
   };
 
   const columns = [
@@ -198,7 +208,7 @@ export default function Demo() {
         <button
           type="button"
           onClick={() => setOpenKey(r.key)}
-          className="-mx-1 rounded px-1 font-medium text-primary-strong hover:underline focus-visible:underline dark:text-primary-light"
+          className="-mx-1 rounded px-1 font-medium text-primary-strong outline-none hover:underline focus-visible:ring-2 focus-visible:ring-primary dark:text-primary-light"
           aria-label={`${v} ${r.name}, ${locationOf(r)}: lihat detail`}
         >
           {v}
@@ -210,8 +220,8 @@ export default function Demo() {
       dataIndex: 'name',
       width: 180,
       render: (v, r) => (
-        <span className="block min-w-0">
-          <span className="block truncate">{v}</span>
+        <span className="block w-40 whitespace-normal">
+          <span className="block break-words">{v}</span>
           <span className={`block text-xs ${MUTED}`}>{r.category}</span>
         </span>
       ),
@@ -222,14 +232,14 @@ export default function Demo() {
       width: 170,
       exportValue: (r) => `${warehouseName(r.warehouse)} ${r.bin}`,
       render: (_, r) => (
-        <span className="block">
-          <span className="block truncate">{warehouseName(r.warehouse)}</span>
+        <span className="block w-40 whitespace-normal">
+          <span className="block break-words">{warehouseName(r.warehouse)}</span>
           <span className={`block text-xs ${MUTED}`}>Bin {r.bin}</span>
         </span>
       ),
     },
     { title: 'Stok fisik', dataIndex: 'onHand', align: 'right', width: 100, render: withUnit, sorter: (a, b) => a.onHand - b.onHand, exportNumFmt: '#,##0', responsive: ['sm'] },
-    { title: 'Dialokasikan', dataIndex: 'reserved', align: 'right', width: 110, render: withUnit, exportNumFmt: '#,##0', responsive: ['md'] },
+    { title: 'Dialokasikan', dataIndex: 'reserved', align: 'right', width: 130, render: withUnit, sorter: (a, b) => a.reserved - b.reserved, exportNumFmt: '#,##0', responsive: ['md'] },
     {
       title: 'Dalam pemesanan',
       dataIndex: 'onOrder',
@@ -260,7 +270,7 @@ export default function Demo() {
         return <span className={`inline-block rounded px-1.5 font-semibold tabular-nums ${l === 'out' ? 'bg-danger/10 text-danger-strong dark:text-danger-light' : 'bg-warning/20 text-ink dark:text-ink-dark'}`}>{withUnit(v, r)}</span>;
       },
     },
-    { title: 'Stok min.', dataIndex: 'min', align: 'right', width: 90, render: (v, r) => (v ? withUnit(v, r) : <span className={MUTED}>-</span>), exportNumFmt: '#,##0', responsive: ['sm'] },
+    { title: 'Stok minimum', dataIndex: 'min', align: 'right', width: 130, sorter: (a, b) => a.min - b.min, render: (v, r) => (v ? withUnit(v, r) : <span className={MUTED}>-</span>), exportNumFmt: '#,##0', responsive: ['sm'] },
     {
       title: 'Status',
       key: 'level',
@@ -315,10 +325,15 @@ export default function Demo() {
       </Empty>
     ) : null;
 
-  const tileProps = { loading, error: failed ? true : undefined };
+  const tiles = [
+    { title: 'Jumlah SKU', value: skuCount, icon: <BoxesIcon />, color: 'primary', level: 'semua', action: 'Tampilkan semua barang' },
+    { title: 'Nilai persediaan', value: (value / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 }), prefix: 'Rp', suffix: 'juta', icon: <WalletIcon />, color: 'info' },
+    { title: 'Rendah atau habis', value: belowMin, icon: <TriangleAlertIcon />, color: 'warning', level: 'rendah', action: 'Tampilkan hanya barang yang rendah atau habis' },
+    { title: 'Habis', value: outCount, icon: <CircleSlashIcon />, color: 'danger', level: 'habis', action: 'Tampilkan hanya barang yang habis' },
+  ];
 
   return (
-    <Shell app={WH_APP} menu={WH_MENU} user={WH_USER} notifications={WH_NOTIFICATIONS} active="wh-stock" title="Stok barang" breadcrumb={[{ title: 'Gudang', href: '#' }, { title: 'Stok barang' }]}>
+    <Shell app={WH_APP} menu={WH_MENU} user={WH_USER} notifications={WH_NOTIFICATIONS} active="wh-stock" title="Stok barang" breadcrumb={[{ title: 'Gudang' }, { title: 'Stok barang' }]}>
       {/* Preview only: remove this bar in your app */}
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-dashed border-black/15 px-3 py-2 text-sm dark:border-white/20">
         <span className={MUTED}>Pratinjau</span>
@@ -329,34 +344,31 @@ export default function Demo() {
       </div>
 
       <Row gutter={[16, 16]} className="mb-4">
-        <Col xs={24} sm={12} xl={6}>
-          <Card className="h-full">
-            <Statistic variant="tile" icon={<BoxesIcon />} color="primary" title="Jumlah SKU" value={skuCount} {...tileProps} />
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <Card className="h-full">
-            <Statistic variant="tile" icon={<WalletIcon />} color="info" title="Nilai persediaan" value={(value / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })} prefix="Rp" suffix="jt" {...tileProps} />
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <Card className="h-full">
-            <Statistic variant="tile" icon={<TriangleAlertIcon />} color="warning" title="Rendah atau habis" value={belowMin} {...tileProps} />
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <Card className="h-full">
-            <Statistic variant="tile" icon={<CircleSlashIcon />} color="danger" title="Habis" value={outCount} {...tileProps} />
-          </Card>
-        </Col>
+        {tiles.map((t) => (
+          <Col key={t.title} xs={24} sm={12} xl={6}>
+            <Card className={`relative h-full ${t.level && t.level !== 'semua' && t.level === level ? 'ring-2 ring-primary/60' : ''}`} hoverable={!!t.action}>
+              <Statistic variant="tile" icon={t.icon} color={t.color} title={t.title} value={t.value} prefix={t.prefix} suffix={t.suffix} loading={loading} error={failed ? true : undefined} />
+              {t.action && (
+                <button
+                  type="button"
+                  aria-pressed={level === t.level}
+                  onClick={() => pickLevel(t.level)}
+                  className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  <span className="sr-only">{t.action}</span>
+                </button>
+              )}
+            </Card>
+          </Col>
+        ))}
       </Row>
 
       <Card>
         <div className="flex flex-wrap items-center gap-3">
           <TreeSelect
             treeData={LOCATION_TREE}
-            value={location}
-            onChange={setLocation}
+            value={location || undefined}
+            onChange={(v) => change({ lokasi: v })}
             treeDefaultExpandAll
             allowClear
             showSearch
@@ -367,7 +379,7 @@ export default function Demo() {
           <div className="flex w-full gap-2 sm:w-auto">
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => change({ cari: e.target.value })}
               onPressEnter={(e) => findScanned(e.currentTarget.value)}
               prefix={<SearchIcon />}
               allowClear
@@ -379,7 +391,7 @@ export default function Demo() {
               Scan
             </Button>
           </div>
-          <Radio.Group optionType="button" value={level} onChange={(e) => setLevel(e.target.value)} options={LEVEL_FILTERS} aria-label="Tingkat stok" />
+          <Radio.Group optionType="button" value={level} onChange={(e) => change({ stok: e.target.value })} options={LEVEL_FILTERS} aria-label="Tingkat stok" />
         </div>
 
         <div className={`mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm ${MUTED}`}>
@@ -451,9 +463,9 @@ export default function Demo() {
                 <QRCode value={`https://gudang.example.com/barang/${open.code}`} size={104} bordered={false} />
                 <dl className="grid min-w-0 flex-1 grid-cols-[auto_1fr] content-start gap-x-3 gap-y-1 text-xs">
                   <dt className="text-neutral-600">Barang</dt>
-                  <dd className="truncate font-medium">{open.name}</dd>
+                  <dd className="font-medium break-words">{open.name}</dd>
                   <dt className="text-neutral-600">Gudang</dt>
-                  <dd className="truncate">{warehouseName(open.warehouse)}</dd>
+                  <dd className="break-words">{warehouseName(open.warehouse)}</dd>
                   <dt className="text-neutral-600">Bin</dt>
                   <dd>{open.bin}</dd>
                   <dt className="text-neutral-600">Satuan</dt>
@@ -559,7 +571,7 @@ function LocationList({ line, onPick }) {
               className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-black/[0.03] dark:hover:bg-white/5 ${l.key === line.key ? 'font-medium' : ''}`}
             >
               <span className="min-w-0">
-                <span className="block truncate">{warehouseName(l.warehouse)}</span>
+                <span className="block break-words">{warehouseName(l.warehouse)}</span>
                 <span className={`block text-xs ${MUTED}`}>
                   Bin {l.bin}
                   {l.key === line.key ? ' · sedang dilihat' : ''}
@@ -623,7 +635,7 @@ function ReorderModal({ lines, toOrder, onCancel, onDone }) {
                 {l.code} · {l.name}
               </span>
               <span className={`block text-xs ${MUTED}`}>
-                {locationOf(l)} · tersedia {withUnit(l.available, l)} · min. {withUnit(l.min, l)}
+                {locationOf(l)} · tersedia {withUnit(l.available, l)} · minimum {withUnit(l.min, l)}
                 {l.onOrder ? ` · dalam pemesanan ${withUnit(l.onOrder, l)}` : ''}
               </span>
             </span>

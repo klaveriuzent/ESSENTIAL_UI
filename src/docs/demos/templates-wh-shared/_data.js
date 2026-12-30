@@ -44,7 +44,8 @@ export const ITEMS = Array.from({ length: 60 }, (_, i) => {
   return {
     key: `BRG-${String(1001 + i)}`,
     code: `BRG-${String(1001 + i)}`,
-    name: `${base} ${LETTERS[i % LETTERS.length]}-${String((i % 40) + 1).padStart(2, '0')}`,
+    // one long name, as real item lists have: it must stay readable everywhere
+    name: `${base} ${LETTERS[i % LETTERS.length]}-${String((i % 40) + 1).padStart(2, '0')}${i === 9 ? ' set lengkap untuk perawatan jalur perakitan' : ''}`,
     category,
     unit,
     warehouse: wh.key,
@@ -114,6 +115,8 @@ export const PEOPLE = ['Dimas Wicaksono', 'Lina Marlina', 'Yusuf Hidayat', 'Fitr
 export const qty = (v) => (v == null || v === '' ? '-' : Number(v).toLocaleString('id-ID'));
 export const signed = (v) => (v > 0 ? `+${qty(v)}` : qty(v));
 export const rupiah = (v) => `${v < 0 ? '-' : ''}Rp ${Math.abs(Math.round(v)).toLocaleString('id-ID')}`;
+/** "+Rp 37.000", "-Rp 90.000", "Rp 0": the sign is written out, so a surplus does not rely on color. */
+export const signedRupiah = (v) => (v > 0 ? `+${rupiah(v)}` : rupiah(v));
 export const formatDate = (v) => new Date(v).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 export const DAY_MS = DAY;
 /** "4 Des 2026, 09.00 WIB": date and time in Jakarta time. */
@@ -128,7 +131,7 @@ const MOVE_KINDS = [
   { type: 'out', doc: 'MR', note: 'Permintaan barang kantor' },
   { type: 'out', doc: 'TRF', note: 'Transfer ke gudang lain' },
   { type: 'in', doc: 'TRF', note: 'Transfer dari gudang lain' },
-  { type: 'out', doc: 'SO', note: 'Selisih stock opname' },
+  { type: 'out', doc: 'SO', note: 'Selisih stok opname' },
 ];
 
 /**

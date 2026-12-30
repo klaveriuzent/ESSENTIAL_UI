@@ -1,15 +1,16 @@
 /**
- * title: Stock opname
+ * title: Stok opname
  * title.en: Stock count
- * description: Halaman stock opname siap salin dengan dua tahap kerja. Tahap "Hitung fisik" adalah hitung buta: qty sistem, selisih, dan nilainya tidak tampil di layar maupun lembar cetak, jadi petugas benar-benar menghitung. Kode barang bisa dipindai atau diketik lalu Enter untuk langsung ke Qty fisik barang itu (kode yang tidak ada di lembar diberi tahu), filter "Belum dihitung" menampilkan sisa pekerjaan, dan "Isi yang kosong = qty sistem" meminta konfirmasi berjumlah lalu bisa diurungkan dari pesannya. Setelah semua dihitung, tahap "Review selisih" membuka qty sistem, selisih bertanda +/− (cellStatus), alasan wajib (required berupa fungsi), dan hitung ulang oleh orang lain untuk selisih besar; daftar penyebab yang bisa diklik membawa ke selnya. Perubahan tersimpan otomatis ("Draf disimpan pukul …"), pindah halaman saat ada perubahan menawarkan Simpan draf / Buang / Kembali, dan "Ajukan approval" membuka ringkasan dengan fokus awal di "Batal", tombol memuat selama dikirim, dan bila gagal pesan dengan "Coba lagi" tanpa mengunci lembar. Di HP lembar hitung tampil sebagai kartu per barang dengan Qty fisik besar.
- * description.en: A ready-to-copy stock count page in two working stages. "Hitung fisik" is a blind count: the system quantity, the difference and its value are hidden on screen and on the printed sheet, so staff really count. An item code can be scanned or typed and Enter jumps to that item's physical quantity (a code that is not on the sheet is reported), a "Belum dihitung" filter shows what is left, and "Isi yang kosong = qty sistem" asks first with the number of items and can be undone from its message. Once everything is counted, "Review selisih" shows the system quantity, the signed difference (cellStatus), a required reason (required as a function) and a recount by another person for large differences; a clickable list of causes takes you to the cell. Changes are saved automatically ("Draf disimpan pukul …"), leaving with unsaved changes offers Save draft / Discard / Go back, and "Ajukan approval" opens a summary with "Batal" focused, the button loads while sending, and a failure shows a message with "Coba lagi" without locking the sheet. On a phone the count sheet shows one card per item with a large physical quantity field.
+ * description: Halaman stok opname siap salin. Dibuka langsung, halaman mulai dari tahap "Persiapan": pilih gudang dan rak, lalu lembar hitungnya; tiap lembar menampilkan jadwal, penghitung, status, dan sisa barang, dan lembar yang terbuka tersimpan di alamat halaman. Tahap "Hitung fisik" adalah hitung buta: jumlah sistem, selisih, dan nilainya tidak tampil di layar maupun di lembar cetak (PrintLayout dengan kolom Jumlah fisik kosong), jadi petugas benar-benar menghitung. Kode barang bisa dipindai atau diketik lalu Enter untuk langsung ke Jumlah fisik barang itu (kode yang tidak ada di lembar diberi tahu), filter "Belum dihitung" menampilkan sisa pekerjaan, dan "Isi yang kosong = jumlah sistem" meminta konfirmasi berjumlah lalu bisa diurungkan dari pesannya. Setelah semua dihitung, tahap "Periksa selisih" membuka jumlah sistem, selisih dan nilainya bertanda +/− (cellStatus), alasan wajib (required berupa fungsi), dan hitung ulang oleh orang lain untuk selisih besar; daftar penyebab yang bisa diklik membawa ke selnya. Perubahan tersimpan otomatis ("Draf disimpan pukul …"), pindah halaman saat ada perubahan menawarkan Simpan draf / Buang / Kembali, dan "Ajukan persetujuan" membuka ringkasan dengan fokus awal di "Batal", tombol memuat selama dikirim, dan bila gagal pesan dengan "Coba lagi" tanpa mengunci lembar. Di HP lembar hitung tampil sebagai kartu per barang dengan Jumlah fisik besar.
+ * description.en: A ready-to-copy stock count page. Opened directly it starts at "Persiapan" (preparation): pick the warehouse and rack, then the count sheet; each sheet shows its date, counters, status and items left, and the open sheet is kept in the page address. "Hitung fisik" is a blind count: the system quantity, the difference and its value are hidden on screen and on the printed sheet (a PrintLayout with an empty physical quantity column), so staff really count. An item code can be scanned or typed and Enter jumps to that item's physical quantity (a code that is not on the sheet is reported), a "Belum dihitung" filter shows what is left, and "Isi yang kosong = jumlah sistem" asks first with the number of items and can be undone from its message. Once everything is counted, "Periksa selisih" shows the system quantity, the signed difference and value (cellStatus), a required reason (required as a function) and a recount by another person for large differences; a clickable list of causes takes you to the cell. Changes are saved automatically ("Draf disimpan pukul …"), leaving with unsaved changes offers Save draft / Discard / Go back, and "Ajukan persetujuan" opens a summary with "Batal" focused, the button loads while sending, and a failure shows a message with "Coba lagi" without locking the sheet. On a phone the count sheet shows one card per item with a large physical quantity field.
  * iframe: 1200
  * control: keadaan = normal* | gagal kirim | sudah diposting
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   ApprovalFlow,
+  ArrowLeftIcon,
   Button,
   Card,
   ClipboardCheckIcon,
@@ -18,9 +19,11 @@ import {
   ConfigProvider,
   CopyCheckIcon,
   EditableGrid,
+  Empty,
   Input,
   InputNumber,
   Modal,
+  PrintLayout,
   PrinterIcon,
   Progress,
   Row,
@@ -40,10 +43,26 @@ import {
   message,
 } from '@/components';
 import { Shell } from '../templates-shared/_shell.jsx';
-import { WH_APP, WH_MENU, WH_NOTIFICATIONS, WH_USER } from '../templates-wh-shared/_menu.jsx';
-import { DAY_MS, ITEMS, NOW, PEOPLE, formatDate, rupiah, signed } from '../templates-wh-shared/_data.js';
+import { useUrlState } from '../templates-shared/_url.js';
+import { WH_APP, WH_COMPANY, WH_MENU, WH_NOTIFICATIONS, WH_USER } from '../templates-wh-shared/_menu.jsx';
+import { DAY_MS, ITEMS, NOW, PEOPLE, WAREHOUSES, formatDate, isoDay, rupiah, signed, signedRupiah, warehouseName } from '../templates-wh-shared/_data.js';
 
-const DOC = { number: 'SO-2026-0012', warehouse: 'Gudang Pusat', area: 'Rak A dan B', counters: 'Bayu Saputra, Wulan Sari', journal: 'JP-2026-0347' };
+/** The count sheets that can be picked: one per warehouse area, with its counting day. */
+const SHEETS = [
+  { number: 'SO-2026-0012', site: 'GP', racks: ['A', 'B'], day: NOW, counters: ['Bayu Saputra', 'Wulan Sari'], journal: 'JP-2026-0347' },
+  { number: 'SO-2026-0013', site: 'JKT', racks: ['B'], day: NOW, counters: ['Yusuf Hidayat', 'Wulan Sari'], journal: 'JP-2026-0348' },
+  { number: 'SO-2026-0014', site: 'SBY', racks: ['A'], day: NOW, counters: ['Yusuf Hidayat', 'Bayu Saputra'], journal: 'JP-2026-0349' },
+  { number: 'SO-2026-0015', site: 'GP', racks: ['C'], day: NOW + DAY_MS, counters: ['Bayu Saputra', 'Wulan Sari'], journal: 'JP-2026-0350' },
+  { number: 'SO-2026-0016', site: 'GP', racks: ['D'], day: NOW + DAY_MS, counters: ['Bayu Saputra', 'Wulan Sari'], journal: 'JP-2026-0351' },
+  { number: 'SO-2026-0011', site: 'JKT', racks: ['A'], day: NOW - 7 * DAY_MS, counters: ['Bayu Saputra', 'Wulan Sari'], journal: 'JP-2026-0339' },
+].map((s) => ({ ...s, warehouse: warehouseName(s.site), area: `Rak ${s.racks.join(' dan ')}` }));
+const HEADS = { GP: 'Dimas Wicaksono', JKT: 'Lina Marlina', SBY: 'Hendra Gunawan' };
+// the stock the count is compared with: the balance at 18.00 on the day before
+const cutoffOf = (doc) => `${formatDate(doc.day - DAY_MS)}, 18.00`;
+
+// kept in the page address, so a reload or a shared link opens the same sheet
+const VIEW = { lembar: '', gudang: '', rak: '' };
+const VIEW_VALID = { lembar: (v) => SHEETS.some((s) => s.number === v), gudang: (v) => WAREHOUSES.some((w) => w.key === v) };
 const REASONS = ['Rusak', 'Hilang', 'Salah catat', 'Belum diposting', 'Salah lokasi', 'Lainnya'];
 const ASSUMED = 'Dianggap cocok';
 // a difference this large is counted again by someone else before it is submitted
@@ -63,30 +82,43 @@ const isLarge = (r) => !!r.diff && (Math.abs(r.diff) >= LARGE_QTY || Math.abs(r.
 // the first ten lines are counted already: a few with a difference, one still without a reason
 const DELTAS = [0, 0, -2, 0, 0, 3, 0, -5, 0, 0];
 const FIRST_REASONS = { 2: 'Rusak', 7: 'Hilang' };
-const FIRST_ROWS = ITEMS.filter((i) => i.rack === 'GP-A' || i.rack === 'GP-B')
-  .slice(0, 14)
-  .map((i, n) =>
-    withDiff({
-      key: i.code,
-      code: i.code,
-      name: i.name,
-      bin: i.bin,
-      unit: i.unit,
-      system: i.onHand,
-      cost: i.cost,
-      physical: n < DELTAS.length ? i.onHand + DELTAS[n] : null,
-      by: n < DELTAS.length ? (n < 5 ? 'Bayu Saputra' : 'Wulan Sari') : null,
-      assumed: false,
-      reason: FIRST_REASONS[n] ?? null,
-      recount: null,
-      note: n === 7 ? 'Cek CCTV area B' : null,
+const rowsOf = (doc, started) =>
+  ITEMS.filter((i) => doc.racks.some((r) => i.rack === `${doc.site}-${r}`))
+    .slice(0, 14)
+    .map((i, n) => {
+      const counted = started && n < DELTAS.length;
+      return withDiff({
+        key: i.code,
+        code: i.code,
+        name: i.name,
+        bin: i.bin,
+        unit: i.unit,
+        system: i.onHand,
+        cost: i.cost,
+        physical: counted ? Math.max(0, i.onHand + DELTAS[n]) : null,
+        by: counted ? doc.counters[n < 5 ? 0 : 1] : null,
+        assumed: false,
+        reason: (counted && FIRST_REASONS[n]) || null,
+        recount: null,
+        note: counted && n === 7 ? 'Cek CCTV area B' : null,
+      });
+    });
+// a sheet as it was approved and posted
+const postedRows = (doc) =>
+  rowsOf(doc, true).map((r) =>
+    withDiff({ ...r, physical: r.physical ?? r.system, by: r.by ?? doc.counters[0], reason: r.reason ?? (r.diff ? 'Salah catat' : null), recount: isLarge(r) ? 'Yusuf Hidayat' : null })
+  );
+const FIRST_SHEET = SHEETS[0].number;
+/** Where every sheet stands when the page opens: { [number]: { rows, phase, at } }. In your app this comes from the server. */
+const startStore = (firstPosted) =>
+  Object.fromEntries(
+    SHEETS.map((doc) => {
+      const posted = doc.number === 'SO-2026-0011' || (firstPosted && doc.number === FIRST_SHEET);
+      return [doc.number, { rows: posted ? postedRows(doc) : rowsOf(doc, doc.number === FIRST_SHEET), phase: posted ? 'posted' : 'count', at: null }];
     })
   );
-// the sheet as it was approved and posted (control "sudah diposting")
-const POSTED_ROWS = FIRST_ROWS.map((r) =>
-  withDiff({ ...r, physical: r.physical ?? r.system, by: r.by ?? 'Bayu Saputra', reason: r.reason ?? (r.diff ? 'Salah catat' : null), recount: isLarge(r) ? 'Yusuf Hidayat' : null })
-);
 
+const MUTED = 'text-ink/65 dark:text-ink-dark/65';
 // what a saved draft keeps of a row (the rest is computed)
 const EDITABLE = ['physical', 'by', 'assumed', 'reason', 'recount', 'note'];
 const sameRows = (a, b) => a.length === b.length && a.every((r, i) => EDITABLE.every((k) => (r[k] ?? null) === (b[i][k] ?? null)));
@@ -111,8 +143,8 @@ const recountRule = (v, row) => (v && row && v === row.by ? 'Harus orang lain, b
 const COUNT_COLUMNS = [
   { key: 'name', title: 'Nama barang', width: 160, readOnly: true },
   { key: 'bin', title: 'Bin', width: 90, readOnly: true },
-  { key: 'physical', title: 'Qty fisik', type: 'number', width: 100, min: 0, precision: 0 },
-  { key: 'unit', title: 'Sat.', width: 60, readOnly: true },
+  { key: 'physical', title: 'Jumlah fisik', type: 'number', width: 120, min: 0, precision: 0 },
+  { key: 'unit', title: 'Satuan', width: 80, readOnly: true },
   { key: 'by', title: 'Dihitung oleh', width: 150, readOnly: true, format: (v) => v ?? '-', cellStatus: (_, row) => (row.assumed ? 'warning' : undefined) },
   { key: 'code', title: 'Kode', width: 100, readOnly: true },
   { key: 'note', title: 'Catatan', width: 180 },
@@ -120,15 +152,15 @@ const COUNT_COLUMNS = [
 const REVIEW_COLUMNS = [
   { key: 'name', title: 'Nama barang', width: 160, readOnly: true },
   { key: 'bin', title: 'Bin', width: 90, readOnly: true },
-  { key: 'physical', title: 'Qty fisik', type: 'number', width: 100, min: 0, precision: 0, summary: 'sum' },
-  { key: 'system', title: 'Qty sistem', type: 'number', width: 100, readOnly: true, summary: 'sum' },
+  { key: 'physical', title: 'Jumlah fisik', type: 'number', width: 120, min: 0, precision: 0, summary: 'sum' },
+  { key: 'system', title: 'Jumlah sistem', type: 'number', width: 125, readOnly: true, summary: 'sum' },
   { key: 'diff', title: 'Selisih', type: 'number', width: 90, readOnly: true, format: signed, summary: 'sum', cellStatus: diffStatus },
   // required as a function: the empty Alasan cell itself is flagged while its line has a difference
   { key: 'reason', title: 'Alasan selisih', type: 'select', width: 150, options: REASONS, required: reasonRequired },
   { key: 'recount', title: 'Dihitung ulang oleh', type: 'select', width: 170, options: PEOPLE, required: recountRequired, validate: recountRule },
-  { key: 'value', title: 'Nilai selisih', type: 'currency', width: 140, readOnly: true, format: (v) => (v > 0 ? `+${rupiah(v)}` : rupiah(v)), summary: 'sum', cellStatus: diffStatus },
+  { key: 'value', title: 'Nilai selisih', type: 'currency', width: 140, readOnly: true, format: signedRupiah, summary: 'sum', cellStatus: diffStatus },
   { key: 'by', title: 'Dihitung oleh', width: 150, readOnly: true, format: (v) => v ?? '-', cellStatus: (_, row) => (row.assumed ? 'warning' : undefined) },
-  { key: 'unit', title: 'Sat.', width: 60, readOnly: true },
+  { key: 'unit', title: 'Satuan', width: 80, readOnly: true },
   { key: 'code', title: 'Kode', width: 100, readOnly: true },
   { key: 'note', title: 'Catatan', width: 180 },
 ];
@@ -145,12 +177,12 @@ const rowProblems = (row) => {
   return list;
 };
 
-const STAGES = ['Persiapan', 'Hitung fisik', 'Review selisih', 'Approval', 'Posting'];
+const STAGES = ['Persiapan', 'Hitung fisik', 'Periksa selisih', 'Persetujuan', 'Posting'];
 const PHASE_STEP = { count: 1, review: 2, submitted: 3, posted: 4 };
 const PHASE_TAG = {
   count: { label: 'Sedang dihitung', color: 'warning' },
-  review: { label: 'Review selisih', color: 'warning' },
-  submitted: { label: 'Menunggu approval', color: 'processing' },
+  review: { label: 'Periksa selisih', color: 'warning' },
+  submitted: { label: 'Menunggu persetujuan', color: 'processing' },
   posted: { label: 'Diposting', color: 'success' },
 };
 
@@ -176,7 +208,7 @@ function CountCard({ row, phase, locked, inputId, onPatch }) {
         </Button>
       </div>
       <label htmlFor={inputId} className="mt-2 block text-sm font-medium">
-        Qty fisik ({row.unit})
+        Jumlah fisik ({row.unit})
       </label>
       <InputNumber
         id={inputId}
@@ -193,7 +225,7 @@ function CountCard({ row, phase, locked, inputId, onPatch }) {
           <p className="mt-2 text-sm tabular-nums">
             Sistem {row.system} · selisih{' '}
             <strong className={row.diff > 0 ? 'text-success-strong dark:text-success-light' : row.diff < 0 ? 'text-danger-strong dark:text-danger-light' : ''}>{signed(row.diff)}</strong>
-            {row.diff ? ` · ${row.value > 0 ? '+' : ''}${rupiah(row.value)}` : ''}
+            {row.diff ? ` · ${signedRupiah(row.value)}` : ''}
           </p>
           {!!row.diff && (
             <>
@@ -252,14 +284,187 @@ function CountCard({ row, phase, locked, inputId, onPatch }) {
   );
 }
 
+/** The paper form for a blind count: every item with an empty quantity, and no system quantity anywhere. */
+function PrintSheetModal({ doc, rows, open, onClose }) {
+  const columns = [
+    { key: 'no', title: 'No', align: 'center', width: '6%' },
+    { key: 'bin', title: 'Bin', width: '14%' },
+    { key: 'code', title: 'Kode', width: '14%' },
+    { key: 'name', title: 'Nama barang' },
+    { key: 'unit', title: 'Satuan', width: '10%' },
+    { key: 'physical', title: 'Jumlah fisik', width: '16%', render: () => <span className="block h-6" /> },
+    { key: 'note', title: 'Catatan', width: '18%', render: () => null },
+  ];
+  // in walking order: bin after bin
+  const data = [...rows].sort((a, b) => a.bin.localeCompare(b.bin)).map((r, i) => ({ key: r.key, no: i + 1, bin: r.bin, code: r.code, name: r.name, unit: r.unit }));
+  return (
+    <Modal open={open} title="Cetak lembar hitung" width={900} footer={null} onCancel={onClose}>
+      <p className={`mb-3 text-sm ${MUTED}`}>Jumlah sistem sengaja tidak dicetak, agar petugas menghitung apa yang benar-benar ada di rak.</p>
+      <PrintLayout
+        company={WH_COMPANY}
+        title="LEMBAR HITUNG STOK"
+        number={doc.number}
+        meta={[
+          { label: 'Gudang', value: doc.warehouse },
+          { label: 'Area', value: doc.area },
+          { label: 'Tanggal hitung', value: formatDate(doc.day) },
+        ]}
+        signatures={[
+          { role: 'Penghitung 1', name: doc.counters[0] },
+          { role: 'Penghitung 2', name: doc.counters[1] },
+          { role: 'Kepala gudang', name: HEADS[doc.site] },
+        ]}
+      >
+        <PrintLayout.Table columns={columns} data={data} />
+      </PrintLayout>
+    </Modal>
+  );
+}
+
+/** Stage "Persiapan": narrow down by warehouse and rack, then open a count sheet. */
+function SheetPicker({ store, view, change, headingId }) {
+  const ids = useId();
+  const racks = SHEETS.filter((s) => s.site === view.gudang).flatMap((s) => s.racks);
+  const list = SHEETS.filter((s) => (!view.gudang || s.site === view.gudang) && (!view.rak || s.racks.includes(view.rak)));
+  return (
+    <>
+      <Card className="mb-4">
+        <h2 id={headingId} tabIndex={-1} className="text-lg font-semibold outline-none">
+          Pilih lembar hitung
+        </h2>
+        <p className={`mt-1 text-sm ${MUTED}`}>Pilih gudang dan rak yang akan dihitung, lalu buka lembarnya. Lembar yang sudah dimulai bisa dilanjutkan.</p>
+        <Steps className="mt-5" current={0} items={STAGES.map((title) => ({ title }))} stepLabel={(n) => `Tahap ${n}`} responsive />
+      </Card>
+
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <div className="w-full sm:w-64">
+          <div id={`${ids}-site`} className="mb-1 text-sm font-medium">
+            Gudang
+          </div>
+          <Select
+            aria-labelledby={`${ids}-site`}
+            className="w-full"
+            allowClear
+            placeholder="Semua gudang"
+            options={WAREHOUSES.map((w) => ({ value: w.key, label: w.title }))}
+            value={view.gudang || undefined}
+            onChange={(v) => change({ gudang: v, rak: '' })}
+          />
+        </div>
+        <div className="w-full sm:w-48">
+          <div id={`${ids}-rack`} className="mb-1 text-sm font-medium">
+            Rak
+          </div>
+          <Select
+            aria-labelledby={`${ids}-rack`}
+            className="w-full"
+            allowClear
+            disabled={!view.gudang}
+            placeholder={view.gudang ? 'Semua rak' : 'Pilih gudang dulu'}
+            options={racks.sort().map((r) => ({ value: r, label: `Rak ${r}` }))}
+            value={view.rak || undefined}
+            onChange={(v) => change({ rak: v })}
+          />
+        </div>
+        <span role="status" className={`text-sm sm:pb-2 ${MUTED}`}>
+          {list.length} lembar
+        </span>
+      </div>
+
+      {list.length ? (
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Lembar hitung">
+          {list.map((doc) => {
+            const { rows, phase } = store[doc.number];
+            const counted = rows.filter(isCounted).length;
+            const early = isoDay(doc.day) > isoDay(NOW);
+            const fresh = phase === 'count' && !counted;
+            const tag = early ? { label: 'Terjadwal', color: 'default' } : fresh ? { label: 'Belum dimulai', color: 'default' } : PHASE_TAG[phase];
+            const done = phase === 'submitted' || phase === 'posted';
+            return (
+              <li key={doc.number}>
+                <Card className="h-full">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-semibold">
+                      {doc.warehouse} · {doc.area}
+                    </h3>
+                    <Tag color={tag.color}>{tag.label}</Tag>
+                  </div>
+                  <p className={`mt-1 text-sm ${MUTED}`}>
+                    {doc.number} · hitung {formatDate(doc.day)}
+                  </p>
+                  <p className={`text-sm ${MUTED}`}>Penghitung: {doc.counters.join(', ')}</p>
+                  <Progress percent={Math.round((counted / rows.length) * 100)} size="small" className="mt-3" aria-label={`Progres ${doc.number}`} />
+                  <p className="mt-1 mb-3 text-sm">
+                    {counted} dari {rows.length} barang dihitung
+                  </p>
+                  <Button
+                    type={done || early ? 'default' : 'primary'}
+                    disabled={early}
+                    disabledReason={early ? `Bisa dimulai pada ${formatDate(doc.day)}, setelah stok hari sebelumnya ditutup` : undefined}
+                    onClick={() => change({ lembar: doc.number }, { push: true })}
+                    aria-label={`${done ? 'Lihat hasil' : fresh ? 'Mulai hitung' : 'Lanjutkan'} ${doc.number}`}
+                  >
+                    {done ? 'Lihat hasil' : fresh ? 'Mulai hitung' : 'Lanjutkan'}
+                  </Button>
+                  {early && <p className={`mt-2 text-xs ${MUTED}`}>Bisa dimulai pada {formatDate(doc.day)}.</p>}
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <Card>
+          <Empty description="Tidak ada lembar hitung untuk rak ini">
+            <Button onClick={() => change({ gudang: '', rak: '' })}>Hapus filter</Button>
+          </Empty>
+        </Card>
+      )}
+    </>
+  );
+}
+
 export default function Demo({ keadaan = 'normal' }) {
-  const failSubmit = keadaan === 'gagal kirim';
   const postedStart = keadaan === 'sudah diposting';
-  const startRows = postedStart ? POSTED_ROWS : FIRST_ROWS;
+  const [view, change] = useUrlState(VIEW, VIEW_VALID);
+  const [store, setStore] = useState(() => startStore(postedStart));
+  // Preview only: "sudah diposting" opens the posted sheet at once
+  const [opened, setOpened] = useState(postedStart ? FIRST_SHEET : '');
+  const number = view.lembar || opened;
+  const doc = SHEETS.find((s) => s.number === number);
+  const headingId = useId();
+
+  const keep = useCallback((key, sheet) => setStore((all) => ({ ...all, [key]: sheet })), []);
+  const toList = () => {
+    setOpened('');
+    change({ lembar: '' }, { push: true });
+  };
+
+  // another sheet or the list opened: focus goes to its heading instead of falling to the page
+  const before = useRef(number);
+  useEffect(() => {
+    if (before.current === number) return;
+    before.current = number;
+    document.getElementById(headingId)?.focus();
+  }, [number, headingId]);
+
+  if (doc) return <CountSheet key={number} doc={doc} start={store[number]} onKeep={keep} onList={toList} failSubmit={keadaan === 'gagal kirim'} headingId={headingId} />;
+  return (
+    <ConfigProvider locale={idID}>
+      <Shell app={WH_APP} menu={WH_MENU} user={WH_USER} notifications={WH_NOTIFICATIONS} active="wh-opname" title="Stok opname" breadcrumb={[{ title: 'Gudang' }, { title: 'Stok opname' }]}>
+        <SheetPicker store={store} view={view} change={change} headingId={headingId} />
+      </Shell>
+    </ConfigProvider>
+  );
+}
+
+/** One count sheet, from counting to posting. onKeep(number, { rows, phase, at }) keeps it when the list is opened. */
+function CountSheet({ doc, start, onKeep, onList, failSubmit, headingId }) {
+  const [startRows] = useState(start.rows);
   const [rows, setRows] = useState(startRows);
-  const [phase, setPhase] = useState(postedStart ? 'posted' : 'count');
+  const [phase, setPhase] = useState(start.phase);
+  const [printing, setPrinting] = useState(false);
   const [gridErrors, setGridErrors] = useState(() => new Map());
-  const [saved, setSaved] = useState({ rows: startRows, at: null });
+  const [saved, setSaved] = useState({ rows: startRows, at: start.at });
   const [filter, setFilter] = useState('all');
   const [scan, setScan] = useState('');
   const [scanError, setScanError] = useState(null);
@@ -305,7 +510,7 @@ export default function Demo({ keadaan = 'normal' }) {
   const shortage = variances.filter((r) => r.diff < 0).reduce((s, r) => s + r.value, 0);
   const net = surplus + shortage;
 
-  // everything that keeps "Ajukan approval" off, each with the cell to go to
+  // everything that keeps "Ajukan persetujuan" off, each with the cell to go to
   const blockers = useMemo(() => {
     if (phase !== 'review') return [];
     const list = rows.flatMap(rowProblems);
@@ -341,12 +546,25 @@ export default function Demo({ keadaan = 'normal' }) {
   const saveDraft = () => {
     const at = timeNow();
     setSaved({ rows, at });
-    message.success(`Draf ${DOC.number} disimpan pukul ${at}`);
+    message.success(`Draf ${doc.number} disimpan pukul ${at}`);
   };
   const discard = () => {
     setRows(saved.rows);
     setGridErrors(new Map());
   };
+
+  // the list shows where this sheet stands; edits not saved yet are kept too when the list opens
+  useEffect(() => {
+    onKeep(doc.number, { rows: saved.rows, phase, at: saved.at });
+  }, [onKeep, doc.number, saved, phase]);
+  const unsaved = useRef(null);
+  unsaved.current = dirty ? { rows, phase } : null;
+  useEffect(
+    () => () => {
+      if (unsaved.current) onKeep(doc.number, { ...unsaved.current, at: timeNow() });
+    },
+    [onKeep, doc.number]
+  );
 
   // changes are saved by themselves a moment after the last edit
   useEffect(() => {
@@ -388,6 +606,12 @@ export default function Demo({ keadaan = 'normal' }) {
 
   // leaving with unsaved changes asks first: the frame's menu, breadcrumb, brand and user menu, and closing the tab
   const onNavigate = (target, e) => {
+    // the list of sheets is part of this page: nothing gets lost, so it opens without asking
+    if (target.key === 'sheets') {
+      e.preventDefault();
+      onList();
+      return;
+    }
     if (!dirty || target.current) return;
     e.preventDefault();
     leaveTarget.current = target;
@@ -440,7 +664,7 @@ export default function Demo({ keadaan = 'normal' }) {
     if (!code) return;
     const row = rows.find((r) => r.code.toUpperCase() === code);
     if (!row) {
-      setScanError(`Kode ${code} tidak ada di lembar ${DOC.number}`);
+      setScanError(`Kode ${code} tidak ada di lembar ${doc.number}`);
       return;
     }
     setScanError(null);
@@ -500,7 +724,7 @@ export default function Demo({ keadaan = 'normal' }) {
       setConfirming(false);
       setSaved({ rows, at: timeNow() });
       setPhase('submitted');
-      message.success(`${DOC.number} diajukan untuk approval`);
+      message.success(`${doc.number} diajukan untuk disetujui`);
     } catch {
       if (mounted.current) setSendError('Server tidak menjawab, jadi lembar belum diajukan dan belum dikunci. Semua hitungan Anda masih ada; periksa koneksi lalu coba lagi.');
     } finally {
@@ -530,14 +754,14 @@ export default function Demo({ keadaan = 'normal' }) {
         </span>
       ),
     },
-    { title: 'Nilai', dataIndex: 'value', align: 'right', width: 130, render: rupiah },
+    { title: 'Nilai', dataIndex: 'value', align: 'right', width: 130, render: signedRupiah },
     { title: 'Alasan', dataIndex: 'reason', width: 200, render: reasonTags },
   ];
 
   const approvalItems = [
-    { title: 'Penghitung', approver: { name: 'Bayu Saputra', description: 'Staf gudang' }, status: locked ? 'approved' : 'pending', time: locked ? formatDate(NOW) : undefined },
-    { title: 'Kepala gudang', approver: { name: 'Dimas Wicaksono' }, status: phase === 'posted' ? 'approved' : phase === 'submitted' ? 'pending' : 'waiting' },
-    { title: 'Controller keuangan', approver: { name: 'Fitri Handayani', description: 'Menyetujui penyesuaian nilai' }, status: phase === 'posted' ? 'approved' : 'waiting' },
+    { title: 'Penghitung', approver: { name: doc.counters[0], description: 'Staf gudang' }, status: locked ? 'approved' : 'pending', time: locked ? formatDate(doc.day) : undefined },
+    { title: 'Kepala gudang', approver: { name: HEADS[doc.site] }, status: phase === 'posted' ? 'approved' : phase === 'submitted' ? 'pending' : 'waiting' },
+    { title: 'Pengendali keuangan', approver: { name: 'Fitri Handayani', description: 'Menyetujui penyesuaian nilai' }, status: phase === 'posted' ? 'approved' : 'waiting' },
   ];
 
   const draftNote = locked ? null : dirty ? 'Ada perubahan, disimpan otomatis sebentar lagi' : saved.at ? `Draf disimpan pukul ${saved.at}` : 'Belum ada perubahan';
@@ -552,21 +776,21 @@ export default function Demo({ keadaan = 'normal' }) {
         notifications={WH_NOTIFICATIONS}
         active="wh-opname"
         onNavigate={onNavigate}
-        title="Stock opname"
-        breadcrumb={[{ title: 'Gudang', href: '#' }, { title: 'Stock opname', href: '#' }, { title: DOC.number }]}
+        title="Stok opname"
+        breadcrumb={[{ title: 'Gudang' }, { key: 'sheets', title: 'Stok opname', href: '#/gudang/stok-opname' }, { title: doc.number }]}
       >
         <div ref={pageRef}>
           <Card className="mb-4">
             <div className="flex flex-wrap items-start gap-4">
               <div className="min-w-0 flex-1 basis-72">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-lg font-semibold">
-                    {DOC.warehouse} · {DOC.area}
+                  <h2 id={headingId} tabIndex={-1} className="text-lg font-semibold outline-none">
+                    {doc.warehouse} · {doc.area}
                   </h2>
                   <Tag color={PHASE_TAG[phase].color}>{PHASE_TAG[phase].label}</Tag>
                 </div>
                 <p className="mt-1 text-sm text-ink/65 dark:text-ink-dark/65">
-                  {DOC.number} · cut-off stok {formatDate(NOW - DAY_MS)} 18.00 · penghitung {DOC.counters}
+                  {doc.number} · dibandingkan dengan stok per {cutoffOf(doc)} · penghitung {doc.counters.join(', ')}
                 </p>
                 {draftNote && (
                   <p role="status" className="mt-1 text-sm text-ink/75 dark:text-ink-dark/75">
@@ -574,9 +798,14 @@ export default function Demo({ keadaan = 'normal' }) {
                   </p>
                 )}
               </div>
-              <Button icon={<PrinterIcon />} onClick={() => message.info(`Lembar hitung ${DOC.number} dicetak tanpa qty sistem (hitung buta)`)}>
-                Cetak lembar hitung
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button icon={<ArrowLeftIcon />} onClick={onList}>
+                  Pilih lembar lain
+                </Button>
+                <Button icon={<PrinterIcon />} onClick={() => setPrinting(true)}>
+                  Cetak lembar hitung
+                </Button>
+              </div>
             </div>
             <Steps
               className="mt-5"
@@ -593,15 +822,15 @@ export default function Demo({ keadaan = 'normal' }) {
                 <Alert
                   type="success"
                   showIcon
-                  message={`Penyesuaian stok diposting · jurnal ${DOC.journal}`}
-                  description={`Stok ${DOC.warehouse} sudah disesuaikan dengan hasil hitung. Selisih bersih ${rupiah(net)} dicatat di jurnal penyesuaian ${DOC.journal}.`}
+                  message={`Penyesuaian stok diposting · jurnal ${doc.journal}`}
+                  description={`Stok ${doc.warehouse} sudah disesuaikan dengan hasil hitung. Selisih bersih ${signedRupiah(net)} dicatat di jurnal penyesuaian ${doc.journal}.`}
                 />
               ) : (
                 <Alert
                   type="info"
                   showIcon
                   message="Lembar hitung dikunci"
-                  description="Status posting: belum diposting. Penyesuaian stok diposting otomatis setelah kepala gudang dan controller keuangan menyetujui; nomor jurnal penyesuaian muncul di sini."
+                  description="Status posting: belum diposting. Penyesuaian stok diposting otomatis setelah kepala gudang dan pengendali keuangan menyetujui; nomor jurnal penyesuaian muncul di sini."
                 />
               )}
             </div>
@@ -624,7 +853,7 @@ export default function Demo({ keadaan = 'normal' }) {
                 </Col>
                 <Col xs={24} sm={12} xl={6}>
                   <Card className="h-full">
-                    <Statistic variant="tile" icon={<TrendingUpIcon />} color="success" title="Selisih lebih" value={surplus ? `+${rupiah(surplus)}` : rupiah(0)} />
+                    <Statistic variant="tile" icon={<TrendingUpIcon />} color="success" title="Selisih lebih" value={signedRupiah(surplus)} />
                   </Card>
                 </Col>
                 <Col xs={24} sm={12} xl={6}>
@@ -638,7 +867,7 @@ export default function Demo({ keadaan = 'normal' }) {
                 <Card className="h-full">
                   <Statistic variant="tile" icon={<ScaleIcon />} color="warning" title="Belum dihitung" value={todo} suffix="barang" />
                   <p className="mt-3 text-sm text-ink/65 dark:text-ink-dark/65">
-                    Hitung buta: qty sistem, selisih, dan nilainya baru tampil di tahap Review selisih, setelah semua barang dihitung.
+                    Hitung buta: jumlah sistem, selisih, dan nilainya baru tampil di tahap Periksa selisih, setelah semua barang dihitung.
                   </p>
                 </Card>
               </Col>
@@ -651,7 +880,7 @@ export default function Demo({ keadaan = 'normal' }) {
             extra={
               phase === 'count' && (
                 <Button icon={<CopyCheckIcon />} disabled={!todo} disabledReason={todo ? undefined : 'Semua barang sudah dihitung'} onClick={() => setFillAsk(true)}>
-                  Isi yang kosong = qty sistem
+                  Isi yang kosong = jumlah sistem
                 </Button>
               )
             }
@@ -678,7 +907,7 @@ export default function Demo({ keadaan = 'normal' }) {
                     onPressEnter={onScan}
                   />
                   <p id={scanMsgId} role={scanError ? 'alert' : undefined} className={scanError ? 'mt-1 text-sm text-danger-strong dark:text-danger-light' : 'sr-only'}>
-                    {scanError ?? 'Enter membawa ke Qty fisik barang itu'}
+                    {scanError ?? 'Enter membawa ke Jumlah fisik barang itu'}
                   </p>
                 </div>
                 <Segmented aria-label="Tampilkan barang" options={filterOptions} value={filter} onChange={setFilter} />
@@ -711,7 +940,7 @@ export default function Demo({ keadaan = 'normal' }) {
 
             <p className="mb-3 text-sm text-ink/65 dark:text-ink-dark/65">
               {phase === 'count'
-                ? 'Ketik qty fisik yang Anda hitung, atau salin satu kolom dari spreadsheet lalu klik sel Qty fisik pertama dan tekan Ctrl+V. Qty sistem sengaja tidak ditampilkan agar hitungan jujur.'
+                ? 'Ketik jumlah fisik yang Anda hitung, atau salin satu kolom dari spreadsheet lalu klik sel Jumlah fisik pertama dan tekan Ctrl+V. Jumlah sistem sengaja tidak ditampilkan agar hitungan jujur.'
                 : `Baris yang berselisih wajib diberi alasan. Selisih ${LARGE_QTY} atau lebih, atau senilai ${rupiah(LARGE_VALUE)} atau lebih, dihitung ulang oleh orang lain.`}
             </p>
 
@@ -730,10 +959,10 @@ export default function Demo({ keadaan = 'normal' }) {
                 readOnly={locked}
                 height={420}
                 size="small"
-                aria-label={`Lembar hitung ${DOC.number}`}
+                aria-label={`Lembar hitung ${doc.number}`}
               />
             </div>
-            <ul className="space-y-3 md:hidden" aria-label={`Lembar hitung ${DOC.number}`}>
+            <ul className="space-y-3 md:hidden" aria-label={`Lembar hitung ${doc.number}`}>
               {view.map((r) => (
                 <CountCard key={r.key} row={r} phase={phase} locked={locked} inputId={qtyId(r.key)} onPatch={patch} />
               ))}
@@ -759,19 +988,19 @@ export default function Demo({ keadaan = 'normal' }) {
                           <span className="font-semibold">Selisih bersih</span>
                         </Table.Summary.Cell>
                         <Table.Summary.Cell index={3} align="right">
-                          <span className={`font-semibold tabular-nums ${net < 0 ? 'text-danger-strong dark:text-danger-light' : 'text-success-strong dark:text-success-light'}`}>{rupiah(net)}</span>
+                          <span className={`font-semibold tabular-nums ${net < 0 ? 'text-danger-strong dark:text-danger-light' : 'text-success-strong dark:text-success-light'}`}>{signedRupiah(net)}</span>
                         </Table.Summary.Cell>
                         <Table.Summary.Cell index={4} />
                       </Table.Summary.Row>
                     )}
                   />
                 ) : (
-                  <p className="text-sm text-ink/65 dark:text-ink-dark/65">Daftar selisih tampil di tahap Review selisih, setelah semua barang dihitung.</p>
+                  <p className="text-sm text-ink/65 dark:text-ink-dark/65">Daftar selisih tampil di tahap Periksa selisih, setelah semua barang dihitung.</p>
                 )}
               </Card>
             </Col>
             <Col xs={24} xl={9}>
-              <Card title="Approval" className="h-full">
+              <Card title="Persetujuan" className="h-full">
                 <ApprovalFlow items={approvalItems} />
               </Card>
             </Col>
@@ -781,7 +1010,7 @@ export default function Demo({ keadaan = 'normal' }) {
             <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-3 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur dark:border-line-dark dark:bg-surface-dark/95">
               {review && (
                 <span className="text-sm text-ink/65 dark:text-ink-dark/65">
-                  Selisih bersih <strong className={`ml-1 text-base tabular-nums ${net < 0 ? 'text-danger-strong dark:text-danger-light' : 'text-ink dark:text-ink-dark'}`}>{rupiah(net)}</strong>
+                  Selisih bersih <strong className={`ml-1 text-base tabular-nums ${net < 0 ? 'text-danger-strong dark:text-danger-light' : 'text-ink dark:text-ink-dark'}`}>{signedRupiah(net)}</strong>
                 </span>
               )}
               {footerHint && <span className="text-xs text-ink/65 dark:text-ink-dark/65">{footerHint}</span>}
@@ -792,7 +1021,7 @@ export default function Demo({ keadaan = 'normal' }) {
                 </Button>
                 {phase === 'count' ? (
                   <Button type="primary" icon={<ClipboardCheckIcon />} disabled={!!todo} disabledReason={todo ? `${todo} barang belum dihitung` : undefined} onClick={finishCount}>
-                    Selesai hitung, review selisih
+                    Selesai hitung, periksa selisih
                   </Button>
                 ) : (
                   <Button
@@ -803,13 +1032,15 @@ export default function Demo({ keadaan = 'normal' }) {
                     loading={sending}
                     onClick={askSubmit}
                   >
-                    Ajukan approval
+                    Ajukan persetujuan
                   </Button>
                 )}
               </span>
             </div>
           )}
         </div>
+
+        <PrintSheetModal doc={doc} rows={rows} open={printing} onClose={() => setPrinting(false)} />
 
         <Modal
           open={fillAsk}
@@ -822,14 +1053,14 @@ export default function Demo({ keadaan = 'normal' }) {
           onCancel={() => setFillAsk(false)}
         >
           <p className="text-sm">
-            {todo} barang akan dianggap cocok tanpa dihitung: qty fisiknya diisi sama dengan qty sistem dan ditandai &quot;{ASSUMED}&quot;. Pakai hanya bila barang itu memang sudah dipastikan, misalnya
+            {todo} barang akan dianggap cocok tanpa dihitung: jumlah fisiknya diisi sama dengan jumlah sistem dan ditandai &quot;{ASSUMED}&quot;. Pakai hanya bila barang itu memang sudah dipastikan, misalnya
             oleh kepala gudang. Setelahnya masih bisa diurungkan dari pesan yang muncul.
           </p>
         </Modal>
 
         <Modal
           open={confirming}
-          title={`Ajukan ${DOC.number} untuk approval?`}
+          title={`Ajukan ${doc.number} untuk disetujui?`}
           okText={sendError ? 'Coba lagi' : 'Ajukan'}
           cancelText="Batal"
           confirmLoading={sending}
@@ -850,13 +1081,13 @@ export default function Demo({ keadaan = 'normal' }) {
             <dt className="text-ink/65 dark:text-ink-dark/65">Berselisih</dt>
             <dd className="font-medium">{variances.length} barang</dd>
             <dt className="text-ink/65 dark:text-ink-dark/65">Selisih lebih</dt>
-            <dd className="font-medium tabular-nums">{surplus ? `+${rupiah(surplus)}` : rupiah(0)}</dd>
+            <dd className="font-medium tabular-nums">{signedRupiah(surplus)}</dd>
             <dt className="text-ink/65 dark:text-ink-dark/65">Selisih kurang</dt>
             <dd className="font-medium tabular-nums">{rupiah(shortage)}</dd>
             <dt className="text-ink/65 dark:text-ink-dark/65">Selisih bersih</dt>
-            <dd className="font-medium tabular-nums">{rupiah(net)}</dd>
+            <dd className="font-medium tabular-nums">{signedRupiah(net)}</dd>
           </dl>
-          <p className="mt-3 text-sm">Lembar akan dikunci dan tidak bisa diubah lagi selama menunggu approval.</p>
+          <p className="mt-3 text-sm">Lembar akan dikunci dan tidak bisa diubah lagi selama menunggu persetujuan.</p>
           {sendError && <Alert type="error" showIcon className="mt-3" message="Pengajuan gagal" description={sendError} />}
         </Modal>
 
@@ -879,7 +1110,7 @@ export default function Demo({ keadaan = 'normal' }) {
             </div>
           }
         >
-          <p className="text-sm">Hitungan di lembar {DOC.number} belum disimpan. Simpan sebagai draf agar bisa dilanjutkan nanti, atau buang perubahannya.</p>
+          <p className="text-sm">Hitungan di lembar {doc.number} belum disimpan. Simpan sebagai draf agar bisa dilanjutkan nanti, atau buang perubahannya.</p>
         </Modal>
       </Shell>
     </ConfigProvider>

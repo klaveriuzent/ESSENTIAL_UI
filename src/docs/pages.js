@@ -8526,18 +8526,18 @@ const entries = [
     group: 'templates',
     title: { id: 'Stok barang', en: 'Stock list' },
     description: {
-      id: 'Halaman stok gudang: kotak ringkasan, filter lokasi gudang → rak (TreeSelect), pencarian dan scan kode atau bin, Table per lokasi dengan stok fisik, dialokasikan, dalam pemesanan, tersedia, dan minimum beserta satuannya, "Buat PR" dengan saran jumlah untuk stok rendah, keadaan memuat / gagal / kosong, waktu data, ekspor CSV / Excel, serta Drawer berisi label QRCode dan Barcode, stok di semua lokasi, kartu stok, dan form transfer.',
-      en: 'Warehouse stock page: summary tiles, a warehouse → rack location filter (TreeSelect), search and scan by code or bin, a Table per location with on-hand, allocated, on-order, available and minimum stock with their units, "Create PR" with a suggested quantity for low stock, loading / failed / empty states, the data time, CSV / Excel export, and a Drawer with a QRCode and Barcode label, the stock at every location, the stock card and a transfer form.',
+      id: 'Halaman stok gudang: kotak ringkasan yang menyaring daftar, barang paling mendesak di atas, filter lokasi gudang → rak (TreeSelect), pencarian dan scan kode atau bin, Table per lokasi dengan stok fisik, dialokasikan, dalam pemesanan, tersedia, dan minimum beserta satuannya, "Buat PR" dengan saran jumlah untuk stok rendah, keadaan memuat / gagal / kosong, waktu data, ekspor CSV / Excel, serta Drawer berisi label QRCode dan Barcode, stok di semua lokasi, kartu stok, dan form transfer.',
+      en: 'Warehouse stock page: summary tiles that filter the list, the most urgent items on top, a warehouse → rack location filter (TreeSelect), search and scan by code or bin, a Table per location with on-hand, allocated, on-order, available and minimum stock with their units, "Create PR" with a suggested quantity for low stock, loading / failed / empty states, the data time, CSV / Excel export, and a Drawer with a QRCode and Barcode label, the stock at every location, the stock card and a transfer form.',
     },
     api: [],
   },
   {
     id: 'templates-wh-opname',
     group: 'templates',
-    title: { id: 'Stock opname', en: 'Stock count' },
+    title: { id: 'Stok opname', en: 'Stock count' },
     description: {
-      id: 'Halaman stock opname: hitung buta (qty sistem dan selisih baru tampil saat review), pindai atau ketik kode barang, filter belum dihitung, lembar hitung di EditableGrid atau kartu per barang di HP, alasan wajib dan hitung ulang untuk selisih besar, simpan otomatis dengan penjaga perubahan, lalu pengajuan approval dengan ringkasan, jalur gagal, dan status posting.',
-      en: 'Stock count page: a blind count (system quantity and difference show only in review), scan or type an item code, a not-yet-counted filter, the count sheet in EditableGrid or one card per item on a phone, a required reason and a recount for large differences, autosave with a leave guard, then submission for approval with a summary, a failure path and the posting status.',
+      id: 'Halaman stok opname: pilih gudang, rak, dan lembar hitung, lembar hitung yang bisa dicetak, hitung buta (jumlah sistem dan selisih baru tampil saat diperiksa), pindai atau ketik kode barang, filter belum dihitung, lembar hitung di EditableGrid atau kartu per barang di HP, alasan wajib dan hitung ulang untuk selisih besar, simpan otomatis dengan penjaga perubahan, lalu pengajuan persetujuan dengan ringkasan, jalur gagal, dan status posting.',
+      en: 'Stock count page: pick a warehouse, rack and count sheet, a printable count sheet, a blind count (system quantity and difference show only in review), scan or type an item code, a not-yet-counted filter, the count sheet in EditableGrid or one card per item on a phone, a required reason and a recount for large differences, autosave with a leave guard, then submission for approval with a summary, a failure path and the posting status.',
     },
     api: [],
   },
@@ -8546,7 +8546,7 @@ const entries = [
     group: 'templates',
     title: { id: 'Transfer gudang', en: 'Warehouse transfer' },
     description: {
-      id: 'Halaman transfer antar gudang: Steps status (draf, diajukan, disetujui, dalam perjalanan, diterima), Form gudang asal dan tujuan, barang di EditableGrid dengan cek stok tersedia dan kode ganda, ringkasan error dengan tautan ke isian atau sel, konfirmasi kirim dan terima yang menyebut perubahan stok, qty diterima dengan alasan selisih, batalkan transfer lewat ReasonModal, riwayat di Timeline, dan pratinjau surat jalan PrintLayout yang siap dicetak.',
+      id: 'Halaman transfer gudang: Steps status (draf, diajukan, disetujui, dalam perjalanan, diterima), Form gudang asal dan tujuan, barang di EditableGrid dengan cek stok tersedia dan kode ganda, ringkasan error dengan tautan ke isian atau sel, konfirmasi kirim dan terima yang menyebut perubahan stok, jumlah diterima dengan alasan selisih, batalkan transfer lewat ReasonModal, riwayat di Timeline, dan pratinjau surat jalan PrintLayout yang siap dicetak.',
       en: 'Transfer between warehouses: status Steps (draft, submitted, approved, in transit, received), a source and destination Form, items in EditableGrid checked against available stock and repeated codes, an error summary linking to the field or cell, ship and receive confirmations that name the stock change, received quantities with a difference reason, cancelling through a ReasonModal, history in a Timeline, and a PrintLayout delivery note preview ready to print.',
     },
     api: [],
@@ -9149,7 +9149,7 @@ export const pages = [
     'templates',
     { id: 'Gudang', en: 'Warehouse' },
     {
-      id: 'Halaman lengkap siap salin untuk divisi gudang dan persediaan: daftar stok dengan label QR / barcode, stock opname dengan lembar hitung dan approval selisih, serta transfer antar gudang dengan surat jalan. Bingkai aplikasi memakai templates-shared/_shell.jsx; menu, pengguna, dan data contoh gudang ada di templates-wh-shared.',
+      id: 'Halaman lengkap siap salin untuk divisi gudang dan persediaan: daftar stok dengan label QR / barcode, stok opname dengan lembar hitung dan persetujuan selisih, serta transfer antar gudang dengan surat jalan. Bingkai aplikasi memakai templates-shared/_shell.jsx; menu, pengguna, dan data contoh gudang ada di templates-wh-shared.',
       en: 'Complete pages ready to copy for the warehouse and inventory team: a stock list with QR / barcode labels, a stock count with a count sheet and variance approval, and a transfer between warehouses with a delivery note. The app frame is templates-shared/_shell.jsx; the warehouse menu, user and sample data live in templates-wh-shared.',
     },
     ['templates-wh-stock', 'templates-wh-opname', 'templates-wh-transfer']

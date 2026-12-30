@@ -50,6 +50,15 @@ describe('warehouse transfer template', () => {
     expect(within(tag()).getByText('Draf')).toBeTruthy();
   }, 20000);
 
+  it('checks the destination again when the source becomes the same warehouse', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await user.click(screen.getByRole('combobox', { name: 'Gudang asal' }));
+    await user.click(await screen.findByRole('option', { name: 'Gudang Cabang Jakarta' }));
+    await user.tab();
+    expect(await screen.findByText('Gudang tujuan harus berbeda dari gudang asal')).toBeTruthy();
+  }, 20000);
+
   it('runs submit, approval, ship and receive with confirmations and a required difference reason', async () => {
     const user = userEvent.setup();
     render(<Demo />);
@@ -66,7 +75,7 @@ describe('warehouse transfer template', () => {
 
     // one line arrives short: confirming without a reason is refused
     const grid = screen.getByRole('grid', { name: /Barang TRF-2026-0087/ });
-    // first row, Qty diterima (third column): paste a smaller number
+    // first row, Jumlah diterima (third column): paste a smaller number
     fireEvent.keyDown(grid, { key: 'ArrowRight' });
     fireEvent.keyDown(grid, { key: 'ArrowRight' });
     fireEvent.paste(grid, { clipboardData: { getData: () => '18' } });

@@ -59,6 +59,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Templates, Keuangan: `finMenu(toVerify)` builds the finance menu with a live count.
 - Templates, Audit log: an empty state to try, the data time with "Muat ulang" on the page, and search in notes and IP
   addresses.
+- Templates, Stok opname: opened directly, the page starts with choosing a warehouse, a rack and a count sheet, with the
+  day, counters, status and items left of each sheet; a sheet cannot be started before its counting day. The open sheet
+  is kept in the page address, and going back to the list keeps what was counted. "Cetak lembar hitung" opens a real
+  sheet to print, in bin order, with an empty quantity column and without the system quantity.
+- Templates, Stok barang: a click on a summary tile filters the list; the location, search and stock level are kept in the
+  page address.
 
 ### Changed
 - BottomSheet: at most 640 px wide and centered on a wide screen (it spanned the whole width).
@@ -107,6 +113,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Templates, Reimbursement: the policy says what happens with an amount over the limit; the page is called "Ajukan klaim"
   like its menu item.
 - Templates, Laporan: the KPI icons share one color instead of status colors.
+- Templates, Gudang: "Portal Gudang", "Beranda" and "Stok opname" in the menu; the sample data has one long item name, and
+  `signedRupiah` and `WH_COMPANY` (letterhead) are shared by the pages.
+- Templates, Stok opname: Indonesian terms: "persetujuan" (was "approval"), "Periksa selisih" (was "Review selisih"),
+  "dibandingkan dengan stok per ..." (was "cut-off stok"), "Jumlah fisik" and "Jumlah sistem" (was "Qty"), "Satuan".
+- Templates, Transfer gudang: one name everywhere, and full column titles "Jumlah dikirim", "Jumlah diterima" and "Satuan".
+  The row number column, which only repeated the start of the code, is gone, so the available stock stays in view on a phone.
+- Templates, Stok barang: rows that are out of stock come first, then the low ones (largest shortage first).
 
 ### Fixed
 - Templates, Booking ruang, and the room booking example of Scheduler: the end time is checked again when the start time
@@ -176,6 +189,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   year; the list has a heading; menu badge and notification are counted from the data and say what they count.
 - Templates, Dashboard anggaran: the page says how long approvers have to decide.
 - Templates, Daftar cuti and Dashboard anggaran: the time left is no longer cut off.
+- Templates, Stok barang: "Dialokasikan" and "Stok minimum" can be sorted, long item and warehouse names wrap instead of
+  being cut off, the item code button has a focus ring, and the "Gudang" breadcrumb no longer links to "#".
+- Templates, Stok opname: a positive value has a "+" in the net total and the list of differences too.
+- Templates, Transfer gudang: the destination is checked again when the source warehouse changes.
 
 ## [0.8.2] - 2026-12-30
 
@@ -3833,27 +3850,6 @@ Still open (2026-12-23):
 - Templates, Halaman error 404: the frame and the Result both say "Halaman tidak ditemukan", and the page
   does not show the address that was asked for.
 - Input.Password: has no built-in Caps Lock hint; the sign-in template detects it in the page code.
-- Templates, Stok barang: the location, search and stock level filters are not kept in the URL.
-- Templates, Stok barang: the summary tiles cannot be clicked to set the matching filter.
-- Templates, Stok barang: rows are not sorted by urgency by default, and Dialokasikan and Stok min. cannot
-  be sorted.
-- Templates, Stok barang: the item code button shows focus only as an underline, not a focus ring.
-- Templates, Stok barang: long item names are cut off without a way to read them by touch or keyboard.
-- Templates, Stok barang: the "Gudang" breadcrumb links to "#".
-- Templates, Gudang: the menu still uses the English words "Inventory" and "Dashboard".
-- Templates, Stok opname: a positive variance value in the net total and the "Nilai" column of the variance
-  list still has no "+" sign and relies on green.
-- Templates, Stok opname: there is no step to pick the warehouse, area or count sheet when the page is
-  opened directly.
-- Templates, Stok opname: "Cetak lembar hitung" only shows a message; no real printable sheet.
-- Templates, Stok opname: wording still mixes "Stock opname", "approval" and "cut-off" with Indonesian
-  terms.
-- Templates, Transfer gudang: the destination field is not re-checked right away when the source warehouse
-  changes (it is caught at submit).
-- Templates, Transfer gudang: the page title differs between places ("Transfer gudang" vs "Transfer antar
-  gudang").
-- Templates, Transfer gudang: the column titles "Qty kirim" and "Sat." are abbreviations without a longer
-  title.
 - Templates, Tiket IT & GA: the summary cards cannot be clicked to filter, they ignore the filters while the
   tab counts follow them, and "Selesai hari ini" counts the last 24 hours.
 - Templates, Tiket IT & GA: the page title "Tiket helpdesk" differs from the breadcrumb and menu item "Semua

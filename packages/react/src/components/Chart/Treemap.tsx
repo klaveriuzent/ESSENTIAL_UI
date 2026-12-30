@@ -88,7 +88,7 @@ export default function Treemap(props: TreemapProps): ReactNode {
   // opened group (drill-down), then the nodes drawn at that level
   const [openPath, setOpenPath] = useState<string[]>([]);
   const { nodes: level, path } = useMemo(() => nodesAt(root, openPath), [root, openPath]);
-  const [hidden, toggle] = useHidden();
+  const [hidden, toggle, showAll] = useHidden();
   const drawn = useMemo(() => level.map((n, g) => ({ n, g })).filter(({ n }) => !hidden.has(n.name)), [level, hidden]);
   const grouped = level.some((n) => n.children?.length);
   // tiles are keyed by their path; the leaves in data order, for the arrow keys
@@ -269,7 +269,7 @@ export default function Treemap(props: TreemapProps): ReactNode {
                   e.currentTarget.closest('[data-slot="chart"]')?.querySelector<HTMLElement>('[aria-roledescription="chart"]')?.focus();
                   up(i);
                 }}
-                className="rounded px-1 py-0.5 text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light dark:focus-visible:outline-primary-light">
+                className="min-h-6 rounded px-1 py-0.5 text-primary pointer-coarse:min-h-11 hover:underline focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light dark:focus-visible:outline-primary-light">
                 {name}
               </button>
             ) : (
@@ -293,6 +293,8 @@ export default function Treemap(props: TreemapProps): ReactNode {
       height={height}
       loading={loading}
       empty={!total}
+      allHidden={level.length > 0 && !drawn.length}
+      onShowAll={showAll}
       header={crumbs || undefined}
       legend={position && { position, node: legendNode }}
       frameProps={{

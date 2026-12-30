@@ -33,6 +33,34 @@ describe('Gantt', () => {
     expect(container.querySelector('[data-active="keyboard"]')).toBeTruthy();
   });
 
+  it('Home, End and Page Up / Down; hovering another row leaves the picked row; a button keeps its own Enter', () => {
+    const onTaskClick = vi.fn();
+    const { container, getByRole } = renderId({ onTaskClick });
+    const root = getByRole('group', { name: 'Jadwal' });
+    root.focus();
+    const picked = () => container.querySelector('[data-active="keyboard"]')?.getAttribute('title');
+    fireEvent.keyDown(root, { key: 'End' });
+    expect(picked()).toBe('PO terbit');
+    fireEvent.keyDown(root, { key: 'Home' });
+    expect(picked()).toBe('Tender');
+    fireEvent.keyDown(root, { key: 'PageDown' });
+    expect(picked()).toBe('PO terbit');
+    fireEvent.pointerEnter(container.querySelectorAll('[data-gantt-row]')[1]);
+    expect(picked()).toBe('PO terbit');
+    fireEvent.keyDown(getByRole('button', { name: 'Bulan' }), { key: 'Enter' });
+    expect(onTaskClick).not.toHaveBeenCalled();
+    fireEvent.keyDown(root, { key: 'Enter' });
+    expect(onTaskClick.mock.calls[0][0].id).toBe('po');
+    fireEvent.keyDown(root, { key: 'PageUp' });
+    expect(picked()).toBe('Tender');
+  });
+
+  it('week headers carry the week number and dates', () => {
+    const { container } = renderId();
+    const titles = [...container.querySelectorAll('svg title')].map((t) => t.textContent);
+    expect(titles).toContain('Minggu ke-49: 30 Nov 2026 – 6 Des 2026');
+  });
+
   it('names a dependency hidden in a collapsed group', () => {
     const { container, getByRole } = renderId();
     fireEvent.click(getByRole('button', { name: 'Ciutkan: Tender' }));
@@ -47,10 +75,10 @@ describe('Gantt', () => {
     const { container } = renderId();
     const table = container.querySelector('table');
     const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent);
-    expect(heads).toEqual(['Tugas', 'Grup', 'Mulai', 'Selesai', 'Durasi', 'Progres', 'Setelah']);
+    expect(heads).toEqual(['Pekerjaan', 'Grup', 'Mulai', 'Selesai', 'Durasi', 'Progres', 'Setelah']);
     const rows = [...table.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent));
     expect(rows[1]).toEqual(['Evaluasi penawaran', 'Tender', '9 Des 2026', '15 Des 2026', '7 hari', '20%', 'RFQ ke 4 vendor']);
-    expect(rows[2][3]).toBe('Milestone');
+    expect(rows[2][3]).toBe('Tonggak');
   });
 
   it('marks late tasks in text and sums them up above the chart', () => {

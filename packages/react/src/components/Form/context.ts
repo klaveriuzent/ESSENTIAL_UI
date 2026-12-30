@@ -34,7 +34,7 @@ export interface FormStatus {
 /** Form-wide settings (Form size / disabled / variant are inherited by every field). */
 export const FormConfigContext = createContext<FormConfig>({});
 
-/** The Form's submit state (Form.useStatus()); a submit button can show its loading from it. */
+/** The Form's submit state (Form.useStatus()); a submit Button shows its loading from it. */
 export const FormStatusContext = createContext<FormStatus>({ submitting: false });
 
 /** Per Form.Item: validation status, the id that links the label to the control, and the label's own id. */

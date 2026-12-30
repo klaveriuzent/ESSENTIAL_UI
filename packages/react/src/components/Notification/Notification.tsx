@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { CircleAlert, CircleCheck, CircleX, Info, X } from '../../lib/icons.tsx';
 import {
   NOTIFICATION_CLOSE_ALL_FROM,
@@ -12,14 +12,16 @@ import {
   notificationDuration,
   notificationFocusAfterClose,
   notificationIconClass,
+  notificationLive,
   notificationLook,
-  notificationRole,
+  notificationProgressClass,
   notificationStackClass,
   notificationStripClass,
   notificationTitleClass,
   notificationTone,
 } from '@klaveriuzent/essential-ui-core/recipes/notification.js';
 import type { NotificationPlacement, NotificationType } from '@klaveriuzent/essential-ui-core/recipes/notification.js';
+import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { createToastStore, useToastLifecycle } from '../../lib/toast.ts';
 import { getDetachedIcons, pickIcons } from '../ConfigProvider/icons.ts';
 import { mergeProps, slots } from '../ConfigProvider/componentProps.ts';
@@ -32,7 +34,7 @@ import type { FocusEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 export type { NotificationPlacement, NotificationType };
 
 /** Parts of a notification (classNames / styles keys; data-slot="notification-<part>"). */
-export type NotificationPart = 'root' | 'strip' | 'icon' | 'content' | 'title' | 'description' | 'actions' | 'close';
+export type NotificationPart = 'root' | 'strip' | 'icon' | 'content' | 'title' | 'description' | 'actions' | 'close' | 'progress';
 
 /** notification.open / success / info / warning / error (config). */
 export interface NotificationConfig extends ToastProps, PartProps<NotificationPart> {
@@ -54,6 +56,8 @@ export interface NotificationConfig extends ToastProps, PartProps<NotificationPa
   duration?: number;
   /** Pause the timer while the pointer is over it or focus is inside it. @default true */
   pauseOnHover?: boolean;
+  /** A bar along the bottom edge that shrinks until the card closes (not on cards that stay open). @default false */
+  showProgress?: boolean;
   /** To update or close a specific notification */
   key?: ToastKey;
   /** Custom icon */
@@ -82,9 +86,11 @@ export interface NotificationGlobalConfig extends PartProps<NotificationPart> {
   maxCount?: number;
   /** Default close button icon; null hides it */
   closeIcon?: ReactNode;
+  /** Default of each card's showProgress. @default false */
+  showProgress?: boolean;
   /** Key that moves focus to the newest card and back; false turns it off. @default 'F8' */
   hotkey?: string | false;
-  /** Texts (close button, "Close all", the region name); ConfigProvider sets them from its locale */
+  /** Texts (close button, "Close all", the region name, the word for each type that screen readers read); ConfigProvider sets them from its locale */
   locale?: ComponentLocaleProp<'Notification'>;
 }
 
@@ -114,12 +120,21 @@ export interface NotificationApi {
   error: NotificationMethod;
   /** Closes one notification by key, or all of them. */
   destroy: (key?: ToastKey) => void;
-  /** Global settings: { placement, top, bottom, duration, maxCount, hotkey, locale, className, style, classNames, styles, closeIcon }. */
+  /** Global settings: { placement, top, bottom, duration, maxCount, showProgress, hotkey, locale, className, style, classNames, styles, closeIcon }. */
   config: (options: NotificationGlobalConfig) => void;
 }
 
 // English defaults; ConfigProvider's locale.Notification or notification.config({ locale }) replace them
-const DEFAULT_LOCALE = { close: 'Close', closeAll: 'Close all', region: 'Notifications' };
+const DEFAULT_LOCALE = {
+  close: 'Close',
+  closeAll: 'Close all',
+  region: 'Notifications',
+  // read before the title by screen readers (the icon says it to everyone else)
+  success: 'Success',
+  info: 'Info',
+  warning: 'Warning',
+  error: 'Error',
+};
 
 type NotificationTexts = ComponentLocale<'Notification'>;
 
@@ -144,6 +159,25 @@ function itemLook(config: NotificationStoreConfig, item: ToastItem<NotificationC
   return mergeProps({ className, style, classNames, styles, closeIcon }, item);
 }
 
+/** The bar that shrinks until the card closes; it holds with the timer and starts again after an update. */
+function ProgressBar({ item, held, ...rest }: { item: ToastItem<NotificationConfig>; held: boolean; className?: string }) {
+  const { duration, version } = item;
+  const ref = useRef<HTMLSpanElement>(null);
+  const run = useRef<Animation | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (typeof el?.animate !== 'function') return undefined;
+    const animation = el.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: duration * 1000, easing: 'linear', fill: 'forwards' });
+    run.current = animation;
+    return () => animation.cancel();
+  }, [duration, version]);
+  useEffect(() => {
+    if (held) run.current?.pause();
+    else run.current?.play();
+  }, [held, duration, version]);
+  return <span ref={ref} aria-hidden="true" {...rest} />;
+}
+
 function NotificationItem({
   store,
   item: own,
@@ -162,7 +196,9 @@ function NotificationItem({
   // what had focus when the card appeared: the last place to send focus back to
   const [opener] = useState(outsideFocus);
   const ref = useRef<HTMLDivElement | null>(null);
-  useToastLifecycle(store, own, own.pauseOnHover !== false && (hover || focused));
+  const held = own.pauseOnHover !== false && (hover || focused);
+  useToastLifecycle(store, own, held);
+  const id = useId();
   const { key, closing } = own;
 
   // closing while focus is inside (close button, an action, Escape, destroy): move focus on before it goes
@@ -179,6 +215,10 @@ function NotificationItem({
   const icon = item.icon ?? (TypeIcon && <TypeIcon />);
   const tone = notificationTone(item.type);
   const closable = item.closable !== false && item.closeIcon !== null && item.closeIcon !== false;
+
+  // the card's name: its type and title (without a title, the description); the close button says which card it closes
+  const typeWord = item.type && texts[item.type];
+  const nameId = title ? `${id}title` : item.description ? `${id}description` : undefined;
 
   const onFocus = (e: FocusEvent<HTMLDivElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(true);
@@ -207,7 +247,11 @@ function NotificationItem({
         if (el) elements.set(key, el);
         else if (elements.get(key) === prev) elements.delete(key);
       }}
-      role={notificationRole(item.type)}
+      role="group"
+      aria-labelledby={cx(typeWord && `${id}type`, nameId) || undefined}
+      aria-describedby={title && item.description ? `${id}description` : undefined}
+      aria-live={notificationLive(item.type)}
+      aria-atomic="true"
       tabIndex={item.onClick ? 0 : -1}
       data-closing={closing ? '' : undefined}
       onMouseEnter={() => setHover(true)}
@@ -221,14 +265,17 @@ function NotificationItem({
       {tone.strip && <span aria-hidden="true" {...slot('strip', notificationStripClass(tone.strip))} />}
       {icon && <span {...slot('icon', notificationIconClass(tone.tile))}>{icon}</span>}
       <div {...slot('content', NOTIFICATION_PARTS.content)}>
-        {title && <div {...slot('title', notificationTitleClass({ description: !!item.description, closable }))}>{title}</div>}
-        {item.description && <div {...slot('description', notificationDescriptionClass({ title: !!title, closable }))}>{item.description}</div>}
+        {typeWord && <span id={`${id}type`} className="sr-only">{`${typeWord}: `}</span>}
+        {title && <div id={`${id}title`} {...slot('title', notificationTitleClass({ description: !!item.description, closable }))}>{title}</div>}
+        {item.description && <div id={`${id}description`} {...slot('description', notificationDescriptionClass({ title: !!title, closable }))}>{item.description}</div>}
         {actions && <div {...slot('actions', NOTIFICATION_PARTS.actions)}>{actions}</div>}
       </div>
       {closable && (
         <button
           type="button"
+          id={`${id}close`}
           aria-label={texts.close}
+          aria-labelledby={nameId && `${id}close ${nameId}`}
           onClick={(e) => {
             e.stopPropagation();
             store.close(item.key);
@@ -238,6 +285,7 @@ function NotificationItem({
           {item.closeIcon ?? <I.X />}
         </button>
       )}
+      {(own.showProgress ?? config.showProgress) && own.duration > 0 && <ProgressBar item={own} held={held || closing} {...slot('progress', notificationProgressClass(tone.strip))} />}
     </div>
   );
 }
@@ -329,7 +377,7 @@ const typed =
  *   notification.success({ message: 'PO approved', description: 'PO-2026-0012 was approved by Budi.' });
  *   notification.open({ message: 'New PR', btn: <Button size="small">View</Button>, key: 'pr' });  // with buttons: stays until closed
  *   F8 moves focus to the newest card (and back); Escape closes the focused card; focus never drops to the page
- *   classNames / styles per part: root, strip, icon, content, title, description, actions, close
+ *   classNames / styles per part: root, strip, icon, content, title, description, actions, close, progress
  *   (parts carry data-slot="notification" / "notification-<part>"); notification.config({ classNames }) sets defaults
  */
 export const notification: NotificationApi = {
@@ -340,7 +388,7 @@ export const notification: NotificationApi = {
   error: typed('error'),
   /** Closes one notification by key, or all of them. */
   destroy: (key) => store.destroy(key),
-  /** Global settings: { placement, top, bottom, duration, maxCount, className, style, classNames, styles, closeIcon }. */
+  /** Global settings: { placement, top, bottom, duration, maxCount, showProgress, className, style, classNames, styles, closeIcon }. */
   config: (options) => store.config(options),
 };
 

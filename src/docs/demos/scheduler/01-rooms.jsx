@@ -104,6 +104,7 @@ export default function Demo() {
               <Form.Item
                 name="end"
                 label="Selesai"
+                dependencies={['start']}
                 rules={[
                   { required: true },
                   ({ getFieldValue }) => ({

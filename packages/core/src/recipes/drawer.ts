@@ -52,7 +52,9 @@ export interface DrawerLook {
 export function drawerLook({ visible = true, placement = 'right', size = 'default', width, height }: DrawerLookOptions = {}): DrawerLook {
   const p = PLACEMENT[placement] ?? PLACEMENT.right;
   const defaultSize = size === 'large' ? 736 : 378;
-  const sizeStyle = p.horizontal ? { width: width ?? defaultSize, maxWidth: '100vw' } : { height: height ?? defaultSize, maxHeight: '100vh' };
+  // the preset height leaves a strip of the page in view on a short screen (a phone on its side); an own height may fill it
+  const maxHeight = height == null ? 'calc(100dvh - 3rem)' : '100dvh';
+  const sizeStyle = p.horizontal ? { width: width ?? defaultSize, maxWidth: '100vw' } : { height: height ?? defaultSize, maxHeight };
   return {
     root: cx(
       'absolute flex flex-col bg-surface text-ink shadow-2xl outline-none transition-transform duration-300 ease-out dark:bg-surface-dark dark:text-ink-dark',
@@ -63,10 +65,12 @@ export function drawerLook({ visible = true, placement = 'right', size = 'defaul
     mask: cx('absolute inset-0 bg-black/45 transition-opacity duration-300', visible ? 'opacity-100' : 'opacity-0'),
     header: 'flex shrink-0 items-center gap-3 border-b border-line px-6 py-4 dark:border-line-dark',
     close:
-      '-ml-1.5 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:hover:text-ink-dark dark:text-ink-dark/65 dark:hover:bg-white/10',
+      // 32 px, 44 px on touch screens (the header keeps its height)
+      '-ms-2 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded text-ink/65 transition-colors hover:bg-black/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:-my-2 pointer-coarse:-ms-3.5 pointer-coarse:size-11 dark:hover:text-ink-dark dark:text-ink-dark/65 dark:hover:bg-white/10',
     title: 'min-w-0 flex-1 text-base break-words font-semibold',
     extra: 'flex shrink-0 items-center gap-2',
     body: 'min-h-0 flex-1 overflow-auto p-6 text-sm',
-    footer: 'shrink-0 border-t border-line px-6 py-3 dark:border-line-dark',
+    // clear of a phone's home bar, except for a drawer at the top
+    footer: cx('shrink-0 border-t border-line px-6 pt-3 dark:border-line-dark', placement === 'top' ? 'pb-3' : 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'),
   };
 }

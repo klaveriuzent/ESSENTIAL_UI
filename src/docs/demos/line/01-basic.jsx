@@ -16,11 +16,11 @@ export default function Demo({ smooth = false, point = false, area = false }) {
       data={poValue}
       xField="month"
       yField="value"
-      meta={{ value: { alias: 'PO value', formatter: rupiah } }}
+      meta={{ value: { alias: 'Nilai PO', formatter: rupiah } }}
       smooth={smooth}
       point={point}
       area={area}
-      aria-label="PO value per month"
+      aria-label="Nilai PO per bulan"
     />
   );
 }

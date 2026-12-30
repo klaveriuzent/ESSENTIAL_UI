@@ -128,6 +128,44 @@ describe('notification', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('a card is a group named by its type and title; the close button names its card; only an error interrupts', () => {
+    show(() => {
+      notification.error({ message: 'Sinkron gagal', description: 'Coba lagi' });
+      notification.warning({ message: 'Terlambat' });
+    });
+    const error = screen.getByRole('group', { name: /^Error: *Sinkron gagal$/ });
+    expect(error).toHaveAccessibleDescription('Coba lagi');
+    expect(error).toHaveAttribute('aria-live', 'assertive');
+    expect(screen.getByRole('group', { name: /^Warning: *Terlambat$/ })).not.toHaveAttribute('aria-live');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Close Terlambat' })).toBeTruthy();
+  });
+
+  it('showProgress: a bar that holds with the timer; none on a card that stays open', () => {
+    const run = { pause: vi.fn(), play: vi.fn(), cancel: vi.fn() };
+    const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
+    const animate = vi.fn(() => run);
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });
+    try {
+      show(() => {
+        notification.info({ message: 'Hitung', duration: 4, showProgress: true });
+        notification.error({ message: 'Tetap', showProgress: true });
+      });
+      const [error, info] = cards();
+      expect(error.querySelector('[data-slot="notification-progress"]')).toBeNull();
+      expect(info.querySelector('[data-slot="notification-progress"]')).toHaveAttribute('aria-hidden', 'true');
+      expect(animate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ duration: 4000 }));
+      run.play.mockClear();
+      act(() => info.focus());
+      expect(run.pause).toHaveBeenCalled();
+      act(() => trigger.focus());
+      expect(run.play).toHaveBeenCalled();
+    } finally {
+      if (own) Object.defineProperty(HTMLElement.prototype, 'animate', own);
+      else delete HTMLElement.prototype.animate;
+    }
+  });
+
   it('shows "Close all" from three cards; at most five cards by default, the new one stays', () => {
     show(() => {
       notification.info({ message: 'A', duration: 0 });
@@ -170,7 +208,7 @@ describe('ConfigProvider hands its texts to notification, message and Modal.conf
       notification.info({ message: 'Halo', duration: 0 });
     });
     expect(await screen.findByRole('region', { name: 'Notifikasi' }, { timeout: 3000 })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Tutup' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tutup Halo' })).toBeTruthy();
     let ref;
     act(() => {
       ref = Modal.confirm({ title: 'Hapus PO?' });

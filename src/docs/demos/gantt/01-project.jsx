@@ -5,7 +5,7 @@
  * description.en: Tasks with a group sit under a summary row that folds (click its name). progress fills the bar, dependencies draw finish-to-start arrows, a milestone is a diamond, and the blue line marks today. The Day / Week / Month buttons zoom; the timeline scrolls sideways. The budget approval is past its end but not at 100%, so it is marked Late (red text and a dashed frame), and the count shows next to today's date. Focus the chart and use the up / down arrows to move between tasks; a screen reader reads the dates, length, progress and the task before it.
  * control: scale = day | week* | month
  */
-import { ConfigProvider, Gantt } from '@/components';
+import { ConfigProvider, Gantt, idID } from '@/components';
 
 const tasks = [
   { id: 'spec', name: 'Susun spesifikasi perangkat', start: '2026-11-16', end: '2026-11-24', progress: 1, group: 'Perencanaan' },
@@ -21,26 +21,9 @@ const tasks = [
   { id: 'bast', name: 'Serah terima (BAST)', start: '2027-02-15', milestone: true, group: 'Pengiriman', dependencies: ['install'] },
 ];
 
-const idLocale = {
-  task: 'Pekerjaan',
-  day: 'Hari',
-  week: 'Minggu',
-  month: 'Bulan',
-  today: 'Hari ini',
-  start: 'Mulai',
-  end: 'Selesai',
-  duration: (n) => `${n} hari`,
-  progress: 'Progres',
-  milestone: 'Milestone',
-  after: 'Setelah',
-  zoom: 'Zoom',
-  expand: 'Buka',
-  collapse: 'Lipat',
-};
-
 export default function Demo({ scale = 'week' }) {
   return (
-    <ConfigProvider locale={{ global: { lang: 'id-ID', numberLocale: 'id-ID' }, Gantt: idLocale }}>
+    <ConfigProvider locale={{ ...idID, global: { ...idID.global, lang: 'id-ID', numberLocale: 'id-ID' } }}>
       <Gantt key={scale} tasks={tasks} defaultScale={scale} today="2026-12-04" listWidth={230} aria-label="Jadwal pengadaan perangkat" />
     </ConfigProvider>
   );

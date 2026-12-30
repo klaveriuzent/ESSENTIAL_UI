@@ -482,7 +482,7 @@ export type { FieldBaseProps, FieldChangeEvent, InputChangeEvent, InputPart, Inp
 export type { InputNumberPart, InputNumberProps } from './InputNumber/InputNumber.tsx';
 export type { InputOTPPart, InputOTPProps, InputOTPRef } from './InputOTP/InputOTP.tsx';
 export type { ListGridConfig, ListItemLayout, ListItemMetaPart, ListItemMetaProps, ListItemPart, ListItemProps, ListLocale, ListPaginationConfig, ListPart, ListProps, ListSize } from './List/List.tsx';
-export type { ChartAxisRange, ChartBarAxisRange, ChartCommonProps, ChartField, ChartFieldMeta, ChartLegend, ChartMeta, ChartPartName, LinePart, LineProps } from './Chart/Line.tsx';
+export type { ChartAxisRange, ChartBarAxisRange, ChartCommonProps, ChartField, ChartFieldMeta, ChartLegend, ChartMeta, ChartPartName, ChartReferenceLine, LinePart, LineProps } from './Chart/Line.tsx';
 export type { KanbanBoardPart, KanbanBoardProps, KanbanBoardVariant, KanbanCardVariant, KanbanColumn, KanbanItem, KanbanKey, KanbanLane, KanbanMoveInfo, KanbanTag } from './KanbanBoard/KanbanBoard.tsx';
 export type { LineItem, LineItemsColumn, LineItemsErrors, LineItemsOption, LineItemsPart, LineItemsProps, LineItemsRenderInfo, LineItemsTotals } from './LineItems/LineItems.tsx';
 export type { LoadingBarController, LoadingBarPart, LoadingBarProps, LoadingBarStatus } from './LoadingBar/LoadingBar.tsx';
@@ -491,7 +491,7 @@ export type { ConfirmType, ModalCancelEvent, ModalCancelTrigger, ModalFooterExtr
 export type { NotificationApi, NotificationConfig, NotificationGlobalConfig, NotificationMethod, NotificationPart, NotificationPlacement, NotificationType } from './Notification/Notification.tsx';
 export type { NotificationCenterItem, NotificationCenterItemRenderInfo, NotificationCenterItemType, NotificationCenterKey, NotificationCenterPart, NotificationCenterProps } from './NotificationCenter/NotificationCenter.tsx';
 export type { PaginationItemType, PaginationPart, PaginationProps } from './Pagination/Pagination.tsx';
-export type { PiePart, PieProps } from './Chart/Pie.tsx';
+export type { PiePart, PieProps, PieSliceInfo } from './Chart/Pie.tsx';
 export type { RadarGridShape, RadarPart, RadarProps } from './Chart/Radar.tsx';
 export type { SankeyPart, SankeyProps } from './Chart/Sankey.tsx';
 export type { SCurveFromTasksOptions, SCurvePart, SCurvePoint, SCurveProps, SCurveStatus, SCurveTask, SCurveTaskRow } from './Chart/SCurve.tsx';

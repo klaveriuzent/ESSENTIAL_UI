@@ -71,10 +71,17 @@ export const NOTIFICATION_PARTS = {
   closeAll:
     'pointer-events-auto cursor-pointer rounded-md bg-surface px-3 py-1.5 text-xs font-medium text-ink/80 shadow ring-1 ring-black/5 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:bg-surface-dark dark:text-ink-dark/80 dark:ring-white/10 dark:hover:text-ink-dark',
   close:
-    'absolute top-3 right-3 flex cursor-pointer rounded p-0.5 text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-4',
+    // 24 px; on touch screens the area that takes the tap is 44 px
+    'absolute top-2.5 right-2.5 flex cursor-pointer rounded p-1 text-ink/65 transition-colors after:absolute after:-inset-2.5 after:hidden hover:bg-black/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:after:block dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-4',
 };
 
-/** The role of a notification: errors and warnings interrupt screen readers, the others wait. */
+/**
+ * How a card is announced. The cards sit in one polite live region, so most need nothing (undefined); an error
+ * interrupts through its own aria-live. No role alert / status: inside a live region those are read twice.
+ */
+export const notificationLive = (type?: string): 'assertive' | undefined => (type === 'error' ? 'assertive' : undefined);
+
+/** @deprecated The cards are named groups now, see notificationLive. Kept for code that draws its own cards. */
 export const notificationRole = (type?: string): 'alert' | 'status' => (type === 'error' || type === 'warning' ? 'alert' : 'status');
 
 /** The tones of a type (neutral for none). */
@@ -116,14 +123,15 @@ export const notificationIconClass = (tile: string): string => cx('flex size-9 s
 
 /** The title; room on the right for the close button. */
 export const notificationTitleClass = ({ description = false, closable = false }: { description?: boolean; closable?: boolean } = {}): string =>
-  cx('font-semibold', description && 'mb-0.5', closable && 'pr-5');
+  cx('font-semibold', description && 'mb-0.5', closable && 'pr-6');
 
 /** The description; room for the close button when there is no title. */
 export const notificationDescriptionClass = ({ title = false, closable = false }: { title?: boolean; closable?: boolean } = {}): string =>
-  cx('text-ink/70 dark:text-ink-dark/70', closable && !title && 'pr-5');
+  cx('text-ink/70 dark:text-ink-dark/70', closable && !title && 'pr-6');
 
-/** The bar along the bottom edge that shrinks while the card waits to close (showProgress). */
-export const notificationProgressClass = (strip: string | null): string => cx('absolute bottom-0 left-0 h-0.5 w-full origin-left opacity-60', strip ?? 'bg-primary');
+/** The bar along the bottom edge that shrinks while the card waits to close (showProgress). Plain yellow is too faint on white. */
+export const notificationProgressClass = (strip: string | null): string =>
+  cx('absolute bottom-0 left-0 h-1 w-full origin-left', strip === 'bg-warning' ? 'bg-[var(--fg-warning)]' : (strip ?? 'bg-primary'));
 
 const isLiveCard = (el: Element | null): el is HTMLElement => !!el && el.matches('[data-slot="notification"]:not([data-closing])');
 

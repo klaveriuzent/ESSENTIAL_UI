@@ -74,6 +74,13 @@ export function monthStart(n: number): number {
 }
 export const weekStart = (n: number): number => n - ((weekdayOf(n) + 6) % 7);
 
+/** ISO week number (1..53) of day n: weeks start on Monday, week 1 holds the first Thursday of the year. */
+export function weekNumber(n: number): number {
+  const thursday = weekStart(n) + 3;
+  const jan1 = dayNumber(new Date(dayDate(thursday).getUTCFullYear(), 0, 1))!;
+  return Math.floor((thursday - jan1) / 7) + 1;
+}
+
 /** Days in the month that holds day n. */
 export function monthLength(n: number): number {
   const d = dayDate(n);

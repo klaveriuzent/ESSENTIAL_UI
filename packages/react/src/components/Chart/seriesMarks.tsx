@@ -53,7 +53,7 @@ export function MarkLegend({
               aria-pressed={!off}
               onClick={() => onToggle(item.name)}
               className={cx(
-                'inline-flex items-center gap-1.5 rounded px-0.5 text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:text-ink-dark/70 dark:hover:text-ink-dark',
+                'inline-flex min-h-6 items-center gap-1.5 rounded px-0.5 pointer-coarse:min-h-11 text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:text-ink-dark/70 dark:hover:text-ink-dark',
                 off && 'opacity-40'
               )}
             >

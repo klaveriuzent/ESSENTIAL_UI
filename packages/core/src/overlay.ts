@@ -26,8 +26,8 @@ export interface OverlayOptions {
    * the overlay is open counts. When off, Esc is left to the page (not stopped, onEscape not called).
    */
   keyboard?: boolean | (() => boolean);
-  /** Keeps Tab inside the panel (default true). */
-  trapFocus?: boolean;
+  /** Keeps Tab inside the panel (default true). A function is read on every key press, like keyboard. */
+  trapFocus?: boolean | (() => boolean);
   /** Locks the page scroll (default true). */
   lockScroll?: boolean;
 }
@@ -155,7 +155,7 @@ export function openOverlay(
     if (e.key === 'Escape' && !isComposing(e) && (typeof keyboard === 'function' ? keyboard() : keyboard)) {
       e.stopPropagation();
       onEscape?.(e);
-    } else if (trapFocus) {
+    } else if (typeof trapFocus === 'function' ? trapFocus() : trapFocus) {
       trapTab(e, getPanel());
     }
   };

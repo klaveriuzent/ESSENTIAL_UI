@@ -35,7 +35,7 @@
  */
 import { DRAWER_DURATION, DRAWER_Z_INDEX, drawerLook } from '@klaveriuzent/essential-ui-core/recipes/drawer.js';
 import { MODAL_CLOSE_ICON } from '@klaveriuzent/essential-ui-core/recipes/modal.js';
-import { escapeLayer, openOverlay, rememberFocus } from '@klaveriuzent/essential-ui-core/overlay.js';
+import { escapeLayer, lockScroll, openOverlay, rememberFocus, unlockScroll } from '@klaveriuzent/essential-ui-core/overlay.js';
 import { dirtyCloseAction, focusFirstField } from '@klaveriuzent/essential-ui-core/Modal/dialog.js';
 import modalTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Modal.js';
 import { confirm } from './modal.ts';
@@ -117,6 +117,8 @@ export class EuiDrawer extends EuiElement {
   declare _enterFrame: number;
   declare _mounted: boolean;
   declare _release: (() => void) | null;
+  /** the page scroll is locked (follows `mask` while open) */
+  declare _locked: boolean;
   declare _timer: ReturnType<typeof setTimeout> | undefined;
   declare _titleId: string;
   /** the overlay root in <body>, and the parts inside it (made by _build) */
@@ -147,6 +149,7 @@ export class EuiDrawer extends EuiElement {
     this._enterFrame = 0;
     this._mounted = false;
     this._release = null;
+    this._locked = false;
     this._timer = undefined;
     this._titleId = `eui-drawer-title-${++uid}`;
     this._asking = null;
@@ -183,12 +186,13 @@ export class EuiDrawer extends EuiElement {
       clearTimeout(this._timer);
       this._timer = setTimeout(() => this._afterLeave(), DRAWER_DURATION);
     }
+    this._lock(this._visible && p.mask !== false);
     if (this._root && this._root.isConnected) this._draw(p);
     if (opening) {
       const onEscape = (e: KeyboardEvent) => this._close('escape', e);
       const keyboard = () => !!this.prop('keyboard');
       if (p.mask !== false) {
-        this._release = openOverlay(() => this._panel, { onEscape, keyboard });
+        this._release = openOverlay(() => this._panel, { onEscape, keyboard, trapFocus: () => this.prop('mask') !== false, lockScroll: false });
         // the first field, once the elements inside have drawn (only while focus is still on the panel)
         if (p.initialFocus !== 'panel') {
           void Promise.resolve().then(() => {
@@ -199,6 +203,13 @@ export class EuiDrawer extends EuiElement {
         this._release = this._openNonModal(onEscape, keyboard);
       }
     }
+  }
+
+  _lock(on: boolean): void {
+    if (on === this._locked) return;
+    this._locked = on;
+    if (on) lockScroll();
+    else unlockScroll();
   }
 
   /**
@@ -225,6 +236,7 @@ export class EuiDrawer extends EuiElement {
     this._asking = null;
     clearTimeout(this._timer);
     cancelAnimationFrame(this._enterFrame);
+    this._lock(false);
     this._release?.();
     this._release = null;
     this._visible = false;

@@ -325,7 +325,7 @@ export default function Funnel<T extends object = Record<string, unknown>>(props
       rootProps={rest}
       height={height}
       loading={loading}
-      empty={!n}
+      empty={!n || max <= 0}
       legend={legendNode ? { position: 'top', node: legendNode } : null}
       frameProps={{
         role: 'group',

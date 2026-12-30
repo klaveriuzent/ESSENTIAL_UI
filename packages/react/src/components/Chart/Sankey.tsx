@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ChartFrame, ChartTooltip, DataTable, fieldMeta } from './ChartFrame.tsx';
+import { ChartFrame, ChartTooltip, DataTable, fieldMeta, useChartNumber } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { sankeyLayout, sankeyLinkPath } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
-import { colorAt, formatNumber, textWidth, toNumber, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { colorAt, textWidth, toNumber, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { KeyboardEvent, ReactNode } from 'react';
@@ -74,11 +74,12 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
   const locale = useComponentLocale('Sankey', DEFAULT_LOCALE, localeProp);
   const ariaLabel = ariaLabelProp ?? locale.name;
 
+  const num = useChartNumber();
   const wm = fieldMeta(meta, weightField);
   const sm = fieldMeta(meta, sourceField);
   const tm = fieldMeta(meta, targetField);
-  const fmt = (v: number): ReactNode => (wm.format ? wm.format(v) : formatNumber(v));
-  const text = (v: number): string => String(wm.format ? wm.format(v) : formatNumber(v, v >= 10000));
+  const fmt = (v: number): ReactNode => (wm.format ? wm.format(v) : num.format(v));
+  const text = (v: number): string => String(wm.format ? wm.format(v) : num.format(v, v >= 10000));
 
   // the layout without the width, for the order of the links and the colors of the nodes
   const base = useMemo(() => sankeyLayout(flows, 100, 100, { align: nodeAlign }), [flows, nodeAlign]);
@@ -132,7 +133,7 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
           x: (s.x1 + t.x0) / 2,
           y: pad + (l.sy + l.ty) / 2 + l.width / 2,
           title: `${l.source} → ${l.target}`,
-          rows: [{ name: s.value ? `${Math.round((l.value / s.value) * 1000) / 10}% ${l.source}` : '', color: colorOf(l.source), value: fmt(l.value) }],
+          rows: [{ name: s.value ? `${num.format(Math.round((l.value / s.value) * 1000) / 10)}% ${l.source}` : '', color: colorOf(l.source), value: fmt(l.value) }],
         };
       }
     } else if (hover?.kind === 'node') {

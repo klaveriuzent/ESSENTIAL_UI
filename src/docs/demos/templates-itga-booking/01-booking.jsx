@@ -474,6 +474,7 @@ export default function Demo() {
                 <Form.Item
                   name="start"
                   label="Mulai (WIB)"
+                  dependencies={['date']}
                   rules={[
                     { required: true, message: 'Pilih jam mulai' },
                     ({ getFieldValue }) => ({
@@ -486,6 +487,7 @@ export default function Demo() {
                 <Form.Item
                   name="end"
                   label="Selesai (WIB)"
+                  dependencies={['start']}
                   rules={[
                     { required: true, message: 'Pilih jam selesai' },
                     ({ getFieldValue }) => ({

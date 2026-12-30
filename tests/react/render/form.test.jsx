@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Form from '@/components/Form/Form.tsx';
+import Button from '@/components/Button/Button.tsx';
 import Input from '@/components/Input/Input.tsx';
 import Switch from '@/components/Switch/Switch.tsx';
 import Checkbox from '@/components/Checkbox/Checkbox.tsx';
@@ -491,5 +492,68 @@ describe('Form submit flow', () => {
       </Form>
     );
     expect(screen.queryByText('Fields marked * are required')).toBeNull();
+  });
+});
+
+describe('Form.Item dependencies', () => {
+  const after = ({ getFieldValue }) => ({
+    validator: (_, v) => (!v || v > getFieldValue('start') ? Promise.resolve() : Promise.reject(new Error('Harus setelah mulai'))),
+  });
+  const fields = (
+    <>
+      <Form.Item name="start" label="Mulai">
+        <Input />
+      </Form.Item>
+      <Form.Item name="end" label="Selesai" dependencies={['start']} rules={[{ required: true }, after]}>
+        <Input />
+      </Form.Item>
+    </>
+  );
+
+  it('checks the field on leaving the other one, and clears a shown error at once', async () => {
+    const user = userEvent.setup();
+    const { form } = renderWithForm(fields, { initialValues: { start: '1', end: '5' } });
+    const start = screen.getByLabelText('Mulai');
+    await user.clear(start);
+    await user.type(start, '7');
+    expect(form().getFieldError('end')).toEqual([]); // not while typing
+    await user.tab();
+    expect(await screen.findByText('Harus setelah mulai')).toBeInTheDocument();
+    await user.clear(start);
+    await user.type(start, '2');
+    await waitFor(() => expect(screen.queryByText('Harus setelah mulai')).toBeNull());
+  });
+
+  it('leaves an empty untouched field alone', async () => {
+    const user = userEvent.setup();
+    const { form } = renderWithForm(fields);
+    await user.type(screen.getByLabelText('Mulai'), '7');
+    await user.tab();
+    await act(async () => {});
+    expect(form().getFieldError('end')).toEqual([]);
+  });
+});
+
+describe('submit Button in a Form', () => {
+  it('shows loading by itself while onFinish runs; other buttons and loading={false} do not', async () => {
+    const user = userEvent.setup();
+    let resolve;
+    render(
+      <Form onFinish={() => new Promise((r) => (resolve = r))}>
+        <Button htmlType="submit">Kirim</Button>
+        <Button htmlType="submit" loading={false}>
+          Tanpa putaran
+        </Button>
+        <Button>Batal</Button>
+      </Form>
+    );
+    const button = screen.getByRole('button', { name: 'Kirim' });
+    expect(button).not.toHaveAttribute('aria-busy');
+    await user.click(button);
+    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'));
+    expect(screen.getByRole('button', { name: 'Tanpa putaran' })).not.toHaveAttribute('aria-busy');
+    expect(screen.getByRole('button', { name: 'Batal' })).not.toHaveAttribute('aria-busy');
+    await act(async () => resolve());
+    expect(button).not.toHaveAttribute('aria-busy');
   });
 });

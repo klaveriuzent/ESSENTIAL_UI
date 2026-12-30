@@ -12,19 +12,19 @@ export default function Demo() {
     <Row gutter={[16, 16]}>
       <Col xs={24} md={8}>
         <Card>
-          <Statistic title="Requests this week" value={52} />
+          <Statistic title="Permintaan minggu ini" value={52} />
           <Tiny.Area data={weeklyRequests} className="mt-3" period="12 minggu" />
         </Card>
       </Col>
       <Col xs={24} md={8}>
         <Card>
-          <Statistic title="Spend this week" value={290} prefix="Rp" suffix="jt" />
+          <Statistic title="Belanja minggu ini" value={290} prefix="Rp" suffix="jt" />
           <Tiny.Line data={weeklySpend} smooth tooltip={{ formatter: (v) => `Rp ${v} jt` }} className="mt-3" color="var(--color-chart-3)" period="12 minggu" />
         </Card>
       </Col>
       <Col xs={24} md={8}>
         <Card>
-          <Statistic title="Late deliveries" value={3} />
+          <Statistic title="Pengiriman terlambat" value={3} />
           <Tiny.Column data={weeklyLate} className="mt-3" color="var(--color-chart-2)" period="12 minggu" />
         </Card>
       </Col>

@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
-import { DataTable, useWidth } from './ChartFrame.tsx';
+import { DataTable, useChartNumber, useTouchLeave, useWidth } from './ChartFrame.tsx';
 import { axisOptions } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
-import { barPath, colorAt, formatNumber, linePath, toNumber } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { barPath, colorAt, linePath, toNumber } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { FunctionComponent, HTMLAttributes, PointerEvent, ReactNode } from 'react';
@@ -30,6 +30,8 @@ export interface TinyChartProps extends Omit<HTMLAttributes<HTMLDivElement>, 'co
   labels?: readonly string[];
   /** Name for screen readers; default: a summary of the trend (direction, change, period, last value) */
   'aria-label'?: string;
+  /** The number next to it already says everything: hidden from screen readers and skipped by the Tab key (hover still works). @default false */
+  decorative?: boolean;
   /** Texts: trend summary, empty text, point names */
   locale?: ComponentLocaleProp<'Tiny'>;
 }
@@ -62,6 +64,7 @@ function TinyChart({
   yAxis,
   period,
   labels,
+  decorative = false,
   locale: localeProp,
   className,
   style,
@@ -75,19 +78,21 @@ function TinyChart({
   const [active, setActive] = useState<number | null>(null);
   const [said, setSaid] = useState(''); // keyboard readout for screen readers
   const locale = useComponentLocale('Tiny', DEFAULT_LOCALE, localeProp);
+  const num = useChartNumber();
+  const onLeave = useTouchLeave(ref, () => setActive(null));
   const clipId = `chart-clip${useId().replace(/[^\w-]/g, '')}`;
   const values = (Array.isArray(data) ? data : []).map(toNumber);
   const nums = values.filter((v) => v != null);
   const fill = colorAt(0, color);
-  const fmt = (v: number): ReactNode => (tooltip && typeof tooltip.formatter === 'function' ? tooltip.formatter(v) : formatNumber(v));
+  const fmt = (v: number): ReactNode => (tooltip && typeof tooltip.formatter === 'function' ? tooltip.formatter(v) : num.format(v));
   // plain text for names and readouts: a formatter that returns an element falls back to the number
   const plain = (v: number): string => {
     const out = fmt(v);
-    return typeof out === 'string' || typeof out === 'number' ? String(out) : formatNumber(v);
+    return typeof out === 'string' || typeof out === 'number' ? String(out) : num.format(v);
   };
   const n = values.length;
   const pointName = (i: number): string => (labels?.[i] != null && String(labels[i]) !== '' ? String(labels[i]) : locale.point(i + 1));
-  const label = ariaLabel ?? summaryOf(nums, plain, period, locale);
+  const label = ariaLabel ?? summaryOf(nums, plain, num.format, period, locale);
 
   let body: ReactNode = null;
   let at: ((i: number) => [number, number]) | null = null;
@@ -143,13 +148,12 @@ function TinyChart({
     <div
       {...rest}
       ref={ref}
-      role="group"
-      aria-roledescription={locale.roleDescription}
-      aria-label={label}
-      tabIndex={nums.length ? 0 : undefined}
+      {...(decorative
+        ? { 'aria-hidden': true }
+        : { role: 'group', 'aria-roledescription': locale.roleDescription, 'aria-label': label, tabIndex: nums.length ? 0 : undefined })}
       {...slot('root', 'relative rounded contain-inline-size focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary', { height })}
       onPointerMove={pick}
-      onPointerLeave={() => setActive(null)}
+      onPointerLeave={onLeave}
       onBlur={() => {
         setActive(null);
         setSaid('');
@@ -200,7 +204,7 @@ function TinyChart({
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {said}
       </span>
-      {nums.length > 0 && (
+      {nums.length > 0 && !decorative && (
         <DataTable caption={label} head={['', locale.value]} rows={values.map((v, i) => [pointName(i), v == null ? locale.empty : plain(v)])} />
       )}
     </div>
@@ -208,14 +212,14 @@ function TinyChart({
 }
 
 /** Default name: "Trend up 12% over 12 weeks, last 52" from the first and last values. */
-function summaryOf(nums: readonly number[], plain: (v: number) => string, period: string | undefined, locale: typeof DEFAULT_LOCALE): string {
+function summaryOf(nums: readonly number[], plain: (v: number) => string, format: (v: number) => string, period: string | undefined, locale: typeof DEFAULT_LOCALE): string {
   if (!nums.length) return locale.empty;
   const last = plain(nums[nums.length - 1]);
   if (nums.length === 1) return locale.lastValue(last);
   const first = nums[0];
   const diff = nums[nums.length - 1] - first;
   const direction = diff > 0 ? locale.up : diff < 0 ? locale.down : locale.flat;
-  const change = diff && first ? `${formatNumber(Math.round(Math.abs((diff / first) * 100)))}%` : '';
+  const change = diff && first ? `${format(Math.round(Math.abs((diff / first) * 100)))}%` : '';
   return locale.trend(direction, change, period ?? '', last);
 }
 
@@ -231,6 +235,7 @@ function summaryOf(nums: readonly number[], plain: (v: number) => string, period
  *                                  scale. Lines fit their data by default; columns always keep 0.
  * @param {string} period           period the values cover, used in the default name ('12 weeks')
  * @param {string[]} labels         name of each point for the keyboard readout and the hidden table
+ * @param {boolean} decorative      hidden from screen readers and the Tab key (the number beside it says it all)
  * @param {string} aria-label       default: trend summary (direction, change, period, last value)
  * @param {object} classNames / styles   class / style per part: root, tooltip (data-slot="chart-<part>")
  * Defaults can come from <ConfigProvider components={{ 'Tiny.Line': {...} }}> (also 'Tiny.Area', 'Tiny.Column').

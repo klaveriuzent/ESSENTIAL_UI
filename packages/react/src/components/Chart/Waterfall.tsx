@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
-import { Axes, ChartFrame, ChartPart, ChartTooltip, DataTable, cartesianLayout, fieldMeta, keyboardProps } from './ChartFrame.tsx';
+import { Axes, ChartFrame, ChartPart, ChartTooltip, DataTable, cartesianLayout, fieldMeta, keyboardProps, useChartLocale } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { formatLocaleNumber, waterfallBars, waterfallDomain } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
 import { barPath, textWidth } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
@@ -98,10 +98,12 @@ export default function Waterfall<T extends object = Record<string, unknown>>(pr
   style,
   classNames,
   styles,
-  'aria-label': ariaLabel = 'Waterfall chart',
+  'aria-label': ariaLabelProp,
   ...rest // id, data-* reach the root element
   } = useComponentProps('Waterfall', props);
   const locale = useComponentLocale('Waterfall', DEFAULT_LOCALE, localeProp);
+  const shared = useChartLocale();
+  const ariaLabel = ariaLabelProp ?? shared.waterfall;
   const { numberLocale } = useFormatLocale();
   const bars = useMemo(() => waterfallBars(data, xField, yField, typeField), [data, xField, yField, typeField]);
   const [active, setActive] = useState<number | null>(null);

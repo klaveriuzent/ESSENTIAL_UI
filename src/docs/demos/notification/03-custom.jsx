@@ -1,8 +1,8 @@
 /**
  * title: Atur tampilan kartu
  * title.en: Style the card
- * description: Objek config menerima className, style, classNames, dan styles per bagian (root, strip, icon, content, title, description, actions, close). notification.config() juga menerima nilai yang sama plus closeIcon sebagai tampilan bawaan semua kartu. Setiap bagian bertanda data-slot, mis. notification-title.
- * description.en: The config object takes className, style, classNames and styles per part (root, strip, icon, content, title, description, actions, close). notification.config() also takes the same keys plus closeIcon as the default look of every card. Every part carries data-slot, e.g. notification-title.
+ * description: Objek config menerima className, style, classNames, dan styles per bagian (root, strip, icon, content, title, description, actions, close, progress). notification.config() juga menerima nilai yang sama plus closeIcon sebagai tampilan bawaan semua kartu. Setiap bagian bertanda data-slot, mis. notification-title.
+ * description.en: The config object takes className, style, classNames and styles per part (root, strip, icon, content, title, description, actions, close, progress). notification.config() also takes the same keys plus closeIcon as the default look of every card. Every part carries data-slot, e.g. notification-title.
  */
 import { Button, Space, notification } from '@/components';
 

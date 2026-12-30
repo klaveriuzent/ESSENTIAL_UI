@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
-import { ChartFrame, ChartPart, ChartTooltip, DataTable, PlotClip, fieldMeta, keyboardProps, useHidden } from './ChartFrame.tsx';
+import { ChartFrame, ChartPart, ChartTooltip, DataTable, PlotClip, fieldMeta, keyboardProps, useChartLocale, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { alignedAxis, axisOptions, scaleOf, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
 import { formatLocaleNumber } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
@@ -78,25 +78,28 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
   classNames,
   styles,
   locale: localeProp,
-  'aria-label': ariaLabel = 'Dual axes chart',
+  'aria-label': ariaLabelProp,
   ...rest // id, data-* reach the root element
   } = useComponentProps('DualAxes', props);
   // the [] default only guards untyped callers: the type requires both fields
   const [leftField, rightField] = yField as readonly [ChartField<T>, ChartField<T>];
   const { numberLocale } = useFormatLocale();
   const t = useComponentLocale('DualAxes', DEFAULT_LOCALE, localeProp);
+  const shared = useChartLocale();
+  const ariaLabel = ariaLabelProp ?? shared.dualAxes;
   const left = useMemo(() => groupSeries(data, xField, leftField), [data, xField, leftField]);
   const right = useMemo(() => groupSeries(data, xField, rightField), [data, xField, rightField]);
   const categories = left.categories.length >= right.categories.length ? left.categories : right.categories;
   const leftValues = categories.map((c) => left.series[0]?.values[left.categories.indexOf(c)] ?? null);
   const rightValues = categories.map((c) => right.series[0]?.values[right.categories.indexOf(c)] ?? null);
-  const [hidden, toggle] = useHidden();
+  const [hidden, toggle, showAll] = useHidden();
   const [active, setActive] = useState<number | null>(null);
   const [pointerY, setPointerY] = useState<number | null>(null);
 
   const lm = fieldMeta(meta, leftField);
   const rm = fieldMeta(meta, rightField);
   const xm = fieldMeta(meta, xField);
+  const xLabel = (c: string): string => (xm.format ? String(xm.format(c)) : c);
   const colLeft = colorAt(0, color);
   const colRight = colorAt(1, color);
   const fmtL = (v: number | null): ReactNode => (v == null ? '' : lm.format ? lm.format(v) : formatLocaleNumber(v, numberLocale));
@@ -132,7 +135,7 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
     const band = plotW / n;
     const xAt = (i: number) => padL + band * (i + 0.5);
     const w = Math.max(2, Math.min(maxColumnWidth, band * 0.6));
-    const step = labelStep(n, plotW, Math.max(0, ...categories.map((c) => textWidth(c))));
+    const step = labelStep(n, plotW, Math.max(0, ...categories.map((c) => textWidth(xLabel(c)))));
     const pts = rightValues.map((v, i): [number, number] | null => (v == null ? null : [xAt(i), pyR(v)]));
     const runs: [number, number][][] = [];
     let run: [number, number][] | null = null;
@@ -149,7 +152,7 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
         ? {
             x: xAt(active),
             y: pointerY ?? top + plotH / 3,
-            title: categories[active],
+            title: xLabel(categories[active]),
             rows: [
               ...(showL && leftValues[active] != null ? [{ name: lm.name, color: colLeft, value: fmtL(leftValues[active]) }] : []),
               ...(showR && rightValues[active] != null ? [{ name: rm.name, color: colRight, value: fmtR(rightValues[active]) }] : []),
@@ -188,7 +191,7 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
             {categories.map((c, i) =>
               i % step ? null : (
                 <text key={c} x={xAt(i)} y={top + plotH + 18} textAnchor="middle" className="fill-ink/60 dark:fill-ink-dark/60">
-                  {c}
+                  {xLabel(c)}
                 </text>
               )
             )}
@@ -277,7 +280,7 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
           aria-pressed={!off}
           onClick={() => toggle(name)}
           className={cx(
-            'inline-flex items-center gap-1.5 rounded px-0.5 text-left text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:text-ink-dark/70 dark:hover:text-ink-dark',
+            'inline-flex min-h-6 items-center gap-1.5 rounded px-0.5 pointer-coarse:min-h-11 text-left text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:text-ink-dark/70 dark:hover:text-ink-dark',
             end && 'flex-row-reverse text-right',
             off && 'opacity-40'
           )}
@@ -308,6 +311,8 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
       height={height}
       loading={loading}
       empty={!categories.length}
+      allHidden={!showL && !showR}
+      onShowAll={showAll}
       legend={{ position: 'top', node: legendNode }}
       frameProps={{
         role: 'group',
@@ -323,7 +328,7 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
           setActive(i);
         }),
       }}
-      table={<DataTable caption={ariaLabel} head={[xm.name, lm.name, rm.name]} rows={categories.map((c, i) => [c, fmtL(leftValues[i]), fmtR(rightValues[i])])} />}
+      table={<DataTable caption={ariaLabel} head={[xm.name, lm.name, rm.name]} rows={categories.map((c, i) => [xLabel(c), fmtL(leftValues[i]), fmtR(rightValues[i])])} />}
     >
       {draw}
     </ChartFrame>

@@ -4,10 +4,10 @@ import { ChevronDown, ChevronRight } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import Button from '../Button/Button.tsx';
-import { ChartParts, ChartTooltip, DataTable, useChartLocale, useWidth } from './ChartFrame.tsx';
+import { ChartParts, ChartTooltip, DataTable, useChartLocale, useTouchLeave, useWidth } from './ChartFrame.tsx';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { colorAt, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
-import { SCALE_PX, dayDate, dayNumber, dependencyPath, ganttRows, ganttTaskText, headerCells, isLate, normalizeTasks, timeRange } from '@klaveriuzent/essential-ui-core/Chart/ganttUtils.js';
+import { SCALE_PX, dayDate, dayNumber, dependencyPath, ganttRows, ganttTaskText, headerCells, isLate, normalizeTasks, timeRange, weekNumber } from '@klaveriuzent/essential-ui-core/Chart/ganttUtils.js';
 import type { ChartPartName, ChartTooltipRow } from './ChartFrame.tsx';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
@@ -71,9 +71,9 @@ export interface GanttProps<T extends GanttTask = GanttTask> extends Omit<HTMLAt
   onRetry?: () => void;
   /** Text of the empty state (no tasks). @default locale.empty */
   emptyText?: ReactNode;
-  /** Texts: task, day, week, month, today, start, end, duration(n), progress, milestone, after, zoom, expand, collapse, group, durationLabel, taskCount(n), expandedState, collapsedState, late, lateCount(n), hiddenIn(group), todayIs(date), scrollToday, empty, loading */
+  /** Texts: task, day, week, month, today, start, end, duration(n), progress, milestone, after, zoom, expand, collapse, group, durationLabel, taskCount(n), expandedState, collapsedState, late, lateCount(n), hiddenIn(group), todayIs(date), scrollToday, empty, loading, weekNumber(n) */
   locale?: ComponentLocaleProp<'Gantt'>;
-  /** Name for screen readers; up / down arrows move between tasks, left / right fold groups */
+  /** Name for screen readers; up / down arrows, Page Up / Page Down, Home and End move between tasks, left / right fold groups */
   'aria-label'?: string;
 }
 
@@ -107,6 +107,7 @@ const DEFAULT_LOCALE = {
   scrollToday: 'Scroll to today',
   empty: 'No tasks to show yet.',
   loading: 'Loading tasks…',
+  weekNumber: (n: number) => `Week ${n}`,
 };
 
 const HEADER = 44; // two header rows of 22px
@@ -150,7 +151,7 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
   style,
   classNames,
   styles,
-  'aria-label': ariaLabel = 'Gantt chart',
+  'aria-label': ariaLabelProp,
   ...rest // id, data-* reach the root element
   } = useComponentProps('Gantt', props);
   // the chart parts (tooltip, ...) reach the same helper through ChartParts
@@ -158,6 +159,7 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
   const { ChevronDown, ChevronRight } = useIcons(ICONS);
   const locale = useComponentLocale('Gantt', DEFAULT_LOCALE, localeProp);
   const chartLocale = useChartLocale();
+  const ariaLabel = ariaLabelProp ?? chartLocale.gantt;
   const uid = useId().replace(/[^\w-]/g, '');
   const { lang } = useFormatLocale();
   const [innerScale, setInnerScale] = useState<GanttScale>(defaultScale);
@@ -201,9 +203,10 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
   const svgW = Math.max(timelineW, rootW - listWidth - 1);
   const paneRef = useRef<HTMLDivElement>(null);
   const [scrollLeft, setScrollLeft] = useState(0);
-  const [hover, setHover] = useState<number | null>(null); // row index
+  const [pointed, setPointed] = useState<number | null>(null); // row index under the pointer
+  const [picked, setPicked] = useState<number | null>(null); // row index reached by keyboard: hovering another row does not move it
+  const hover = pointed ?? picked; // the row the tooltip describes
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null); // { x, y } relative to the root, for the tooltip
-  const [byKey, setByKey] = useState(false); // the active row was reached by keyboard (shows the focus marker)
   const [message, setMessage] = useState(''); // polite live text: the row reached by keyboard
 
   const fmtDate = (day: number, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }) => new Intl.DateTimeFormat(lang ?? 'en-US', { timeZone: 'UTC', ...opts }).format(dayDate(day));
@@ -250,6 +253,11 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scale]);
 
+  const onLeave = useTouchLeave(rootRef, () => {
+    setPointed(null);
+    setPointer(null);
+  });
+
   const toggleGroup = (name: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -287,11 +295,16 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!rows.length) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const next = Math.min(rows.length - 1, Math.max(0, (hover ?? -1) + (e.key === 'ArrowDown' ? 1 : -1)));
-      setHover(next);
+    // a button inside (zoom, fold) keeps its own Enter / Space
+    if ((e.key === 'Enter' || e.key === ' ') && e.target !== e.currentTarget) return;
+    const at = picked ?? pointed;
+    const row = at != null ? rows[at] : null;
+    const moves: Record<string, number> = { ArrowDown: (at ?? -1) + 1, ArrowUp: (at ?? 0) - 1, PageDown: (at ?? 0) + 10, PageUp: (at ?? 0) - 10, Home: 0, End: rows.length - 1 };
+    if (e.key in moves) {
+      const next = Math.min(rows.length - 1, Math.max(0, moves[e.key]));
+      setPicked(next);
+      setPointed(null);
       setPointer(null);
-      setByKey(true);
       const r = rows[next];
       setMessage(rowText(r));
       scrollTo(r.type === 'task' ? r.task.s : r.s, true);
@@ -305,7 +318,10 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
         toggleGroup(row.name);
         setMessage(rowText(row, !row.open));
       }
-    } else if (e.key === 'Escape') setHover(null);
+    } else if (e.key === 'Escape') {
+      setPicked(null);
+      setPointed(null);
+    }
     else return;
     e.preventDefault();
   };
@@ -381,11 +397,8 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
       aria-busy={loading || undefined}
       tabIndex={state ? undefined : 0}
       onKeyDown={state ? undefined : onKeyDown}
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setHover(null)}
-      onPointerLeave={() => {
-        setHover(null);
-        setPointer(null);
-      }}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setPicked(null)}
+      onPointerLeave={onLeave}
       {...slot(
         'root',
         'relative overflow-hidden rounded-lg border border-line bg-surface text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark'
@@ -431,16 +444,16 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
             const isGroup = r.type === 'group';
             const name = isGroup ? r.name : r.task.name;
             const late = !isGroup && isLate(r.task, today);
-            const active = hover === i;
+            const byKey = picked === i;
+            const active = byKey || pointed === i;
             return (
               <div
                 key={isGroup ? `g:${r.name}` : `t:${r.task.id}`}
                 data-gantt-row=""
                 data-active={active && byKey ? 'keyboard' : active ? '' : undefined}
                 onPointerEnter={() => {
-                  setHover(i);
+                  setPointed(i);
                   setPointer(null);
-                  setByKey(false);
                 }}
                 onClick={() => (isGroup ? toggleGroup(r.name) : onTaskClick?.(r.task))}
                 className={cx(
@@ -462,7 +475,7 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
                       e.stopPropagation();
                       toggleGroup(r.name);
                     }}
-                    className="-ml-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink/65 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none dark:text-ink-dark/65"
+                    className="-ml-2 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-ink/65 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none dark:text-ink-dark/65"
                   >
                     {r.open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
                   </button>
@@ -505,13 +518,19 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
             ))}
             {head.bottom.map((c) => (
               <g key={`b${c.from}`}>
+                {/* hover text of a week: its number and dates */}
+                {scale === 'week' && (
+                  <rect x={xOf(c.from)} y={HEADER / 2} width={(c.to - c.from) * px} height={HEADER / 2} fill="transparent">
+                    <title>{`${locale.weekNumber(weekNumber(c.from))}: ${fmtDate(c.from)} – ${fmtDate(c.to - 1)}`}</title>
+                  </rect>
+                )}
                 {c.weekend && <rect x={xOf(c.from)} y={HEADER} width={px} height={bodyH} className="fill-ink/[0.03] dark:fill-ink-dark/[0.04]" />}
                 <line x1={xOf(c.from)} x2={xOf(c.from)} y1={HEADER / 2} y2={HEADER + bodyH} className="stroke-line/70 dark:stroke-line-dark/60" shapeRendering="crispEdges" />
                 <text
                   x={xOf(c.from) + ((c.to - c.from) * px) / 2}
                   y={HEADER - 7}
                   textAnchor="middle"
-                  className={cx('text-[11px] tabular-nums', c.weekend ? 'fill-ink/35 dark:fill-ink-dark/35' : 'fill-ink/55 dark:fill-ink-dark/55')}
+                  className={cx('pointer-events-none text-[11px] tabular-nums', c.weekend ? 'fill-ink/35 dark:fill-ink-dark/35' : 'fill-ink/55 dark:fill-ink-dark/55')}
                 >
                   {(c.to - c.from) * px >= (scale === 'week' ? 44 : scale === 'month' ? 28 : 18) ? bottomLabel(c) : ''}
                 </text>
@@ -528,10 +547,9 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
                 y={HEADER + i * rowHeight}
                 width={svgW}
                 height={rowHeight}
-                className={hover === i ? (byKey ? 'fill-primary/10 dark:fill-primary/20' : 'fill-ink/5 dark:fill-ink-dark/10') : 'fill-transparent'}
+                className={hover === i || picked === i ? (picked === i ? 'fill-primary/10 dark:fill-primary/20' : 'fill-ink/5 dark:fill-ink-dark/10') : 'fill-transparent'}
                 onPointerEnter={() => {
-                  setHover(i);
-                  setByKey(false);
+                  setPointed(i);
                 }}
               />
             ))}
@@ -569,7 +587,7 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
                 const x = xOf(r.s);
                 const w = Math.max(2, (r.e - r.s) * px);
                 return (
-                  <g key={`gb${r.name}`} className="fill-ink/70 dark:fill-ink-dark/70" onPointerEnter={() => setHover(i)}>
+                  <g key={`gb${r.name}`} className="fill-ink/70 dark:fill-ink-dark/70" onPointerEnter={() => setPointed(i)}>
                     <rect x={x} y={yMid - 3} width={w} height={6} rx={1} />
                     <path d={`M${x} ${yMid + 3}v5l5 -5Z`} />
                     <path d={`M${x + w} ${yMid + 3}v5l-5 -5Z`} />
@@ -582,7 +600,7 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
               if (t.milestone) {
                 const mx = xOf(t.s) + px / 2;
                 return (
-                  <g key={`tb${t.id}`} onClick={() => onTaskClick?.(t)} className="cursor-pointer" onPointerEnter={() => setHover(i)}>
+                  <g key={`tb${t.id}`} onClick={() => onTaskClick?.(t)} className="cursor-pointer" onPointerEnter={() => setPointed(i)}>
                     <rect x={mx - 6} y={yMid - 6} width={12} height={12} rx={2} transform={`rotate(45 ${mx} ${yMid})`} style={{ fill: c }} className={late ? 'stroke-danger' : 'stroke-surface dark:stroke-surface-dark'} strokeWidth={2} />
                   </g>
                 );
@@ -592,7 +610,7 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
               const barH = Math.min(20, rowHeight - 14);
               const done = t.progress != null ? w * t.progress : w;
               return (
-                <g key={`tb${t.id}`} onClick={() => onTaskClick?.(t)} className="cursor-pointer" onPointerEnter={() => setHover(i)}>
+                <g key={`tb${t.id}`} onClick={() => onTaskClick?.(t)} className="cursor-pointer" onPointerEnter={() => setPointed(i)}>
                   {/* the unfinished part keeps a solid outline, so the bar's length shows without relying on the faint fill */}
                   <rect
                     x={x + 1.5}

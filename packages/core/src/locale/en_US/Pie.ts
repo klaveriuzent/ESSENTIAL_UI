@@ -6,4 +6,5 @@ export default {
   total: 'Total',
   totalShown: 'Total (shown)',
   other: 'Other',
+  clickHint: 'Left / right arrows pick a slice, Enter opens it.',
 } satisfies NonNullable<LocalePack['Pie']>;

@@ -86,7 +86,7 @@ export default function Radar<T extends object = Record<string, unknown>>(props:
   const ariaLabel = ariaLabelProp ?? locale.ariaLabel;
   const field = colorField ?? seriesField;
   const { categories, series } = useMemo(() => groupSeries(data, xField, yField, field), [data, xField, yField, field]);
-  const [hidden, toggle] = useHidden();
+  const [hidden, toggle, showAll] = useHidden();
   const [active, setActive] = useState<number | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
 
@@ -232,6 +232,8 @@ export default function Radar<T extends object = Record<string, unknown>>(props:
       height={height}
       loading={loading}
       empty={!n}
+      allHidden={all.length > 0 && !visible.length}
+      onShowAll={showAll}
       legend={position && { position, node: legendNode }}
       frameProps={{
         role: 'group',

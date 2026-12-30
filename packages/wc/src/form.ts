@@ -46,7 +46,8 @@
  *   aria-describedby pointing at them, and the label is tied to it (for / aria-labelledby).
  *   Props: name, label (or slot="label"), rules (JSON or property: [{ required, type: 'email' | 'url' |
  *   'number', min, max, len, pattern, whitespace, message, validator }]; `pattern` may be a string,
- *   `validator` and rule functions only as a property), required (shows the * without a rule), help,
+ *   `validator` and rule functions only as a property), dependencies (JSON list of the field names the
+ *   rules read: when the user changes one of them, this item is checked again), required (shows the * without a rule), help,
  *   extra (or slot="extra"), validate-status ('success' | 'warning' | 'error' | 'validating'),
  *   has-feedback (a status icon after the field), tooltip (a ? after the label with this hint),
  *   validate-trigger ('change' | 'blur' | JSON list | 'submit' (only on submit)), message-label (the
@@ -59,8 +60,8 @@
  */
 import { formFeedbackClass, formHelpClass, formItemLook, formRootClass, FORM_PARTS } from '@klaveriuzent/essential-ui-core/recipes/form.js';
 import type { FormItemStatus, FormLayout } from '@klaveriuzent/essential-ui-core/recipes/form.js';
-import { formShouldValidate, runRules } from '@klaveriuzent/essential-ui-core/Form/rules.js';
-import type { FormRule, RuleMessages } from '@klaveriuzent/essential-ui-core/Form/rules.js';
+import { formShouldRecheck, formShouldValidate, runRules } from '@klaveriuzent/essential-ui-core/Form/rules.js';
+import type { FormRule, FormTriggerName, RuleMessages } from '@klaveriuzent/essential-ui-core/Form/rules.js';
 import { mergeProps } from '@klaveriuzent/essential-ui-core/slots.js';
 import { alertBoxLook, alertIconLook, alertSetup } from '@klaveriuzent/essential-ui-core/recipes/alert.js';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
@@ -469,6 +470,18 @@ export class EuiForm extends EuiElement {
     s.dirty = true;
     this.emit('values-change', { changedValues: { [name]: value }, allValues: this.getFieldsValue() } satisfies FormValuesChangeDetail);
     if (item._hasRules() && formShouldValidate(item._trigger(), trigger === 'blur' ? 'blur' : 'change', { touched: true, hasErrors: (s.errors[name]?.length ?? 0) > 0 })) void this.validateField(name);
+    this._recheck(name, 'change');
+  }
+
+  /** The user changed or left `source`: the items that depend on it are checked again (each with its own timing). */
+  _recheck(source: string, event: FormTriggerName): void {
+    const s = this._s();
+    for (const [name, item] of [...this._fields]) {
+      const deps = item.prop('dependencies');
+      if (name === source || !Array.isArray(deps) || !deps.includes(source) || !item._hasRules()) continue;
+      const state = { sourceTouched: s.touched.has(source), touched: s.touched.has(name), hasErrors: (s.errors[name]?.length ?? 0) > 0, value: s.values[name] };
+      if (formShouldRecheck(item._trigger(), event, state)) void this.validateField(name);
+    }
   }
 
   // ---------- public methods
@@ -644,6 +657,7 @@ export class EuiFormItem extends EuiElement {
     name: { type: 'string' },
     label: { type: 'string' },
     rules: { type: 'json', tsType: "import('./form.js').FormItemRuleItem[]" },
+    dependencies: { type: 'json', tsType: 'string[]' },
     required: { type: 'boolean' },
     help: { type: 'string' },
     extra: { type: 'string' },
@@ -664,6 +678,7 @@ export class EuiFormItem extends EuiElement {
   declare name: string | undefined;
   declare label: string | undefined;
   declare rules: FormItemRuleItem[] | undefined;
+  declare dependencies: string[] | undefined;
   declare required: boolean | undefined;
   declare help: string | undefined;
   declare extra: string | undefined;
@@ -835,12 +850,13 @@ export class EuiFormItem extends EuiElement {
   _onBlur(e: Event): void {
     const name = this.prop('name');
     const form = this._form();
-    if (name === undefined || !form || !this._hasRules()) return;
+    if (name === undefined || !form) return;
     // focus moving inside the field (a picker's popup, an inner button) is no blur yet
     const next = (e as FocusEvent).relatedTarget as Node | null;
     if (next && this.contains(next)) return;
+    form._recheck(name, 'blur');
     const s = form._s();
-    if (formShouldValidate(this._trigger(), 'blur', { touched: s.touched.has(name), hasErrors: (s.errors[name]?.length ?? 0) > 0 })) void form.validateField(name);
+    if (this._hasRules() && formShouldValidate(this._trigger(), 'blur', { touched: s.touched.has(name), hasErrors: (s.errors[name]?.length ?? 0) > 0 })) void form.validateField(name);
   }
 
   _focusField(): void {

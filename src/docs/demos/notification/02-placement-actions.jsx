@@ -14,22 +14,22 @@ export default function Demo() {
     notification.open({
       key,
       icon: <BellIcon className="text-primary dark:text-primary-light" />,
-      message: 'Approval needed',
-      description: 'PR-2026-0153 (Safety Helmet, 40 pcs) is waiting for your approval.',
+      message: 'Perlu persetujuan',
+      description: 'PR-2026-0153 (kursi kantor, 40 buah) menunggu persetujuan Anda.',
       btn: (
         <>
           <Button size="small" onClick={() => notification.destroy(key)}>
-            Later
+            Nanti
           </Button>
           <Button
             size="small"
             type="primary"
             onClick={() => {
               notification.destroy(key);
-              notification.success({ message: 'PR-2026-0153 approved' });
+              notification.success({ message: 'PR-2026-0153 disetujui' });
             }}
           >
-            Approve
+            Setujui
           </Button>
         </>
       ),
@@ -40,13 +40,13 @@ export default function Demo() {
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
         {placements.map((placement) => (
-          <Button key={placement} onClick={() => notification.info({ placement, message: placement, description: 'Notification position.' })}>
+          <Button key={placement} onClick={() => notification.info({ placement, message: placement, description: 'Posisi kartu ini.' })}>
             {placement}
           </Button>
         ))}
       </div>
       <Button type="primary" onClick={openApproval}>
-        With actions
+        Dengan tombol aksi
       </Button>
     </div>
   );

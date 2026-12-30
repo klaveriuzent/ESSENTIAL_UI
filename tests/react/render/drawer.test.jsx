@@ -119,6 +119,30 @@ describe('Drawer', () => {
     await waitFor(() => expect(opener).toHaveFocus());
   }, 15000);
 
+  it('footer as a function: Cancel asks when dirty, and closes at once when not', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <Harness
+        onClose={onClose}
+        dirtyForm
+        footer={(requestClose) => (
+          <button type="button" onClick={requestClose}>
+            Batal
+          </button>
+        )}
+      />
+    );
+    await user.click(screen.getByRole('button', { name: 'Buka' }));
+    await user.click(screen.getByRole('button', { name: 'Batal' }));
+    expect(onClose).toHaveBeenLastCalledWith('cancel');
+    await user.click(screen.getByRole('button', { name: 'Buka' }));
+    await user.type(screen.getByRole('textbox', { name: 'Nama vendor' }), 'CV');
+    await user.click(screen.getByRole('button', { name: 'Batal' }));
+    await screen.findByRole('alertdialog', { name: 'Discard changes?' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  }, 15000);
+
   describe('without a mask', () => {
     it('is a named complementary region and leaves focus on the opener', async () => {
       const user = userEvent.setup();

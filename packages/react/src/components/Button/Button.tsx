@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Loader2 } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { BUTTON_PARTS, buttonLook } from '@klaveriuzent/essential-ui-core/recipes/button.js';
@@ -8,6 +8,7 @@ import { safeUrl } from '@klaveriuzent/essential-ui-core/url.js';
 import { HOLD_CONFIRM_MS, POINTER_CLICK_MS, announce, describe, undescribe } from '@klaveriuzent/essential-ui-core/Button/a11y.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
+import { FormStatusContext } from '../Form/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
@@ -52,7 +53,10 @@ export interface ButtonProps extends ButtonElementAttributes, PartProps<ButtonPa
   icon?: ReactNode;
   /** Button shape. @default 'default' */
   shape?: ButtonShape;
-  /** Show a spinner and block clicks. @default false */
+  /**
+   * Show a spinner and block clicks. A submit button inside a Form shows it by itself while the Form
+   * waits for onFinish's Promise; `loading={false}` turns that off. @default false
+   */
   loading?: boolean;
   /** Makes the button unclickable. @default false */
   disabled?: boolean;
@@ -107,7 +111,8 @@ const DEFAULT_LOCALE = {
  * @param {'large'|'middle'|'small'} size
  * @param {React.ReactNode} icon     e.g. icon={<Plus />}
  * @param {'default'|'circle'|'round'} shape
- * @param {boolean} loading          shows a spinner and blocks clicks
+ * @param {boolean} loading          shows a spinner and blocks clicks (a submit button in a Form: by itself
+ *                                   while the Form waits for onFinish's Promise)
  * @param {boolean} block            full width
  * @param {'button'|'submit'|'reset'} htmlType
  * @param {string} href              renders a link instead of a button
@@ -128,7 +133,7 @@ export default function Button(props: ButtonProps) {
   size = 'middle',
   icon,
   shape = 'default',
-  loading = false,
+  loading: loadingProp,
   disabled = false,
   disabledReason,
   block = false,
@@ -145,6 +150,9 @@ export default function Button(props: ButtonProps) {
   children,
   ...rest // aria-label, title, data-*, ... reach the element
   } = useComponentProps('Button', props);
+  const { submitting } = useContext(FormStatusContext);
+  // the submit button of a Form that is sending (not one that submits another form through `form`)
+  const loading = loadingProp ?? (submitting && htmlType === 'submit' && !href && rest.form === undefined);
   const slot = slots('button', { className, style, classNames, styles });
   const { Loader2 } = useIcons(ICONS);
   const locale = useComponentLocale('Button', DEFAULT_LOCALE, localeProp);

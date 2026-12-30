@@ -1,9 +1,9 @@
 import { useId, useMemo, useState } from 'react';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
-import { Axes, ChartFrame, ChartTooltip, DataTable, PlotClip, cartesianLayout, fieldMeta, keyboardProps, legendPosition, useHidden } from './ChartFrame.tsx';
+import { Axes, ChartFrame, ChartTooltip, DataTable, PlotClip, cartesianLayout, fieldMeta, keyboardProps, legendPosition, useChartLocale, useChartNumber, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { clampTo, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
-import { colorAt, cumulate, formatNumber, groupSeries, linePath, segmentsOf } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { colorAt, cumulate, groupSeries, linePath, segmentsOf } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import { markerPath, markerShape, seriesDash } from '@klaveriuzent/essential-ui-core/Chart/chartMarks.js';
 import { fillTimeGaps, formatTimeKey } from '@klaveriuzent/essential-ui-core/Chart/chartTime.js';
 import { MarkLegend } from './seriesMarks.tsx';
@@ -12,7 +12,7 @@ import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { ChartAxisRange, ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ReactNode } from 'react';
 
-export type { ChartAxisRange, ChartBarAxisRange, ChartCommonProps, ChartField, ChartFieldMeta, ChartLegend, ChartMeta, ChartPartName } from './ChartFrame.tsx';
+export type { ChartAxisRange, ChartBarAxisRange, ChartCommonProps, ChartField, ChartFieldMeta, ChartLegend, ChartMeta, ChartPartName, ChartReferenceLine } from './ChartFrame.tsx';
 
 /** Parts of a Line chart (classNames / styles keys; data-slot="chart-<part>"). */
 export type LinePart = ChartPartName;
@@ -104,7 +104,7 @@ export default function Line<T extends object = Record<string, unknown>>(props: 
   classNames,
   styles,
   locale: localeProp,
-  'aria-label': ariaLabel = 'Line chart',
+  'aria-label': ariaLabelProp,
   ...rest // id, data-* reach the root element
   } = useComponentProps('Line', props);
   const field = colorField ?? seriesField;
@@ -114,15 +114,18 @@ export default function Line<T extends object = Record<string, unknown>>(props: 
     const filled = timeUnit ? fillTimeGaps(g.categories, g.series.map((s) => s.values), timeUnit) : null;
     return filled ? { categories: filled.categories, series: g.series.map((s, i) => ({ ...s, values: filled.values[i] })) } : g;
   }, [data, xField, yField, field, timeUnit]);
-  const [hidden, toggle] = useHidden();
+  const [hidden, toggle, showAll] = useHidden();
   const [active, setActive] = useState<number | null>(null);
   const [pointerY, setPointerY] = useState<number | null>(null);
   const t = useComponentLocale('Line', DEFAULT_LOCALE, localeProp);
   const { lang } = useFormatLocale();
+  const shared = useChartLocale();
+  const num = useChartNumber();
+  const ariaLabel = ariaLabelProp ?? shared.line;
 
   const y = fieldMeta(meta, yField);
   const x = fieldMeta(meta, xField);
-  const fmt = (v: number): ReactNode => (y.format ? y.format(v) : formatNumber(v));
+  const fmt = (v: number): ReactNode => (y.format ? y.format(v) : num.format(v));
   const xLabel = (c: string): string => (x.format ? String(x.format(c)) : timeUnit ? formatTimeKey(c, timeUnit, lang) : c);
 
   // the series index (not the visible one) picks color, dash and marker, so hiding a series changes nothing else
@@ -154,7 +157,7 @@ export default function Line<T extends object = Record<string, unknown>>(props: 
   );
 
   const draw = (width: number) => {
-    const layout = cartesianLayout({ width, height, axis, categories, format: y.format, xLabel });
+    const layout = cartesianLayout({ width, height, axis, categories, format: y.format, xLabel, locale: num.numberLocale });
     const { left, top, plotH, plotW, y: py } = layout;
     const n = categories.length;
     const band = plotW / n;
@@ -170,7 +173,11 @@ export default function Line<T extends object = Record<string, unknown>>(props: 
             y: pointerY ?? top + plotH / 3,
             title: xLabel(categories[active]),
             // a missing value is named, not left out, so a stacked total is not misread
-            rows: visible.map((s) => ({ name: s.name, color: s.color, value: s.values[active] == null ? <span className="font-normal italic">{t.noData}</span> : fmt(s.values[active]!) })),
+            rows: [
+              ...visible.map((s) => ({ name: s.name, color: s.color, value: s.values[active] == null ? <span className="font-normal italic">{t.noData}</span> : fmt(s.values[active]!) })),
+              // stacked: the top edge is the total, so it is written out too
+              ...(stack && visible.length > 1 && visible.some((s) => s.values[active] != null) ? [{ name: shared.total, color: 'transparent', value: fmt(tops[tops.length - 1][active]!) }] : []),
+            ],
           }
         : null;
     const mark = (shape: (typeof all)[number]['shape'], cx: number, cy: number, r: number, c: string, key: string | number) => (
@@ -264,6 +271,8 @@ export default function Line<T extends object = Record<string, unknown>>(props: 
       height={height}
       loading={loading}
       empty={!categories.length}
+      allHidden={all.length > 0 && !visible.length}
+      onShowAll={showAll}
       legend={position && { position, node: legendNode }}
       frameProps={{
         role: 'group',

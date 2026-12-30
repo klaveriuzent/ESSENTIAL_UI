@@ -9,8 +9,8 @@ import { Line } from '@/components';
 
 const weeks = ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8', 'W9', 'W10'];
 const sites = {
-  'Site A': [96.2, 95.8, 96.9, 95.1, 96.4, 97.0, 96.6, 95.9, 96.8, 97.2],
-  'Site B': [93.1, 93.6, 94.4, 94.0, 93.2, 94.8, 95.3, 94.0, 95.6, 95.1],
+  'Lokasi A': [96.2, 95.8, 96.9, 95.1, 96.4, 97.0, 96.6, 95.9, 96.8, 97.2],
+  'Lokasi B': [93.1, 93.6, 94.4, 94.0, 93.2, 94.8, 95.3, 94.0, 95.6, 95.1],
 };
 const data = weeks.flatMap((week, i) => Object.entries(sites).map(([site, rates]) => ({ week, site, rate: rates[i] })));
 
@@ -29,8 +29,8 @@ export default function Demo({ range = 'zero' }) {
       colorField="site"
       point
       yAxis={RANGES[range]}
-      meta={{ rate: { alias: 'Attendance', formatter: (v) => `${v}%` }, week: { alias: 'Week' } }}
-      aria-label="Weekly attendance rate per site"
+      meta={{ rate: { alias: 'Kehadiran', formatter: (v) => `${v}%` }, week: { alias: 'Minggu' } }}
+      aria-label="Tingkat kehadiran mingguan per lokasi"
     />
   );
 }

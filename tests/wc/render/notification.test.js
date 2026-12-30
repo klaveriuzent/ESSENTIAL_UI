@@ -80,6 +80,23 @@ describe('notification (Web Components)', () => {
     expect(title(document.activeElement)).toBe('Lama');
   });
 
+  it('a card is named by its type and title, its close button by the card; no bar on a card that stays', () => {
+    const named = (el, attr = 'aria-labelledby') => el.getAttribute(attr).split(' ').map((id) => document.getElementById(id).getAttribute('aria-label') ?? document.getElementById(id).textContent).join(' ');
+    notification.error({ message: 'Sync failed', description: 'Try again', showProgress: true });
+    notification.info({ description: 'Only a text', duration: 5, showProgress: true });
+    wait(150);
+    const [info, error] = cards();
+    expect(named(error)).toBe('Error:  Sync failed');
+    expect(named(error, 'aria-describedby')).toBe('Try again');
+    expect(named(error.querySelector('[data-slot="notification-close"]'))).toBe('Close Sync failed');
+    expect(named(info)).toBe('Info:  Only a text');
+    expect(info.hasAttribute('aria-describedby')).toBe(false);
+    expect(error.querySelector('[data-slot="notification-progress"]')).toBeNull();
+    expect(info.querySelector('[data-slot="notification-progress"]')).not.toBeNull();
+    error.querySelector('[data-slot="notification-close"]').click();
+    expect(error.getAttribute('aria-live')).toBe('off');
+  });
+
   it('holds while focus is inside, then runs on with the time left', () => {
     notification.info({ message: 'Tahan', duration: 2 });
     wait(150);

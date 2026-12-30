@@ -1,6 +1,6 @@
 import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useId, useReducer, useRef, useState } from 'react';
 import { FormConfigContext, FormItemContext, FormStatusContext } from './context.ts';
-import { RULE_MESSAGES, formShouldValidate, runRules } from '@klaveriuzent/essential-ui-core/Form/rules.js';
+import { RULE_MESSAGES, formShouldRecheck, formShouldValidate, runRules } from '@klaveriuzent/essential-ui-core/Form/rules.js';
 import { FORM_PARTS, formHelpClass, formItemLook, formRootClass } from '@klaveriuzent/essential-ui-core/recipes/form.js';
 import { alertBoxLook, alertIconLook, alertSetup } from '@klaveriuzent/essential-ui-core/recipes/alert.js';
 import { buttonLook } from '@klaveriuzent/essential-ui-core/recipes/button.js';
@@ -14,7 +14,7 @@ import type { DraftStorage, FormDraftConfig, FormDraftStatusProps } from './Form
 import type { CSSVarStyle, PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { ComponentSize, FieldStatus, FieldVariant } from './context.ts';
-import type { FormRule, FormRuleItem, RuleMessages } from '@klaveriuzent/essential-ui-core/Form/rules.js';
+import type { FormRule, FormRuleItem, FormTriggerName, RuleMessages } from '@klaveriuzent/essential-ui-core/Form/rules.js';
 import type { FocusEvent, FormHTMLAttributes, ReactElement, ReactNode } from 'react';
 
 export type { FormRule, FormRuleItem };
@@ -85,6 +85,9 @@ interface FieldEntry {
   rules: FormRuleItem[] | undefined;
   label: ReactNode;
   required?: boolean;
+  /** fields its rules read: it is checked again when the user changes one of them */
+  dependencies?: string[];
+  trigger?: FormValidateTrigger;
 }
 
 /** The instance with the internals Form and Form.Item use. */
@@ -242,6 +245,15 @@ function createFormStore(): FormStore {
   };
   stores.set(store, store);
   return store;
+}
+
+/** The user changed or left `source`: the fields that depend on it are checked again (each with its own timing). */
+function recheckDependents(store: FormStore, source: string, event: FormTriggerName): void {
+  for (const [name, field] of [...store.fields]) {
+    if (name === source || !field.rules?.length || !field.dependencies?.includes(source)) continue;
+    const state = { sourceTouched: store.touched.has(source), touched: store.touched.has(name), hasErrors: store.getFieldError(name).length > 0, value: store.values[name] };
+    if (formShouldRecheck(field.trigger, event, state)) void store.validateField(name);
+  }
 }
 
 const isThenable = (v: unknown): v is PromiseLike<unknown> => typeof v === 'object' && v !== null && typeof (v as { then?: unknown }).then === 'function';
@@ -668,6 +680,12 @@ export interface FormItemProps extends PartProps<FormItemPart> {
   label?: ReactNode;
   /** Validation rules: [{ required, message, type, min, max, len, pattern, whitespace, validator }] */
   rules?: FormRuleItem[];
+  /**
+   * Names of the fields this field's rules read (an end time after the start time). When the user changes
+   * one of them, this field is checked again, with its own validateTrigger: by default a shown error at
+   * once, otherwise on leaving the other field. An empty field the user has not touched is left alone.
+   */
+  dependencies?: string[];
   /** Show the * without a required rule */
   required?: boolean;
   /** The control's value prop: 'checked' for Checkbox / Switch, 'fileList' for Upload. @default 'value' */
@@ -703,6 +721,7 @@ export interface FormItemProps extends PartProps<FormItemPart> {
  * @param name           field name in the form values
  * @param label
  * @param rules          [{ required, message, type, min, max, len, pattern, whitespace, validator }]
+ * @param dependencies   names of the fields the rules read: a change there checks this field again
  * @param required       show the * without a required rule
  * @param valuePropName  'checked' for Checkbox / Switch, 'fileList' for Upload
  * @param getValueFromEvent  (...args) => value, custom way to read the value from the change event
@@ -722,6 +741,7 @@ function Item(props: FormItemProps) {
   name,
   label,
   rules,
+  dependencies,
   required,
   valuePropName = 'value',
   trigger = 'onChange',
@@ -754,7 +774,8 @@ function Item(props: FormItemProps) {
   // effect registers again after a cleanup (StrictMode remount, or another Item with the same name
   // unmounting while this one mounts), which would otherwise leave the field unvalidated.
   const isRequired = required ?? rules?.some((r) => typeof r === 'object' && r.required);
-  const field: FieldEntry = { rules, label: messageLabel ?? label, required: !!isRequired };
+  const trig = itemTrigger !== undefined ? itemTrigger : ctx?.validateTrigger;
+  const field: FieldEntry = { rules, label: messageLabel ?? label, required: !!isRequired, dependencies, trigger: trig };
   const fieldRef = useRef(field);
   fieldRef.current = field;
   if (store && name !== undefined) {
@@ -781,7 +802,6 @@ function Item(props: FormItemProps) {
 
   const errors: string[] = store && name !== undefined ? store.getFieldError(name) : [];
   const status = validateStatus ?? (errors.length ? 'error' : undefined);
-  const trig = itemTrigger !== undefined ? itemTrigger : ctx?.validateTrigger;
 
   // messages below the field: the help text first, then the errors (both reach the field through aria-describedby)
   const hasHelp = help !== undefined && help !== null && help !== false;
@@ -793,10 +813,11 @@ function Item(props: FormItemProps) {
 
   // leaving the field checks it (by default only once the user changed it)
   const blur = (e?: FocusEvent<HTMLElement>) => {
-    if (!store || name === undefined || !rules?.length) return;
+    if (!store || name === undefined) return;
     const next = e?.relatedTarget as Node | null | undefined;
     if (next && e?.currentTarget.contains(next)) return;
-    if (formShouldValidate(trig, 'blur', { touched: store.touched.has(name), hasErrors: store.getFieldError(name).length > 0 })) void store.validateField(name);
+    recheckDependents(store, name, 'blur');
+    if (rules?.length && formShouldValidate(trig, 'blur', { touched: store.touched.has(name), hasErrors: store.getFieldError(name).length > 0 })) void store.validateField(name);
   };
 
   const child = isValidElement<Record<string, unknown>>(children) ? (Children.only(children) as ReactElement<Record<string, unknown>>) : null;
@@ -827,6 +848,7 @@ function Item(props: FormItemProps) {
         store.setFieldValue(name, next);
         store.callbacks.onValuesChange?.({ [name]: next }, store.getFieldsValue());
         if (rules?.length && formShouldValidate(trig, 'change', { touched: true, hasErrors: store.getFieldError(name).length > 0 })) void store.validateField(name);
+        recheckDependents(store, name, 'change');
       },
       // noStyle has no box to listen on: the field's own onBlur
       ...(noStyle && {
@@ -940,7 +962,7 @@ function Item(props: FormItemProps) {
   );
 }
 
-/** { submitting }: true while the Form's onFinish Promise runs. Use it inside the Form, e.g. for the submit button's loading. */
+/** { submitting }: true while the Form's onFinish Promise runs. Use it inside the Form, e.g. for the submit button's text (its loading shows by itself). */
 function useStatus(): { submitting: boolean } {
   return useContext(FormStatusContext);
 }

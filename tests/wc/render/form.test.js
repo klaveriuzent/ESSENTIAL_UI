@@ -343,6 +343,29 @@ describe('<eui-form> submit flow', () => {
     expect(form.querySelector('form').hasAttribute('aria-busy')).toBe(false);
   });
 
+  it('dependencies: checked again on leaving the other field; a shown error at once; an empty untouched field is left alone', async () => {
+    const form = await mount(`<eui-form initial-values='{"start":"1","end":"5"}'>
+      <eui-form-item name="start" label="Start"><input /></eui-form-item>
+      <eui-form-item name="end" label="End" dependencies='["start"]'><input /></eui-form-item>
+      <eui-form-item name="note" label="Note" dependencies='["start"]' rules='[{"required":true}]'><input /></eui-form-item>
+    </eui-form>`);
+    form.querySelector('eui-form-item[name="end"]').rules = [
+      ({ getFieldValue }) => ({ validator: async (_, v) => { if (v <= getFieldValue('start')) throw new Error('After start'); } }),
+    ];
+    await settle();
+    const start = form.querySelector('input');
+    type(start, '7');
+    await settle();
+    expect(form.getFieldError('end')).toEqual([]);
+    start.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
+    expect(form.getFieldError('end')).toEqual(['After start']);
+    expect(form.getFieldError('note')).toEqual([]);
+    type(start, '2');
+    await settle();
+    expect(form.getFieldError('end')).toEqual([]);
+  });
+
   it('help and errors show together; message-label names the field; touched state', async () => {
     const form = await mount(`<eui-form>
       <eui-form-item name="po" help="Like PO-123" message-label="PO number" rules='[{"required":true}]'><span slot="label"><b>PO</b></span><input /></eui-form-item>

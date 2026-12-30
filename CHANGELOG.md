@@ -6,6 +6,74 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Form.Item `dependencies` (React, Web Components `<eui-form-item dependencies='["start"]'>`, Vue): the names of the
+  fields its rules read. When the user changes one of them, the field is checked again, so an end time is no longer
+  left without an error when the start time moves past it. A shown error is checked at once, otherwise on leaving the
+  other field; an empty field the user has not touched is left alone. Core: `formShouldRecheck` in `Form/rules.js`.
+- notification (React): `showProgress` (per call and in `notification.config`), a bar along the bottom edge that shrinks
+  until the card closes and holds with the timer, as the Web Components already had. New part `progress`.
+- notification: texts `success`, `info`, `warning`, `error` (English and Indonesian), read by screen readers before the
+  title ("Error: Sync failed").
+- Drawer (React): `footer` can be a function that gets `requestClose`, for a Cancel button that closes like × does: with
+  `dirty` it asks "Discard changes?" first. `onClose` then gets the trigger `'cancel'`.
+- BottomSheet: `initialFocus` (`'panel'` as before, `'auto'` for the first field, or a function). Core: `holdPageScroll`
+  and `touchScrolls` in `BottomSheet/sheetUtils.js`.
+- Tiny: `decorative` hides the chart from screen readers and the Tab key, for a chart next to a number that says it all.
+- Area, Line: the tooltip of a stacked chart ends with the total.
+- Gantt: Home, End, Page Up and Page Down keys; hovering a week in the header shows its number and dates (locale
+  `weekNumber`; core `weekNumber()`).
+- Pie: Home and End keys, and a warning in the console when the data holds negative values (they have no slice).
+- Pie: `onSliceClick` (click, or Enter / Space on the slice picked with the arrow keys) gets the slice with the categories
+  behind it, also for "Other", e.g. to open a filtered list. Locale `clickHint`.
+- Column, Bar: `referenceLine` draws one or more dashed lines at a fixed value, such as a target or a budget, with a label;
+  also in the tooltip and the table caption. The axis grows to keep them in view.
+- Scatter: `trend` draws the best-fitting straight line through all points, or one per series (`'series'`), with a sentence
+  for screen readers (locale `trend`). Core: `linearTrend()` in `Chart/chartMarks.js`.
+- Charts: locale key `Chart` also has `line`, `area`, `scatter`, `dualAxes`, `sCurve`, `waterfall`, `gantt`, `total` and `target`.
+
+### Changed
+- BottomSheet: at most 640 px wide and centered on a wide screen (it spanned the whole width).
+  `styles={{ root: { maxWidth: 'none' } }}` brings the full width back.
+- Drawer (all packages): without an own `height`, a top or bottom drawer leaves a strip of the page in view on a short
+  screen, such as a phone on its side.
+- Charts: legend buttons, "Show table" and the Treemap path links are at least 24 px high, 44 px on touch screens (they
+  were about 16), so a chart with a legend is a little taller.
+- Size budget of the React "everything" bundle raised from 580 to 585 kB (gzip) for the changes above.
+- Gantt (Indonesian texts): "Pekerjaan" and "Tonggak" instead of "Tugas" and "Milestone".
+- Button (React): a submit button inside a Form shows `loading` by itself while the Form waits for `onFinish`'s Promise,
+  as `<eui-form>` already did. `loading={false}` turns it off.
+- notification (all packages): a card is a group named by its type and title instead of `role="alert"` / `role="status"`,
+  which some screen readers read twice. Errors still interrupt; a warning now waits its turn. The close button is named
+  after its card ("Close PO approved" instead of "Close"). Tests that look for these roles or the name "Close" need an update.
+
+### Fixed
+- Templates, Booking ruang, and the room booking example of Scheduler: the end time is checked again when the start time
+  changes, and in the template the start time when the date changes.
+- notification (all packages): the close button is 24 px (was 20), with a 44 px tap area on touch screens and a visible
+  focus ring.
+- notification (Web Components, Vue, Blazor): the `showProgress` bar is thicker and, on warnings, dark enough to see; it no
+  longer shows on cards that stay open. A card that closes is no longer read out again.
+- Drawer (all packages): the close button is 32 px (was 28), 44 px on touch screens, with a visible focus ring; the footer
+  keeps clear of a phone's home bar.
+- Drawer (Web Components, Vue, Blazor): changing `mask` while it is open also switches the scroll lock, and the focus trap
+  of a drawer that was opened with a mask, as in React.
+- BottomSheet: on touch screens the close button, the resize button and the handle are 44 px; the sheet keeps clear of the
+  notch of a phone on its side; a finger on the sheet no longer scrolls the page behind it on iOS.
+- Line, Area, Scatter, Sankey, Tiny: numbers follow the number locale in the axis, tooltip and table (they were always
+  English).
+- Line, Area, Scatter, DualAxes, SCurve, Waterfall, Gantt: the default name for screen readers follows the locale.
+- Line, Area, Scatter, DualAxes, SCurve, Pie, Radar, Treemap: hiding every series shows a message and "Show all series",
+  as in Column and Bar, instead of an empty drawing.
+- DualAxes: the `meta` formatter of `xField` is used on the axis, in the tooltip and in the table.
+- Funnel: shows the empty state when every value is 0.
+- Heatmap: reaching the chart with the Tab key marks the first cell at once.
+- Tiny, Gantt: on touch screens the tooltip stays after a tap, until a tap outside the chart.
+- Gantt: hovering a row no longer moves the row picked with the keyboard; Enter on a zoom button after picking a row
+  changes the zoom instead of opening that row; the fold button is 24 px (was 20).
+- Docs site: the notification examples, the form example of Drawer, and the titles and labels of the Line, Area, Tiny and
+  Gantt examples are in Indonesian; the Gantt example uses the built-in Indonesian texts.
+
 ## [0.8.2] - 2026-12-30
 
 ### Changed
@@ -3319,10 +3387,9 @@ Still open (2026-12-23):
 - Button `disabledReason`: the hover look of the variant still shows on the focusable disabled button; the
   reason shows as a native title, not a Tooltip.
 - FloatButton: still React only (no Web Components / Vue / Blazor version).
-- Form (Web Components, Vue, Blazor): still no FormDraft, no `dependencies` / `shouldUpdate`, no reset Undo;
+- Form (Web Components, Vue, Blazor): still no FormDraft, no `shouldUpdate`, no reset Undo; Blazor also has no
+  `dependencies` (its rules live in the EditForm);
   `valuePropName` is detected, not set.
-- Form: the submit Button does not yet show `loading` by itself during an `onFinish` Promise in React (use
-  `Form.useStatus()`); Button needs to read `FormStatusContext`.
 - Blazor `EuiForm`: does not add `DataAnnotationsValidator` itself (adding it would double the messages in
   apps that already add one); the error summary and the submit wait of `<eui-form>` do not apply because the
   EditForm submits.
@@ -3388,34 +3455,13 @@ Still open (2026-12-23):
 - Image: no `aria-busy` on the root while loading and `loading="lazy"` is not the default
 - Image: no separate keyboard shortcut list in the docs (shortcuts are only described in the preview prop
   row)
-- Charts: SVG text stays 12 px and its width is estimated, it does not follow the user's text size
-- Charts: legend buttons are about 16 px high, under the 24 px touch target
-- Bar: a cut category name has no `<title>` with the full name (it is in the tooltip and table)
-- Column: skipped category labels on narrow charts are not explained in the docs
-- Line, Area, SCurve, DualAxes, Scatter, Pie, Radar and the other charts still format their own
-  tooltip/table numbers in English until they adopt `useChartNumber()` and pass `locale` to
-  `cartesianLayout`; the all-hidden message needs each chart to pass `allHidden`.
-- DualAxes: `xField` formatter (meta) is still ignored on the x labels, tooltip and table.
-- Scatter: no trend line (`trend` linear regression) yet.
-- Line, Area, DualAxes, Scatter: the default `aria-label` ('Line chart',...) and the Line/Area demo aliases
-  are still English.
-- Area: the stacked tooltip has no "Total" row.
-- Scatter: axis text is a fixed 12 px and does not follow the system font size.
-- SCurve, Waterfall: the default `aria-label` ('S-curve' / 'Waterfall chart') is English and not in the
-  locale
+- Charts (all of them): SVG text stays 12 px and its width is estimated, so it does not grow with the user's text size
+- Charts: the sample data shared by the docs examples (`column/_data.js`) still has English department, status and month names
 - Waterfall: the running total shows only in the tooltip and table, not at the connector ends
 - SCurveSchedule: at 375 px the left columns scroll away, so the work item names leave the screen
 - SCurveSchedule: undo history is kept across new `items` from the parent; an outside change and then Ctrl+Z
   goes back to the items before the last edit made in the schedule
-- Pie, Treemap, Radar, Funnel: keyboard differs per chart (Pie has no Home/End; Treemap arrow order follows
-  data, not position)
-- Funnel, Pie: Funnel with all values 0 shows no empty message; negative Pie values are dropped without a
-  warning
-- Pie, Treemap, Radar, Funnel: SVG text uses text-[12px], not rem, so it does not grow with 200% text
-- Heatmap, Sankey: no visible "Show table" button; the data table stays screen-reader only
-- Heatmap: focusing the chart does not highlight the first cell until an arrow key is pressed
-- Tiny: no `decorative` prop, and on touch screens the tooltip disappears after a tap
-- Tiny: demo texts in English for titles
+- Treemap: the arrow keys follow the data order, not the position of the tiles
 - Descriptions: `extra` button name without context in the basic demo ("Edit")
 - Descriptions: no `copyable` option per item to copy a value
 - Descriptions: bordered lines ≈ 1.3:1 contrast; no strong line token for high contrast mode
@@ -3453,11 +3499,6 @@ Still open (2026-12-23):
 - Calendar: focus ring `ring-primary/50` may be under 3:1
 - Calendar: wording mixes "agenda" (locale) and "jadwal" (demos)
 - Calendar: not available in Web Components, Vue and Blazor yet, so the fixes are React only.
-- Gantt: the group fold button is 20 px, below the 24 px target size
-- Gantt: the docs demo passes its own locale ("Zoom", "Buka/Lipat") instead of the built-in Indonesian
-  texts, and "Milestone" could read "Tonggak"
-- Gantt: week header cells show no date range tooltip or week number
-- Gantt: no Home / End / PageUp / PageDown keys, and hovering replaces the keyboard-selected row
 - Scheduler: the "now" line has no visible time label.
 - Scheduler: the "Today" button is disabled while today is shown instead of jumping back to the current
   time.
@@ -3580,14 +3621,6 @@ Still open (2026-12-23):
 - SwipeAction: the round Reject / Approve / Undo buttons in the card stack demo show icons only, without
   text.
 - SwipeAction: the docs have no accessibility notes section.
-- BottomSheet: on iOS the page behind can still scroll by touch while the sheet is open (only `overflow` is
-  locked).
-- BottomSheet: the panel does not leave room for the left and right safe areas in landscape.
-- BottomSheet: on opening, focus goes to the panel, not to the first field; there is no option for the first
-  focused element.
-- BottomSheet: the × button (32 px) and the handle (24 px high) are smaller than the 44 px touch target
-  suited to phones.
-- BottomSheet: the panel spans the full width on wide screens.
 - BottomSheet: only Tab is kept inside the open sheet; the page behind is not made inert, so screen readers that ignore
   `aria-modal` can still leave it. Left this way on purpose for now: inert would also silence messages (toasts) shown
   while the sheet is open.
@@ -3619,18 +3652,6 @@ Still open (2026-12-23):
 - Alert: some docs demos still use English texts and errors without a reason and next step.
 - Message: Blazor has no `action` option yet (it needs a callback from the browser).
 - Message: no `aria-busy` is set on the area a loading message is about.
-- notification: the close button is 20 px; it should be at least 24 px.
-- notification: every close button is named "Close" ("Tutup") without saying which card it closes.
-- notification: React has no `showProgress` bar; the Web Components bar is thin and faint (yellow on
-  warnings).
-- notification: the docs demos mix English and Indonesian text, and the `pauseOnHover` row talks about the
-  pointer first.
-- notification: cards keep role alert / status inside the polite live region, so some screen readers read
-  them twice; a warning is announced as urgently as an error.
-- notification: the card type is shown only by its icon; there is no hidden "Error:" style text for screen
-  readers.
-- notification and message: both use F8; when both show at once, the one whose listener was added first
-  takes the key.
 - Progress: the remaining track is only about 1.2:1 against the surface; a stronger mix or an outline is
   still to come.
 - Progress: status="active" shows only through motion; the read text does not say "in progress" and the
@@ -3675,16 +3696,10 @@ Still open (2026-12-23):
   rejection without quick reasons.
 - ReasonModal: while saving, the quick reasons, the note and Cancel stay usable and nothing says what
   cancelling does.
-- Drawer: the close button is 28 px, below the 32 px / 44 px touch target size.
 - Drawer: there is no `push` option to shift a parent drawer when a nested one opens.
-- Drawer: top / bottom drawers keep their 378 px height on short screens (no `max-height` in `dvh`, no
-  pointer to BottomSheet).
-- Drawer: placements and the close button margin use physical left / right, so right-to-left pages are not
-  mirrored.
-- Drawer: in Web Components, changing `mask` while the drawer is open does not switch the focus trap and
-  scroll lock (React follows the change).
-- Drawer: `dirty` asks only for ×, Esc and the mask; a Cancel button the app puts in the footer closes
-  without asking.
+- Drawer: `placement` left / right is physical, so right-to-left pages are not mirrored.
+- Drawer (Web Components, Vue, Blazor): `dirty` asks only for ×, Esc and the mask; a Cancel button the app puts in the
+  footer closes without asking (React has `footer={(requestClose) => ...}`).
 - Tour: when a step's target is missing, or disappears during a step, the step moves to the center without
   any hint or console warning.
 - Tour: screen readers are not told which part of the page a step points at; there is no option to read the
@@ -3929,9 +3944,6 @@ Still open (2026-12-23):
   tiket".
 - Templates, IT & GA group: the app name "Service Desk" and the menu labels "General Affairs" and "Booking
   ruang & alat" are not in plain Indonesian.
-- Templates, IT & GA group: clicking a notification does not open its ticket yet, because the shared frame
-  does not pass notification clicks on (the items carry `href` and `ItgaShell` already passes
-  `onNotificationClick`).
 - Templates, Detail tiket: Ambil tiket and Tunggu pengguna show a status message without Undo.
 - Templates, Detail tiket: after reassigning to someone else, the old technician can still resolve the
   ticket, and reassigning has no note for the new technician.
@@ -3946,25 +3958,16 @@ Still open (2026-12-23):
 - Templates, Booking ruang: times are written "09:00" instead of the Indonesian "09.00" through one format
   helper.
 - Templates, Booking ruang: the empty My bookings list has no "Pesan ruang" button.
-- Templates, Booking ruang: the "Harus setelah jam mulai" end-time message is not re-checked when the start
-  time changes (Form.Item has no `dependencies`).
 - Templates, Booking ruang: the "room too small" warning does not offer larger free rooms.
 - Templates, Buat PO: has no leave guard for the side menu and breadcrumb, only the browser's warning on
   closing the tab.
-- Form (React): Form.Item has no `dependencies` / `shouldUpdate`, so a rule that reads another field (an end
-  time after the start time) is not re-checked when that field changes.
+- Form (React): Form.Item has no `shouldUpdate` (no render function that follows other fields' values).
 - Form: `dirtyGuard` counts the form as saved only after a successful submit; there is no way to mark it
   saved after a draft is saved to the server, so pages that save drafts keep their own leave warning.
 - Form: the error summary lists form fields only, not errors in EditableGrid or LineItems cells, so pages
   with a grid build their own combined summary.
-- Message and Notification: there is no hidden type word (error, warning) for screen readers inside the card
-  text.
 - DocumentHeader: the document number is always an h1 and there is no heading-level prop; a `confirm` copies
   the action when it is clicked, so its dialog cannot show an error or a retry.
-- Pie: slices cannot be clicked (no slice click event), so a dashboard cannot open a filtered list from a
-  slice.
-- Column and Bar: no reference or target line, so a budget or target is shown with BudgetMeter or a separate
-  series instead.
 - ImportWizard: no step-change or "has a file" callback, so a page that guards closing must watch the file
   input itself.
 - CommentThread: no draft-change callback for the main reply box, so a page that guards leaving reads the

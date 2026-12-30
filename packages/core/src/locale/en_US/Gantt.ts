@@ -28,4 +28,5 @@ export default {
   scrollToday: 'Scroll to today',
   empty: 'No tasks to show yet.',
   loading: 'Loading tasks…',
+  weekNumber: (n: number) => `Week ${n}`,
 } satisfies NonNullable<LocalePack['Gantt']>;

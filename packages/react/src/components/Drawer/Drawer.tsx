@@ -27,15 +27,15 @@ export type DrawerPart = 'root' | 'mask' | 'header' | 'close' | 'title' | 'extra
 /** What closed the drawer: a click (×, the mask) or the Esc key. */
 export type DrawerCloseEvent = MouseEvent<HTMLElement> | KeyboardEvent;
 
-/** What asked the drawer to close: the × button, a click on the mask, or Esc. */
-export type DrawerCloseTrigger = 'close' | 'mask' | 'escape';
+/** What asked the drawer to close: the × button, a click on the mask, Esc, or a footer button (see footer). */
+export type DrawerCloseTrigger = 'close' | 'mask' | 'escape' | 'cancel';
 
 export interface DrawerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'className' | 'style' | 'children'>, PartProps<DrawerPart> {
   /** Show the drawer. @default false */
   open?: boolean;
   /** Title */
   title?: ReactNode;
-  /** ×, outside click, or Esc; `trigger` says which one ('close' | 'mask' | 'escape') */
+  /** ×, outside click, Esc, or a footer button that uses requestClose; `trigger` says which one ('close' | 'mask' | 'escape' | 'cancel') */
   onClose?: (e: DrawerCloseEvent, trigger: DrawerCloseTrigger) => void;
   /** Edge it slides in from. @default 'right' */
   placement?: DrawerPlacement;
@@ -47,8 +47,11 @@ export interface DrawerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   height?: number | string;
   /** Buttons on the right of the title */
   extra?: ReactNode;
-  /** Bottom section */
-  footer?: ReactNode;
+  /**
+   * Bottom section. As a function it gets requestClose, for a Cancel button: it closes like × does, so with
+   * `dirty` it asks first: footer={(requestClose) => <Button onClick={requestClose}>Cancel</Button>}
+   */
+  footer?: ReactNode | ((requestClose: (e: MouseEvent<HTMLElement>) => void) => ReactNode);
   /** Show the × button. @default true */
   closable?: boolean;
   /** Replaces the × icon; false or null hides the button */
@@ -128,13 +131,13 @@ function useNonModalPanel(active: boolean, onEscape: (e: KeyboardEvent) => void,
  *
  * @param {boolean} open
  * @param {React.ReactNode} title
- * @param {(e, trigger) => void} onClose    × button, the mask, and Esc (trigger: 'close' | 'mask' | 'escape')
+ * @param {(e, trigger) => void} onClose    × button, the mask, and Esc (trigger: 'close' | 'mask' | 'escape' | 'cancel')
  * @param {'right'|'left'|'top'|'bottom'} placement
  * @param {'default'|'large'} size          default 378px, large 736px
  * @param {number|string} width             overrides size (left/right)
  * @param {number|string} height            overrides size (top/bottom)
  * @param {React.ReactNode} extra           actions on the right of the header
- * @param {React.ReactNode} footer
+ * @param {React.ReactNode|Function} footer (requestClose) => node: a Cancel button that asks when dirty
  * @param {boolean} closable
  * @param {React.ReactNode|false} closeIcon replaces the × icon; false / null hides the button
  * @param {boolean} mask
@@ -267,6 +270,7 @@ export default function Drawer(props: DrawerProps) {
 
   const look = drawerLook({ visible: entered, placement, size, width, height });
   const showClose = closable && closeIcon !== false && closeIcon !== null;
+  const footerNode = typeof footer === 'function' ? footer((e) => requestClose(e, 'cancel')) : footer;
 
   // a name for screen readers: the title, else the app's aria-label / aria-labelledby, else the locale's label
   const named = !!title || !!rest['aria-label'] || !!rest['aria-labelledby'];
@@ -302,7 +306,7 @@ export default function Drawer(props: DrawerProps) {
       <div ref={bodyRef} {...slot('body', look.body)}>
         {children}
       </div>
-      {footer && <div {...slot('footer', look.footer)}>{footer}</div>}
+      {footerNode && <div {...slot('footer', look.footer)}>{footerNode}</div>}
     </div>
   );
 

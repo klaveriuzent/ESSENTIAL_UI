@@ -23,7 +23,7 @@ export default function Demo() {
         axis: 'text-[11px]',
         tooltip: 'border-transparent bg-ink text-white dark:bg-ink-dark dark:text-ink',
       }}
-      aria-label="Approval time per level"
+      aria-label="Lama persetujuan per tingkat"
     />
   );
 }

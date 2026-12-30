@@ -18,7 +18,7 @@ export default function Demo({ stack = true, smooth = false }) {
       colorField="dept"
       stack={stack}
       smooth={smooth}
-      aria-label="Requests per month by department"
+      aria-label="Permintaan per bulan menurut departemen"
     />
   );
 }

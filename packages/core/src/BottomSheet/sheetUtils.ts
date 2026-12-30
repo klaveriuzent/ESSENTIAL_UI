@@ -66,3 +66,30 @@ export function keyboardInset(windowHeight: number, viewportHeight: number, offs
   if (!(windowHeight > 0) || !(viewportHeight > 0) || scale > 1.01) return 0;
   return Math.max(0, Math.round(windowHeight - viewportHeight - Math.max(0, offsetTop)));
 }
+
+/**
+ * Whether a touch that starts on `target` has something of its own to scroll or drag inside `root`: an
+ * element whose content overflows, or a range input.
+ */
+export function touchScrolls(target: Element | null, root: Element): boolean {
+  for (let el = target; el && root.contains(el); el = el.parentElement) {
+    if (el.matches('input[type="range"]')) return true;
+    const { overflowY, overflowX } = getComputedStyle(el);
+    if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(overflowY)) return true;
+    if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(overflowX)) return true;
+  }
+  return false;
+}
+
+/**
+ * Keeps a finger on the sheet or its mask from scrolling the page behind: iOS does that even with
+ * `overflow: hidden` on <body>. A pinch (two fingers) is left alone. Returns the function that stops it.
+ */
+export function holdPageScroll(root: HTMLElement): () => void {
+  const onMove = (e: TouchEvent) => {
+    if (e.touches.length > 1 || !e.cancelable) return;
+    if (!touchScrolls(e.target instanceof Element ? e.target : null, root)) e.preventDefault();
+  };
+  root.addEventListener('touchmove', onMove, { passive: false });
+  return () => root.removeEventListener('touchmove', onMove);
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { NOTIFICATION_DEFAULTS, NOTIFICATION_TYPES, notificationDuration, notificationStackClass } from '@klaveriuzent/essential-ui-core/recipes/notification.js';
+import { NOTIFICATION_DEFAULTS, NOTIFICATION_TYPES, notificationDuration, notificationLive, notificationProgressClass, notificationStackClass } from '@klaveriuzent/essential-ui-core/recipes/notification.js';
 
 describe('notification recipe', () => {
   it('info and success use the default (10 s); errors, warnings and cards with buttons stay; an own duration wins', () => {
@@ -21,5 +21,12 @@ describe('notification recipe', () => {
     assert.match(NOTIFICATION_TYPES.warning.tile, /var\(--fg-warning\)/);
     assert.match(notificationStackClass('topRight'), /safe-area-inset-top/);
     assert.match(notificationStackClass('bottom'), /safe-area-inset-bottom/);
+  });
+
+  it('only an error interrupts; the bar of a warning uses the darker yellow', () => {
+    assert.equal(notificationLive('error'), 'assertive');
+    assert.equal(notificationLive('warning'), undefined);
+    assert.match(notificationProgressClass('bg-warning'), /var\(--fg-warning\)/);
+    assert.match(notificationProgressClass(null), /bg-primary/);
   });
 });

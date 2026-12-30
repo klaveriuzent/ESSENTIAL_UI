@@ -44,6 +44,16 @@ export interface ChartAxisRange {
 /** A value axis range of a bar / column chart: the axis always keeps 0, so zero is not offered. */
 export type ChartBarAxisRange = Omit<ChartAxisRange, 'zero'>;
 
+/** A line at a fixed value of a bar / column chart, e.g. a target or a budget. */
+export interface ChartReferenceLine {
+  /** Where the line sits on the value axis; the axis grows to keep it in view */
+  value: number;
+  /** Name in front of the value. @default 'Target' (locale Chart.target) */
+  label?: string;
+  /** Line color. @default the text color */
+  color?: string;
+}
+
 /** Field names of a data row. */
 export type ChartField<T> = Extract<keyof T, string>;
 
@@ -77,6 +87,15 @@ export interface ChartCommonProps<P extends string = ChartPartName> extends Omit
 const DEFAULT_LOCALE = {
   column: 'Column chart',
   bar: 'Bar chart',
+  line: 'Line chart',
+  area: 'Area chart',
+  scatter: 'Scatter chart',
+  dualAxes: 'Dual axes chart',
+  sCurve: 'S-curve',
+  waterfall: 'Waterfall chart',
+  gantt: 'Gantt chart',
+  total: 'Total',
+  target: 'Target',
   error: 'The chart could not be loaded.',
   retry: 'Reload',
   allHidden: 'All series are hidden.',
@@ -99,6 +118,21 @@ export function useChartNumber(): { numberLocale: string; format: (value: number
   const numberLocale = useFormatLocale().numberLocale || 'en-US';
   return useMemo(() => ({ numberLocale, format: (value, compact = false) => formatNumber(value, compact, numberLocale) }), [numberLocale]);
 }
+
+/** The `referenceLine` prop as a list ready to draw: named, colored, without entries that have no value. */
+export function referenceLines(prop: ChartReferenceLine | readonly ChartReferenceLine[] | null | undefined, name: string, format: (v: number) => string) {
+  const list = (Array.isArray(prop) ? prop : prop ? [prop] : []) as readonly ChartReferenceLine[];
+  return list
+    .filter((r) => Number.isFinite(r?.value))
+    .map((r) => {
+      const label = r.label ?? name;
+      return { value: r.value, name: label, color: r.color ?? 'currentColor', text: format(r.value), full: `${label} ${format(r.value)}` };
+    });
+}
+
+/** Look of a reference line and of its label (outlined in the surface color, so it reads over the bars). */
+export const REFERENCE_LINE = { strokeWidth: 1.5, strokeDasharray: '6 4' };
+export const REFERENCE_LABEL = 'fill-ink stroke-surface text-[12px] font-medium tabular-nums [paint-order:stroke] dark:fill-ink-dark dark:stroke-surface-dark';
 
 /*
  * Parts shared by every chart: root, legend, legend-item, plot (the measured drawing box), axis, tooltip.
@@ -188,6 +222,35 @@ export function useWidth(): [RefObject<HTMLDivElement | null>, number] {
   return [ref, width];
 }
 
+/**
+ * onPointerLeave for a chart with a tooltip. On touch, lifting the finger fires pointerleave: the tooltip
+ * then stays until a tap lands outside the chart (`ref`).
+ */
+export function useTouchLeave(ref: RefObject<HTMLElement | null>, onLeave: ((e: ReactPointerEvent<HTMLDivElement>) => void) | undefined) {
+  const held = useRef<((e: ReactPointerEvent<HTMLDivElement>) => void) | null>(null);
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const leave = held.current;
+      if (!leave || ref.current?.contains(e.target as Node)) return;
+      held.current = null;
+      leave(e as unknown as ReactPointerEvent<HTMLDivElement>);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [ref]);
+  return (
+    onLeave &&
+    ((e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'touch') {
+        held.current = onLeave;
+        return;
+      }
+      held.current = null;
+      onLeave(e);
+    })
+  );
+}
+
 /** `meta`: { [field]: { alias, formatter } } -> display name and value formatter. */
 export function fieldMeta(
   meta: ChartMeta | null | undefined,
@@ -272,7 +335,7 @@ export function Legend({
               aria-pressed={!off}
               onClick={() => onToggle(item.name)}
               className={cx(
-                'inline-flex items-center gap-1.5 rounded px-0.5 text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:text-ink-dark/70 dark:hover:text-ink-dark',
+                'inline-flex min-h-6 items-center gap-1.5 rounded px-0.5 pointer-coarse:min-h-11 text-ink/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-primary dark:text-ink-dark/70 dark:hover:text-ink-dark',
                 off && 'opacity-40'
               )}
             >
@@ -347,8 +410,8 @@ export function ChartTooltip({
         </div>
       )}
       <ul className="space-y-0.5">
-        {rows.map((row) => (
-          <li key={row.name} className="flex items-center gap-2">
+        {rows.map((row, i) => (
+          <li key={i} className="flex items-center gap-2">
             <span aria-hidden="true" className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: row.color }} />
             <span data-tip-text="" className="font-semibold text-ink tabular-nums dark:text-ink-dark">
               {row.value}
@@ -586,28 +649,7 @@ export function ChartFrame({
     if (typeof document !== 'undefined' && rootRef.current?.contains(document.activeElement)) setMessage(text);
   }, []);
 
-  // touch: lifting the finger fires pointerleave; keep the tooltip until a tap lands outside the chart
-  const heldLeave = useRef<((e: ReactPointerEvent<HTMLDivElement>) => void) | null>(null);
-  useEffect(() => {
-    const onDown = (e: PointerEvent) => {
-      const leave = heldLeave.current;
-      if (!leave || ref.current?.contains(e.target as Node)) return;
-      heldLeave.current = null;
-      leave(e as unknown as ReactPointerEvent<HTMLDivElement>);
-    };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [ref]);
-  const leaveHandler =
-    onPointerLeave &&
-    ((e: ReactPointerEvent<HTMLDivElement>) => {
-      if (e.pointerType === 'touch') {
-        heldLeave.current = onPointerLeave;
-        return;
-      }
-      heldLeave.current = null;
-      onPointerLeave(e);
-    });
+  const leaveHandler = useTouchLeave(ref, onPointerLeave);
 
   const frame = useMemo(() => ({ announce, tableShown: tableShown && !!tableToggle }), [announce, tableShown, tableToggle]);
   const summaryText = summary ?? autoSummary;
@@ -676,7 +718,7 @@ export function ChartFrame({
               aria-expanded={tableShown}
               aria-controls={tableShown ? tableId : undefined}
               onClick={() => setTableShown((v) => !v)}
-              className="mt-2 rounded px-1 text-xs text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light dark:focus-visible:outline-primary-light"
+              className="mt-2 min-h-6 rounded px-1 text-xs text-primary pointer-coarse:min-h-11 hover:underline focus-visible:outline-2 focus-visible:outline-primary dark:text-primary-light dark:focus-visible:outline-primary-light"
             >
               {tableShown ? locale.hideTable : locale.showTable}
             </button>

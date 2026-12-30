@@ -7,7 +7,8 @@ import { useEntered, useOverlay, usePresence } from '../../lib/overlay.ts';
 import { useComponentLocale, useThemeVars } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { velocityOf } from '@klaveriuzent/essential-ui-core/SwipeAction/swipeUtils.js';
-import { dragHeight, keyboardInset, settleSnap, snapHeights, stepSnap } from '@klaveriuzent/essential-ui-core/BottomSheet/sheetUtils.js';
+import { focusElement, focusFirstField } from '@klaveriuzent/essential-ui-core/Modal/dialog.js';
+import { dragHeight, holdPageScroll, keyboardInset, settleSnap, snapHeights, stepSnap } from '@klaveriuzent/essential-ui-core/BottomSheet/sheetUtils.js';
 import type { SnapPoint } from '@klaveriuzent/essential-ui-core/BottomSheet/sheetUtils.js';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
@@ -55,6 +56,11 @@ export interface BottomSheetProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   keyboard?: boolean;
   /** Show the × button. @default true */
   closable?: boolean;
+  /**
+   * Where focus goes when it opens: 'panel' the sheet itself (on a phone a focused field would bring up the
+   * keyboard at once), 'auto' the first field of the content, or a function that returns the element. @default 'panel'
+   */
+  initialFocus?: 'auto' | 'panel' | (() => HTMLElement | null | undefined);
   /** Where it renders: default document.body; false = in place, filling the positioned parent (e.g. a phone frame) */
   getContainer?: false | (() => HTMLElement | null | undefined);
   /** Layer z-index. @default 1000 */
@@ -145,6 +151,8 @@ function useArea(rootRef: RefObject<HTMLElement | null>, inline: boolean, active
  * @param {React.ReactNode} title / footer
  * @param {boolean} dismissible   drag down, the mask and Esc close it (default true)
  * @param {boolean} mask / maskClosable / keyboard / closable / handle
+ * @param {'panel'|'auto'|Function} initialFocus   focus on open: the sheet (default), the first field, or the element
+ *                                 a function returns
  * @param {false | (() => HTMLElement | null)} getContainer   where to render: default document.body;
  *                                 false = in place, filling the nearest positioned parent (e.g. a phone frame)
  * @param {object} classNames / styles   class / style per part: root (the panel), mask, handle, header, title,
@@ -168,6 +176,7 @@ export default function BottomSheet(props: BottomSheetProps) {
   keyboard = true,
   closable = true,
   handle = true,
+  initialFocus = 'panel',
   getContainer,
   zIndex = 1000,
   locale: localeProp,
@@ -240,6 +249,20 @@ export default function BottomSheet(props: BottomSheetProps) {
     if (answer !== false) onClose?.(e, reason);
   };
   useOverlay(open, { onEscape: (e) => close('esc', e), keyboard: keyboard && dismissible, panelRef, trapFocus: mask, lockScroll: mask && !contained });
+
+  // focus on open, after useOverlay has put it on the panel
+  const initialFocusRef = useRef(initialFocus);
+  initialFocusRef.current = initialFocus;
+  useEffect(() => {
+    const target = initialFocusRef.current;
+    if (!open || target === 'panel') return;
+    if (typeof target === 'function') focusElement(target());
+    else focusFirstField(contentRef.current);
+  }, [open]);
+
+  // iOS scrolls the page behind under a finger although it is locked
+  const holdPage = open && mask && !contained;
+  useEffect(() => (holdPage && rootRef.current ? holdPageScroll(rootRef.current) : undefined), [holdPage]);
 
   // an on-screen keyboard opened or closed: bring the focused field back into view
   useEffect(() => {
@@ -337,7 +360,8 @@ export default function BottomSheet(props: BottomSheetProps) {
         tabIndex={-1}
         {...slot(
           'root',
-          'absolute inset-x-0 bottom-0 rounded-t-2xl bg-surface text-ink shadow-[0_-8px_30px_rgba(0,0,0,0.18)] outline-none dark:bg-surface-dark dark:text-ink-dark',
+          // centered and at most 640 px wide on a wide screen; clear of a phone's notch when it lies on its side
+          'absolute inset-x-0 bottom-0 mx-auto max-w-160 rounded-t-2xl pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] bg-surface text-ink shadow-[0_-8px_30px_rgba(0,0,0,0.18)] outline-none dark:bg-surface-dark dark:text-ink-dark',
           {
             // taller than the top snap only while pulled past it (rubber band), so the bottom never lifts off
             height: panelH,
@@ -363,7 +387,7 @@ export default function BottomSheet(props: BottomSheetProps) {
               aria-describedby={resizable ? hintId : undefined}
               onClick={cycle}
               onKeyDown={onHandleKey}
-              {...slot('handle', 'flex h-6 w-full cursor-grab items-center justify-center outline-none active:cursor-grabbing focus-visible:[&>span]:ring-2 focus-visible:[&>span]:ring-primary')}
+              {...slot('handle', 'flex h-6 w-full cursor-grab pointer-coarse:h-11 items-center justify-center outline-none active:cursor-grabbing focus-visible:[&>span]:ring-2 focus-visible:[&>span]:ring-primary')}
             >
               <span className="block h-1.5 w-10 rounded-full bg-line-field dark:bg-line-field-dark" />
             </button>
@@ -385,7 +409,7 @@ export default function BottomSheet(props: BottomSheetProps) {
                   aria-describedby={hintId}
                   onClick={cycle}
                   onKeyDown={onHandleKey}
-                  className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink/65 transition-colors hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark"
+                  className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink/65 transition-colors pointer-coarse:-my-2 pointer-coarse:size-11 hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark"
                 >
                   {atTop ? <Down className="size-4" /> : <Up className="size-4" />}
                 </button>
@@ -397,7 +421,7 @@ export default function BottomSheet(props: BottomSheetProps) {
                   onClick={(e) => close('close', e)}
                   {...slot(
                     'close',
-                    'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink/65 transition-colors hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark'
+                    'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink/65 transition-colors pointer-coarse:-my-2 pointer-coarse:size-11 hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark'
                   )}
                 >
                   <X className="size-4" />

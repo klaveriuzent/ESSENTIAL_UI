@@ -43,14 +43,15 @@ describe('notification', () => {
     expect(stack.className).toContain('right-0');
     expect(stack.style.top).toBe('24px');
     const root = cards()[0];
-    expect(root.getAttribute('role')).toBe('status');
+    expect(root.getAttribute('role')).toBe('group');
+    expect(root.hasAttribute('aria-live')).toBe(false);
     expect(root.className).toContain('w-96');
     expect(root.className).toContain('starting:translate-x-8');
     expect(root.className).toContain('motion-reduce:transition-none');
     expect(part(root, 'notification-strip').className).toContain('bg-success');
     expect(part(root, 'notification-icon').className).toContain('bg-success/10');
     expect(part(root, 'notification-title').textContent).toBe('PO approved');
-    expect(part(root, 'notification-title').className).toContain('pr-5');
+    expect(part(root, 'notification-title').className).toContain('pr-6');
     expect(part(root, 'notification-description').textContent).toBe('PO-2026-0012 was approved.');
     expect(part(root, 'notification-close').getAttribute('aria-label')).toBe('Close');
     await expect(done).resolves.toBe(true);
@@ -59,7 +60,7 @@ describe('notification', () => {
     expect(region().children.length).toBe(0); // the empty corner left
   });
 
-  it('error is an alert; placement; a key updates in place; text is never HTML; close button; destroy(key)', async () => {
+  it('an error interrupts, a warning does not; placement; a key updates in place; text is never HTML; close button; destroy(key)', async () => {
     notification.error({ message: '<b>Failed</b>', key: 'save', duration: 0, placement: 'bottomLeft' });
     notification.info({ message: 'Other', duration: 0 });
     await tick(120);
@@ -67,12 +68,12 @@ describe('notification', () => {
     expect(left().className).toContain('flex-col-reverse');
     expect(left().style.bottom).toBe('24px');
     const card = left().firstElementChild;
-    expect(card.getAttribute('role')).toBe('alert');
+    expect(card.getAttribute('aria-live')).toBe('assertive');
     expect(card.querySelector('b')).toBeNull();
     notification.warning({ message: 'Saved again', key: 'save', duration: 0, placement: 'bottomLeft' });
     expect(cards().length).toBe(2);
     expect(part(left(), 'notification-title').textContent).toBe('Saved again');
-    expect(left().firstElementChild.getAttribute('role')).toBe('alert');
+    expect(left().firstElementChild.hasAttribute('aria-live')).toBe(false);
     notification.info({ message: 'Moved', key: 'save', duration: 0, placement: 'top' });
     expect(region().querySelector('[data-placement="top"] [data-slot="notification-title"]').textContent).toBe('Moved');
     part(region().querySelector('[data-placement="topRight"]'), 'notification-close').click();

@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { Axes, ChartFrame, ChartTooltip, DataTable, Legend, PlotClip, cartesianLayout, fieldMeta, keyboardProps, legendPosition, useHidden } from './ChartFrame.tsx';
+import { Axes, ChartFrame, ChartTooltip, DataTable, Legend, PlotClip, cartesianLayout, fieldMeta, keyboardProps, legendPosition, useChartLocale, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import { valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
@@ -87,16 +87,18 @@ export default function SCurve<T extends object = Record<string, unknown>>(props
     style,
     classNames,
     styles,
-    'aria-label': ariaLabel = 'S-curve',
+    'aria-label': ariaLabelProp,
     ...rest // id, data-* reach the root element
   } = useComponentProps('SCurve', props);
   const locale = useComponentLocale('SCurve', DEFAULT_LOCALE, localeProp);
+  const shared = useChartLocale();
+  const ariaLabel = ariaLabelProp ?? shared.sCurve;
   const { numberLocale } = useFormatLocale();
   const { points, total } = useMemo(
     () => sCurvePoints(data, { periodField: xField, planField, actualField, cumulative, total: totalProp }),
     [data, xField, planField, actualField, cumulative, totalProp]
   );
-  const [hidden, toggle] = useHidden();
+  const [hidden, toggle, showAll] = useHidden();
   const [active, setActive] = useState<number | null>(null);
   const [pointerY, setPointerY] = useState<number | null>(null);
   const clipId = `chart-clip${useId().replace(/[^\w-]/g, '')}`;
@@ -251,6 +253,8 @@ export default function SCurve<T extends object = Record<string, unknown>>(props
       height={height}
       loading={loading}
       empty={!points.length}
+      allHidden={!showPlan && !showActual}
+      onShowAll={showAll}
       header={head}
       legend={position && { position, node: legendNode }}
       frameProps={{

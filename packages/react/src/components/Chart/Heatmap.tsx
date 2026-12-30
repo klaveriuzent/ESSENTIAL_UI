@@ -362,6 +362,12 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
         tabIndex: 0,
         className: 'relative rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
         onKeyDown,
+        // reached with the keyboard: the first cell is marked at once (a click or a drag of the scrollbar moves nothing)
+        onFocus: (e) => {
+          if (e.target !== e.currentTarget || active !== null || empty || !e.currentTarget.matches(':focus-visible')) return;
+          keyed.current = true;
+          setActive(calendar ? cal!.from : [0, 0]);
+        },
         onBlur: () => setActive(null),
         onPointerLeave: () => {
           setActive(null);

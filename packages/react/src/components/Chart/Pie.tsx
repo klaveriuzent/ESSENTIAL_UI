@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { ChartFrame, ChartTooltip, DataTable, Legend, fieldMeta, legendPosition, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
@@ -6,10 +6,23 @@ import { arcPath, colorAt, groupSeries, midPoint, pieSlices, textWidth } from '@
 import { formatLocaleNumber } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
 import { foldSlices, labelInk, paletteSize, percentText } from '@klaveriuzent/essential-ui-core/Chart/chartPie.js';
 import type { ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 
 /** Parts of a Pie chart (classNames / styles keys; data-slot="chart-<part>"). */
 export type PiePart = ChartPartName;
+
+/** The slice passed to onSliceClick. */
+export interface PieSliceInfo {
+  /** Category, or the "Other" text for the folded slice */
+  name: string;
+  /** The categories behind the slice: one, or every category folded into "Other" */
+  names: string[];
+  value: number;
+  /** Share of the slices shown, 0..1 */
+  percent: number;
+  /** The slice sums the smallest categories (maxSlices) */
+  other: boolean;
+}
 
 export interface PieProps<T extends object = Record<string, unknown>> extends ChartCommonProps {
   /** Data rows. @default [] */
@@ -34,8 +47,10 @@ export interface PieProps<T extends object = Record<string, unknown>> extends Ch
    * false draws every category. @default 6
    */
   maxSlices?: number | false;
-  /** Texts: ariaLabel, total, totalShown, other */
-  locale?: { ariaLabel?: string; total?: string; totalShown?: string; other?: string };
+  /** When a slice is clicked, or Enter / Space is pressed on the slice picked with the arrow keys, e.g. to open a filtered list */
+  onSliceClick?: (slice: PieSliceInfo, e: MouseEvent<SVGElement> | KeyboardEvent<HTMLElement>) => void;
+  /** Texts: ariaLabel, total, totalShown, other, clickHint */
+  locale?: { ariaLabel?: string; total?: string; totalShown?: string; other?: string; clickHint?: string };
 }
 
 const DEFAULT_LOCALE = {
@@ -43,6 +58,7 @@ const DEFAULT_LOCALE = {
   total: 'Total',
   totalShown: 'Total (shown)',
   other: 'Other',
+  clickHint: 'Left / right arrows pick a slice, Enter opens it.',
 };
 
 /** Legend / hidden-set key of the "Other" slice (cannot clash with a category name from data). */
@@ -81,6 +97,7 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
   meta,
   loading = false,
   maxSlices = 6,
+  onSliceClick,
   locale: localeProp,
   className,
   style,
@@ -109,7 +126,11 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
   useEffect(() => {
     if (tooMany) console.warn(`Pie: more slices than colors (${colors}); slices repeat colors. Set maxSlices to fold the smallest into "Other".`);
   }, [tooMany, colors]);
-  const [hidden, toggle] = useHidden();
+  const negative = values.some((v) => v != null && v < 0);
+  useEffect(() => {
+    if (negative) console.warn('Pie: negative values have no slice and are left out of the total (the table still lists them). Use Column or Bar for them.');
+  }, [negative]);
+  const [hidden, toggle, showAll] = useHidden();
   const [active, setActive] = useState<number | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
 
@@ -129,6 +150,12 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
     color: colorAt(i, color),
     extra: percentOf.has(i) ? pct(percentOf.get(i)!) : null,
   }));
+  const hintId = `pie-hint${useId().replace(/[^\w-]/g, '')}`;
+  const pick = (s: (typeof slices)[number], e: MouseEvent<SVGElement> | KeyboardEvent<HTMLElement>) => {
+    const { key } = shown[s.index];
+    const other = key === OTHER;
+    onSliceClick?.({ name: other ? locale.other : key, names: other ? fold.folded.map((i) => categories[i]) : [key], value: s.value, percent: s.percent, other }, e);
+  };
   const activeSlice = slices.find((s) => s.index === active);
 
   const position = legendPosition(legend);
@@ -173,7 +200,8 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
                 <g
                   key={s.index}
                   transform={`translate(${dx} ${dy})`}
-                  className="transition-transform"
+                  className={onSliceClick ? 'cursor-pointer transition-transform' : 'transition-transform'}
+                  onClick={onSliceClick && ((e) => pick(s, e))}
                   onPointerEnter={() => setActive(s.index)}
                   onPointerMove={(e) => {
                     const box = e.currentTarget.ownerSVGElement!.getBoundingClientRect();
@@ -244,9 +272,13 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
       height={height}
       loading={loading}
       empty={!categories.length || !allTotal}
+      allHidden={allTotal > 0 && !slices.length}
+      onShowAll={showAll}
+      header={onSliceClick && <span id={hintId} hidden>{locale.clickHint}</span>}
       legend={position && { position, node: legendNode }}
       frameProps={{
         role: 'group',
+        'aria-describedby': onSliceClick ? hintId : undefined,
         'aria-label': ariaLabel,
         'aria-roledescription': 'chart',
         className: 'relative rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
@@ -260,7 +292,11 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
         onKeyDown: (e) => {
           if (e.key === 'ArrowRight') step(1);
           else if (e.key === 'ArrowLeft') step(-1);
-          else if (e.key === 'Escape') setActive(null);
+          else if ((e.key === 'Enter' || e.key === ' ') && onSliceClick && activeSlice) pick(activeSlice, e);
+          else if ((e.key === 'Home' || e.key === 'End') && order.length) {
+            setPointer(null);
+            setActive(order[e.key === 'Home' ? 0 : order.length - 1]);
+          } else if (e.key === 'Escape') setActive(null);
           else return;
           e.preventDefault();
         },

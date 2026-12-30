@@ -268,7 +268,7 @@ const entries = [
           ['size', { id: 'Ukuran tombol', en: 'Button size' }, "'large' | 'middle' | 'small'", "'middle'"],
           ['icon', { id: 'Ikon di depan teks, mis. icon={<Plus />}', en: 'Icon before the text, e.g. icon={<Plus />}' }, 'ReactNode', '-'],
           ['shape', { id: 'Bentuk tombol', en: 'Button shape' }, "'default' | 'circle' | 'round'", "'default'"],
-          ['loading', { id: 'Tampilkan putaran dan tahan klik', en: 'Show a spinner and block clicks' }, 'boolean', 'false'],
+          ['loading', { id: 'Tampilkan putaran dan tahan klik. Tombol submit di dalam Form menampilkannya sendiri selama Promise onFinish berjalan; false mematikannya', en: "Show a spinner and block clicks. A submit button inside a Form shows it by itself while onFinish's Promise runs; false turns that off" }, 'boolean', 'false'],
           ['disabled', { id: 'Tombol tidak bisa diklik', en: 'Makes the button unclickable' }, 'boolean', 'false'],
           ['disabledReason', { id: 'Alasan tombol nonaktif. Bersama disabled, tombol tetap bisa difokus (aria-disabled), alasannya dibacakan pembaca layar (aria-describedby) dan tampil saat disorot (title). Klik tetap tidak jalan', en: 'Why the button is disabled. With disabled, the button stays focusable (aria-disabled), screen readers read the reason (aria-describedby) and it shows on hover (title). Clicks still do nothing' }, 'string', '-'],
           ['block', { id: 'Lebar penuh; teks yang panjang turun baris', en: 'Full width; a long label wraps' }, 'boolean', 'false'],
@@ -314,8 +314,8 @@ const entries = [
           [
             'onFinish',
             {
-              id: 'Dipanggil dengan semua nilai bila validasi lolos. Kembalikan Promise (mis. permintaan simpan) agar form menunggu: submit kedua diabaikan, Form.useStatus() memberi submitting, dan draf baru dihapus setelah Promise berhasil. Promise yang gagal membiarkan isian dan draf tetap ada',
-              en: 'Called with all values when validation passes. Return a Promise (e.g. the save request) and the form waits: a second submit is ignored, Form.useStatus() gives submitting, and a draft is cleared only once the Promise resolves. A rejected Promise keeps the values and the draft',
+              id: 'Dipanggil dengan semua nilai bila validasi lolos. Kembalikan Promise (mis. permintaan simpan) agar form menunggu: submit kedua diabaikan, tombol submit menampilkan loading, Form.useStatus() memberi submitting, dan draf baru dihapus setelah Promise berhasil. Promise yang gagal membiarkan isian dan draf tetap ada',
+              en: 'Called with all values when validation passes. Return a Promise (e.g. the save request) and the form waits: a second submit is ignored, the submit button shows its loading, Form.useStatus() gives submitting, and a draft is cleared only once the Promise resolves. A rejected Promise keeps the values and the draft',
             },
             '(values) => void | Promise',
             '-',
@@ -398,6 +398,15 @@ const entries = [
           ['name', { id: 'Nama field di nilai form', en: 'Field name in the form values' }, 'string', '-'],
           ['label', { id: 'Label field', en: 'Field label' }, 'ReactNode', '-'],
           ['rules', { id: 'Aturan validasi', en: 'Validation rules' }, 'Rule[]', '-'],
+          [
+            'dependencies',
+            {
+              id: "Nama field lain yang dibaca rules field ini, mis. ['start'] untuk jam selesai. Bila pengguna mengubahnya, field ini diperiksa ulang: error yang sudah tampil langsung, selain itu saat meninggalkan field tersebut (mengikuti validateTrigger). Field kosong yang belum disentuh tidak diperiksa",
+              en: "Names of the other fields this field's rules read, e.g. ['start'] for an end time. When the user changes one, this field is checked again: a shown error at once, otherwise on leaving that field (follows validateTrigger). An empty field the user has not touched is left alone",
+            },
+            'string[]',
+            '-',
+          ],
           ['required', { id: 'Tampilkan * tanpa rule required', en: 'Show * without a required rule' }, 'boolean', '-'],
           ['valuePropName', { id: "Nama prop nilai anak; 'checked' untuk Checkbox/Switch", en: "Child's value prop; 'checked' for Checkbox/Switch" }, 'string', "'value'"],
           ['trigger', { id: 'Nama event perubahan nilai pada anak', en: "Child's change event prop" }, 'string', "'onChange'"],
@@ -436,7 +445,7 @@ const entries = [
           ['getFieldError', { id: 'Pesan error sebuah field', en: "A field's error messages" }, '(name) => string[]', '-'],
           ['submit', { id: 'Kirim form (validasi lalu onFinish); diabaikan selama Promise onFinish berjalan', en: 'Submit (validate, then onFinish); ignored while the onFinish Promise runs' }, '() => Promise<void>', '-'],
           ['isFieldTouched / isFieldsTouched', { id: 'Apakah pengguna sudah mengubah field ini / salah satu field (allTouched: semuanya). Reset menghapus tanda ini', en: 'Whether the user changed this field / any field (allTouched: every one). A reset clears it' }, '(name) => boolean / (names?, allTouched?) => boolean', '-'],
-          ['Form.useStatus()', { id: 'Dipakai di dalam Form: { submitting } bernilai true selama Promise onFinish berjalan, mis. untuk loading tombol submit', en: 'Used inside the Form: { submitting } is true while the onFinish Promise runs, e.g. for the submit button loading' }, '() => { submitting: boolean }', '-'],
+          ['Form.useStatus()', { id: 'Dipakai di dalam Form: { submitting } bernilai true selama Promise onFinish berjalan, mis. untuk mengganti teks tombol submit (loading-nya tampil sendiri)', en: 'Used inside the Form: { submitting } is true while the onFinish Promise runs, e.g. to change the submit button\'s text (its loading shows by itself)' }, '() => { submitting: boolean }', '-'],
         ],
       },
     ],
@@ -1473,7 +1482,7 @@ const entries = [
         name: 'Column',
         props: [
           ['data', { id: 'Baris data', en: 'Data rows' }, 'object[]', '[]'],
-          ['xField', { id: 'Field kategori (sumbu x)', en: 'Category field (x axis)' }, 'string', '-'],
+          ['xField', { id: 'Field kategori (sumbu x). Di layar sempit hanya setiap label ke-n yang ditulis agar tidak bertumpuk; tooltip dan tabel tetap memuat semuanya', en: 'Category field (x axis). On a narrow screen only every n-th label is written so they do not overlap; the tooltip and table still name them all' }, 'string', '-'],
           ['yField', { id: 'Field nilai (sumbu y)', en: 'Value field (y axis)' }, 'string', '-'],
           ['colorField', { id: 'Field pemisah seri; seriesField juga diterima', en: 'Field that splits rows into series; seriesField is accepted too' }, 'string', '-'],
           ['stack', { id: 'Tumpuk seri; tanpa ini seri berdampingan', en: 'Stack the series; otherwise they sit side by side' }, 'boolean', 'false'],
@@ -1481,6 +1490,15 @@ const entries = [
           ['maxColumnWidth', { id: 'Lebar batang maksimum (px)', en: 'Maximum column width (px)' }, 'number', '24'],
           ['pattern', { id: 'Isi tiap seri dengan arsiran sendiri (juga di legenda), agar seri terbedakan tanpa warna', en: 'Fill each series with its own hatch (also in the legend), so series differ without color' }, 'boolean', 'false'],
           barAxisRow('yAxis'),
+          [
+            'referenceLine',
+            {
+              id: "Garis putus-putus di nilai tetap, mis. target atau anggaran. label bawaan 'Target'; sumbu melebar agar garisnya terlihat. Ikut tampil di tooltip dan judul tabel",
+              en: "Dashed line at a fixed value, e.g. a target or a budget. label defaults to 'Target'; the axis grows to keep the line in view. Also in the tooltip and the table caption",
+            },
+            '{ value, label?, color? } | {...}[]',
+            '-',
+          ],
           ...CHART_COMMON,
         ],
       },
@@ -1507,6 +1525,15 @@ const entries = [
           ['maxBarWidth', { id: 'Tebal batang maksimum (px)', en: 'Maximum bar thickness (px)' }, 'number', '24'],
           ['pattern', { id: 'Isi tiap seri dengan arsiran sendiri (juga di legenda), agar seri terbedakan tanpa warna. Keyboard: panah atas/bawah pindah kategori', en: 'Fill each series with its own hatch (also in the legend), so series differ without color. Keyboard: Up/Down move between categories' }, 'boolean', 'false'],
           barAxisRow('xAxis'),
+          [
+            'referenceLine',
+            {
+              id: "Garis putus-putus di nilai tetap, mis. target atau anggaran. label bawaan 'Target'; sumbu melebar agar garisnya terlihat. Ikut tampil di tooltip dan judul tabel",
+              en: "Dashed line at a fixed value, e.g. a target or a budget. label defaults to 'Target'; the axis grows to keep the line in view. Also in the tooltip and the table caption",
+            },
+            '{ value, label?, color? } | {...}[]',
+            '-',
+          ],
           ...CHART_COMMON.map((row) =>
             row[0] === 'height' ? ['height', { id: 'Tinggi grafik (px); bawaan menyesuaikan jumlah kategori', en: 'Chart height (px); by default it grows with the number of categories' }, 'number', '-'] : row
           ),
@@ -1557,7 +1584,7 @@ const entries = [
         name: 'Area',
         props: [
           ['data / xField / yField / colorField', { id: 'Sama seperti Line; seriesField juga diterima', en: 'Same as Line; seriesField is accepted too' }, '-', '-'],
-          ['stack', { id: 'Tumpuk seri; nilai kosong menambah 0, ditandai lingkaran kosong dan "Tidak ada data" di tooltip', en: 'Stack the series; a missing value adds 0 and gets a hollow marker and "No data" in the tooltip' }, 'boolean', 'false'],
+          ['stack', { id: 'Tumpuk seri; nilai kosong menambah 0, ditandai lingkaran kosong dan "Tidak ada data" di tooltip. Tooltip diakhiri totalnya', en: 'Stack the series; a missing value adds 0 and gets a hollow marker and "No data" in the tooltip. The tooltip ends with the total' }, 'boolean', 'false'],
           ['patterns / timeUnit / locale', { id: 'Sama seperti Line', en: 'Same as Line' }, '-', '-'],
           ['yAxis', { id: 'Seperti Line, tetapi arsiran selalu mulai dari 0: zero: false diabaikan, dan bila min / max membuang 0 arsiran tidak digambar', en: 'Like Line, but the fill always starts at 0: zero: false is ignored, and when min / max leave 0 out no fill is drawn' }, '{ min?, max?, nice? }', '{ zero: true, nice: true }'],
           ['smooth', { id: 'Tepi melengkung yang tidak melewati data', en: 'Curved edge that never overshoots the data' }, 'boolean', 'false'],
@@ -1618,9 +1645,18 @@ const entries = [
           ['size', { id: 'Jari-jari titik, atau [terkecil, terbesar] dengan sizeField', en: 'Dot radius, or [smallest, largest] with sizeField' }, 'number | [number, number]', '5 / [4, 24]'],
           ['xAxis / yAxis', { id: 'Rentang sumbu; bawaannya mengikuti data (tidak harus dari 0)', en: 'Axis ranges; by default they fit the data (not from 0)' }, '{ min?, max?, zero?, nice? }', '{ zero: false, nice: true }'],
           ['quadrant', { id: 'Garis putus-putus pembagi empat kuadran, mis. di nilai rata-rata', en: 'Dashed lines splitting the plot into four quadrants, e.g. at the averages' }, '{ x?: number; y?: number }', '-'],
+          [
+            'trend',
+            {
+              id: "Garis lurus yang paling cocok dengan titik-titiknya: true = satu untuk semua titik yang tampil, 'series' = satu per seri dengan warnanya. Pembaca layar mendapat kalimat arah dan kecocokannya (R²)",
+              en: "Straight line that fits the points best: true = one through all shown points, 'series' = one per series in its color. Screen readers get a sentence with the direction and the fit (R²)",
+            },
+            "boolean | 'series'",
+            'false',
+          ],
           ['axisTitle', { id: "Judul sumbu dari alias meta (atau nama field): x di bawah, y di atas bidang. Tulis satuannya di alias, mis. 'Harga (Rp juta)'", en: "Axis titles from the meta alias (or the field name): x below, y above the plot. Put the unit in the alias, e.g. 'Price (Rp million)'" }, 'boolean', 'true'],
           ['patterns', { id: 'Dengan 2+ seri, tiap seri juga punya bentuk titik sendiri (lingkaran, kotak, segitiga, ...; legenda ikut)', en: 'With 2+ series, each series also gets its own marker shape (circle, square, triangle, ...; legend too)' }, 'boolean', 'true'],
-          ['locale', { id: 'Teks: morePoints (titik bertumpuk di tooltip)', en: 'Texts: morePoints (overlapping points in the tooltip)' }, '{ morePoints? }', 'locale: "+N titik lain di sini"'],
+          ['locale', { id: 'Teks: morePoints (titik bertumpuk di tooltip), trend(arah, x, y, kecocokan)', en: 'Texts: morePoints (overlapping points in the tooltip), trend(direction, x, y, fit)' }, '{ morePoints?, trend? }', 'locale: "+N titik lain di sini"'],
           ...CHART_COMMON.map((row) => (row[0] === 'height' ? [row[0], row[1], row[2], '320'] : row)),
         ],
       },
@@ -1999,7 +2035,16 @@ const entries = [
           ],
           ['label', { id: 'Persentase di dalam irisan yang cukup lebar (warna teks dipilih agar kontras 4,5:1; warna yang tak bisa diukur tanpa label)', en: 'Percentage inside slices wide enough for it (text color picked for 4.5:1 contrast; colors that cannot be measured get no label)' }, 'boolean', 'true'],
           ['maxSlices', { id: 'Irisan terbanyak; kategori terkecil di luarnya digabung jadi "Lainnya" (tabel tetap memuat semua). Tidak pernah lebih dari jumlah warna. false menggambar semua', en: 'Most slices drawn; the smallest categories beyond it are summed into "Other" (the table keeps all). Never more than the number of colors. false draws all' }, 'number | false', '6'],
-          ['locale', { id: 'Teks: ariaLabel, total, totalShown (setelah irisan disembunyikan), other', en: 'Texts: ariaLabel, total, totalShown (after a slice is hidden), other' }, '{ ariaLabel?, total?, totalShown?, other? }', '-'],
+          [
+            'onSliceClick',
+            {
+              id: 'Saat irisan diklik, atau Enter / Spasi ditekan pada irisan yang dipilih dengan panah, mis. untuk membuka daftar yang tersaring. names berisi kategori di baliknya (beberapa untuk "Lainnya")',
+              en: 'When a slice is clicked, or Enter / Space is pressed on the slice picked with the arrow keys, e.g. to open a filtered list. names holds the categories behind it (several for "Other")',
+            },
+            '({ name, names, value, percent, other }, e) => void',
+            '-',
+          ],
+          ['locale', { id: 'Teks: ariaLabel, total, totalShown (setelah irisan disembunyikan), other, clickHint (petunjuk pembaca layar)', en: 'Texts: ariaLabel, total, totalShown (after a slice is hidden), other, clickHint (screen reader hint)' }, '{ ariaLabel?, total?, totalShown?, other?, clickHint? }', '-'],
           ...CHART_COMMON,
         ],
       },
@@ -2026,6 +2071,7 @@ const entries = [
           ['period', { id: "Periode data untuk nama bawaan, mis. '12 minggu' -> \"Tren naik 21% dalam 12 minggu, terakhir 52\"", en: "Period of the data for the default name, e.g. '12 weeks' -> \"Trend up 21% over 12 weeks, last 52\"" }, 'string', '-'],
           ['labels', { id: 'Nama tiap titik untuk pengumuman tombol panah dan tabel tersembunyi', en: 'Name of each point for the arrow-key readout and the hidden table' }, 'string[]', "'Titik 1', 'Titik 2', ..."],
           ['aria-label', { id: 'Nama untuk pembaca layar; bawaan ringkasan arah, besar perubahan, periode, dan nilai terakhir', en: 'Name for screen readers; default: a summary of direction, change, period and last value' }, 'string', '-'],
+          ['decorative', { id: 'Angka di sebelahnya sudah cukup: disembunyikan dari pembaca layar dan dilewati tombol Tab (sorot kursor tetap berfungsi)', en: 'The number next to it says it all: hidden from screen readers and skipped by the Tab key (hover still works)' }, 'boolean', 'false'],
           ['locale', { id: 'Teks: roleDescription, up, down, flat, trend, lastValue, point, value, empty', en: 'Texts: roleDescription, up, down, flat, trend, lastValue, point, value, empty' }, 'object', '-'],
           ...custom('chart', ['tooltip']),
         ],
@@ -3096,15 +3142,15 @@ const entries = [
           ['title', { id: 'Judul', en: 'Title' }, 'ReactNode', '-'],
           [
             'onClose',
-            { id: 'Tombol ×, klik di luar, atau Esc; trigger menyebut yang mana', en: '×, outside click, or Esc; trigger says which one' },
-            "(e, trigger: 'close' | 'mask' | 'escape') => void",
+            { id: 'Tombol ×, klik di luar, Esc, atau tombol footer yang memakai requestClose; trigger menyebut yang mana', en: '×, outside click, Esc, or a footer button that uses requestClose; trigger says which one' },
+            "(e, trigger: 'close' | 'mask' | 'escape' | 'cancel') => void",
             '-',
           ],
           ['placement', { id: 'Sisi munculnya', en: 'Edge it slides in from' }, "'right' | 'left' | 'top' | 'bottom'", "'right'"],
           ['size', { id: 'default 378px, large 736px', en: 'default 378px, large 736px' }, "'default' | 'large'", "'default'"],
-          ['width / height', { id: 'Ukuran sendiri (kiri/kanan pakai width, atas/bawah pakai height)', en: 'Custom size (left/right use width, top/bottom use height)' }, 'number | string', '-'],
+          ['width / height', { id: 'Ukuran sendiri (kiri/kanan pakai width, atas/bawah pakai height). Tanpa ini, drawer atas/bawah menyisakan sedikit halaman di layar pendek', en: 'Custom size (left/right use width, top/bottom use height). Without one, a top/bottom drawer leaves a strip of the page in view on a short screen' }, 'number | string', '-'],
           ['extra', { id: 'Tombol di kanan judul', en: 'Buttons on the right of the title' }, 'ReactNode', '-'],
-          ['footer', { id: 'Bagian bawah', en: 'Bottom section' }, 'ReactNode', '-'],
+          ['footer', { id: 'Bagian bawah. Sebagai fungsi (React) ia menerima requestClose untuk tombol Batal: menutup seperti ×, jadi dengan dirty bertanya dulu', en: 'Bottom section. As a function (React) it gets requestClose for a Cancel button: it closes like ×, so with dirty it asks first' }, 'ReactNode | (requestClose) => ReactNode', '-'],
           ['closable', { id: 'Tampilkan tombol ×', en: 'Show the × button' }, 'boolean', 'true'],
           ['closeIcon', { id: 'Ganti ikon ×; false atau null menyembunyikan tombolnya', en: 'Replaces the × icon; false or null hides the button' }, 'ReactNode | false', '-'],
           [
@@ -3120,8 +3166,8 @@ const entries = [
           [
             'dirty',
             {
-              id: 'Isi punya perubahan yang belum disimpan (mis. form yang sudah diubah): klik di luar tidak menutup, dan × serta Esc menanyakan "Buang perubahan?" dulu; onClose baru jalan bila perubahan dibuang. Tombol Batal milik Anda sendiri tidak ikut ditanya',
-              en: 'The content holds unsaved changes (e.g. an edited form): a click outside does not close it, and × and Esc first ask "Discard changes?"; onClose runs only when the changes are discarded. Your own Cancel button is not asked about',
+              id: 'Isi punya perubahan yang belum disimpan (mis. form yang sudah diubah): klik di luar tidak menutup, dan × serta Esc menanyakan "Buang perubahan?" dulu; onClose baru jalan bila perubahan dibuang. Tombol Batal di footer ikut bertanya bila memakai requestClose (lihat footer)',
+              en: 'The content holds unsaved changes (e.g. an edited form): a click outside does not close it, and × and Esc first ask "Discard changes?"; onClose runs only when the changes are discarded. A Cancel button in the footer asks too when it uses requestClose (see footer)',
             },
             'boolean',
             'false',
@@ -4379,12 +4425,13 @@ const entries = [
             'number',
             '10',
           ],
-          ['pauseOnHover', { id: 'Hentikan hitungan saat kursor di atasnya atau fokus keyboard ada di dalamnya; lanjut dari sisa waktu', en: 'Pause the timer while the pointer is over it or keyboard focus is inside it; it then runs on with the time left' }, 'boolean', 'true'],
+          ['pauseOnHover', { id: 'Hentikan hitungan saat fokus keyboard ada di dalam kartu atau kursor di atasnya; lanjut dari sisa waktu', en: 'Pause the timer while keyboard focus is inside the card or the pointer is over it; it then runs on with the time left' }, 'boolean', 'true'],
+          ['showProgress', { id: 'Garis di tepi bawah yang memendek sampai kartu tertutup; tidak tampil pada kartu yang tetap terbuka', en: 'A bar along the bottom edge that shrinks until the card closes; not shown on cards that stay open' }, 'boolean', 'false'],
           ['key', { id: 'Untuk memperbarui atau menutup notifikasi tertentu', en: 'To update or close a specific notification' }, 'string', '-'],
           ['icon', { id: 'Ikon kustom', en: 'Custom icon' }, 'ReactNode', '-'],
           ['closable / closeIcon', { id: 'Tombol tutup; closeIcon={null} menyembunyikannya', en: 'Close button; closeIcon={null} hides it' }, 'boolean / ReactNode', 'true'],
           ['onClick / onClose', { id: 'Saat diklik / setelah tertutup', en: 'On click / after it closes' }, '() => void', '-'],
-          ...custom('notification', ['strip', 'icon', 'content', 'title', 'description', 'actions', 'close']),
+          ...custom('notification', ['strip', 'icon', 'content', 'title', 'description', 'actions', 'close', 'progress']),
         ],
       },
       {
@@ -4392,7 +4439,7 @@ const entries = [
         props: [
           ['destroy(key?)', { id: 'Tutup satu notifikasi, atau semua tanpa key', en: 'Close one notification, or all without a key' }, '(key?) => void', '-'],
           [
-            'config({ placement, top, bottom, duration, maxCount })',
+            'config({ placement, top, bottom, duration, maxCount, showProgress })',
             {
               id: 'Pengaturan global. duration hanya untuk info / sukses. maxCount: kartu yang tutup sendiri pergi lebih dulu, kartu baru selalu tampil. Pojok dengan lebih dari 2 kartu mendapat tombol "Tutup semua". Kartu menjauhi notch dan bilah bawah ponsel; bila aplikasi punya bilah navigasi bawah, naikkan bottom',
               en: 'Global settings. duration is for info / success only. maxCount: cards that close by themselves go first, the new card always shows. A corner with more than 2 cards gets a "Close all" button. Cards keep clear of a phone\'s notch and home bar; if the app has a bottom navigation bar, raise bottom',
@@ -4411,8 +4458,8 @@ const entries = [
           ],
           [
             'config({ locale })',
-            { id: 'Teks: close, closeAll, region (nama wilayah kartu); ConfigProvider mengisinya dari locale', en: 'Texts: close, closeAll, region (the name of the cards\' region); ConfigProvider sets them from its locale' },
-            '{ close?, closeAll?, region? }',
+            { id: 'Teks: close (dibaca bersama judul kartunya), closeAll, region (nama wilayah kartu), dan success / info / warning / error (kata jenis yang dibaca pembaca layar sebelum judul); ConfigProvider mengisinya dari locale', en: 'Texts: close (read together with the title of its card), closeAll, region (the name of the cards\' region), and success / info / warning / error (the word screen readers read before the title); ConfigProvider sets them from its locale' },
+            '{ close?, closeAll?, region?, success?, info?, warning?, error? }',
             '-',
           ],
           [
@@ -7376,8 +7423,8 @@ const entries = [
           [
             'locale',
             {
-              id: 'Teks: task, day, week, month, today, start, end, duration(n), progress, milestone, after, zoom, expand, collapse, group, durationLabel, taskCount(n), expandedState, collapsedState, late, lateCount(n), hiddenIn(group), todayIs(date), scrollToday, empty, loading',
-              en: 'Texts: task, day, week, month, today, start, end, duration(n), progress, milestone, after, zoom, expand, collapse, group, durationLabel, taskCount(n), expandedState, collapsedState, late, lateCount(n), hiddenIn(group), todayIs(date), scrollToday, empty, loading',
+              id: 'Teks: task, day, week, month, today, start, end, duration(n), progress, milestone, after, zoom, expand, collapse, group, durationLabel, taskCount(n), expandedState, collapsedState, late, lateCount(n), hiddenIn(group), todayIs(date), scrollToday, empty, loading, weekNumber(n)',
+              en: 'Texts: task, day, week, month, today, start, end, duration(n), progress, milestone, after, zoom, expand, collapse, group, durationLabel, taskCount(n), expandedState, collapsedState, late, lateCount(n), hiddenIn(group), todayIs(date), scrollToday, empty, loading, weekNumber(n)',
             },
             'object',
             '-',
@@ -7385,8 +7432,8 @@ const entries = [
           [
             'aria-label',
             {
-              id: 'Nama untuk pembaca layar; panah atas/bawah berpindah pekerjaan (dibacakan: tanggal, durasi, progres, terlambat, setelah apa), kiri/kanan membuka/melipat grup',
-              en: 'Name for screen readers; up / down arrows move between tasks (read out: dates, length, progress, late, what it follows), left / right fold groups',
+              id: 'Nama untuk pembaca layar; panah atas/bawah, Page Up / Page Down (10 baris), Home, dan End berpindah pekerjaan (dibacakan: tanggal, durasi, progres, terlambat, setelah apa), kiri/kanan membuka/melipat grup',
+              en: 'Name for screen readers; up / down arrows, Page Up / Page Down (10 rows), Home and End move between tasks (read out: dates, length, progress, late, what it follows), left / right fold groups',
             },
             'string',
             '-',
@@ -7747,6 +7794,15 @@ const entries = [
           ['dismissible', { id: 'Bisa ditutup dengan tarikan, mask, dan Esc', en: 'Closes by dragging down, the mask, and Esc' }, 'boolean', 'true'],
           ['handle', { id: 'Pegangan di atas; juga tombol (klik / panah atas-bawah) untuk pindah titik. Panah tidak pernah menutup sheet. Tanpa pegangan dan dengan lebih dari satu titik, tombol ubah tinggi muncul di header', en: 'Handle on top; also a button (click / up-down arrows) to change point. The arrows never close the sheet. Without the handle and with more than one point, a resize button shows in the header' }, 'boolean', 'true'],
           ['mask / maskClosable / keyboard / closable', { id: 'Latar gelap, tutup saat klik latar, Esc, tombol ×', en: 'Dark backdrop, close on backdrop click, Esc, the × button' }, 'boolean', 'true'],
+          [
+            'initialFocus',
+            {
+              id: "Ke mana fokus saat terbuka: 'panel' sheet-nya (di HP, fokus ke field langsung memunculkan keyboard), 'auto' field pertama di isi, atau fungsi yang mengembalikan elemennya",
+              en: "Where focus goes when it opens: 'panel' the sheet itself (on a phone a focused field brings up the keyboard at once), 'auto' the first field of the content, or a function that returns the element",
+            },
+            "'panel' | 'auto' | () => HTMLElement",
+            "'panel'",
+          ],
           ['getContainer', { id: 'Tempat render: bawaan document.body; false = di tempat, mengisi induk yang berposisi (mis. bingkai HP)', en: 'Where it renders: default document.body; false = in place, filling the positioned parent (e.g. a phone frame)' }, 'false | (() => HTMLElement | null)', '-'],
           ['zIndex', { id: 'z-index lapisan', en: 'Layer z-index' }, 'number', '1000'],
           ['locale', { id: 'Teks: close, resize, resizeHint, dialog', en: 'Texts: close, resize, resizeHint, dialog' }, 'object', '-'],

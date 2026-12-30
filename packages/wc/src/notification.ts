@@ -21,10 +21,11 @@
  * styles } and return a close function that is also awaitable. Texts are text (never HTML) or DOM nodes.
  *
  * The cards stack per corner inside one live region (aria-live="polite") in <body>; each corner is a region
- * named "Notifications", with a "Close all" button once it holds more than two cards. Errors and warnings
- * have role="alert", the others role="status". F8 moves focus to the newest card (and back), Escape closes
- * the focused card, and when a focused card closes focus moves to the next card or back to where it was. The close button's name comes from the Notification
- * texts (configure({ locale }) or notification.config({ locale: { close } })). Cards slide in and out
+ * named "Notifications", with a "Close all" button once it holds more than two cards. Each card is a group named
+ * by its type and title ("Error: Sync failed"); errors interrupt (aria-live="assertive"), the others wait. F8 moves focus to the newest card (and back), Escape closes
+ * the focused card, and when a focused card closes focus moves to the next card or back to where it was. The close
+ * button is named after its card ("Close PO approved"); its word and the type words come from the Notification
+ * texts (configure({ locale }) or notification.config({ locale: { close, error } })). Cards slide in and out
  * (not with reduced motion). Parts: root, strip, icon, content, title, description, actions, close,
  * progress (data-slot="notification", "notification-strip", ...); notification.config({ classNames,
  * styles }) sets defaults under each card's own.
@@ -41,9 +42,9 @@ import {
   notificationDuration,
   notificationFocusAfterClose,
   notificationIconClass,
+  notificationLive,
   notificationLook,
   notificationProgressClass,
-  notificationRole,
   notificationStackClass,
   notificationStripClass,
   notificationTitleClass,
@@ -105,7 +106,7 @@ export interface NotificationConfig {
   closeIcon?: Node | string | null | false;
   /** the pointer over the card or focus inside it holds the timer. Default true */
   pauseOnHover?: boolean;
-  /** a bar along the bottom edge that shrinks until the card closes */
+  /** a bar along the bottom edge that shrinks until the card closes (not on cards that stay open) */
   showProgress?: boolean;
   onClick?: (e: MouseEvent) => void;
   /** called after it closed */
@@ -115,6 +116,8 @@ export interface NotificationConfig {
   classNames?: Record<string, string>;
   styles?: Record<string, Record<string, string | number>>;
 }
+
+type TextName = 'close' | 'closeAll' | 'region' | NotificationType;
 
 /** notification.config(options): global settings; the look keys go under each card's own. */
 export interface NotificationGlobalConfig {
@@ -136,8 +139,8 @@ export interface NotificationGlobalConfig {
   pauseOnHover?: boolean;
   /** default of each card's showProgress */
   showProgress?: boolean;
-  /** texts (close button, "Close all", the corner's region name); over configure({ locale: { Notification } }) */
-  locale?: { close?: string; closeAll?: string; region?: string };
+  /** texts (close button, "Close all", the corner's region name, the word read for each type); over configure({ locale: { Notification } }) */
+  locale?: Partial<Record<TextName, string>>;
   className?: string;
   style?: Record<string, string | number>;
   classNames?: Record<string, string>;
@@ -172,6 +175,10 @@ type Item = ToastItem<NotificationConfig>;
 /** the progress bar of a card and its running animation */
 const bars = new WeakMap<Item, { el: HTMLSpanElement; run?: Animation }>();
 
+/** "<prefix>-title", ... : the ids that name a card and its close button */
+const ids = new WeakMap<Item, string>();
+let seq = 0;
+
 /** what had focus when each card appeared: the last place to send focus back to */
 const openers = new WeakMap<Item, Element | null>();
 /** where focus was before it went into the cards (to send it back there) */
@@ -180,7 +187,7 @@ let returnTo: Element | null = null;
 const placementOf = (item: Item): NotificationPlacement => item.config.placement ?? settings.placement;
 
 /** A text of the Notification locale: notification.config's, then configure()'s, then English. */
-function text(name: 'close' | 'closeAll' | 'region'): string {
+function text(name: TextName): string {
   return settings.locale?.[name] ?? (getConfig().locale.Notification?.[name] as string | undefined) ?? notificationTexts[name];
 }
 
@@ -188,6 +195,10 @@ const hasActions = (config: NotificationConfig): boolean => {
   const actions = config.btn ?? config.actions;
   return !!actions && (!Array.isArray(actions) || actions.length > 0);
 };
+
+/** Seconds before a card closes by itself (0: it stays). */
+const secondsOf = (config: NotificationConfig): number =>
+  notificationDuration({ type: config.type, duration: config.duration, actions: hasActions(config), fallback: settings.duration });
 
 const isClosable = (config: NotificationConfig): boolean => {
   const closeIcon = config.closeIcon !== undefined ? config.closeIcon : settings.closeIcon;
@@ -276,12 +287,27 @@ function draw(item: Item): void {
   // closing while focus is inside (close button, an action, Escape, destroy): move focus on before it goes
   if (item.closing) notificationFocusAfterClose(el, returnTo, openers.get(item));
   applyPart(el, part('root', notificationLook({ placement, closing: item.closing, clickable: !!own.onClick })));
-  setAttrs(el, { role: notificationRole(type), tabindex: own.onClick ? '0' : '-1' });
   const tone = notificationTone(type);
   const title = own.message ?? own.title;
   const closeIcon = own.closeIcon !== undefined ? own.closeIcon : settings.closeIcon;
   const closable = isClosable(own);
   const kids: Node[] = [];
+  const id = ids.get(item) ?? `eui-notification-${++seq}`;
+  ids.set(item, id);
+  // the card's name: its type and title (without a title, the description); the close button says which card it closes
+  const typeWord = type && NOTIFICATION_TYPES[type] ? text(type) : '';
+  const hasTitle = title !== undefined && title !== '';
+  const hasDescription = own.description !== undefined && own.description !== '';
+  const nameId = hasTitle ? `${id}-title` : hasDescription ? `${id}-description` : null;
+  setAttrs(el, {
+    role: 'group',
+    tabindex: own.onClick ? '0' : '-1',
+    'aria-labelledby': [typeWord && `${id}-type`, nameId].filter(Boolean).join(' ') || null,
+    'aria-describedby': hasTitle && hasDescription ? `${id}-description` : null,
+    // a card on its way out is drawn once more: that is no news
+    'aria-live': item.closing ? 'off' : (notificationLive(type) ?? null),
+    'aria-atomic': 'true',
+  });
 
   if (tone.strip) {
     const strip = h('span', { attrs: { 'aria-hidden': 'true' } });
@@ -298,13 +324,14 @@ function draw(item: Item): void {
 
   const content = h('div');
   applyPart(content, part('content', NOTIFICATION_PARTS.content));
-  if (title !== undefined && title !== '') {
-    const box = h('div', {}, [title]);
+  if (typeWord) content.append(h('span', { className: 'sr-only', attrs: { id: `${id}-type` }, text: `${typeWord}: ` }));
+  if (hasTitle) {
+    const box = h('div', { attrs: { id: `${id}-title` } }, [title]);
     applyPart(box, part('title', notificationTitleClass({ description: !!own.description, closable })));
     content.append(box);
   }
-  if (own.description !== undefined && own.description !== '') {
-    const box = h('div', {}, [own.description]);
+  if (hasDescription) {
+    const box = h('div', { attrs: { id: `${id}-description` } }, [own.description]);
     applyPart(box, part('description', notificationDescriptionClass({ title: !!title, closable })));
     content.append(box);
   }
@@ -317,10 +344,9 @@ function draw(item: Item): void {
   kids.push(content);
 
   if (closable) {
-    const label = text('close');
     const x = closeIcon ? iconNode(closeIcon, closeIcon === settings.closeIcon) : svgIcon(X);
     const button = h('button', {
-      attrs: { type: 'button', 'aria-label': label },
+      attrs: { type: 'button', id: `${id}-close`, 'aria-label': text('close'), 'aria-labelledby': nameId && `${id}-close ${nameId}` },
       on: {
         click: (e) => {
           e.stopPropagation();
@@ -332,7 +358,7 @@ function draw(item: Item): void {
     kids.push(button);
   }
 
-  if (own.showProgress ?? settings.showProgress) {
+  if ((own.showProgress ?? settings.showProgress) && secondsOf(own) > 0) {
     let bar = bars.get(item);
     if (!bar) bars.set(item, (bar = { el: h('span', { attrs: { 'aria-hidden': 'true' } }) }));
     applyPart(bar.el, part('progress', notificationProgressClass(tone.strip)));
@@ -409,7 +435,7 @@ const toasts = createToasts<NotificationConfig>({
     draw(item);
     syncCloseAll();
   },
-  duration: (config) => notificationDuration({ type: config.type, duration: config.duration, actions: hasActions(config), fallback: settings.duration }),
+  duration: secondsOf,
   maxCount: () => settings.maxCount,
   holdable: (config) => (config.pauseOnHover ?? settings.pauseOnHover) !== false,
   timer: progress,

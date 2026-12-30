@@ -1,4 +1,5 @@
 import Line from './Line.tsx';
+import { useChartLocale } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { LineProps } from './Line.tsx';
 import type { ChartPartName } from './ChartFrame.tsx';
@@ -25,6 +26,7 @@ export interface AreaProps<T extends object = Record<string, unknown>> extends O
  * Defaults can come from <ConfigProvider components={{ Area: {...} }}> (a Line preset applies too).
  */
 export default function Area<T extends object = Record<string, unknown>>(props: AreaProps<T>) {
-  const { 'aria-label': ariaLabel = 'Area chart', ...rest } = useComponentProps('Area', props);
+  const locale = useChartLocale();
+  const { 'aria-label': ariaLabel = locale.area, ...rest } = useComponentProps('Area', props);
   return <Line {...rest} area aria-label={ariaLabel} />;
 }

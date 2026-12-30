@@ -135,3 +135,24 @@ export function formShouldValidate(trigger: unknown, event: FormTriggerName, { t
   // an explicit blur trigger still clears a shown error while the user corrects it
   return event === 'change' && hasErrors && names.includes('blur');
 }
+
+/** What formShouldRecheck() needs to know: the field that changed, and the one that depends on it. */
+export interface FormRecheckState {
+  /** The user changed the other field */
+  sourceTouched: boolean;
+  /** The user changed the dependent field */
+  touched: boolean;
+  hasErrors: boolean;
+  /** The dependent field's value */
+  value: unknown;
+}
+
+/**
+ * Whether a field is checked again because of an event on a field it depends on (`dependencies`). The
+ * timing is the dependent field's own (see formShouldValidate). A field the user has not reached yet
+ * (empty, unchanged, no error) is left alone, so no "is required" appears early.
+ */
+export function formShouldRecheck(trigger: unknown, event: FormTriggerName, { sourceTouched, touched, hasErrors, value }: FormRecheckState): boolean {
+  if (!sourceTouched || !(touched || hasErrors || !isEmpty(value))) return false;
+  return formShouldValidate(trigger, event, { touched: true, hasErrors });
+}

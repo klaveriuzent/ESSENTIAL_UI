@@ -83,3 +83,30 @@ export function overlapCount(points: readonly { x: number; y: number }[], i: num
   });
   return n;
 }
+
+/** A straight line through points: y = intercept + slope * x, and how well it fits (0..1). */
+export interface LinearTrend {
+  slope: number;
+  intercept: number;
+  /** Share of the spread in y that the line explains, 0 (none) to 1 (all points on the line) */
+  r2: number;
+}
+
+/** Least-squares line through the points, or null with fewer than 2 points or a single x value. */
+export function linearTrend(points: readonly { x: number; y: number }[]): LinearTrend | null {
+  const n = points.length;
+  if (n < 2) return null;
+  const mx = points.reduce((sum, p) => sum + p.x, 0) / n;
+  const my = points.reduce((sum, p) => sum + p.y, 0) / n;
+  let sxx = 0;
+  let sxy = 0;
+  let syy = 0;
+  for (const p of points) {
+    sxx += (p.x - mx) ** 2;
+    sxy += (p.x - mx) * (p.y - my);
+    syy += (p.y - my) ** 2;
+  }
+  if (!(sxx > 0)) return null;
+  const slope = sxy / sxx;
+  return { slope, intercept: my - slope * mx, r2: syy > 0 ? Math.min(1, (sxy * sxy) / (sxx * syy)) : 1 };
+}

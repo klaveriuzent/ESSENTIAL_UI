@@ -1,17 +1,17 @@
 /**
  * title: Mengirim ke server
  * title.en: Sending to the server
- * description: onFinish yang mengembalikan Promise membuat form menunggu. Selama itu submit kedua diabaikan dan Form.useStatus() memberi submitting, misalnya untuk loading tombol. Bila Promise gagal, isian tetap ada dan pengguna bisa mencoba lagi. Reset bisa diurungkan. dirtyGuard memperingatkan sebelum halaman ditinggalkan dengan perubahan yang belum disimpan, dan Form.DraftStatus menampilkan "Perubahan belum disimpan". Centang "Server gagal" untuk mencoba jalur gagal.
- * description.en: An onFinish that returns a Promise makes the form wait. Meanwhile a second submit is ignored, and Form.useStatus() gives submitting, e.g. for the button's loading. When the Promise fails, the values stay and the user can try again. Reset can be undone. dirtyGuard warns before leaving the page with unsaved changes, and Form.DraftStatus shows "Unsaved changes". Tick "Server fails" to try the failure path.
+ * description: onFinish yang mengembalikan Promise membuat form menunggu. Selama itu submit kedua diabaikan dan tombol submit menampilkan loading sendiri; Form.useStatus() memberi submitting, misalnya untuk mengganti teks tombol. Bila Promise gagal, isian tetap ada dan pengguna bisa mencoba lagi. Reset bisa diurungkan. dirtyGuard memperingatkan sebelum halaman ditinggalkan dengan perubahan yang belum disimpan, dan Form.DraftStatus menampilkan "Perubahan belum disimpan". Centang "Server gagal" untuk mencoba jalur gagal.
+ * description.en: An onFinish that returns a Promise makes the form wait. Meanwhile a second submit is ignored and the submit button shows its loading by itself; Form.useStatus() gives submitting, e.g. to change the button's text. When the Promise fails, the values stay and the user can try again. Reset can be undone. dirtyGuard warns before leaving the page with unsaved changes, and Form.DraftStatus shows "Unsaved changes". Tick "Server fails" to try the failure path.
  */
 import { useState } from 'react';
 import { Alert, Button, Checkbox, Flex, Form, Input, InputNumber, message } from '@/components';
 
-/** Inside the Form: reads the submit state for the button's loading. */
+/** Inside the Form: reads the submit state for the button's text (loading shows by itself). */
 function SubmitButton() {
   const { submitting } = Form.useStatus();
   return (
-    <Button type="primary" htmlType="submit" loading={submitting}>
+    <Button type="primary" htmlType="submit">
       {submitting ? 'Mengirim...' : 'Kirim pesanan'}
     </Button>
   );

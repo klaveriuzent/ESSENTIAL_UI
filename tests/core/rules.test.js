@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { formShouldValidate, isEmpty, runRules } from '@klaveriuzent/essential-ui-core/Form/rules.js';
+import { formShouldRecheck, formShouldValidate, isEmpty, runRules } from '@klaveriuzent/essential-ui-core/Form/rules.js';
 
 describe('isEmpty', () => {
   it('treats undefined, null, empty string and empty array as empty', () => {
@@ -105,5 +105,23 @@ describe('formShouldValidate', () => {
     assert.equal(formShouldValidate('blur', 'change', { touched: true, hasErrors: true }), true);
     assert.equal(formShouldValidate(false, 'change', { touched: true, hasErrors: true }), false);
     assert.equal(formShouldValidate('submit', 'blur', { touched: true, hasErrors: false }), false);
+  });
+});
+
+describe('formShouldRecheck', () => {
+  const state = { sourceTouched: true, touched: false, hasErrors: false, value: '10:00' };
+  it('a shown error at once, otherwise on leaving the other field', () => {
+    assert.equal(formShouldRecheck(undefined, 'change', state), false);
+    assert.equal(formShouldRecheck(undefined, 'change', { ...state, hasErrors: true }), true);
+    assert.equal(formShouldRecheck(undefined, 'blur', state), true);
+    assert.equal(formShouldRecheck('onChange', 'change', state), true);
+    assert.equal(formShouldRecheck(false, 'blur', { ...state, touched: true }), false);
+  });
+
+  it('leaves an empty untouched field alone, and does nothing when the other field was not changed', () => {
+    assert.equal(formShouldRecheck('onBlur', 'blur', { ...state, value: '' }), false);
+    assert.equal(formShouldRecheck('onChange', 'change', { ...state, value: undefined }), false);
+    assert.equal(formShouldRecheck(undefined, 'blur', { ...state, value: '', touched: true }), true);
+    assert.equal(formShouldRecheck(undefined, 'blur', { ...state, sourceTouched: false }), false);
   });
 });

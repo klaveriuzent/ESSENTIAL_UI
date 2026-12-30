@@ -341,6 +341,15 @@ export const idID = {
   Chart: {
     column: 'Grafik kolom',
     bar: 'Grafik batang',
+    line: 'Grafik garis',
+    area: 'Grafik area',
+    scatter: 'Grafik sebar',
+    dualAxes: 'Grafik dua sumbu',
+    sCurve: 'Kurva S',
+    waterfall: 'Grafik air terjun',
+    gantt: 'Diagram Gantt',
+    total: 'Total',
+    target: 'Target',
     error: 'Grafik tidak bisa dimuat.',
     retry: 'Muat ulang',
     allHidden: 'Semua seri disembunyikan.',
@@ -768,7 +777,7 @@ export const idID = {
     unsaved: 'Perubahan belum disimpan',
   },
   Funnel: { conversion: 'Konversi', ofFirst: 'Dari tahap pertama', stage: 'Tahap', next: (percent: string) => `${percent} lanjut`, ariaLabel: 'Grafik corong' },
-  Pie: { ariaLabel: 'Grafik lingkaran', total: 'Total', totalShown: 'Total (yang tampil)', other: 'Lainnya' },
+  Pie: { ariaLabel: 'Grafik lingkaran', total: 'Total', totalShown: 'Total (yang tampil)', other: 'Lainnya', clickHint: 'Panah kiri / kanan memilih irisan, Enter membukanya.' },
   Radar: { ariaLabel: 'Grafik radar', noData: 'Tidak ada data' },
   Treemap: {
     ariaLabel: 'Treemap',
@@ -780,7 +789,7 @@ export const idID = {
     levels: 'Tingkat treemap',
   },
   Gantt: {
-    task: 'Tugas',
+    task: 'Pekerjaan',
     day: 'Hari',
     week: 'Minggu',
     month: 'Bulan',
@@ -789,7 +798,7 @@ export const idID = {
     end: 'Selesai',
     duration: (n: number) => `${n} hari`,
     progress: 'Progres',
-    milestone: 'Milestone',
+    milestone: 'Tonggak',
     after: 'Setelah',
     zoom: 'Skala',
     expand: 'Bentangkan',
@@ -806,6 +815,7 @@ export const idID = {
     scrollToday: 'Geser ke hari ini',
     empty: 'Belum ada pekerjaan untuk ditampilkan.',
     loading: 'Memuat pekerjaan…',
+    weekNumber: (n: number) => `Minggu ke-${n}`,
   },
   Gauge: { name: 'Pengukur', target: 'Target', noData: 'Belum ada data' },
   Heatmap: { name: 'Peta panas', roleDescription: 'grafik', less: 'Sedikit', more: 'Banyak', noData: 'Tidak ada data' },
@@ -1028,7 +1038,7 @@ export const idID = {
     loading: 'Memuat',
     actionHint: 'Tekan F8 untuk ke tombol aksi.',
   },
-  Notification: { close: 'Tutup', closeAll: 'Tutup semua', region: 'Notifikasi' },
+  Notification: { close: 'Tutup', closeAll: 'Tutup semua', region: 'Notifikasi', success: 'Berhasil', info: 'Info', warning: 'Peringatan', error: 'Galat' },
   NotificationCenter: {
     title: 'Notifikasi',
     markAllRead: 'Tandai semua sudah dibaca',
@@ -1161,7 +1171,11 @@ export const idID = {
     title500: 'Terjadi kesalahan di sisi kami',
     subTitle500: 'Ini bukan karena Anda. Silakan coba lagi beberapa saat lagi.',
   },
-  Scatter: { morePoints: (count: number) => `+${count} titik lain di sini` },
+  Scatter: {
+    morePoints: (count: number) => `+${count} titik lain di sini`,
+    trend: (direction: 'up' | 'down' | 'none', x: string, y: string, fit: string) =>
+      direction === 'none' ? `Tidak ada tren yang jelas antara ${x} dan ${y} (R² ${fit}).` : `${y} cenderung ${direction === 'up' ? 'naik' : 'turun'} saat ${x} naik (R² ${fit}).`,
+  },
   SchemaForm: {
     submit: 'Kirim',
     reset: 'Atur ulang',

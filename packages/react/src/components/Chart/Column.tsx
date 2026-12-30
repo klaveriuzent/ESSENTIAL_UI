@@ -1,9 +1,9 @@
 import { useId, useMemo, useState } from 'react';
-import { Axes, ChartFrame, ChartPattern, ChartTooltip, DataTable, Legend, PlotClip, cartesianLayout, fieldMeta, keyboardProps, legendPosition, useChartLocale, useChartNumber, useHidden } from './ChartFrame.tsx';
+import { Axes, REFERENCE_LABEL, REFERENCE_LINE, ChartFrame, ChartPattern, ChartTooltip, DataTable, Legend, PlotClip, cartesianLayout, fieldMeta, keyboardProps, legendPosition, referenceLines, useChartLocale, useChartNumber, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { clampTo, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
-import { barPath, colorAt, groupSeries, stackSegments, textWidth } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
-import type { ChartBarAxisRange, ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
+import { barPath, colorAt, groupSeries, stackSegments, textWidth, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import type { ChartBarAxisRange, ChartCommonProps, ChartField, ChartPartName, ChartReferenceLine } from './ChartFrame.tsx';
 import type { ReactElement, ReactNode } from 'react';
 
 /** Parts of a Column chart (classNames / styles keys; data-slot="chart-<part>"). */
@@ -31,6 +31,8 @@ export interface ColumnChartProps<T extends object = Record<string, unknown>> ex
   pattern?: boolean;
   /** Value axis range. The axis always keeps 0: min / max can only widen it; values past a set max are clipped at the edge of the plot */
   yAxis?: ChartBarAxisRange;
+  /** Dashed line(s) at a fixed value, e.g. a target or a budget: { value, label, color } or a list. Also in the tooltip and the table caption */
+  referenceLine?: ChartReferenceLine | readonly ChartReferenceLine[];
   /** Chart height (px); the width follows the container. @default 300 */
   height?: number;
 }
@@ -70,6 +72,7 @@ export default function Column<T extends object = Record<string, unknown>>(props
   label = false,
   meta,
   yAxis,
+  referenceLine,
   maxColumnWidth = 24,
   pattern = false,
   loading = false,
@@ -98,15 +101,18 @@ export default function Column<T extends object = Record<string, unknown>>(props
   const visible = all.filter((s) => !hidden.has(s.name));
   const stacked = stack ? stackSegments(visible.map((s) => s.values)) : null;
   const plotted = stacked ? stacked.flat().flatMap((seg) => (seg ? [seg.lo, seg.hi] : [])) : visible.flatMap((s) => s.values);
-  const axis = valueAxis(plotted, yAxis, { baseline: true });
+  const lines = referenceLines(referenceLine, locale.target, (v) => plain(v));
+  const axis = valueAxis([...plotted, ...lines.map((l) => l.value)], yAxis, { baseline: true });
   const clipId = `chart-clip${useId().replace(/[^\w-]/g, '')}`;
   const totals = categories.map((_, i) => visible.reduce((sum, s) => sum + (s.values[i] ?? 0), 0));
 
+  const caption = lines.length ? `${ariaLabel} (${lines.map((l) => l.full).join(', ')})` : ariaLabel;
+
   // one sentence for screen readers: highest and lowest category (total of the visible series)
-  const plain = (v: number): string => {
+  function plain(v: number): string {
     const t = fmt(v);
     return typeof t === 'string' || typeof t === 'number' ? String(t) : num.format(v);
-  };
+  }
   let autoSummary: string | undefined;
   if (categories.length > 1 && visible.length) {
     let hi = 0;
@@ -193,7 +199,10 @@ export default function Column<T extends object = Record<string, unknown>>(props
             x: xAt(active),
             y: pointerY ?? top + plotH / 3,
             title: xLabel(categories[active]),
-            rows: visible.filter((s) => s.values[active] != null).map((s) => ({ name: s.name, color: s.color, value: fmt(s.values[active]!) })),
+            rows: [
+              ...visible.filter((s) => s.values[active] != null).map((s) => ({ name: s.name, color: s.color, value: fmt(s.values[active]!) })),
+              ...lines.map((l) => ({ name: l.name, color: l.color, value: l.text })),
+            ],
           }
         : null;
 
@@ -213,7 +222,22 @@ export default function Column<T extends object = Record<string, unknown>>(props
             </defs>
           )}
           <g clipPath={`url(#${clipId})`}>{bars}</g>
-          <g className="text-[12px]">
+          {lines.map((l, i) => {
+            const ly = py(l.value);
+            if (ly < top - 1 || ly > top + plotH + 1) return null;
+            // labels take turns at the right and left end, so two close lines do not write over each other
+            const end = i % 2 === 0;
+            return (
+              <g key={`ref${i}`} data-reference={l.value}>
+                <line x1={left} x2={left + plotW} y1={ly} y2={ly} style={{ stroke: l.color }} {...REFERENCE_LINE} />
+                <text x={end ? left + plotW : left + 4} y={ly < top + 14 ? ly + 14 : ly - 5} textAnchor={end ? 'end' : 'start'} strokeWidth={3} strokeLinejoin="round" className={REFERENCE_LABEL}>
+                  {truncate(l.full, plotW)}
+                </text>
+              </g>
+            );
+          })}
+          {/* values keep an outline when a reference line may cross them */}
+          <g className={lines.length ? 'stroke-surface text-[12px] [paint-order:stroke] dark:stroke-surface-dark' : 'text-[12px]'} strokeWidth={lines.length ? 3 : 0} strokeLinejoin="round">
             {labels.map((l) => (
               <text key={l.key} x={l.x} y={l.v < 0 ? Math.min(top + plotH - 4, py(clampTo(axis, l.v)) + 14) : Math.max(top, py(clampTo(axis, l.v)) - 6)} textAnchor="middle" className="fill-ink/70 tabular-nums dark:fill-ink-dark/70">
                 {fmt(l.v)}
@@ -268,7 +292,7 @@ export default function Column<T extends object = Record<string, unknown>>(props
       }}
       table={
         <DataTable
-          caption={ariaLabel}
+          caption={caption}
           head={[x.name, ...all.map((s) => s.name)]}
           rows={categories.map((c, i) => [xLabel(c), ...all.map((s) => (s.values[i] == null ? '' : fmt(s.values[i])))])}
         />

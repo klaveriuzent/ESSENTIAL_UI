@@ -478,6 +478,34 @@ describe('<eui-drawer>', () => {
     expect(dialog().getAttribute('aria-label')).toBe('Panel');
   });
 
+  it('changing mask while open switches the scroll lock', async () => {
+    const el = await mount('<eui-drawer open title="T">B</eui-drawer>');
+    expect(document.body.style.overflow).toBe('hidden');
+    el.mask = false;
+    await tick();
+    expect(document.body.style.overflow).toBe('');
+    el.mask = true;
+    await tick();
+    expect(document.body.style.overflow).toBe('hidden');
+    el.open = false;
+    await tick();
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('opened without a mask: turning the mask on locks the scroll, and removing the element frees it', async () => {
+    const el = await mount('<eui-drawer title="T">B</eui-drawer>');
+    el.mask = false;
+    el.open = true;
+    await tick();
+    expect(document.body.style.overflow).toBe('');
+    el.mask = true;
+    await tick();
+    expect(document.body.style.overflow).toBe('hidden');
+    el.remove();
+    await tick();
+    expect(document.body.style.overflow).toBe('');
+  });
+
   it('a closed drawer is inert and hidden from screen readers; the hidden attribute after the animation', async () => {
     const el = await mount('<eui-drawer open title="T">B</eui-drawer>');
     el.open = false;

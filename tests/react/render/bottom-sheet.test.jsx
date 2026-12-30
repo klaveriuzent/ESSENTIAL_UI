@@ -125,3 +125,61 @@ describe('BottomSheet resizing', () => {
     expect(part('bottom-sheet-body').className).toContain('overflow-y-auto');
   });
 });
+
+describe('BottomSheet focus and touch', () => {
+  it('initialFocus: the sheet by default, the first field with auto, or the element of a function', () => {
+    const body = (
+      <>
+        <input aria-label="Nama" />
+        <input aria-label="Catatan" />
+      </>
+    );
+    const { rerender } = render(
+      <BottomSheet key="a" open title="A">
+        {body}
+      </BottomSheet>
+    );
+    expect(part('bottom-sheet')).toHaveFocus();
+    rerender(
+      <BottomSheet key="b" open title="A" initialFocus="auto">
+        {body}
+      </BottomSheet>
+    );
+    expect(screen.getByLabelText('Nama')).toHaveFocus();
+    rerender(
+      <BottomSheet key="c" open title="A" initialFocus={() => screen.getByLabelText('Catatan')}>
+        {body}
+      </BottomSheet>
+    );
+    expect(screen.getByLabelText('Catatan')).toHaveFocus();
+  });
+
+  it('a finger on the mask does not scroll the page behind; one on a list that scrolls, or two fingers, do as usual', () => {
+    const { rerender } = render(
+      <BottomSheet open title="A">
+        <div data-testid="list" style={{ overflowY: 'auto' }} />
+        <input type="range" aria-label="Batas" />
+      </BottomSheet>
+    );
+    const list = screen.getByTestId('list');
+    Object.defineProperty(list, 'scrollHeight', { value: 500 });
+    Object.defineProperty(list, 'clientHeight', { value: 100 });
+    const move = (el, touches = 1) => {
+      const e = new Event('touchmove', { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'touches', { value: Array(touches).fill({}) });
+      el.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(move(part('bottom-sheet-mask'))).toBe(true);
+    expect(move(part('bottom-sheet-title'))).toBe(true);
+    expect(move(part('bottom-sheet-mask'), 2)).toBe(false);
+    expect(move(list)).toBe(false);
+    expect(move(screen.getByLabelText('Batas'))).toBe(false);
+    rerender(
+      <BottomSheet open title="A" mask={false}>
+        x
+      </BottomSheet>
+    );
+    expect(move(part('bottom-sheet-title'))).toBe(false);
+  });
+});

@@ -1,9 +1,9 @@
 import { useId, useMemo, useState } from 'react';
-import { ChartFrame, ChartPart, ChartPattern, ChartTooltip, DataTable, Legend, fieldMeta, keyboardProps, legendPosition, useChartLocale, useChartNumber, useHidden } from './ChartFrame.tsx';
+import { REFERENCE_LABEL, REFERENCE_LINE, ChartFrame, ChartPart, ChartPattern, ChartTooltip, DataTable, Legend, fieldMeta, keyboardProps, legendPosition, referenceLines, useChartLocale, useChartNumber, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { clampTo, scaleOf, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
 import { colorAt, groupSeries, hbarPath, labelStep, stackSegments, textWidth, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
-import type { ChartBarAxisRange, ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
+import type { ChartBarAxisRange, ChartCommonProps, ChartField, ChartPartName, ChartReferenceLine } from './ChartFrame.tsx';
 import type { ReactElement, ReactNode } from 'react';
 
 /** Parts of a Bar chart (classNames / styles keys; data-slot="chart-<part>"). */
@@ -30,6 +30,8 @@ export interface BarProps<T extends object = Record<string, unknown>> extends Ch
   pattern?: boolean;
   /** Value axis range. The axis always keeps 0: min / max can only widen it; values past a set max are clipped at the edge of the plot */
   xAxis?: ChartBarAxisRange;
+  /** Dashed line(s) at a fixed value, e.g. a target or a budget: { value, label, color } or a list. Also in the tooltip and the table caption */
+  referenceLine?: ChartReferenceLine | readonly ChartReferenceLine[];
   /** Chart height (px); by default it grows with the number of categories */
   height?: number;
 }
@@ -72,6 +74,7 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
   legend,
   meta,
   xAxis,
+  referenceLine,
   loading = false,
   className,
   style,
@@ -99,15 +102,18 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
   const visible = all.filter((s) => !hidden.has(s.name));
   const stacked = stack ? stackSegments(visible.map((s) => s.values)) : null;
   const plotted = stacked ? stacked.flat().flatMap((seg) => (seg ? [seg.lo, seg.hi] : [])) : visible.flatMap((s) => s.values);
-  const axis = valueAxis(plotted, xAxis, { baseline: true });
+  const lines = referenceLines(referenceLine, locale.target, (v) => plain(v));
+  const axis = valueAxis([...plotted, ...lines.map((l) => l.value)], xAxis, { baseline: true });
   const clipId = `chart-clip${useId().replace(/[^\w-]/g, '')}`;
   const totals = categories.map((_, i) => visible.reduce((sum, s) => sum + (s.values[i] ?? 0), 0));
 
+  const caption = lines.length ? `${ariaLabel} (${lines.map((l) => l.full).join(', ')})` : ariaLabel;
+
   // one sentence for screen readers: highest and lowest category (total of the visible series)
-  const plain = (v: number): string => {
+  function plain(v: number): string {
     const t = fmt(v);
     return typeof t === 'string' || typeof t === 'number' ? String(t) : num.format(v);
-  };
+  }
   let autoSummary: string | undefined;
   if (categories.length > 1 && visible.length) {
     let hi = 0;
@@ -119,7 +125,7 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
     autoSummary = locale.summary(`${catLabel(categories[hi])} (${plain(totals[hi])})`, `${catLabel(categories[lo])} (${plain(totals[lo])})`);
   }
   const k = stack ? 1 : Math.max(1, visible.length);
-  const height = heightProp ?? Math.max(160, categories.length * Math.min(56, 16 + k * 14) + 40);
+  const height = heightProp ?? Math.max(160, categories.length * Math.min(56, 16 + k * 14) + 40 + lines.length * 16);
 
   const position = all.length > 1 ? legendPosition(legend) : null;
   const legendNode = position && (
@@ -134,7 +140,8 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
     const left = Math.ceil(labelMax) + 12;
     const valueRoom = label ? Math.max(0, ...visible.flatMap((s) => s.values).concat(totals).map((v) => (v == null ? 0 : textWidth(fmt(v))))) + 8 : 0;
     const right = Math.max(12, textWidth(tickText(ticks[ticks.length - 1])) / 2 + 4, valueRoom);
-    const top = 4;
+    // each reference line writes its label on its own row above the bars
+    const top = 4 + lines.length * 16;
     const bottom = 24;
     const plotW = Math.max(0, width - left - right);
     const plotH = Math.max(0, height - top - bottom);
@@ -193,7 +200,10 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
             x: pointerX ?? px(clampTo(axis, Math.max(0, totals[active]))),
             y: yAt(active),
             title: catLabel(categories[active]),
-            rows: visible.filter((s) => s.values[active] != null).map((s) => ({ name: s.name, color: s.color, value: fmt(s.values[active]!) })),
+            rows: [
+              ...visible.filter((s) => s.values[active] != null).map((s) => ({ name: s.name, color: s.color, value: fmt(s.values[active]!) })),
+              ...lines.map((l) => ({ name: l.name, color: l.color, value: l.text })),
+            ],
           }
         : null;
 
@@ -233,7 +243,21 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
             {pattern && all.map((s) => <ChartPattern key={s.name} id={`${clipId}-p${s.pattern}`} kind={s.pattern ?? 0} color={s.color} />)}
           </defs>
           <g clipPath={`url(#${clipId})`}>{bars}</g>
-          <g className="text-[12px]">
+          {lines.map((l, i) => {
+            const lx = px(l.value);
+            if (lx < left - 1 || lx > left + plotW + 1) return null;
+            const flip = lx > left + plotW / 2;
+            return (
+              <g key={`ref${i}`} data-reference={l.value}>
+                <line x1={lx} x2={lx} y1={i * 16 + 4} y2={top + plotH} style={{ stroke: l.color }} {...REFERENCE_LINE} />
+                <text x={flip ? lx - 6 : lx + 6} y={i * 16 + 13} textAnchor={flip ? 'end' : 'start'} strokeWidth={3} strokeLinejoin="round" className={REFERENCE_LABEL}>
+                  {truncate(l.full, flip ? lx - 6 : width - lx - 6)}
+                </text>
+              </g>
+            );
+          })}
+          {/* values keep an outline when a reference line may cross them */}
+          <g className={lines.length ? 'stroke-surface text-[12px] [paint-order:stroke] dark:stroke-surface-dark' : 'text-[12px]'} strokeWidth={lines.length ? 3 : 0} strokeLinejoin="round">
             {labels.map((l) => (
               <text
                 key={l.key}
@@ -300,7 +324,7 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
       }}
       table={
         <DataTable
-          caption={ariaLabel}
+          caption={caption}
           head={[cat.name, ...all.map((s) => s.name)]}
           rows={categories.map((c, i) => [catLabel(c), ...all.map((s) => (s.values[i] == null ? '' : fmt(s.values[i])))])}
         />

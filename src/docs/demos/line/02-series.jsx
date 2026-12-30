@@ -15,8 +15,8 @@ export default function Demo() {
       yField="days"
       colorField="level"
       point
-      meta={{ days: { formatter: (v) => `${v} d` } }}
-      aria-label="Average approval time per level"
+      meta={{ days: { formatter: (v) => `${v} hari` } }}
+      aria-label="Rata-rata lama persetujuan per tingkat"
     />
   );
 }

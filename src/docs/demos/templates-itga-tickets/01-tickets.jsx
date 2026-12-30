@@ -1,8 +1,8 @@
 /**
  * title: Daftar tiket helpdesk IT
  * title.en: IT helpdesk ticket list
- * description: Halaman antrean tiket siap salin untuk tim IT: ringkasan angka di atas, tab status dengan jumlahnya, filter cepat (ditugaskan ke saya, belum ditugaskan, lewat SLA, kritis & tinggi) sebagai CheckableTag dengan "Hapus semua filter", FilterBar untuk kategori, prioritas, lokasi, dan tanggal, lalu Table yang bawaannya diurutkan menurut sisa waktu tiket terbuka (SlaBadge), dengan teknisi dan pilihan baris. SelectionBar menampung aksi massal ("Tugaskan 3 tiket ke…", tutup) dan menyebut pilihan yang tersembunyi oleh filter; aksi hanya mengenai tiket yang terlihat. Menutup tiket meminta catatan penyelesaian (ReasonModal), dan tutup maupun tugaskan memberi pesan dengan Urungkan. Nomor tiket, kartu, dan "Lihat detail" membuka detail; tab, filter, pencarian, urutan, dan halaman disimpan di URL sehingga Kembali memulihkannya. "Tiket baru" membuka formulir di Drawer (kategori, prioritas beserta artinya, uraian, foto). Di HP tabel berganti menjadi kartu dengan kotak pilih, pilihan urutan, dan tombol Aksi (geser kanan/kiri hanya membuka tombol). Keadaan memuat, gagal, dan kosong bisa dicoba dari bilah pratinjau.
- * description.en: A ready-to-copy ticket queue for an IT team: key numbers on top, status tabs with counts, quick filters (assigned to me, unassigned, past SLA, critical & high) as CheckableTags with "Clear all filters", FilterBar for category, priority, location and date, then a Table sorted by the time left on open tickets by default (SlaBadge), with the technician and row selection. A SelectionBar holds the bulk actions ("Assign 3 tickets to…", close) and names selected tickets hidden by filters; actions only touch the shown tickets. Closing asks for a resolution note (ReasonModal), and both close and assign give a message with Undo. The ticket number, the card and "View details" open the details; tab, filters, search, sort and page live in the URL, so Back restores them. "New ticket" opens a form in a Drawer (category, priority with its meaning, description, photos). On phones the table becomes cards with a select box, a sort choice and an Actions button (swiping only uncovers the buttons). Loading, failed and empty states can be tried from the preview bar.
+ * description: Halaman antrean tiket siap salin untuk tim IT: ringkasan angka di atas yang mengikuti filter dan bisa diklik untuk menampilkan tiketnya, tab status dengan jumlahnya, filter cepat (ditugaskan ke saya, belum ditugaskan, lewat SLA, kritis & tinggi) sebagai CheckableTag dengan "Hapus semua filter", FilterBar untuk kategori, prioritas, lokasi, dan tanggal, lalu Table yang bawaannya diurutkan menurut sisa waktu tiket terbuka (SlaBadge), dengan teknisi dan pilihan baris. SelectionBar menampung aksi massal ("Tugaskan 3 tiket ke…", tutup) dan menyebut pilihan yang tersembunyi oleh filter; aksi hanya mengenai tiket yang terlihat. Menutup tiket meminta catatan penyelesaian (ReasonModal), dan tutup maupun tugaskan memberi pesan dengan Urungkan. Nomor tiket, kartu, dan "Lihat detail" membuka detail; tab, filter, pencarian, urutan, dan halaman disimpan di URL sehingga Kembali memulihkannya. "Tiket baru" membuka formulir di Drawer (kategori, prioritas beserta artinya, uraian, foto). Di HP tabel berganti menjadi kartu dengan kotak pilih, pilihan urutan, dan tombol Aksi (geser kanan/kiri hanya membuka tombol). Keadaan memuat, gagal, dan kosong bisa dicoba dari bilah pratinjau.
+ * description.en: A ready-to-copy ticket queue for an IT team: key numbers on top that follow the filters and show their tickets when clicked, status tabs with counts, quick filters (assigned to me, unassigned, past SLA, critical & high) as CheckableTags with "Clear all filters", FilterBar for category, priority, location and date, then a Table sorted by the time left on open tickets by default (SlaBadge), with the technician and row selection. A SelectionBar holds the bulk actions ("Assign 3 tickets to…", close) and names selected tickets hidden by filters; actions only touch the shown tickets. Closing asks for a resolution note (ReasonModal), and both close and assign give a message with Undo. The ticket number, the card and "View details" open the details; tab, filters, search, sort and page live in the URL, so Back restores them. "New ticket" opens a form in a Drawer (category, priority with its meaning, description, photos). On phones the table becomes cards with a select box, a sort choice and an Actions button (swiping only uncovers the buttons). Loading, failed and empty states can be tried from the preview bar.
  * iframe: 900
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -50,7 +50,7 @@ import {
   serializeFilters,
 } from '@/components';
 import { ItgaShell } from '../templates-itga-shared/_menu.jsx';
-import { CATEGORIES, DONE_STATUSES, LOCATIONS, ME, NOW, PRIORITIES, SLA_HINT, SLA_ID, TECHNICIANS, TICKETS, TICKET_HASH, TICKET_STATUSES, formatDate } from '../templates-itga-shared/_data.js';
+import { CATEGORIES, DONE_STATUSES, LOCATIONS, ME, NOW, PRIORITIES, SLA_HINT, SLA_ID, TECHNICIANS, TICKETS, TICKET_HASH, TICKET_STATUSES, dayOf, formatDate } from '../templates-itga-shared/_data.js';
 
 const option = (v) => ({ label: v, value: v });
 const FIELDS = [
@@ -70,7 +70,18 @@ const QUICK = [
   { key: 'unassigned', label: 'Belum ditugaskan', test: (t) => !t.assignee && open(t) },
   { key: 'late', label: 'Lewat SLA', test: (t) => open(t) && t.deadline < NOW },
   { key: 'urgent', label: 'Kritis & tinggi', test: (t) => t.priority === 'Kritis' || t.priority === 'Tinggi' },
+  // only on the summary cards, not among the quick filter chips
+  { key: 'open', card: true, test: open },
+  { key: 'today', card: true, test: (t) => !!t.doneAt && dayOf(t.doneAt) === dayOf(NOW) },
 ];
+/** The summary cards; one at a time, next to the other filters. */
+const CARDS = [
+  { key: 'open', label: 'Tiket terbuka', icon: <InboxIcon />, tone: 'bg-primary/10 text-primary-strong dark:bg-primary/20 dark:text-primary-light' },
+  { key: 'late', label: 'Lewat SLA', icon: <AlarmClockIcon />, tone: 'bg-danger/10 text-danger-strong dark:bg-danger/20 dark:text-danger-light' },
+  { key: 'unassigned', label: 'Belum ditugaskan', icon: <UserPlusIcon />, tone: 'bg-warning/15 text-amber-700 dark:bg-warning/20 dark:text-warning' },
+  { key: 'today', label: 'Selesai hari ini', icon: <CheckCheckIcon />, tone: 'bg-success/10 text-success-strong dark:bg-success/20 dark:text-success-light' },
+];
+const CARD_KEYS = CARDS.map((c) => c.key);
 // the search box looks in these texts (the filter fields are only category, priority, location and date)
 const SEARCH_KEYS = ['number', 'title', 'requester', 'assignee', 'category', 'location'];
 const matchesSearch = (t, q) => !q || SEARCH_KEYS.some((k) => String(t[k] ?? '').toLowerCase().includes(q));
@@ -251,11 +262,14 @@ export default function Demo() {
   const sortId = useId();
 
   const data = preview === 'empty' ? NO_ROWS : rows;
+  const searched = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return applyFilters(data, filters, FIELDS).filter((t) => matchesSearch(t, q));
+  }, [data, filters, search]);
   const filtered = useMemo(() => {
     const tests = QUICK.filter((q) => quick.includes(q.key)).map((q) => q.test);
-    const q = search.trim().toLowerCase();
-    return applyFilters(data, filters, FIELDS).filter((t) => matchesSearch(t, q) && tests.every((test) => test(t)));
-  }, [data, filters, search, quick]);
+    return searched.filter((t) => tests.every((test) => test(t)));
+  }, [searched, quick]);
   const shown = useMemo(() => (tab === 'Semua' ? filtered : filtered.filter((t) => keyOf(t.status) === tab)).slice().sort(SORTS[sort]), [filtered, tab, sort]);
   const countOf = (s) => (s === 'Semua' ? filtered.length : filtered.filter((t) => t.status === s).length);
   const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
@@ -384,7 +398,7 @@ export default function Demo() {
       status: 'Baru',
       assignee: null,
       created: NOW,
-      date: new Date(NOW).toISOString().slice(0, 10),
+      date: dayOf(NOW),
       deadline: NOW + PRIORITIES[v.priority].hours * 36e5,
       photos: v.photos?.length ?? 0,
     };
@@ -491,13 +505,18 @@ export default function Demo() {
 
   /* ---------- summary numbers ---------- */
 
-  const openRows = rows.filter(open);
-  const stats = [
-    { label: 'Tiket terbuka', value: openRows.length, icon: <InboxIcon />, tone: 'bg-primary/10 text-primary-strong dark:bg-primary/20 dark:text-primary-light' },
-    { label: 'Lewat SLA', value: openRows.filter((t) => t.deadline < NOW).length, icon: <AlarmClockIcon />, tone: 'bg-danger/10 text-danger-strong dark:bg-danger/20 dark:text-danger-light' },
-    { label: 'Belum ditugaskan', value: openRows.filter((t) => !t.assignee).length, icon: <UserPlusIcon />, tone: 'bg-warning/15 text-amber-700 dark:bg-warning/20 dark:text-warning' },
-    { label: 'Selesai hari ini', value: rows.filter((t) => t.doneAt && t.doneAt > NOW - 24 * 36e5).length, icon: <CheckCheckIcon />, tone: 'bg-success/10 text-success-strong dark:bg-success/20 dark:text-success-light' },
-  ];
+  // each card counts what a click on it shows: the search, the filters and the other quick filters apply, the tab does not
+  const others = QUICK.filter((q) => quick.includes(q.key) && !CARD_KEYS.includes(q.key));
+  const cardCount = (key) => {
+    const { test } = QUICK.find((q) => q.key === key);
+    return searched.filter((t) => test(t) && others.every((q) => q.test(t))).length;
+  };
+  const pickCard = (key) => {
+    const on = quick.includes(key);
+    setQuick([...quick.filter((k) => !CARD_KEYS.includes(k)), ...(on ? [] : [key])]);
+    if (!on) setTab('Semua');
+    resetPaging();
+  };
 
   const emptyState =
     preview === 'empty' ? (
@@ -518,7 +537,7 @@ export default function Demo() {
 
   const busy = preview === 'loading' || preview === 'error';
   const newCount = rows.filter((t) => t.status === 'Baru').length;
-  const title = openRow ? openRow.number : 'Tiket helpdesk';
+  const title = openRow ? openRow.number : 'Semua tiket';
   const breadcrumb = openRow ? [{ title: 'Tiket helpdesk' }, { title: 'Semua tiket' }, { title: openRow.number }] : [{ title: 'Tiket helpdesk' }, { title: 'Semua tiket' }];
 
   return (
@@ -534,15 +553,27 @@ export default function Demo() {
 
       <div ref={listRef} hidden={!!openRow}>
         <ul className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Ringkasan tiket">
-          {stats.map((s) => (
-            <li key={s.label} className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3 dark:border-line-dark dark:bg-surface-dark">
+          {CARDS.map((s) => (
+            <li
+              key={s.key}
+              className={`relative flex items-center gap-3 rounded-lg border border-line bg-surface p-3 transition-shadow hover:shadow-md dark:border-line-dark dark:bg-surface-dark ${quick.includes(s.key) ? 'ring-2 ring-primary/60' : ''}`}
+            >
               <span className={`grid size-10 shrink-0 place-items-center rounded-lg [&>svg]:size-5 ${s.tone}`} aria-hidden="true">
                 {s.icon}
               </span>
               <span className="min-w-0">
-                <span className="block text-xl leading-tight font-semibold tabular-nums">{busy || preview === 'empty' ? '-' : s.value}</span>
-                <span className="block truncate text-xs text-ink/65 dark:text-ink-dark/65">{s.label}</span>
+                <span className="block text-xl leading-tight font-semibold tabular-nums">{busy || preview === 'empty' ? '-' : cardCount(s.key)}</span>
+                <span className="block text-xs text-ink/65 dark:text-ink-dark/65">{s.label}</span>
               </span>
+              <button
+                type="button"
+                aria-pressed={quick.includes(s.key)}
+                disabled={busy || preview === 'empty'}
+                onClick={() => pickCard(s.key)}
+                className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default"
+              >
+                <span className="sr-only">Tampilkan tiket: {s.label}</span>
+              </button>
             </li>
           ))}
         </ul>
@@ -574,7 +605,7 @@ export default function Demo() {
 
           <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Filter cepat">
             <span className="text-sm text-ink/65 dark:text-ink-dark/65">Filter cepat:</span>
-            {QUICK.map((q) => (
+            {QUICK.filter((q) => !q.card).map((q) => (
               <Tag.CheckableTag
                 key={q.key}
                 checked={quick.includes(q.key)}
@@ -684,11 +715,12 @@ export default function Demo() {
                 ) : (
                   <>
                     <div className="mb-2 flex items-center gap-2">
-                      <label htmlFor={sortId} className="shrink-0 text-sm">
+                      <span id={`${sortId}-label`} className="shrink-0 text-sm">
                         Urutkan
-                      </label>
+                      </span>
                       <Select
                         id={sortId}
+                        aria-labelledby={`${sortId}-label`}
                         size="small"
                         className="min-w-0 flex-1"
                         options={SORT_OPTIONS}

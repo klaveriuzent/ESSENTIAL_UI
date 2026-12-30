@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { message } from '@/components';
 import Demo from '../../../src/docs/demos/templates-itga-tickets/01-tickets.jsx';
 import { ITGA_MENU, ITGA_NOTIFICATIONS } from '../../../src/docs/demos/templates-itga-shared/_menu.jsx';
-import { NEW_TICKETS, NOW, OVERDUE_TICKET, TICKETS } from '../../../src/docs/demos/templates-itga-shared/_data.js';
+import { NEW_TICKETS, NOW, OVERDUE_TICKET, TICKETS, dayOf } from '../../../src/docs/demos/templates-itga-shared/_data.js';
 
 afterEach(() => {
   act(() => message.destroy());
@@ -71,7 +71,7 @@ describe('IT helpdesk ticket list template', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'TK-2612-0508' })).toBeTruthy();
     expect(window.location.hash).toBe('#tiket/TK-2612-0508');
     await user.click(screen.getByRole('button', { name: 'Kembali ke daftar' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Tiket helpdesk' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Semua tiket' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /^Baru/ }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('checkbox', { name: 'Kritis & tinggi' }).getAttribute('aria-checked')).toBe('true');
   }, 30000);
@@ -91,6 +91,28 @@ describe('IT helpdesk ticket list template', () => {
     await user.click(screen.getByRole('button', { name: 'Hapus semua filter' }));
     expect(screen.getByRole('tab', { name: /^Semua/ }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('checkbox', { name: 'Lewat SLA' }).getAttribute('aria-checked')).toBe('false');
+  }, 30000);
+
+  it('shows the tickets of a summary card, counted with the other filters', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    const card = (name) => screen.getByRole('button', { name: `Tampilkan tiket: ${name}` });
+    const countOf = (name) => Number(card(name).closest('li').querySelector('.tabular-nums').textContent);
+    expect(countOf('Selesai hari ini')).toBe(TICKETS.filter((t) => t.doneAt && dayOf(t.doneAt) === dayOf(NOW)).length);
+    const before = countOf('Tiket terbuka');
+    await user.click(screen.getByRole('checkbox', { name: 'Kritis & tinggi' }));
+    expect(countOf('Tiket terbuka')).toBeLessThan(before);
+
+    const n = countOf('Belum ditugaskan');
+    await user.click(card('Belum ditugaskan'));
+    expect(card('Belum ditugaskan').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('tab', { name: /^Semua/ }).textContent).toBe(`Semua${n}`);
+    // one card at a time: the numbers of the cards stay the same, the list follows
+    const open = countOf('Tiket terbuka');
+    await user.click(card('Tiket terbuka'));
+    expect(card('Belum ditugaskan').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('tab', { name: /^Semua/ }).textContent).toBe(`Semua${open}`);
+    await waitFor(() => expect(window.location.hash).toBe('#tiket?cepat=urgent%2Copen'));
   }, 30000);
 
   it('opens the new ticket form with category, priority meanings, description and photos', async () => {

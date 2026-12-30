@@ -11,7 +11,7 @@ export const itgaMenu = (newTickets = NEW_TICKETS) => [
     type: 'group',
     label: 'Layanan IT',
     children: [
-      { key: 'dashboard', label: 'Ringkasan', icon: <GaugeIcon /> },
+      { key: 'dashboard', label: 'Beranda', icon: <GaugeIcon /> },
       {
         key: 'tickets',
         label: 'Tiket helpdesk',
@@ -27,8 +27,8 @@ export const itgaMenu = (newTickets = NEW_TICKETS) => [
   },
   {
     type: 'group',
-    label: 'General Affairs',
-    children: [{ key: 'booking', label: 'Booking ruang & alat', icon: <CalendarDaysIcon /> }],
+    label: 'Bagian Umum',
+    children: [{ key: 'booking', label: 'Pemesanan ruang & alat', icon: <CalendarDaysIcon /> }],
   },
   {
     type: 'group',
@@ -69,5 +69,5 @@ export const openNotification = (item) => {
  * @param {number} newTickets  count for the "Semua tiket" badge (default: from the sample data)
  */
 export function ItgaShell({ newTickets, ...props }) {
-  return <Shell app="Service Desk" menu={itgaMenu(newTickets)} user={ITGA_USER} notifications={ITGA_NOTIFICATIONS} onNotificationClick={openNotification} {...props} />;
+  return <Shell app="Portal Layanan" menu={itgaMenu(newTickets)} user={ITGA_USER} notifications={ITGA_NOTIFICATIONS} onNotificationClick={openNotification} {...props} />;
 }

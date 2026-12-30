@@ -1,8 +1,8 @@
 /**
  * title: Detail tiket helpdesk
  * title.en: Helpdesk ticket detail
- * description: Halaman detail tiket siap salin: DocumentHeader dengan nomor, status, fakta penting, dan aksi yang mengikuti status (ambil, tugaskan ulang, tunggu pengguna dengan pesan ke pemohon dan SLA dijeda, selesaikan dengan catatan lewat ReasonModal, buka kembali dengan alasan); setelah selesai tiket menunggu penilaian pemohon lalu ditutup (otomatis setelah 3 hari). Rincian di Descriptions; percakapan di CommentThread dengan dua jenis pesan yang jelas, "Balas pemohon" dan "Catatan internal" (berlatar dan berlabel "Internal", tombol kirim menyebut tujuannya, menyebut teknisi dengan @ di balasan untuk pemohon memberi peringatan dulu), lampiran, dan batas panjang. Kirim dan simpan menunggu jawaban server; bila gagal teks tetap ada dengan "Coba lagi" (centang "Simulasi: server gagal" untuk mencobanya). Setelah aksi fokus pindah ke tombol aksi yang baru. Pindah halaman dengan balasan yang belum dikirim bertanya dulu. Di kolom kanan dua SLA dengan SlaBadge bar, aset terkait, penilaian pemohon, dan riwayat di Timeline. Di layar sempit kolom kanan turun ke bawah dan aksi dilipat menjadi satu tombol utama dan menu.
- * description.en: A ready-to-copy ticket detail page: DocumentHeader with the number, status, key facts and actions that follow the status (take, reassign, wait for the user with a message to the requester and the SLA paused, resolve with a note through ReasonModal, reopen with a reason); once resolved the ticket waits for the requester's rating and then closes (by itself after 3 days). Details in Descriptions; the conversation in CommentThread with two clear message kinds, "Reply to requester" and "Internal note" (shaded and labelled "Internal", the send button names where it goes, @mentioning a technician in a reply to the requester warns first), attachments and a length limit. Sending and saving wait for the server; on failure the text stays with "Try again" (tick "Simulation: server fails" to try it). After an action the focus moves to the new action button. Leaving with an unsent reply asks first. In the right column two SLAs as SlaBadge bars, the linked asset, the requester's rating, and the history in a Timeline. On narrow screens the right column moves below and the actions fold into one main button and a menu.
+ * description: Halaman detail tiket siap salin: DocumentHeader dengan nomor, status, fakta penting, dan aksi yang mengikuti status (ambil, tugaskan ulang dengan catatan untuk teknisi baru, tunggu pengguna dengan pesan ke pemohon dan SLA dijeda, selesaikan dengan catatan lewat ReasonModal, buka kembali dengan alasan, eskalasi ke vendor servis lewat formulir); ambil tiket, tunggu pengguna, dan tugaskan ulang bisa diurungkan dari pesannya, dan hanya teknisi yang memegang tiket yang bisa mengerjakannya; setelah selesai tiket menunggu penilaian pemohon lalu ditutup (otomatis setelah 3 hari). Rincian di Descriptions; percakapan di CommentThread dengan dua jenis pesan yang jelas, "Balas pemohon" dan "Catatan internal" (berlatar dan berlabel "Internal", tombol kirim menyebut tujuannya, menyebut teknisi dengan @ di balasan untuk pemohon memberi peringatan dulu), lampiran, dan batas panjang. Kirim dan simpan menunggu jawaban server; bila gagal teks tetap ada dengan "Coba lagi" (centang "Simulasi: server gagal" untuk mencobanya). Setelah aksi fokus pindah ke tombol aksi yang baru. Pindah halaman dengan balasan yang belum dikirim bertanya dulu. Di kolom kanan dua SLA dengan SlaBadge bar, aset terkait, penilaian pemohon, dan riwayat di Timeline. Di layar sempit kolom kanan turun ke bawah dan aksi dilipat menjadi satu tombol utama dan menu.
+ * description.en: A ready-to-copy ticket detail page: DocumentHeader with the number, status, key facts and actions that follow the status (take, reassign with a note for the new technician, wait for the user with a message to the requester and the SLA paused, resolve with a note through ReasonModal, reopen with a reason, escalate to a service vendor through a form); take, wait and reassign can be undone from their message, and only the technician who holds the ticket can work on it; once resolved the ticket waits for the requester's rating and then closes (by itself after 3 days). Details in Descriptions; the conversation in CommentThread with two clear message kinds, "Reply to requester" and "Internal note" (shaded and labelled "Internal", the send button names where it goes, @mentioning a technician in a reply to the requester warns first), attachments and a length limit. Sending and saving wait for the server; on failure the text stays with "Try again" (tick "Simulation: server fails" to try it). After an action the focus moves to the new action button. Leaving with an unsent reply asks first. In the right column two SLAs as SlaBadge bars, the linked asset, the requester's rating, and the history in a Timeline. On narrow screens the right column moves below and the actions fold into one main button and a menu.
  * iframe: 980
  */
 import { useEffect, useRef, useState } from 'react';
@@ -18,7 +18,10 @@ import {
   CommentThread,
   Descriptions,
   DocumentHeader,
+  Form,
   HandIcon,
+  Input,
+  InputNumber,
   LaptopIcon,
   Modal,
   PrinterIcon,
@@ -36,7 +39,7 @@ import {
   message,
 } from '@/components';
 import { ItgaShell } from '../templates-itga-shared/_menu.jsx';
-import { HOUR, ME, NOW, PRIORITIES, SLA_ID, TECHNICIANS, TICKET_STATUSES, formatDate } from '../templates-itga-shared/_data.js';
+import { HOUR, ME, NOW, PRIORITIES, SLA_ID, TECHNICIANS, TICKET_STATUSES, dayOf, formatDate } from '../templates-itga-shared/_data.js';
 
 const MIN = 6e4;
 const DAY = 24 * HOUR;
@@ -46,7 +49,7 @@ const TICKET = {
   requester: 'Sari Dewi',
   department: 'Keuangan',
   location: 'Kantor Pusat · Lt. 4',
-  phone: 'Ext. 4127',
+  phone: 'Ekst. 4127',
   category: 'Perangkat keras',
   priority: 'Tinggi',
   channel: 'Portal layanan',
@@ -70,8 +73,13 @@ const ASSET = {
   warranty: '2026-03-14',
   tickets: 3,
 };
+const WARRANTY_OVER = ASSET.warranty < dayOf(NOW);
+const SERVICE_VENDORS = ['PT Contoh Servis Komputer', 'CV Contoh Teknisi Laptop'];
+// the ticket list page; in your app: its route
+const LIST_HREF = '#tiket';
 
-const time = (t) => new Date(t).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
+/** "04 Des 2026, 09.00 WIB": the year and the time zone are always written. */
+const time = (t) => `${new Date(t).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })} WIB`;
 const clock = (t) => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
 const duration = (ms) => {
   const m = Math.max(0, Math.round(ms / MIN));
@@ -126,19 +134,78 @@ const FIRST_COMMENTS = [
   { key: 'c2', author: ME, content: 'Kipas pendingin tersumbat debu dan suhu prosesor mencapai 97°C. Saya bersihkan dan ganti pasta pendingin siang ini; laptop cadangan sudah disiapkan di meja IT.', time: NOW - 20 * MIN },
 ];
 
-const ACTIONS = (on, busy) => [
-  { key: 'take', label: 'Ambil tiket', type: 'primary', icon: <HandIcon />, statuses: ['Baru'], onClick: on.take, loading: busy === 'take' },
-  { key: 'resolve', label: 'Selesaikan', type: 'primary', icon: <CheckIcon />, statuses: ['Dikerjakan', 'Menunggu pengguna'], onClick: on.resolve },
-  { key: 'wait', label: 'Tunggu pengguna', icon: <ClockIcon />, statuses: ['Dikerjakan'], onClick: on.wait },
-  { key: 'work', label: 'Lanjut kerjakan', icon: <HandIcon />, statuses: ['Menunggu pengguna'], onClick: on.work, loading: busy === 'work' },
-  { key: 'reassign', label: 'Tugaskan ulang', icon: <ArrowRightLeftIcon />, statuses: ['Baru', 'Dikerjakan', 'Menunggu pengguna'], onClick: on.reassign },
-  { key: 'reopen', label: 'Buka kembali', icon: <RotateCcwIcon />, statuses: ['Selesai'], onClick: on.reopen },
-  { key: 'escalate', label: 'Eskalasi ke vendor servis', icon: <SirenIcon />, overflow: true, statuses: ['Dikerjakan', 'Menunggu pengguna'], onClick: on.escalate },
-  { key: 'print', label: 'Cetak', icon: <PrinterIcon />, overflow: true, onClick: () => window.print() },
-];
+// only the technician who holds the ticket can work on it; someone else takes it over first
+const ACTIONS = (on, busy, { holding, escalated }) =>
+  [
+    { key: 'take', label: 'Ambil tiket', type: 'primary', icon: <HandIcon />, statuses: ['Baru', 'Dikerjakan', 'Menunggu pengguna'], show: !holding, onClick: on.take, loading: busy === 'take' },
+    { key: 'resolve', label: 'Selesaikan', type: 'primary', icon: <CheckIcon />, statuses: ['Dikerjakan', 'Menunggu pengguna'], show: holding, onClick: on.resolve },
+    { key: 'wait', label: 'Tunggu pengguna', icon: <ClockIcon />, statuses: ['Dikerjakan'], show: holding, onClick: on.wait },
+    { key: 'work', label: 'Lanjut kerjakan', icon: <HandIcon />, statuses: ['Menunggu pengguna'], show: holding, onClick: on.work, loading: busy === 'work' },
+    { key: 'reassign', label: 'Tugaskan ulang', icon: <ArrowRightLeftIcon />, statuses: ['Baru', 'Dikerjakan', 'Menunggu pengguna'], onClick: on.reassign },
+    { key: 'reopen', label: 'Buka kembali', icon: <RotateCcwIcon />, statuses: ['Selesai'], onClick: on.reopen },
+    { key: 'escalate', label: 'Eskalasi ke vendor servis', icon: <SirenIcon />, overflow: true, statuses: ['Dikerjakan', 'Menunggu pengguna'], show: holding && !escalated, onClick: on.escalate },
+    { key: 'print', label: 'Cetak', icon: <PrinterIcon />, overflow: true, onClick: () => window.print() },
+  ]
+    .filter((a) => a.show !== false)
+    .map(({ show: _show, ...a }) => a);
 
 // the action button that takes the focus after a status change (it replaces the one that was pressed)
 const NEXT_FOCUS = { Dikerjakan: 'Selesaikan', 'Menunggu pengguna': 'Lanjut kerjakan', Selesai: 'Buka kembali' };
+const focusFor = (status, holder) => (holder === ME || status === 'Selesai' ? NEXT_FOCUS[status] : 'Ambil tiket');
+
+/** "Eskalasi ke vendor servis": which vendor, what has to be done and the expected cost. Stays open when saving fails. */
+function EscalateModal({ open, onCancel, onSend, afterClose }) {
+  const [form] = Form.useForm();
+  const [dirty, setDirty] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState(null);
+  const finish = async (values) => {
+    if (sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      await onSend(values);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <Modal
+      open={open}
+      title={`Eskalasi ${TICKET.number} ke vendor servis`}
+      okText={error ? 'Coba lagi' : 'Kirim ke vendor'}
+      cancelText="Batal"
+      confirmLoading={sending}
+      dirty={dirty && !sending}
+      destroyOnHidden
+      onOk={() => form.submit()}
+      onCancel={() => !sending && onCancel()}
+      afterClose={() => {
+        setDirty(false);
+        setError(null);
+        afterClose?.();
+      }}
+    >
+      <p className="mb-3 text-sm">
+        {ASSET.name} ({ASSET.code}) · {WARRANTY_OVER ? `garansi habis ${formatDate(ASSET.warranty)}, jadi biaya servis ditanggung kantor.` : `garansi sampai ${formatDate(ASSET.warranty)}.`}
+      </p>
+      <Form form={form} name="escalate" layout="vertical" disabled={sending} onValuesChange={() => setDirty(true)} onFinish={finish}>
+        <Form.Item name="vendor" label="Vendor servis" rules={[{ required: true, message: 'Pilih vendor servis' }]}>
+          <Select placeholder="Pilih vendor" options={SERVICE_VENDORS.map((v) => ({ label: v, value: v }))} />
+        </Form.Item>
+        <Form.Item name="work" label="Yang perlu dikerjakan" rules={[{ required: true, whitespace: true, message: 'Tulis apa yang perlu dikerjakan vendor' }]}>
+          <Input.TextArea rows={3} maxLength={500} showCount placeholder="mis. periksa papan induk dan sistem pendingin" />
+        </Form.Item>
+        <Form.Item name="cost" label="Perkiraan biaya (boleh kosong)">
+          <InputNumber min={0} precision={0} addonBefore="Rp" className="w-full" />
+        </Form.Item>
+      </Form>
+      {error && <Alert type="error" showIcon message="Belum terkirim" description={`${error}. Isian Anda masih ada.`} />}
+    </Modal>
+  );
+}
 
 export default function Demo() {
   const [status, setStatus] = useState('Dikerjakan');
@@ -148,14 +215,17 @@ export default function Demo() {
   const [rating, setRating] = useState(null);
   const [comments, setComments] = useState(FIRST_COMMENTS);
   const [history, setHistory] = useState([]);
-  const [dialog, setDialog] = useState(null); // 'resolve' | 'wait' | 'reopen' | 'reassign' | null
+  const [dialog, setDialog] = useState(null); // 'resolve' | 'wait' | 'reopen' | 'reassign' | 'escalate' | null
   const [nextTech, setNextTech] = useState(null);
+  const [techNote, setTechNote] = useState('');
+  const [assignError, setAssignError] = useState(null);
+  const [escalated, setEscalated] = useState(null); // the service vendor
   const [busy, setBusy] = useState(null);
   const [fail, setFail] = useState(false);
   const [mode, setMode] = useState('reply'); // 'reply' to the requester or an 'internal' note
   const [mentionWarn, setMentionWarn] = useState(null); // { text, names } of a reply that @mentions a technician
   const [draftOnResolve, setDraftOnResolve] = useState(false);
-  const [leaving, setLeaving] = useState(null);
+  const [leaving, setLeaving] = useState(null); // { label, go } of the page the person was heading to
   const [focusTo, setFocusTo] = useState(null);
 
   const headerRef = useRef(null);
@@ -195,30 +265,60 @@ export default function Demo() {
   const onNavigate = (target, e) => {
     if (target.current || !hasDraft()) return;
     e.preventDefault();
-    setLeaving(target.label || 'halaman lain');
+    setLeaving({ label: target.label || 'halaman lain', go: target.go });
   };
+
+  const toList = () => {
+    window.location.hash = LIST_HREF;
+  };
+
+  // the latest state, for Undo buttons that are pressed a moment later
+  const now = useRef(null);
+  now.current = { status, assignee, pausedAt };
 
   const log = (content, color, line, author = ME) => {
     setComments((list) => [...list, { key: `a${list.length}`, type: 'activity', author, content, time: NOW, color }]);
     setHistory((h) => [...h, { color: color === 'success' ? 'green' : color === 'warning' ? 'orange' : 'blue', children: `${line} · ${time(NOW)}` }]);
   };
   const post = (text, extra = {}) => setComments((list) => [...list, { key: `c${list.length}-${Math.random().toString(36).slice(2, 6)}`, author: ME, content: text, time: NOW, ...extra }]);
-  const move = (next, content, color, line) => {
+  /** Changes status and technician. undo: what to say after Urungkan (left out: no Undo). */
+  const move = (next, content, color, line, { holder = now.current.assignee, text = `Status tiket: ${next}`, undo } = {}) => {
+    const before = now.current;
     setStatus(next);
-    setPausedAt(next === 'Menunggu pengguna' ? NOW : undefined);
+    setAssignee(holder);
+    setPausedAt(next === 'Menunggu pengguna' ? (before.pausedAt ?? NOW) : undefined);
     log(content, color, line);
-    message.success(`Status tiket: ${next}`);
+    message.success({
+      content: text,
+      ...(undo && {
+        action: {
+          label: 'Urungkan',
+          onClick: () => {
+            if (!alive.current) return;
+            if (now.current.status !== next || now.current.assignee !== holder) {
+              message.info('Tidak bisa diurungkan: tiket ini sudah berubah lagi');
+              return;
+            }
+            setStatus(before.status);
+            setAssignee(before.assignee);
+            setPausedAt(before.pausedAt);
+            log(`mengurungkan perubahan: ${line}`, 'info', `Diurungkan: ${line}`);
+            message.info(undo);
+            setFocusTo(focusFor(before.status, before.assignee));
+          },
+        },
+      }),
+    });
   };
   // a status change without a dialog: the button waits, a failure says so and keeps the status
-  const quickMove = async (key, args, onDone) => {
+  const quickMove = async (key, args) => {
     if (busy) return;
     setBusy(key);
     try {
       await server('status belum berubah');
       if (!alive.current) return;
-      onDone?.();
       move(...args);
-      setFocusTo(NEXT_FOCUS[args[0]]);
+      setFocusTo(focusFor(args[0], ME));
     } catch {
       if (alive.current) message.error('Status belum berubah karena server tidak menjawab. Coba lagi.');
     } finally {
@@ -233,22 +333,69 @@ export default function Demo() {
 
   const actions = ACTIONS(
     {
-      take: () => quickMove('take', ['Dikerjakan', 'mengambil tiket ini', 'info', `Diambil ${ME}`], () => setAssignee(ME)),
+      take: () =>
+        // a ticket that waits for the user keeps waiting; a new one starts
+        quickMove('take', [
+          status === 'Baru' ? 'Dikerjakan' : status,
+          'mengambil tiket ini',
+          'info',
+          `Diambil ${ME}`,
+          { holder: ME, text: 'Tiket ini sekarang Anda pegang', undo: assignee ? `Tiket kembali ke ${assignee}` : 'Tiket kembali tanpa teknisi' },
+        ]),
       resolve: () => {
         setDraftOnResolve(hasDraft());
         setDialog('resolve');
       },
       wait: () => setDialog('wait'),
-      work: () => quickMove('work', ['Dikerjakan', 'melanjutkan pengerjaan', 'info', 'Dikerjakan lagi']),
+      work: () => quickMove('work', ['Dikerjakan', 'melanjutkan pengerjaan', 'info', 'Dikerjakan lagi', { undo: 'Status kembali ke Menunggu pengguna, SLA dijeda lagi' }]),
       reassign: () => {
         setNextTech(null);
+        setTechNote('');
+        setAssignError(null);
         setDialog('reassign');
       },
       reopen: () => setDialog('reopen'),
-      escalate: () => message.info('Formulir eskalasi ke vendor servis dibuka'),
+      escalate: () => setDialog('escalate'),
     },
-    busy
+    busy,
+    { holding: assignee === ME, escalated }
   );
+
+  const internalNote = (text) => setComments((list) => [...list, { key: `n${list.length}-${Math.random().toString(36).slice(2, 6)}`, internal: true, author: ME, content: <InternalNote>{text}</InternalNote>, time: NOW }]);
+  const reassign = async () => {
+    if (busy || !nextTech) return;
+    setBusy('reassign');
+    setAssignError(null);
+    try {
+      await server('tiket belum dialihkan');
+      if (!alive.current) return;
+      const note = techNote.trim();
+      if (note) internalNote(`@${nextTech} ${note}`);
+      move(status, `menugaskan ulang ke ${nextTech}`, 'info', `Ditugaskan ke ${nextTech}`, {
+        holder: nextTech,
+        text: `Tiket ditugaskan ke ${nextTech}`,
+        undo: `Tiket kembali ke ${assignee}${note ? '; catatan Anda tetap ada di Percakapan' : ''}`,
+      });
+      closeDialog(focusFor(status, nextTech));
+    } catch (e) {
+      if (alive.current) setAssignError(e.message);
+    } finally {
+      if (alive.current) setBusy(null);
+    }
+  };
+  const escalate = async ({ vendor, work, cost }) => {
+    await server('eskalasi belum terkirim');
+    if (!alive.current) return;
+    setEscalated(vendor);
+    internalNote(`Eskalasi ke ${vendor}: ${work.trim()}${cost ? ` Perkiraan biaya Rp ${cost.toLocaleString('id-ID')}.` : ''}`);
+    log(`mengeskalasi tiket ke ${vendor}`, 'warning', `Dieskalasi ke ${vendor}`);
+    message.success(`Tiket dieskalasi ke ${vendor}`);
+    closeDialog(focusFor(status, ME));
+  };
+  const afterDialogClose = () => {
+    if (afterDialog.current) setFocusTo(afterDialog.current);
+    afterDialog.current = null;
+  };
 
   const internal = mode === 'internal';
   const threadLocale = {
@@ -290,7 +437,7 @@ export default function Demo() {
   const slaPaused = <span className="text-ink/70 dark:text-ink-dark/70">dijeda · sisa {duration(slaLeft)}</span>;
 
   return (
-    <ItgaShell active="ticket-list" title={TICKET.number} titleHeading={false} onNavigate={onNavigate} breadcrumb={[{ title: 'Tiket helpdesk' }, { title: TICKET.number }]}>
+    <ItgaShell active="ticket-list" title={TICKET.number} titleHeading={false} onNavigate={onNavigate} breadcrumb={[{ title: 'Tiket helpdesk' }, { title: 'Semua tiket', href: LIST_HREF }, { title: TICKET.number }]}>
       <Checkbox className="mb-3" checked={fail} onChange={(e) => setFail(e.target.checked)}>
         Simulasi: server gagal
       </Checkbox>
@@ -303,10 +450,11 @@ export default function Demo() {
           status={status}
           statusTag={{ label: status, color: STATUSES[status] }}
           actions={actions}
-          onBack={() => (hasDraft() ? setLeaving('daftar tiket') : message.info('Kembali ke daftar tiket'))}
+          onBack={() => (hasDraft() ? setLeaving({ label: 'daftar tiket', go: toList }) : toList())}
           meta={[
             { label: 'Pemohon', value: `${TICKET.requester} · ${TICKET.department}` },
-            { label: 'Teknisi', value: assignee },
+            { label: 'Teknisi', value: assignee === ME ? `${assignee} (saya)` : assignee },
+            ...(escalated ? [{ label: 'Vendor servis', value: escalated }] : []),
             { label: 'Prioritas', value: <Tag color={PRIORITIES[TICKET.priority].color}>{TICKET.priority}</Tag> },
             { label: 'Dibuat', value: time(TICKET.created) },
             { label: 'Sisa SLA', value: paused ? slaPaused : <SlaBadge variant="text" start={TICKET.created} deadline={TICKET.created + RESOLVE_SLA} doneAt={doneAt} locale={SLA_ID} /> },
@@ -314,6 +462,9 @@ export default function Demo() {
           locale={{ back: 'Kembali', more: 'Aksi lain', actions: 'Aksi' }}
           className="border-b-0"
         >
+          {assignee !== ME && status !== 'Selesai' && status !== 'Ditutup' && (
+            <Alert type="info" showIcon role={null} message={`Tiket ini dipegang ${assignee}. Ambil tiket dulu bila Anda yang akan mengerjakannya.`} />
+          )}
           {paused && (
             <Alert
               type="info"
@@ -327,7 +478,7 @@ export default function Demo() {
               type="info"
               showIcon
               role={null}
-              message={`Menunggu penilaian ${TICKET.requester}. Tiket ditutup otomatis pada ${time(closesAt)} WIB bila tidak ada tanggapan.`}
+              message={`Menunggu penilaian ${TICKET.requester}. Tiket ditutup otomatis pada $${time(closesAt)} bila tidak ada tanggapan.`}
               action={
                 <Button
                   size="small"
@@ -459,16 +610,16 @@ export default function Demo() {
                 <p className="font-medium">{ASSET.name}</p>
                 <p className="text-xs text-ink/65 dark:text-ink-dark/65">{ASSET.code}</p>
               </div>
-              <Tag color="warning">Garansi habis</Tag>
+              <Tag color={WARRANTY_OVER ? 'warning' : 'success'}>{WARRANTY_OVER ? 'Garansi habis' : 'Garansi berlaku'}</Tag>
             </div>
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-ink/65 dark:text-ink-dark/65">Pemegang</dt>
               <dd>{ASSET.holder}</dd>
               <dt className="text-ink/65 dark:text-ink-dark/65">Dibeli</dt>
               <dd>{formatDate(ASSET.purchased)}</dd>
-              <dt className="text-ink/65 dark:text-ink-dark/65">Garansi s.d.</dt>
+              <dt className="text-ink/65 dark:text-ink-dark/65">Garansi sampai</dt>
               <dd>{formatDate(ASSET.warranty)}</dd>
-              <dt className="text-ink/65 dark:text-ink-dark/65">Tiket 12 bln</dt>
+              <dt className="text-ink/65 dark:text-ink-dark/65">Tiket 12 bulan terakhir</dt>
               <dd>{ASSET.tickets} tiket</dd>
             </dl>
           </Card>
@@ -481,7 +632,7 @@ export default function Demo() {
               </div>
               <p className="mt-2 text-sm">“{rating.comment}”</p>
               <p className="mt-1 text-xs text-ink/65 dark:text-ink-dark/65">
-                {TICKET.requester} · {time(NOW)} WIB
+                {TICKET.requester} · {time(NOW)}
               </p>
             </Card>
           )}
@@ -524,10 +675,7 @@ export default function Demo() {
           closeDialog('Buka kembali');
         }}
         onCancel={() => setDialog(null)}
-        afterClose={() => {
-          if (afterDialog.current) setFocusTo(afterDialog.current);
-          afterDialog.current = null;
-        }}
+        afterClose={afterDialogClose}
       />
 
       <ReasonModal
@@ -542,14 +690,11 @@ export default function Demo() {
           await server('pesan belum terkirim');
           if (!alive.current) return;
           post(`@${TICKET.requester} ${text}`);
-          move('Menunggu pengguna', 'menunggu jawaban pemohon, SLA dijeda', 'warning', 'Menunggu pengguna, SLA dijeda');
+          move('Menunggu pengguna', 'menunggu jawaban pemohon, SLA dijeda', 'warning', 'Menunggu pengguna, SLA dijeda', { undo: `Status kembali ke Dikerjakan dan SLA berjalan lagi. Pesan ke ${TICKET.requester} tetap terkirim.` });
           closeDialog('Lanjut kerjakan');
         }}
         onCancel={() => setDialog(null)}
-        afterClose={() => {
-          if (afterDialog.current) setFocusTo(afterDialog.current);
-          afterDialog.current = null;
-        }}
+        afterClose={afterDialogClose}
       />
 
       <ReasonModal
@@ -568,10 +713,7 @@ export default function Demo() {
           closeDialog('Selesaikan');
         }}
         onCancel={() => setDialog(null)}
-        afterClose={() => {
-          if (afterDialog.current) setFocusTo(afterDialog.current);
-          afterDialog.current = null;
-        }}
+        afterClose={afterDialogClose}
       />
 
       <Modal
@@ -579,21 +721,26 @@ export default function Demo() {
         title={`Tugaskan ulang ${TICKET.number}`}
         okText="Tugaskan"
         cancelText="Batal"
-        dirty={!!nextTech}
+        dirty={(!!nextTech || techNote.trim() !== '') && !busy}
         okButtonProps={{ disabled: !nextTech }}
-        onOk={() => {
-          setAssignee(nextTech);
-          setDialog(null);
-          log(`menugaskan ulang ke ${nextTech}`, 'info', `Ditugaskan ke ${nextTech}`);
-          message.success(`Tiket ditugaskan ke ${nextTech}`);
-        }}
-        onCancel={() => setDialog(null)}
+        confirmLoading={busy === 'reassign'}
+        afterClose={afterDialogClose}
+        onOk={reassign}
+        onCancel={() => busy !== 'reassign' && setDialog(null)}
       >
-        <label htmlFor="reassign-tech" className="mb-1 block text-sm font-medium">
+        <div id="reassign-tech-label" className="mb-1 text-sm font-medium">
           Teknisi baru
+        </div>
+        <Select id="reassign-tech" aria-labelledby="reassign-tech-label" className="w-full" placeholder="Pilih teknisi" value={nextTech} onChange={setNextTech} options={TECHNICIANS.filter((t) => t !== assignee).map((t) => ({ label: t === ME ? `${t} (saya)` : t, value: t }))} />
+        <label htmlFor="reassign-note" className="mt-4 mb-1 block text-sm font-medium">
+          Catatan untuk teknisi baru (boleh kosong)
         </label>
-        <Select id="reassign-tech" className="w-full" placeholder="Pilih teknisi" value={nextTech} onChange={setNextTech} options={TECHNICIANS.filter((t) => t !== assignee).map((t) => ({ label: t, value: t }))} />
+        <Input.TextArea id="reassign-note" rows={3} maxLength={500} value={techNote} onChange={(e) => setTechNote(e.target.value)} placeholder="Apa yang sudah dikerjakan dan apa yang masih perlu" />
+        <p className="mt-1 text-xs text-ink/70 dark:text-ink-dark/70">Disimpan sebagai catatan internal di Percakapan; pemohon tidak melihatnya.</p>
+        {assignError && <Alert className="mt-3" type="error" showIcon message={`${assignError}. Isian Anda masih ada, coba lagi.`} />}
       </Modal>
+
+      <EscalateModal open={dialog === 'escalate'} onCancel={() => setDialog(null)} onSend={escalate} afterClose={afterDialogClose} />
 
       <Modal
         open={!!leaving}
@@ -608,9 +755,9 @@ export default function Demo() {
             <Button
               danger
               onClick={() => {
-                const to = leaving;
+                const { go } = leaving;
                 setLeaving(null);
-                message.info(`Membuka ${to}`);
+                go?.();
               }}
             >
               Buang dan keluar

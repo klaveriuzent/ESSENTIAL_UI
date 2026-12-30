@@ -4,6 +4,8 @@ import { NOW } from '../templates-shared/_data.js';
 
 export const HOUR = 36e5;
 const MIN = 6e4;
+/** 'YYYY-MM-DD' of a moment, on the calendar of the office (WIB). */
+export const dayOf = (t) => new Date(t + 7 * HOUR).toISOString().slice(0, 10);
 
 export const ME = 'Dimas Prakoso';
 export const DEPARTMENTS = ['Operasional', 'Keuangan', 'SDM', 'IT', 'Pemasaran', 'Penjualan'];
@@ -94,15 +96,15 @@ const GENERATED = Array.from({ length: 34 }, (_, i) => {
     status,
     assignee,
     created,
-    date: new Date(created).toISOString().slice(0, 10),
+    date: dayOf(created),
     deadline,
-    doneAt: status === 'Selesai' ? created + sla * (0.35 + ((i * 13) % 9) / 10) : undefined,
+    doneAt: status === 'Selesai' ? Math.min(created + sla * (0.35 + ((i * 13) % 9) / 10), NOW - (i % 4) * 10 * MIN - 5 * MIN) : undefined,
   };
 });
 
 export const TICKETS = GENERATED.map((t) =>
   t.key === 'TK-2612-0507'
-    ? { ...t, ...DETAIL_TICKET, date: new Date(DETAIL_TICKET.created).toISOString().slice(0, 10), deadline: DETAIL_TICKET.created + PRIORITIES[DETAIL_TICKET.priority].hours * HOUR, doneAt: undefined }
+    ? { ...t, ...DETAIL_TICKET, date: dayOf(DETAIL_TICKET.created), deadline: DETAIL_TICKET.created + PRIORITIES[DETAIL_TICKET.priority].hours * HOUR, doneAt: undefined }
     : t
 );
 
@@ -115,6 +117,9 @@ export const OVERDUE_TICKET = TICKETS.filter((t) => !DONE_STATUSES.includes(t.st
 /** URL hash of a ticket, e.g. #tiket/TK-2612-0507 (the ticket list page opens it). */
 export const TICKET_HASH = '#tiket/';
 
+/** "09:00" (stored, compared) → "09.00" (written, as Indonesian writes the time). */
+export const clockText = (hhmm) => hhmm.replace(':', '.');
+
 /* ---------- meeting rooms and equipment (GA) ---------- */
 
 export const RESOURCES = [
@@ -123,9 +128,9 @@ export const RESOURCES = [
   { key: 'r-c', type: 'room', name: 'Ruang Rapat Besar', where: 'Kantor Pusat · Lt. 5', capacity: 30, facilities: ['Proyektor', 'Sound system', 'Video conference'] },
   { key: 'r-d', type: 'room', name: 'Ruang Diskusi Kecil', where: 'Kantor Pusat · Lt. 2', capacity: 4, facilities: ['Layar TV'] },
   { key: 'r-e', type: 'room', name: 'Ruang Rapat Jakarta', where: 'Cabang Jakarta · Lt. 1', capacity: 10, facilities: ['Proyektor', 'Papan tulis'] },
-  { key: 'e-1', type: 'equipment', name: 'Proyektor 2', where: 'Lemari GA · Lt. 3', capacity: null, facilities: ['Kabel HDMI'] },
+  { key: 'e-1', type: 'equipment', name: 'Proyektor 2', where: 'Lemari Bagian Umum · Lt. 3', capacity: null, facilities: ['Kabel HDMI'] },
   { key: 'e-2', type: 'equipment', name: 'Laptop pinjam #03', where: 'Meja IT · Lt. 2', capacity: null, facilities: ['Charger'] },
-  { key: 'e-3', type: 'equipment', name: 'Kamera konferensi', where: 'Lemari GA · Lt. 3', capacity: null, facilities: ['Tripod'] },
+  { key: 'e-3', type: 'equipment', name: 'Kamera konferensi', where: 'Lemari Bagian Umum · Lt. 3', capacity: null, facilities: ['Tripod'] },
 ];
 
 /** Monday of the week of NOW (Friday 4 Dec 2026), as 'YYYY-MM-DD'. */

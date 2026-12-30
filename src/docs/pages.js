@@ -8556,8 +8556,8 @@ const entries = [
     group: 'templates',
     title: { id: 'Tiket helpdesk', en: 'Helpdesk tickets' },
     description: {
-      id: 'Antrean tiket IT: ringkasan angka, tab status dengan jumlah, filter cepat (CheckableTag) dan FilterBar, Table dengan sisa SLA, teknisi, serta tugaskan / tutup massal; di HP daftar kartu dengan SwipeAction (ambil / tutup).',
-      en: 'IT ticket queue: key numbers, status tabs with counts, quick filters (CheckableTag) and FilterBar, a Table with the SLA left, the technician, and bulk assign / close; on phones a card list with SwipeAction (take / close).',
+      id: 'Antrean tiket IT: ringkasan angka yang bisa diklik, tab status dengan jumlah, filter cepat (CheckableTag) dan FilterBar, Table dengan sisa SLA, teknisi, serta tugaskan / tutup massal; di HP daftar kartu dengan SwipeAction (ambil / tutup).',
+      en: 'IT ticket queue: clickable key numbers, status tabs with counts, quick filters (CheckableTag) and FilterBar, a Table with the SLA left, the technician, and bulk assign / close; on phones a card list with SwipeAction (take / close).',
     },
     api: [],
   },
@@ -8574,10 +8574,10 @@ const entries = [
   {
     id: 'templates-itga-booking',
     group: 'templates',
-    title: { id: 'Booking ruang', en: 'Room booking' },
+    title: { id: 'Pemesanan ruang', en: 'Room booking' },
     description: {
-      id: 'Booking ruang rapat dan peralatan: jadwal seminggu per ruang (jam dalam WIB), form di Drawer dengan cek bentrok, kapasitas, dan fasilitas serta saran ruang kosong, simpan yang menunggu dan memeriksa bentrok lagi, pesan gagal dengan "Coba lagi", persetujuan GA, dan daftar booking saya dengan batal yang bisa diurungkan.',
-      en: 'Meeting room and equipment booking: a week schedule per room (times in WIB), a form in a Drawer that checks clashes, capacity and facilities and suggests free rooms, a save that waits and checks for clashes again, failure messages with "Coba lagi", GA approval, and a list of my bookings with a cancel that can be undone.',
+      id: 'Pemesanan ruang rapat dan alat: jadwal seminggu per ruang (jam dalam WIB), form di Drawer dengan cek bentrok, kapasitas, dan fasilitas serta saran ruang kosong, simpan yang menunggu dan memeriksa bentrok lagi, pesan gagal dengan "Coba lagi", pemesanan mingguan, persetujuan Bagian Umum, dan daftar pemesanan saya dengan batal yang bisa diurungkan.',
+      en: 'Meeting room and equipment booking: a week schedule per room (times in WIB), a form in a Drawer that checks clashes, capacity and facilities and suggests free rooms, a save that waits and checks for clashes again, failure messages with "Coba lagi", weekly bookings, approval, and a list of my bookings with a cancel that can be undone.',
     },
     api: [],
   },
@@ -9159,7 +9159,7 @@ export const pages = [
     'templates',
     { id: 'IT & GA', en: 'IT & GA' },
     {
-      id: 'Halaman lengkap siap salin untuk divisi IT dan General Affairs: antrean tiket helpdesk, detail tiket dengan percakapan dan SLA, serta booking ruang rapat dan peralatan. Memakai bingkai aplikasi yang sama (templates-shared) dengan menu, pengguna, dan data contoh sendiri di templates-itga-shared.',
+      id: 'Halaman lengkap siap salin untuk divisi IT dan Bagian Umum: antrean tiket helpdesk, detail tiket dengan percakapan dan SLA, serta pemesanan ruang rapat dan alat. Memakai bingkai aplikasi yang sama (templates-shared) dengan menu, pengguna, dan data contoh sendiri di templates-itga-shared.',
       en: 'Complete pages ready to copy for the IT and General Affairs teams: a helpdesk ticket queue, a ticket detail with conversation and SLA, and meeting room and equipment booking. They use the same app frame (templates-shared) with their own menu, user and sample data in templates-itga-shared.',
     },
     ['templates-itga-tickets', 'templates-itga-ticket-detail', 'templates-itga-booking']

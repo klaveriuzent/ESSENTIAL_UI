@@ -65,6 +65,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   sheet to print, in bin order, with an empty quantity column and without the system quantity.
 - Templates, Stok barang: a click on a summary tile filters the list; the location, search and stock level are kept in the
   page address.
+- Templates, Pemesanan ruang: a booking can repeat every week until a date (at most 12 weeks); the dates that clash are named
+  and can be skipped. A room that is too small offers larger free rooms, and an empty list has a "Pesan ruang" button.
+- Templates, Detail tiket: "Eskalasi ke vendor servis" opens a form (vendor, work, cost); reassigning can carry a note for the
+  new technician; taking, waiting, going on and reassigning have Undo.
+- Templates, Tiket IT: a click on a summary card shows its tickets.
 
 ### Changed
 - BottomSheet: at most 640 px wide and centered on a wide screen (it spanned the whole width).
@@ -120,6 +125,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Templates, Transfer gudang: one name everywhere, and full column titles "Jumlah dikirim", "Jumlah diterima" and "Satuan".
   The row number column, which only repeated the start of the code, is gone, so the available stock stays in view on a phone.
 - Templates, Stok barang: rows that are out of stock come first, then the low ones (largest shortage first).
+- Templates, IT & GA: "Portal Layanan" (was "Service Desk"), "Beranda", "Bagian Umum" (was "General Affairs") and "Pemesanan
+  ruang & alat" (was "Booking"); the ticket list is called "Semua tiket" everywhere.
+- Templates, Detail tiket: only the technician who holds the ticket can work on it or resolve it; someone else takes it over
+  first. Times show the year and "WIB"; "Ekst." and "Tiket 12 bulan terakhir" are written out.
+- Templates, Pemesanan ruang: times are written "09.00".
 
 ### Fixed
 - Templates, Booking ruang, and the room booking example of Scheduler: the end time is checked again when the start time
@@ -193,6 +203,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   being cut off, the item code button has a focus ring, and the "Gudang" breadcrumb no longer links to "#".
 - Templates, Stok opname: a positive value has a "+" in the net total and the list of differences too.
 - Templates, Transfer gudang: the destination is checked again when the source warehouse changes.
+- Templates, Tiket IT: the summary cards follow the search and filters, and "Selesai hari ini" counts the calendar day in WIB
+  instead of the last 24 hours.
+- Templates, Detail tiket: "Kembali" and "Buang dan keluar" leave the page instead of showing a message, "Garansi habis" is
+  worked out from the warranty date, and the technician field in "Tugaskan ulang" has a name for screen readers.
+- Templates, Pemesanan ruang: the button stays active with a clash and moves focus to the clash message.
 
 ## [0.8.2] - 2026-12-30
 
@@ -3850,27 +3865,6 @@ Still open (2026-12-23):
 - Templates, Halaman error 404: the frame and the Result both say "Halaman tidak ditemukan", and the page
   does not show the address that was asked for.
 - Input.Password: has no built-in Caps Lock hint; the sign-in template detects it in the page code.
-- Templates, Tiket IT & GA: the summary cards cannot be clicked to filter, they ignore the filters while the
-  tab counts follow them, and "Selesai hari ini" counts the last 24 hours.
-- Templates, Tiket IT & GA: the page title "Tiket helpdesk" differs from the breadcrumb and menu item "Semua
-  tiket".
-- Templates, IT & GA group: the app name "Service Desk" and the menu labels "General Affairs" and "Booking
-  ruang & alat" are not in plain Indonesian.
-- Templates, Detail tiket: Ambil tiket and Tunggu pengguna show a status message without Undo.
-- Templates, Detail tiket: after reassigning to someone else, the old technician can still resolve the
-  ticket, and reassigning has no note for the new technician.
-- Templates, Detail tiket: Eskalasi and Kembali only show a message instead of opening a form or page.
-- Templates, Detail tiket: times show no year and no "WIB".
-- Templates, Detail tiket: "Garansi habis" is fixed text instead of being worked out from the warranty date.
-- Templates, Detail tiket: abbreviations "Ext." and "Tiket 12 bln" should read "Ekst." and "Tiket 12 bulan
-  terakhir".
-- Templates, Booking ruang: the Book button is still disabled while the form shows a clash, instead of
-  staying active and moving focus to the clash message.
-- Templates, Booking ruang: no recurring bookings (weekly until a date, with the clashing dates listed).
-- Templates, Booking ruang: times are written "09:00" instead of the Indonesian "09.00" through one format
-  helper.
-- Templates, Booking ruang: the empty My bookings list has no "Pesan ruang" button.
-- Templates, Booking ruang: the "room too small" warning does not offer larger free rooms.
 - Form (React): Form.Item has no `shouldUpdate` (no render function that follows other fields' values).
 - Form: `dirtyGuard` counts the form as saved only after a successful submit; there is no way to mark it
   saved after a draft is saved to the server, so pages that save drafts keep their own leave warning.
@@ -3890,6 +3884,10 @@ Still open (2026-12-23):
   caller adds one.
 - Size: the React budgets were raised to just above the current sizes (Table 77.8 of 80 kB, everything 577.3
   of 580 kB); what Table and the form fields pull in has not been trimmed yet.
+- Select (React): a `<label htmlFor>` pointing at the Select's `id` does not name it for screen readers; use `aria-label`,
+  `aria-labelledby` or a Form.Item.
+- TimePicker: the field always writes "09:00"; the Indonesian "09.00" cannot be chosen.
+- Templates, Pemesanan ruang: a weekly booking can only be changed or cancelled one date at a time, not as a whole series.
 
 ## [0.7.0] - 2026-12-18
 

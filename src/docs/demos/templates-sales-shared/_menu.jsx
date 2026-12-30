@@ -11,7 +11,7 @@ export const salesMenu = (late = lateCount()) => [
     type: 'group',
     label: 'Menu utama',
     children: [
-      { key: 'dashboard', label: 'Dashboard', icon: <GaugeIcon /> },
+      { key: 'dashboard', label: 'Beranda', icon: <GaugeIcon /> },
       {
         key: 'pipeline',
         label: 'Pipeline',
@@ -45,8 +45,8 @@ export const SALES_USER = { name: 'Dimas Saputra', description: 'Account Manager
 /** The sales notifications; the first one counts the late deals. */
 export const salesNotifications = (late = lateCount()) => [
   late > 0
-    ? { key: 1, type: 'warning', title: `${late} deal melewati perkiraan tanggal closing`, time: NOW - 35 * 6e4 }
-    : { key: 1, type: 'success', title: 'Tidak ada deal yang melewati perkiraan tanggal closing', time: NOW - 35 * 6e4, read: true },
+    ? { key: 1, type: 'warning', title: `${late} deal melewati perkiraan tanggal tutup`, time: NOW - 35 * 6e4 }
+    : { key: 1, type: 'success', title: 'Tidak ada deal yang melewati perkiraan tanggal tutup', time: NOW - 35 * 6e4, read: true },
   { key: 2, avatar: { name: 'Hendra Wijaya' }, title: 'Hendra Wijaya menyetujui diskon QUO-2026-0086', time: NOW - 4 * 36e5 },
   { key: 3, type: 'info', title: 'Laporan penjualan November siap', time: NOW - 30 * 36e5, read: true },
 ];
@@ -63,7 +63,7 @@ export function SalesShell({ late, ...props }) {
   const live = typeof late === 'number';
   return (
     <ConfigProvider locale={idID}>
-      <Shell app="Sales CRM" menu={live ? salesMenu(late) : SALES_MENU} user={SALES_USER} notifications={live ? salesNotifications(late) : SALES_NOTIFICATIONS} {...props} />
+      <Shell app="Portal Penjualan" menu={live ? salesMenu(late) : SALES_MENU} user={SALES_USER} notifications={live ? salesNotifications(late) : SALES_NOTIFICATIONS} {...props} />
     </ConfigProvider>
   );
 }

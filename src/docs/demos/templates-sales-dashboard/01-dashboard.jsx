@@ -1,14 +1,14 @@
 /**
  * title: Dashboard penjualan
  * title.en: Sales dashboard
- * description: Dashboard penjualan siap salin: filter periode dan waktu data di atas, empat kotak KPI dengan periode, pembanding yang sama panjang, dan tren yang dihitung dari data; kartu "Perlu ditindak" tepat di bawahnya (peringatan bila peluang yang ditutup bulan ini kurang dari sisa target, deal lewat tanggal tutup, penawaran hampir kedaluwarsa); pencapaian target tahun ini dan bulan berjalan (Gauge dengan batas yang mengikuti jalur); omzet dibanding target per bulan (Line); konversi tahap dibanding periode yang sama panjang (Funnel); peringkat tenaga penjualan dengan status berkata; dan tabel pelanggan teratas. Setiap angka, tahap, dan nama sales membuka Pipeline atau Penawaran yang tersaring. Keadaan memuat, gagal per kartu, dan kosong bisa dicoba dari bilah pratinjau.
- * description.en: A ready-to-copy sales dashboard: a period filter and data time on top, four KPI tiles with period, a same-length comparison and trends computed from the data; a "Needs action" card right below them (a warning when the deals closing this month fall short of the remaining target, deals past their close date, quotations about to expire); target achievement for the year and the current month (Gauge with bands that follow the pace); revenue against target per month (Line); stage conversion against a period of the same length (Funnel); a sales leaderboard with worded status; and a top customers table. Every number, stage and sales person opens the filtered Pipeline or Quotation list. The loading, per-card failure and empty states can be tried from the preview bar.
+ * description: Dashboard penjualan siap salin: filter periode dan waktu data di atas, empat kotak KPI dengan periode, pembanding yang sama panjang, dan tren yang dihitung dari data; kartu "Perlu ditindak" tepat di bawahnya (peringatan bila peluang yang ditutup bulan ini kurang dari sisa target, deal lewat tanggal tutup, penawaran hampir kedaluwarsa); pencapaian target tahun ini dan bulan berjalan (Gauge dengan batas yang mengikuti jalur); omzet dibanding target per bulan (Line); konversi tahap dibanding periode yang sama panjang (Funnel, warnanya sama dengan tahap di Pipeline); peringkat tenaga penjualan dengan status berkata dan target yang belum dibagi; dan tabel pelanggan teratas. Setiap angka, tahap, dan nama sales membuka Pipeline atau Penawaran yang tersaring. Keadaan memuat, gagal per kartu, dan kosong bisa dicoba dari bilah pratinjau.
+ * description.en: A ready-to-copy sales dashboard: a period filter and data time on top, four KPI tiles with period, a same-length comparison and trends computed from the data; a "Needs action" card right below them (a warning when the deals closing this month fall short of the remaining target, deals past their close date, quotations about to expire); target achievement for the year and the current month (Gauge with bands that follow the pace); revenue against target per month (Line); stage conversion against a period of the same length (Funnel, in the stage colors of the Pipeline); a sales leaderboard with worded status and the target not assigned yet; and a top customers table. Every number, stage and sales person opens the filtered Pipeline or Quotation list. The loading, per-card failure and empty states can be tried from the preview bar.
  * iframe: 1180
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { Alert, Avatar, Button, Card, Col, Funnel, Gauge, HandshakeIcon, Line, Progress, ReceiptIcon, Row, Segmented, Skeleton, Statistic, Table, Tag, TargetIcon, Tiny, WalletIcon, initialsOf, message } from '@/components';
 import { SalesShell } from '../templates-sales-shared/_menu.jsx';
-import { DEALS, LEADERBOARD, MONTH_TARGET, MONTHS_12, OPEN_STAGES, REVENUE_BY_MONTH, SALES_TODAY, TOP_CUSTOMERS, WEEKLY_REVENUE, WON_BY_MONTH, YEAR_REVENUE, YEAR_TARGET, expiringQuotations, isLateDeal } from '../templates-sales-shared/_data.js';
+import { DEALS, LEADERBOARD, MONTH_TARGET, MONTHS_12, OPEN_STAGES, REVENUE_BY_MONTH, SALES_TODAY, STAGES, TOP_CUSTOMERS, UNASSIGNED_TARGET, WEEKLY_REVENUE, WON_BY_MONTH, YEAR_REVENUE, YEAR_TARGET, expiringQuotations, isLateDeal } from '../templates-sales-shared/_data.js';
 import { formatDate, NOW, rupiah, shortRupiah } from '../templates-shared/_data.js';
 
 const DAY = 864e5;
@@ -33,7 +33,7 @@ const PERIODS = {
   month: {
     label: 'Bulan ini',
     range: '1–4 Des 2026',
-    vs: 'vs 1–4 Nov',
+    vs: 'dibanding 1–4 Nov',
     revenue: MONTH_REVENUE[DEC],
     won: WON_BY_MONTH[DEC],
     winRate: 40,
@@ -44,7 +44,7 @@ const PERIODS = {
   quarter: {
     label: 'Kuartal ini',
     range: '1 Okt–4 Des 2026',
-    vs: 'vs 1 Jul–3 Sep',
+    vs: 'dibanding 1 Jul–3 Sep',
     revenue: sum(MONTH_REVENUE.slice(9)),
     won: sum(WON_BY_MONTH.slice(9)),
     winRate: 41,
@@ -56,7 +56,7 @@ const PERIODS = {
   year: {
     label: 'Tahun ini',
     range: '1 Jan–4 Des 2026',
-    vs: 'vs 1 Jan–4 Des 2025',
+    vs: 'dibanding 1 Jan–4 Des 2025',
     revenue: YEAR_REVENUE,
     won: sum(WON_BY_MONTH),
     winRate: 39,
@@ -73,6 +73,9 @@ const STAGE_NAMES = [
   ['negosiasi', 'Negosiasi'],
   ['menang', 'Menang'],
 ];
+
+/** The stage colors of the Pipeline board, in the order of STAGE_NAMES. */
+const STAGE_COLORS = STAGE_NAMES.map(([key]) => `var(--color-${STAGES.find((s) => s.key === key).color})`);
 
 // Target pace: the share of the target that should be reached by today (Jan–Nov in full plus 4 of 31 days of December).
 const YEAR_PACE = Math.round(((YEAR_TARGET - MONTH_TARGET_DEC + (MONTH_TARGET_DEC * 4) / 31) / YEAR_TARGET) * 100);
@@ -170,7 +173,7 @@ export default function Demo() {
   const monthReach = Math.round((MONTH_REVENUE[DEC] / MONTH_TARGET_DEC) * 100);
 
   return (
-    <SalesShell active="dashboard" title="Dashboard penjualan" breadcrumb={[{ title: 'Penjualan' }, { title: 'Dashboard' }]}>
+    <SalesShell active="dashboard" title="Dashboard penjualan" breadcrumb={[{ title: 'Dashboard penjualan' }]}>
       {/* Preview only: remove this bar in your app */}
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-dashed border-black/15 px-3 py-2 text-sm dark:border-white/20">
         <span className={MUTED}>Pratinjau</span>
@@ -231,7 +234,7 @@ export default function Demo() {
             <Statistic
               variant="tile"
               icon={<TargetIcon />}
-              title="Win rate"
+              title="Tingkat kemenangan"
               value={empty ? undefined : p.winRate}
               precision={Number.isInteger(p.winRate) ? 0 : 1}
               decimalSeparator=","
@@ -240,7 +243,7 @@ export default function Demo() {
               period={p.range}
               trend={empty ? undefined : { value: round1(p.winRate - p.prev.winRate), suffix: ' poin', label: p.vs }}
             />
-            <Progress percent={empty ? 0 : p.winRate} showInfo={false} size="small" className="mt-4" aria-label={`Win rate ${empty ? 0 : fmt1(p.winRate)}%`} />
+            <Progress percent={empty ? 0 : p.winRate} showInfo={false} size="small" className="mt-4" aria-label={`Tingkat kemenangan ${empty ? 0 : fmt1(p.winRate)}%`} />
             <Go to={`#/pipeline?tahap=menang,kalah&${period}`} what={`Pipeline: deal menang dan kalah ${p.range}`} className={`mt-2 inline-block text-sm ${LINK}`}>
               Lihat deal yang selesai
             </Go>
@@ -312,7 +315,16 @@ export default function Demo() {
                     { title: 'Pelanggan', dataIndex: 'customer' },
                     { title: 'Pemilik', dataIndex: 'owner' },
                     { title: 'Nilai', dataIndex: 'value', align: 'right', render: shortRupiah },
-                    { title: 'Tanggal tutup', dataIndex: 'close', render: (c, r) => `${formatDate(c)} (lewat ${r.daysLate} hari)` },
+                    {
+                      title: 'Tanggal tutup',
+                      dataIndex: 'close',
+                      render: (c, r) => (
+                        <span className="whitespace-nowrap">
+                          {formatDate(c)}
+                          <span className={`block text-xs ${MUTED}`}>lewat {r.daysLate} hari</span>
+                        </span>
+                      ),
+                    },
                   ]}
                 />
               </div>
@@ -331,7 +343,7 @@ export default function Demo() {
                         </Go>
                         <span className="min-w-0 truncate">{q.customer}</span>
                         <span className="ml-auto tabular-nums">{shortRupiah(q.value)}</span>
-                        <span className={`w-full text-xs ${MUTED}`}>Berlaku s.d. {formatDate(q.validUntil)} (sisa {Math.round((q.validUntil - NOW) / DAY)} hari)</span>
+                        <span className={`w-full text-xs ${MUTED}`}>Berlaku sampai {formatDate(q.validUntil)} (sisa {Math.round((q.validUntil - NOW) / DAY)} hari)</span>
                       </li>
                     ))}
                   </ul>
@@ -402,18 +414,19 @@ export default function Demo() {
 
         <Col xs={24} xl={10}>
           <Card title={`Konversi tahap, ${p.range}`} className="h-full">
-            <p className={`mb-2 text-xs ${MUTED}`}>Garis putus: {p.vs.replace('vs ', '')} (sama panjang)</p>
+            <p className={`mb-2 text-xs ${MUTED}`}>Garis putus: {p.vs.replace('dibanding ', '')} (sama panjang)</p>
             <Funnel
               data={empty ? [] : funnel}
               xField="tahap"
               yField="jumlah"
               compareField="lalu"
+              color={STAGE_COLORS}
               height={260}
               loading={isLoading('funnel')}
               error={errorOf('funnel', 'Konversi tahap tidak bisa dimuat.')}
               onRetry={() => retry('funnel')}
               emptyText="Belum ada deal di periode ini"
-              meta={{ tahap: { alias: 'Tahap' }, jumlah: { alias: 'Deal' }, lalu: { alias: p.vs.replace('vs ', '') } }}
+              meta={{ tahap: { alias: 'Tahap' }, jumlah: { alias: 'Deal' }, lalu: { alias: p.vs.replace('dibanding ', '') } }}
               aria-label={`Konversi tahap penjualan, ${p.range}`}
             />
             {/* each stage opens the pipeline filtered to it */}
@@ -485,6 +498,14 @@ export default function Demo() {
                     );
                   })}
                 </ol>
+                {UNASSIGNED_TARGET > 0 && (
+                  <p className="mt-4 flex flex-wrap justify-between gap-x-4 border-t border-line pt-3 text-sm dark:border-line-dark">
+                    <span className={MUTED}>Target yang belum dibagi ke tenaga penjualan</span>
+                    <span className="tabular-nums">
+                      {shortRupiah(UNASSIGNED_TARGET)} dari {shortRupiah(YEAR_TARGET)}
+                    </span>
+                  </p>
+                )}
               </>
             )}
           </Card>
@@ -514,7 +535,7 @@ export default function Demo() {
                 { title: 'Pesanan', dataIndex: 'orders', align: 'right' },
                 { title: 'Omzet tahun ini', dataIndex: 'revenue', align: 'right', render: rupiah, sorter: (a, b) => a.revenue - b.revenue },
                 {
-                  title: 'Pertumbuhan',
+                  title: 'Dibanding 1 Jan–4 Des 2025',
                   dataIndex: 'growth',
                   align: 'right',
                   render: (g) => <Tag color={g >= 0 ? 'success' : 'error'}>{`${g >= 0 ? '+' : '−'}${Math.abs(g)}%`}</Tag>,

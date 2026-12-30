@@ -83,10 +83,64 @@ describe('sales pipeline template', () => {
     expect(within(cardOf('DL-0310')).getByText(/Terlambat/)).toBeTruthy();
     const late = lateCount();
     expect(late).toBeGreaterThan(0);
-    expect(SALES_NOTIFICATIONS[0].title).toBe(`${late} deal melewati perkiraan tanggal closing`);
+    expect(SALES_NOTIFICATIONS[0].title).toBe(`${late} deal melewati perkiraan tanggal tutup`);
     const pipeline = salesMenu(late)[0].children.find((i) => i.key === 'pipeline');
     expect(pipeline.extra.props.count).toBe(late);
     expect(pipeline.extra.props.label).toBe(`${late} deal terlambat`);
     expect(salesMenu(0)[0].children.find((i) => i.key === 'pipeline').extra).toBeNull();
   });
+
+  it('asks before a lost deal is opened again, and removes the old reason', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    const key = DEALS.find((d) => d.column === 'kalah').key;
+    const reason = deal(key).lostReason;
+    await moveWithMenu(user, key, 'Negosiasi');
+    let ask = await screen.findByRole('dialog', { name: `Pindahkan ${key} dari Kalah ke Negosiasi?` });
+    expect(ask.textContent).toContain(reason);
+    await user.click(within(ask).getByRole('button', { name: 'Batal' }));
+    await waitFor(() => expect(columnOf(key)).toBe('kalah'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await moveWithMenu(user, key, 'Negosiasi');
+    ask = await screen.findByRole('dialog', { name: `Pindahkan ${key} dari Kalah ke Negosiasi?` });
+    await user.click(within(ask).getByRole('button', { name: 'Pindahkan' }));
+    expect(await screen.findByText(`${key} dipindah ke Negosiasi`)).toBeTruthy();
+    // lost again without the old reason: the card shows none until a new one is given
+    await waitFor(() => expect(columnOf(key)).toBe('negosiasi'));
+    await user.click(screen.getByRole('button', { name: 'Urungkan' }));
+    await waitFor(() => expect(within(cardOf(key)).getByText(`Alasan kalah: ${reason}`)).toBeTruthy());
+  }, 30000);
+
+  it('shows no win rate when no shown deal is closed, and names the column totals', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    expect(screen.getAllByText('Total nilai').length).toBe(6);
+    expect(screen.getByRole('heading', { name: 'Ringkasan' })).toBeTruthy();
+    expect(screen.getByText(/^\d+ dari \d+ deal yang ditutup$/)).toBeTruthy();
+    await user.type(screen.getByLabelText('Cari deal'), 'DL-0310');
+    expect(await screen.findByText('Belum ada deal yang ditutup')).toBeTruthy();
+    expect(screen.queryByRole('progressbar', { name: /Tingkat kemenangan/ })).toBeNull();
+  }, 30000);
+
+  it('asks before the add deal form throws typed values away', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await user.click(screen.getAllByRole('button', { name: 'Tambah deal' })[0]);
+    const dialog = await screen.findByRole('dialog', { name: /Tambah deal/ });
+    await user.type(within(dialog).getByLabelText(/Nama deal/), 'Produk baru');
+    await user.click(within(dialog).getByRole('button', { name: 'Batal' }));
+    expect(await screen.findByText('Buang perubahan?')).toBeTruthy();
+    expect(within(dialog).getByLabelText(/Nama deal/).value).toBe('Produk baru');
+  }, 30000);
+
+  it('opens the quotation form with the customer and the deal', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    await user.click(cardOf('DL-0311'));
+    const link = await screen.findByRole('link', { name: 'Buat penawaran' });
+    const query = new URLSearchParams(link.getAttribute('href'));
+    expect(query.get('pelanggan')).toBe(deal('DL-0311').customer);
+    expect(query.get('deal')).toBe('DL-0311');
+  }, 30000);
 });

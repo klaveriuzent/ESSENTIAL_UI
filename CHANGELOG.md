@@ -47,6 +47,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   sentence on every tab.
 - Templates, Master barang: Undo after deactivating or activating; an item no document uses can be deleted, with Undo.
 - Templates, Kotak persetujuan: the summary tiles filter the list, and "Lihat semua keputusan" opens the older decisions.
+- Funnel: `color` also takes a list with one color per stage.
+- Templates, Pipeline penjualan: "Buat penawaran" opens the quotation form with the customer and deal filled in; the add
+  deal form asks before typed values are thrown away.
+- Templates, Dashboard penjualan: a line with the part of the year target that no sales person has yet.
 - Templates, Daftar cuti: the view, tab, search and filters are kept in the page address; "Unduh Excel" downloads a real
   file and says which requests are in it.
 - Templates, Form cuti: when the balance is too low the page offers shorter dates or unpaid leave; colleagues who are on
@@ -91,6 +95,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Templates, Keuangan: plain Indonesian ("Portal Keuangan", "Penggantian biaya", "Pusat biaya", "Cocok dengan PO",
   "Barang belum diterima"); the approval types in `templates-fin-shared/_data.js` changed with them. "Vendor" and
   "Invoice" stay, as the people who use these pages say them.
+- Templates, Penjualan: "Portal Penjualan", "Beranda", "Tingkat kemenangan" (was "Win rate"), "tanggal tutup" (was
+  "closing"), "persetujuan", "Kuantitas", "Berlaku sampai", "Manajer Penjualan".
+- Templates, Dashboard penjualan: the funnel uses the stage colors of the Pipeline page.
 - Templates, SDM: "Portal SDM", "Beranda", "Pengganti" (was "Delegasi"), "Sisa waktu" (was "SLA"); leave types
   are a colored dot and text, and sick leave no longer has the warning color; the pages say that collective leave does not use the annual balance.
 - Templates, SDM: `templates-hr-shared/_data.js` has `annualBalance`, `balanceEffect`, `isShort` and `leaveDuring` in
@@ -147,6 +154,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the table fits without scrolling sideways.
 - Templates, Pengguna & hak akses: unticking "Lihat" says which other rights go along, also to screen readers.
 - Templates, Audit log: an empty log no longer reads like a filter that matches nothing.
+- Templates, Pipeline penjualan: taking a deal out of Menang or Kalah asks first and removes the old lost reason; the win
+  rate shows a dash instead of 0% when no deal is closed; the summary and the board have headings, and the column totals
+  a label for screen readers.
+- Templates, Penawaran harga: a payment term picked by hand is kept when the customer changes, with a button for the
+  customer's usual term; the product list has a label and a required mark; the discount limit comes from the matrix, and
+  its help text names the 40% maximum; on a phone the approval card follows the discount field.
+- Templates, Dashboard penjualan: the growth column says what it compares with.
 - Templates, SDM: approvers really have 2 working days; weekends and holidays were counted before.
 - Templates, SDM: leave in the next year, or across New Year, uses the balance of the year each day falls in.
 - Templates, Daftar cuti and Dashboard SDM: Setujui is disabled with its reason when the balance is too low; the list
@@ -3819,31 +3833,6 @@ Still open (2026-12-23):
 - Templates, Halaman error 404: the frame and the Result both say "Halaman tidak ditemukan", and the page
   does not show the address that was asked for.
 - Input.Password: has no built-in Caps Lock hint; the sign-in template detects it in the page code.
-- Templates, Pipeline penjualan: moving a deal out of Won/Lost asks nothing and the old lost reason stays on
-  the deal (only hidden).
-- Templates, Pipeline penjualan: "Win rate" is English and shows 0% when no deal is closed yet.
-- Templates, Pipeline penjualan: the column total has no screen reader label ("Total nilai").
-- Templates, Pipeline penjualan: the breadcrumb links to `#` and "Buat penawaran" only shows a message
-  instead of opening the quotation page.
-- Templates, Pipeline penjualan: the summary and the board have no section headings.
-- Templates, Pipeline penjualan: Cancel in the add deal form drops the typed values without asking.
-- Templates, Penjualan: the app name "Sales CRM" and the menu item "Dashboard" are not in Indonesian.
-- Templates, Penawaran harga: some words are not plain Indonesian yet ("approval", "Qty", "UP", "s.d.").
-- Templates, Penawaran harga: a payment term picked by hand is overwritten without notice when the customer
-  changes.
-- Templates, Penawaran harga: the 10% discount limit is written as a constant instead of read from the
-  discount matrix.
-- Templates, Penawaran harga: the product lines have no field label and no required mark.
-- Templates, Penawaran harga: at 375 px the discount approval card comes before the discount field.
-- Templates, Penawaran harga: the discount help text does not mention the 40% maximum.
-- Templates, Dashboard penjualan: "Win rate" is still English wording.
-- Templates, Dashboard penjualan: KPI icon squares use status colors as decoration.
-- Templates, Dashboard penjualan: funnel stage colors do not follow the stage colors of the Pipeline page.
-- Templates, Dashboard penjualan: the "Pertumbuhan" column does not say what it compares with (2025).
-- Templates, Dashboard penjualan: targets per sales person add up to Rp 28,0 miliar, the year target is
-  Rp 28,4 miliar, with no "not assigned" row.
-- Templates, Dashboard penjualan: the weekly revenue sample and the monthly won deals and targets live in
-  the page, not in the shared sales data.
 - Templates, Stok barang: the location, search and stock level filters are not kept in the URL.
 - Templates, Stok barang: the summary tiles cannot be clicked to set the matching filter.
 - Templates, Stok barang: rows are not sorted by urgency by default, and Dialokasikan and Stok min. cannot

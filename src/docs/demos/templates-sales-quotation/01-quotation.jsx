@@ -1,8 +1,8 @@
 /**
  * title: Form penawaran harga
  * title.en: Quotation form
- * description: Halaman penawaran siap salin: DocumentHeader dengan nomor, revisi, status, dan aksi; pelanggan lewat Select dengan pencarian lalu kontak dan termin bayarnya tampil (deal yang bukan milik pelanggan baru dikosongkan); tanggal berlaku; LineItems yang mengisi harga daftar saat produk dipilih; diskon persen; TaxSummary dengan PPN 11% dan terbilang; serta syarat dan ketentuan. Diskon di atas 10% butuh approval: resolveApprovalMatrix memilih approver dari matriks diskon dan ApprovalFlow menampilkannya, tombol Kirim berubah menjadi Ajukan approval. Kirim yang gagal validasi menampilkan ringkasan galat bertautan di atas form dan memindahkan fokus ke sana; isian yang valid membuka dialog berisi penerima, total, dan tanggal berlaku, baru terkirim setelah "Kirim penawaran". Selama mengirim tombol menunggu; bila gagal dialog tetap terbuka dengan "Coba lagi". Penawaran yang terkirim atau diajukan terkunci (baca saja) dan hanya bisa diubah lewat "Buat revisi" (nomor revisi naik) atau "Tarik pengajuan"; riwayat versi ada di header. Menu samping dan breadcrumb bertanya dulu bila ada perubahan yang belum disimpan. Pratinjau cetak membuka PrintLayout di Modal dengan tombol cetak. Centang "Simulasi: server gagal" untuk mencoba jalur gagal.
- * description.en: A ready-to-copy quotation page: DocumentHeader with the number, revision, status and actions; the customer through a searchable Select, then its contact and payment terms show (a deal that does not belong to the new customer is cleared); a validity date; LineItems that fills the list price when a product is picked; a percent discount; TaxSummary with PPN 11% and the amount in words; and terms and conditions. A discount above 10% needs approval: resolveApprovalMatrix picks the approvers from the discount matrix and ApprovalFlow shows them, and Send becomes Submit for approval. A Send that fails validation shows a linked error summary above the form and moves focus to it; valid values open a dialog with the recipient, total and validity date, and the quotation goes out only after "Send quotation". While sending the button waits; on failure the dialog stays open with "Try again". A sent or submitted quotation is locked (read only) and changes only through "Create revision" (the revision number goes up) or "Withdraw submission"; the version history sits in the header. The side menu and the breadcrumb ask first when there are unsaved changes. Print preview opens PrintLayout in a Modal with a print button. Tick "Simulation: server fails" to try the failure path.
+ * description: Halaman penawaran siap salin: DocumentHeader dengan nomor, revisi, status, dan aksi; pelanggan lewat Select dengan pencarian lalu kontak dan termin bayarnya tampil (deal yang bukan milik pelanggan baru dikosongkan, termin yang dipilih sendiri tidak ditimpa); pelanggan dan deal bisa dibawa dari halaman Pipeline lewat alamat; tanggal berlaku; LineItems yang mengisi harga daftar saat produk dipilih; diskon persen; TaxSummary dengan PPN 11% dan terbilang; serta syarat dan ketentuan. Diskon di atas batas matriks (10%) butuh persetujuan: resolveApprovalMatrix memilih penyetuju dari matriks diskon dan ApprovalFlow menampilkannya, tombol Kirim berubah menjadi Ajukan persetujuan. Kirim yang gagal validasi menampilkan ringkasan galat bertautan di atas form dan memindahkan fokus ke sana; isian yang valid membuka dialog berisi penerima, total, dan tanggal berlaku, baru terkirim setelah "Kirim penawaran". Selama mengirim tombol menunggu; bila gagal dialog tetap terbuka dengan "Coba lagi". Penawaran yang terkirim atau diajukan terkunci (baca saja) dan hanya bisa diubah lewat "Buat revisi" (nomor revisi naik) atau "Tarik pengajuan"; riwayat versi ada di header. Menu samping dan breadcrumb bertanya dulu bila ada perubahan yang belum disimpan. Pratinjau cetak membuka PrintLayout di Modal dengan tombol cetak. Centang "Simulasi: server gagal" untuk mencoba jalur gagal.
+ * description.en: A ready-to-copy quotation page: DocumentHeader with the number, revision, status and actions; the customer through a searchable Select, then its contact and payment terms show (a deal that does not belong to the new customer is cleared, a payment term picked by hand is not overwritten); the customer and deal can come from the Pipeline page through the address; a validity date; LineItems that fills the list price when a product is picked; a percent discount; TaxSummary with PPN 11% and the amount in words; and terms and conditions. A discount above the limit of the matrix (10%) needs approval: resolveApprovalMatrix picks the approvers from the discount matrix and ApprovalFlow shows them, and Send becomes Submit for approval. A Send that fails validation shows a linked error summary above the form and moves focus to it; valid values open a dialog with the recipient, total and validity date, and the quotation goes out only after "Send quotation". While sending the button waits; on failure the dialog stays open with "Try again". A sent or submitted quotation is locked (read only) and changes only through "Create revision" (the revision number goes up) or "Withdraw submission"; the version history sits in the header. The side menu and the breadcrumb ask first when there are unsaved changes. Print preview opens PrintLayout in a Modal with a print button. Tick "Simulation: server fails" to try the failure path.
  * iframe: 1100
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -35,7 +35,7 @@ import {
   resolveApprovalMatrix,
 } from '@/components';
 import { SALES_USER, SalesShell } from '../templates-sales-shared/_menu.jsx';
-import { CUSTOMERS, DEALS, DISCOUNT_MATRIX, PRODUCTS } from '../templates-sales-shared/_data.js';
+import { CUSTOMERS, DEALS, DISCOUNT_FREE, DISCOUNT_MATRIX, DISCOUNT_MAX, PRODUCTS } from '../templates-sales-shared/_data.js';
 import { NOW, formatDate, rupiah } from '../templates-shared/_data.js';
 
 const DAY = 864e5;
@@ -43,15 +43,14 @@ const TODAY = new Date(NOW).toISOString().slice(0, 10);
 const NUMBER = 'QUO-2026-0087';
 const PRODUCT = Object.fromEntries(PRODUCTS.map((p) => [p.name, p]));
 const CUSTOMER = Object.fromEntries(CUSTOMERS.map((c) => [c.name, c]));
-const DISCOUNT_LIMIT = 10;
 const STATUS = {
   draft: { label: 'Draf', color: 'default' },
-  pending: { label: 'Menunggu approval', color: 'warning' },
+  pending: { label: 'Menunggu persetujuan', color: 'warning' },
   sent: { label: 'Terkirim', color: 'success' },
 };
 const TERMS = [
   'Harga dalam Rupiah, belum termasuk PPN 11%.',
-  'Pengiriman 14 hari kerja setelah PO diterima.',
+  'Pengiriman 14 hari kerja setelah pesanan pembelian (PO) diterima.',
   'Garansi produk 12 bulan sejak serah terima.',
   'Penawaran berlaku sampai tanggal yang tercantum.',
 ].join('\n');
@@ -73,11 +72,20 @@ const INITIAL = {
   ],
 };
 
+/** A deal opened from the Pipeline page (?pelanggan=…&deal=…) starts a new quotation for that customer; else the sample. */
+function startValues() {
+  const query = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+  const c = CUSTOMER[query.get('pelanggan')];
+  if (!c) return INITIAL;
+  const deal = DEALS.find((d) => d.key === query.get('deal') && d.customer === c.name);
+  return { ...INITIAL, customer: c.name, deal: deal?.key, payment: c.terms, discount: 0, lines: [{ key: 1, qty: 1 }] };
+}
+
 /** Lines with a known product but no price yet get the list price and unit. */
 const withListPrices = (lines) => (lines ?? []).map((l) => (PRODUCT[l.item] && l.price == null ? { ...l, price: PRODUCT[l.item].price, unit: PRODUCT[l.item].unit } : l));
 
 /** What is missing on one line: [] when the line is complete. */
-const missingOf = (l) => [!l.item && 'produk', !(l.qty > 0) && 'qty', !(l.price > 0) && 'harga'].filter(Boolean);
+const missingOf = (l) => [!l.item && 'produk', !(l.qty > 0) && 'kuantitas', !(l.price > 0) && 'harga'].filter(Boolean);
 const joinWords = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} dan ${words[words.length - 1]}` : words[0]);
 
 /** At least one line, and every line complete; the message names the first incomplete line. */
@@ -97,7 +105,9 @@ const stamp = (t) => `${formatDate(t)} ${clock(t)}`;
 
 export default function Demo() {
   const [form] = Form.useForm();
-  const [values, setValues] = useState(INITIAL);
+  const [initial] = useState(startValues);
+  const [values, setValues] = useState(initial);
+  const [ownPayment, setOwnPayment] = useState(false); // the payment term was picked by hand
   const [status, setStatus] = useState('draft');
   const [revision, setRevision] = useState(0);
   const [history, setHistory] = useState([{ key: 0, rev: 0, text: 'Dibuat sebagai draf', at: NOW }]);
@@ -116,6 +126,7 @@ export default function Demo() {
   const sentNow = useRef(false);
   const statusRef = useRef(null);
   const noticeRef = useRef(null);
+  const paymentRef = useRef(null);
   const asking = useRef(false);
   const alive = useRef(true);
   const timers = useRef([]);
@@ -175,7 +186,8 @@ export default function Demo() {
     }
     if (changed.customer !== undefined) {
       const c = CUSTOMER[changed.customer];
-      if (c) {
+      // a term picked by hand stays; the field then offers the customer's usual term
+      if (c && !ownPayment) {
         form.setFieldValue('payment', c.terms);
         next = { ...next, payment: c.terms };
       }
@@ -185,8 +197,16 @@ export default function Demo() {
         next = { ...next, deal: undefined };
       }
     }
+    if (changed.payment !== undefined) setOwnPayment(changed.payment !== CUSTOMER[next.customer]?.terms);
     setValues(next);
     setDirty(true);
+  };
+  const useUsualPayment = () => {
+    form.setFieldValue('payment', customer.terms);
+    setValues((v) => ({ ...v, payment: customer.terms }));
+    setOwnPayment(false);
+    setDirty(true);
+    paymentRef.current?.querySelector('[role="combobox"]')?.focus(); // the pressed button is gone now
   };
 
   /** Leave the page; with unsaved changes ask first. In your app, navigate (router) in place of the message. */
@@ -203,7 +223,8 @@ export default function Demo() {
       okButtonDanger: true,
       onOk: () => {
         form.resetFields();
-        setValues(INITIAL);
+        setValues(initial);
+        setOwnPayment(false);
         setDirty(false);
         go();
       },
@@ -277,7 +298,7 @@ export default function Demo() {
   };
   const withdraw = () => {
     setStatus('draft');
-    addHistory('Pengajuan approval ditarik');
+    addHistory('Pengajuan persetujuan ditarik');
     setFocusKey((k) => k + 1);
   };
 
@@ -286,7 +307,7 @@ export default function Demo() {
     { key: 'draft', label: 'Simpan draf', icon: <SaveIcon />, statuses: ['draft'], loading: saving, disabled: sending, onClick: saveDraft },
     {
       key: 'send',
-      label: needsApproval ? 'Ajukan approval' : 'Kirim ke pelanggan',
+      label: needsApproval ? 'Ajukan persetujuan' : 'Kirim ke pelanggan',
       type: 'primary',
       icon: <SendIcon />,
       statuses: ['draft'],
@@ -301,7 +322,7 @@ export default function Demo() {
       onClick: withdraw,
       confirm: {
         title: `Tarik pengajuan ${number}?`,
-        content: 'Penawaran kembali menjadi draf dan bisa diubah. Approver tidak lagi diminta menyetujui diskon ini.',
+        content: 'Penawaran kembali menjadi draf dan bisa diubah. Penyetuju tidak lagi diminta menyetujui diskon ini.',
         okText: 'Tarik pengajuan',
         cancelText: 'Batal',
       },
@@ -326,7 +347,7 @@ export default function Demo() {
       <Alert
         type="warning"
         showIcon
-        message="Menunggu approval diskon"
+        message="Menunggu persetujuan diskon"
         description={`Penawaran dikirim ke pelanggan setelah diskon ${discount}% disetujui. Isian dikunci; untuk mengubahnya, tarik pengajuan.`}
       />
     ) : status === 'sent' ? (
@@ -341,7 +362,7 @@ export default function Demo() {
     ) : null;
 
   return (
-    <SalesShell active="quotation-new" title="Buat penawaran" onNavigate={onNavigate} breadcrumb={[{ title: 'Penawaran', href: '#' }, { title: number }]}>
+    <SalesShell active="quotation-new" title="Buat penawaran" onNavigate={onNavigate} breadcrumb={[{ title: 'Penawaran' }, { title: number }]}>
       <DocumentHeader
         type="Penawaran harga"
         number={number}
@@ -352,7 +373,7 @@ export default function Demo() {
         meta={[
           { label: 'Dibuat oleh', value: SALES_USER.name },
           { label: 'Tanggal', value: formatDate(NOW) },
-          { label: 'Berlaku s.d.', value: values.validUntil ? formatDate(values.validUntil) : '-' },
+          { label: 'Berlaku sampai', value: values.validUntil ? formatDate(values.validUntil) : '-' },
           { label: 'Total', value: rupiah(tax.total) },
         ]}
         className="mb-4 rounded-lg border"
@@ -394,9 +415,9 @@ export default function Demo() {
         Simulasi: server gagal
       </Checkbox>
 
-      <Form form={form} layout="vertical" requiredMark initialValues={INITIAL} disabled={locked} onValuesChange={onValuesChange} onFinish={() => setConfirm(true)}>
+      <Form form={form} layout="vertical" requiredMark initialValues={initial} disabled={locked} onValuesChange={onValuesChange} onFinish={() => setConfirm(true)}>
         <Row gutter={[16, 16]}>
-          <Col xs={24} xl={16}>
+          <Col xs={24} xl={{ span: 16, order: 1 }}>
             <Card title="Pelanggan" className="h-full">
               <Row gutter={16}>
                 <Col xs={24} md={12}>
@@ -415,9 +436,26 @@ export default function Demo() {
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={12}>
-                  <Form.Item name="payment" label="Termin pembayaran">
-                    <Select options={[0, 14, 30, 45, 60].map((d) => ({ label: paymentLabel(d), value: d }))} />
-                  </Form.Item>
+                  <div ref={paymentRef}>
+                    <Form.Item
+                      name="payment"
+                      label="Termin pembayaran"
+                      extra={
+                        ownPayment && customer && values.payment !== customer.terms ? (
+                          <>
+                            Dipilih sendiri. Termin biasa {customer.name}: {paymentLabel(customer.terms)}.{' '}
+                            {!locked && (
+                              <Button type="link" size="small" onClick={useUsualPayment}>
+                                Pakai termin biasa
+                              </Button>
+                            )}
+                          </>
+                        ) : undefined
+                      }
+                    >
+                      <Select options={[0, 14, 30, 45, 60].map((d) => ({ label: paymentLabel(d), value: d }))} />
+                    </Form.Item>
+                  </div>
                 </Col>
               </Row>
               {customer && (
@@ -433,28 +471,14 @@ export default function Demo() {
               )}
             </Card>
           </Col>
-          <Col xs={24} xl={8}>
-            <Card title="Approval diskon" className="h-full">
-              {needsApproval ? (
-                <>
-                  <p className="mb-4 text-sm text-ink/75 dark:text-ink-dark/75">
-                    Diskon <strong className="tabular-nums">{discount}%</strong> ({rupiah(tax.discount)}) melewati batas {DISCOUNT_LIMIT}%. Penawaran dikirim setelah disetujui:
-                  </p>
-                  <ApprovalFlow items={approvers} locale={{ waiting: 'Belum diajukan', pending: 'Menunggu' }} />
-                </>
-              ) : (
-                <Empty description={`Diskon ${discount}% tidak perlu approval`} />
-              )}
-            </Card>
-          </Col>
-          <Col span={24}>
+          <Col xs={24} xl={{ span: 24, order: 3 }}>
             <Card title="Produk & layanan">
-              <Form.Item name="lines" rules={[linesRule]}>
+              <Form.Item name="lines" label="Daftar produk" required rules={[linesRule]} extra="Produk, kuantitas, dan harga wajib diisi di setiap baris">
                 <LineItems itemOptions={PRODUCTS.map((p) => ({ label: p.name, value: p.name }))} units={LINE_UNITS} summary={false} readOnly={locked} />
               </Form.Item>
               <div className="mt-2 grid gap-6 md:grid-cols-[14rem_minmax(0,1fr)]">
-                <Form.Item name="discount" label="Diskon" extra={`Di atas ${DISCOUNT_LIMIT}% perlu approval`}>
-                  <InputNumber min={0} max={40} step={1} addonAfter="%" className="w-full" />
+                <Form.Item name="discount" label="Diskon" extra={`Paling besar ${DISCOUNT_MAX}%. Di atas ${DISCOUNT_FREE}% perlu persetujuan${needsApproval ? `: ${approvers.map((a) => a.approver.name).join(', ')}` : ''}.`}>
+                  <InputNumber min={0} max={DISCOUNT_MAX} step={1} addonAfter="%" className="w-full" />
                 </Form.Item>
                 <div className="w-full md:ml-auto md:max-w-md">
                   <TaxSummary lines={values.lines ?? []} ppnRate={0.11} discount={discount / 100} discountType="percent" inWords="total" locale={TAX_LOCALE} />
@@ -462,7 +486,22 @@ export default function Demo() {
               </div>
             </Card>
           </Col>
-          <Col span={24}>
+          {/* right after the discount field on a narrow screen; from xl on beside the customer (it holds nothing to focus) */}
+          <Col xs={24} xl={{ span: 8, order: 2 }}>
+            <Card title="Persetujuan diskon" className="h-full">
+              {needsApproval ? (
+                <>
+                  <p className="mb-4 text-sm text-ink/75 dark:text-ink-dark/75">
+                    Diskon <strong className="tabular-nums">{discount}%</strong> ({rupiah(tax.discount)}) melewati batas {DISCOUNT_FREE}%. Penawaran dikirim setelah disetujui:
+                  </p>
+                  <ApprovalFlow items={approvers} locale={{ waiting: 'Belum diajukan', pending: 'Menunggu' }} />
+                </>
+              ) : (
+                <Empty description={`Diskon ${discount}% tidak perlu persetujuan`} />
+              )}
+            </Card>
+          </Col>
+          <Col xs={24} xl={{ span: 24, order: 4 }}>
             <Card title="Syarat & ketentuan">
               <Form.Item name="terms" label="Ditampilkan di bawah penawaran">
                 <Input.TextArea rows={5} maxLength={800} showCount />
@@ -477,8 +516,8 @@ export default function Demo() {
 
       <Modal
         open={confirm}
-        title={needsApproval ? `Ajukan approval diskon ${discount}%?` : `Kirim ${number} ke pelanggan?`}
-        okText={sendError ? 'Coba lagi' : needsApproval ? 'Ajukan approval' : 'Kirim penawaran'}
+        title={needsApproval ? `Ajukan persetujuan diskon ${discount}%?` : `Kirim ${number} ke pelanggan?`}
+        okText={sendError ? 'Coba lagi' : needsApproval ? 'Ajukan persetujuan' : 'Kirim penawaran'}
         cancelText="Batal"
         confirmLoading={sending}
         cancelButtonProps={{ disabled: sending }}
@@ -528,7 +567,7 @@ export default function Demo() {
           locale={{ print: 'Cetak / simpan PDF' }}
           meta={[
             { label: 'Tanggal', value: formatDate(NOW) },
-            { label: 'Berlaku s.d.', value: values.validUntil ? formatDate(values.validUntil) : '-' },
+            { label: 'Berlaku sampai', value: values.validUntil ? formatDate(values.validUntil) : '-' },
             { label: 'Termin', value: paymentLabel(values.payment) },
           ]}
           footerNote={number}
@@ -543,7 +582,7 @@ export default function Demo() {
             <div className="font-semibold">{values.customer}</div>
             {customer && (
               <div className="text-neutral-600">
-                UP: {customer.contact} · {customer.city}
+                Untuk perhatian {customer.contact} · {customer.city}
               </div>
             )}
           </div>
@@ -551,7 +590,7 @@ export default function Demo() {
             columns={[
               { key: 'no', title: 'No', align: 'center', width: '7%' },
               { key: 'item', title: 'Produk / layanan' },
-              { key: 'qty', title: 'Qty', align: 'right', width: '12%', render: (v, r) => `${v ?? 0} ${r.unit ?? ''}` },
+              { key: 'qty', title: 'Kuantitas', align: 'right', width: '14%', render: (v, r) => `${v ?? 0} ${r.unit ?? ''}` },
               { key: 'price', title: 'Harga satuan', align: 'right', width: '18%', render: (v) => rupiah(v ?? 0) },
               { key: 'amount', title: 'Jumlah', align: 'right', width: '18%', render: rupiah },
             ]}

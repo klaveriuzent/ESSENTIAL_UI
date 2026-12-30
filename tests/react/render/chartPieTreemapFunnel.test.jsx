@@ -106,6 +106,16 @@ describe('Funnel', () => {
     expect(container.querySelector('svg').textContent).toContain('89% lanjut');
   });
 
+  it('takes one color per stage, or one for all', () => {
+    const fills = (c) => [...c.querySelectorAll('svg rect')].map((r) => r.style.fill).filter(Boolean);
+    const { container, rerender } = render(<Funnel data={data} xField="s" yField="n" color={['red', 'blue']} />);
+    expect(fills(container)).toEqual(['red', 'blue']);
+    rerender(<Funnel data={data} xField="s" yField="n" color="green" />);
+    expect(fills(container)).toEqual(['green', 'green']);
+    rerender(<Funnel data={data} xField="s" yField="n" color={[]} />);
+    expect(fills(container)).toEqual([]);
+  });
+
   it('a narrow horizontal funnel is drawn top to bottom', () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 200, height: 300, top: 0, left: 0, right: 200, bottom: 300, x: 0, y: 0 });
     const many = ['A', 'B', 'C', 'D'].map((s, i) => ({ s, n: 100 - i * 20 }));

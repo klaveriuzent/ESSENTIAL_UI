@@ -1,8 +1,8 @@
 /**
  * title: Pipeline penjualan
  * title.en: Sales pipeline
- * description: Halaman pipeline siap salin: ringkasan nilai pipeline terbuka, perkiraan tertimbang (nilai x peluang tahap), nilai menang, dan win rate; filter sales, perkiraan closing, dan pencarian, dengan "Menampilkan x dari y deal" dan Hapus filter; lalu KanbanBoard dengan tahap Prospek sampai Menang/Kalah, total nilai per tahap di judul kolom, dan kartu deal berisi pelanggan, nilai, pemilik, dan tanggal closing (bertulisan "Terlambat" bila lewat). Pindah tahap dengan menyeret kartu, Spasi + panah, menu "Pindahkan ke" di kartu, atau Select "Tahap" di Drawer; setiap pindah tahap menampilkan pesan dengan Urungkan yang mengembalikan tahap, posisi, dan total kolom. Pindah ke Kalah meminta alasan lewat ReasonModal; alasannya disimpan, tampil di kartu dan Drawer, dan bila dibatalkan kartu kembali ke tempatnya. Klik kartu (atau Enter pada kartu yang terfokus) membuka Drawer detail, "Tambah deal" membuka Modal berisi Form. Bilah Pratinjau menampilkan keadaan memuat, gagal memuat (dengan Coba lagi), kosong, dan simpan gagal (kartu dikembalikan, pesan dengan Coba lagi). Badge menu Pipeline dan notifikasi menghitung deal terlambat dari data. Di layar sempit kolom ditumpuk ke bawah.
- * description.en: A ready-to-copy pipeline page: a summary of the open pipeline value, the weighted forecast (value x stage probability), won value and win rate; filters for sales person, expected close and a search, with "Showing x of y deals" and Clear filters; then a KanbanBoard with the stages Prospect to Won/Lost, the total value per stage in the column title, and deal cards with customer, value, owner and close date (marked "Late" when past). Change the stage by dragging a card, Space + arrows, the card's "Move to" menu, or the "Stage" Select in the Drawer; every stage change shows a message with Undo that puts back the stage, the position and the column total. Moving to Lost asks for a reason through ReasonModal; the reason is kept and shown on the card and in the Drawer, and cancelling puts the card back. Clicking a card (or Enter on a focused card) opens a detail Drawer, "Add deal" opens a Modal with a Form. The Preview bar shows the loading, failed to load (with Try again), empty and failed save (card put back, message with Try again) states. The Pipeline menu badge and the notification count the late deals from the data. On narrow screens the columns stack.
+ * description: Halaman pipeline siap salin: ringkasan nilai pipeline terbuka, perkiraan tertimbang (nilai x peluang tahap), nilai menang, dan tingkat kemenangan (dengan jumlah deal yang ditutup); filter sales, perkiraan tanggal tutup, dan pencarian, dengan "Menampilkan x dari y deal" dan Hapus filter; lalu KanbanBoard dengan tahap Prospek sampai Menang/Kalah, total nilai per tahap di judul kolom, dan kartu deal berisi pelanggan, nilai, pemilik, dan tanggal tutup (bertulisan "Terlambat" bila lewat). Pindah tahap dengan menyeret kartu, Spasi + panah, menu "Pindahkan ke" di kartu, atau Select "Tahap" di Drawer; setiap pindah tahap menampilkan pesan dengan Urungkan yang mengembalikan tahap, posisi, dan total kolom. Pindah ke Kalah meminta alasan lewat ReasonModal; alasannya disimpan, tampil di kartu dan Drawer, dan bila dibatalkan kartu kembali ke tempatnya. Membuka lagi deal yang sudah Menang atau Kalah bertanya dulu, dan alasan kalah yang lama dihapus. Klik kartu (atau Enter pada kartu yang terfokus) membuka Drawer detail, "Tambah deal" membuka Modal berisi Form yang bertanya dulu sebelum isian dibuang, dan "Buat penawaran" membuka Form penawaran harga dengan pelanggan dan deal itu. Bilah Pratinjau menampilkan keadaan memuat, gagal memuat (dengan Coba lagi), kosong, dan simpan gagal (kartu dikembalikan, pesan dengan Coba lagi). Badge menu Pipeline dan notifikasi menghitung deal terlambat dari data. Di layar sempit kolom ditumpuk ke bawah.
+ * description.en: A ready-to-copy pipeline page: a summary of the open pipeline value, the weighted forecast (value x stage probability), won value and win rate (with the number of closed deals); filters for sales person, expected close and a search, with "Showing x of y deals" and Clear filters; then a KanbanBoard with the stages Prospect to Won/Lost, the total value per stage in the column title, and deal cards with customer, value, owner and close date (marked "Late" when past). Change the stage by dragging a card, Space + arrows, the card's "Move to" menu, or the "Stage" Select in the Drawer; every stage change shows a message with Undo that puts back the stage, the position and the column total. Moving to Lost asks for a reason through ReasonModal; the reason is kept and shown on the card and in the Drawer, and cancelling puts the card back. Opening a Won or Lost deal again asks first, and the old lost reason is removed. Clicking a card (or Enter on a focused card) opens a detail Drawer, "Add deal" opens a Modal with a Form that asks before throwing input away, and "Create quotation" opens the quotation form with that customer and deal. The Preview bar shows the loading, failed to load (with Try again), empty and failed save (card put back, message with Try again) states. The Pipeline menu badge and the notification count the late deals from the data. On narrow screens the columns stack.
  * iframe: 980
  */
 import { useId, useMemo, useRef, useState } from 'react';
@@ -35,7 +35,7 @@ import {
   message,
 } from '@/components';
 import { SalesShell } from '../templates-sales-shared/_menu.jsx';
-import { CUSTOMERS, DEALS, OPEN_STAGES, SALES_PEOPLE, SALES_TODAY, STAGES, isLateDeal } from '../templates-sales-shared/_data.js';
+import { CUSTOMERS, DEALS, LOST_REASONS, OPEN_STAGES, SALES_PEOPLE, SALES_TODAY, STAGES, isLateDeal, quotationHref } from '../templates-sales-shared/_data.js';
 import { formatDate, rupiah, shortRupiah } from '../templates-shared/_data.js';
 
 const TODAY = SALES_TODAY;
@@ -50,12 +50,11 @@ const PERIODS = {
   q1: ['2027-01-01', '2027-03-31'],
 };
 const PERIOD_OPTIONS = [
-  { label: 'Closing: semua waktu', value: 'all' },
-  { label: 'Closing: Desember 2026', value: 'dec' },
-  { label: 'Closing: Januari 2027', value: 'jan' },
-  { label: 'Closing: kuartal 1 2027', value: 'q1' },
+  { label: 'Tutup: semua waktu', value: 'all' },
+  { label: 'Tutup: Desember 2026', value: 'dec' },
+  { label: 'Tutup: Januari 2027', value: 'jan' },
+  { label: 'Tutup: kuartal 1 2027', value: 'q1' },
 ];
-const LOST_REASONS = ['Harga kurang bersaing', 'Memilih pemasok lain', 'Anggaran pelanggan ditunda', 'Kebutuhan berubah', 'Tidak ada respons'];
 // Preview only: sample states of the page
 const PREVIEWS = [
   { label: 'Data', value: 'data' },
@@ -101,7 +100,7 @@ function DealCard({ deal }) {
         >
           <CalendarClockIcon aria-hidden="true" />
           <span>
-            {late ? 'Terlambat · ' : <span className="sr-only">Perkiraan closing </span>}
+            {late ? 'Terlambat · ' : <span className="sr-only">Perkiraan tutup </span>}
             {formatDate(deal.close)}
           </span>
         </span>
@@ -129,7 +128,9 @@ export default function Demo() {
   const [search, setSearch] = useState('');
   const [openKey, setOpenKey] = useState(null);
   const [losing, setLosing] = useState(null); // { key, before, moved } waiting for a reason
+  const [reopening, setReopening] = useState(null); // { key, to, before, moved }: a closed deal that goes back to an open stage
   const [adding, setAdding] = useState(null); // stage key for the new deal
+  const [addDirty, setAddDirty] = useState(false);
   const [preview, setPreview] = useState('data');
   const [form] = Form.useForm();
   const previewId = useId();
@@ -161,7 +162,8 @@ export default function Demo() {
   const won = shown.filter((d) => d.column === 'menang');
   const lost = shown.filter((d) => d.column === 'kalah');
   const weighted = sum(open, (d) => d.value * STAGE[d.column].prob);
-  const winRate = won.length + lost.length ? (won.length / (won.length + lost.length)) * 100 : 0;
+  const closed = won.length + lost.length;
+  const winRate = closed ? (won.length / closed) * 100 : undefined; // no closed deal yet: no rate, not 0%
   const current = loaded ? deals.find((d) => d.key === openKey) : undefined;
 
   // Saves a stage change that is already shown (or not yet: the map below sets it). Undo puts the deal back as it was in `before`.
@@ -179,7 +181,7 @@ export default function Demo() {
       });
       return;
     }
-    setDeals((list) => list.map((d) => (d.key === key ? { ...d, column: to, ...(to === 'kalah' ? { lostReason: reason } : {}) } : d)));
+    setDeals((list) => list.map((d) => (d.key === key ? { ...d, column: to, lostReason: to === 'kalah' ? reason : undefined } : d)));
     message.open({
       key: MOVE_TOAST,
       type: 'success',
@@ -202,12 +204,33 @@ export default function Demo() {
     },
   };
 
-  /** Stage change without dragging (Drawer Select): Kalah asks for the reason first. */
-  const moveTo = (key, to) => {
-    if (to === 'kalah') setLosing({ key, before: deals, moved: false });
-    else finishMove(key, to, deals);
+  /** Kalah asks for the reason first, and so does taking a closed deal (Menang, Kalah) out of its stage. */
+  const askOrMove = (key, to, before, moved) => {
+    const from = before.find((d) => d.key === key)?.column;
+    if (to === from) return;
+    if (to === 'kalah') setLosing({ key, before, moved });
+    else if (!OPEN_STAGES.includes(from)) setReopening({ key, from, to, before, moved });
+    else finishMove(key, to, before);
   };
+  /** Stage change without dragging (Drawer Select). */
+  const moveTo = (key, to) => askOrMove(key, to, deals, false);
+  const reopened = reopening ? reopening.before.find((d) => d.key === reopening.key) : undefined;
+  // kept while the dialog closes, so its text does not jump
+  const reopenText = useRef({ title: '', text: '' });
+  if (reopened)
+    reopenText.current = {
+      title: `Pindahkan ${reopening.key} dari ${STAGE[reopening.from].title} ke ${STAGE[reopening.to].title}?`,
+      text:
+        reopening.from === 'menang'
+          ? `Deal ini tidak lagi dihitung menang: ${rupiah(reopened.value)} keluar dari nilai menang.`
+          : `Deal ini tidak lagi dihitung kalah${reopened.lostReason ? `, dan alasan kalahnya ("${reopened.lostReason}") dihapus` : ''}.`,
+    };
 
+  const closeAdd = () => {
+    setAdding(null);
+    setAddDirty(false);
+    form.resetFields();
+  };
   const addDeal = async () => {
     let v;
     try {
@@ -218,8 +241,7 @@ export default function Demo() {
     const key = `DL-${String(400 + deals.length).padStart(4, '0')}`;
     const customer = CUSTOMERS.find((c) => c.name === v.customer);
     setDeals((all) => [{ key, column: adding, segment: customer.segment, ...v }, ...all]);
-    setAdding(null);
-    form.resetFields();
+    closeAdd();
     message.success(`${key} ditambahkan ke ${STAGE[adding].title}`);
   };
 
@@ -275,10 +297,9 @@ export default function Demo() {
           const before = deals;
           setDeals((all) => [...next, ...all.filter((d) => !keys.has(d.key))]);
           if (!item || from === to) return;
-          if (to === 'kalah') setLosing({ key: item.key, before, moved: true });
-          else finishMove(item.key, to, before);
+          askOrMove(item.key, to, before, true);
         }}
-        columnExtra={(col, list) => <span className="text-xs font-medium text-ink/75 tabular-nums dark:text-ink-dark/75">{shortRupiah(sum(list))}</span>}
+        columnExtra={(col, list) => <span className="relative text-xs font-medium text-ink/75 tabular-nums dark:text-ink-dark/75"><span className="sr-only">Total nilai </span>{shortRupiah(sum(list))}</span>}
         itemRender={(c) => <DealCard deal={c.deal} />}
         onItemClick={(d) => setOpenKey(d.key)}
         onAddItem={(col) => setAdding(col)}
@@ -292,7 +313,7 @@ export default function Demo() {
     <SalesShell
       active="pipeline"
       title="Pipeline penjualan"
-      breadcrumb={[{ title: 'Penjualan', href: '#' }, { title: 'Pipeline' }]}
+      breadcrumb={[{ title: 'Penjualan' }, { title: 'Pipeline penjualan' }]}
       late={loaded ? deals.filter(isLate).length : undefined}
     >
       {/* Preview only: remove this bar in your app */}
@@ -304,19 +325,20 @@ export default function Demo() {
         </span>
       </div>
 
-      <Card className="mb-4">
+      <Card title="Ringkasan" className="mb-4">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Statistic title={`Pipeline terbuka (${open.length} deal)`} value={shortRupiah(sum(open))} {...stat} />
           <Statistic title="Perkiraan tertimbang" value={shortRupiah(weighted)} {...stat} />
           <Statistic title={`Menang (${won.length} deal)`} value={shortRupiah(sum(won))} valueStyle={{ color: 'var(--fg-success)' }} {...stat} />
           <div>
-            <Statistic title="Win rate" value={winRate} precision={0} suffix="%" {...stat} />
-            {loaded && <Progress percent={Math.round(winRate)} showInfo={false} size="small" className="mt-1" aria-label={`Win rate ${Math.round(winRate)}%`} />}
+            <Statistic title="Tingkat kemenangan" value={winRate} precision={0} suffix="%" {...stat} />
+            {loaded && closed > 0 && <Progress percent={Math.round(winRate)} showInfo={false} size="small" className="mt-1" aria-label={`Tingkat kemenangan ${Math.round(winRate)}%`} />}
+            {loaded && <p className="mt-1 text-xs text-ink/65 dark:text-ink-dark/65">{closed ? `${won.length} dari ${closed} deal yang ditutup` : 'Belum ada deal yang ditutup'}</p>}
           </div>
         </div>
       </Card>
 
-      <Card>
+      <Card title="Papan deal">
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <Input
             prefix={<SearchIcon aria-hidden="true" />}
@@ -328,7 +350,7 @@ export default function Demo() {
             className="w-full sm:w-60"
           />
           <Select options={OWNERS} value={owner} onChange={setOwner} aria-label="Filter sales" className="w-full sm:w-44" />
-          <Select options={PERIOD_OPTIONS} value={period} onChange={setPeriod} aria-label="Perkiraan closing" className="w-full sm:w-56" />
+          <Select options={PERIOD_OPTIONS} value={period} onChange={setPeriod} aria-label="Perkiraan tanggal tutup" className="w-full sm:w-56" />
           <Button type="primary" icon={<PlusIcon />} className="sm:ml-auto" onClick={() => setAdding('prospek')}>
             Tambah deal
           </Button>
@@ -356,7 +378,7 @@ export default function Demo() {
         footer={
           <div className="flex flex-wrap justify-end gap-2">
             <Button onClick={() => setOpenKey(null)}>Tutup</Button>
-            <Button type="primary" icon={<FileTextIcon />} onClick={() => message.info(`Membuat penawaran untuk ${current?.customer}`)}>
+            <Button type="primary" icon={<FileTextIcon />} href={current ? quotationHref(current) : undefined}>
               Buat penawaran
             </Button>
           </div>
@@ -369,7 +391,7 @@ export default function Demo() {
               <div className="mt-1 text-2xl font-semibold tabular-nums">{rupiah(current.value)}</div>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Tag color={TAG_COLOR[STAGE[current.column].color]}>{STAGE[current.column].title}</Tag>
-                {isLate(current) && <Tag color="error">Lewat tanggal closing</Tag>}
+                {isLate(current) && <Tag color="error">Lewat tanggal tutup</Tag>}
               </div>
               {current.column === 'kalah' && current.lostReason && <p className="mt-3 text-sm">Alasan kalah: {current.lostReason}</p>}
             </div>
@@ -397,7 +419,7 @@ export default function Demo() {
                 { label: 'Pelanggan', children: current.customer },
                 { label: 'Segmen', children: current.segment },
                 { label: 'Pemilik', children: current.owner },
-                { label: 'Perkiraan closing', children: formatDate(current.close) },
+                { label: 'Perkiraan tutup', children: formatDate(current.close) },
                 { label: 'Nilai tertimbang', children: rupiah(current.value * STAGE[current.column].prob) },
               ]}
             />
@@ -411,12 +433,10 @@ export default function Demo() {
         okText="Simpan"
         cancelText="Batal"
         onOk={addDeal}
-        onCancel={() => {
-          setAdding(null);
-          form.resetFields();
-        }}
+        dirty={addDirty}
+        onCancel={closeAdd}
       >
-        <Form form={form} layout="vertical" requiredMark initialValues={{ owner: SALES_PEOPLE[0].name }}>
+        <Form form={form} layout="vertical" requiredMark initialValues={{ owner: SALES_PEOPLE[0].name }} onValuesChange={() => setAddDirty(true)}>
           <Form.Item name="title" label="Nama deal" rules={[{ required: true, message: 'Nama deal wajib diisi' }]}>
             <Input placeholder="mis. Pengadaan Produk A" />
           </Form.Item>
@@ -430,17 +450,35 @@ export default function Demo() {
             <Form.Item name="owner" label="Pemilik" rules={[{ required: true, message: 'Pilih pemilik' }]}>
               <Select options={SALES_PEOPLE.map((p) => ({ label: p.name, value: p.name }))} />
             </Form.Item>
-            <Form.Item name="close" label="Perkiraan closing" rules={[{ required: true, message: 'Isi tanggal' }]}>
+            <Form.Item name="close" label="Perkiraan tanggal tutup" rules={[{ required: true, message: 'Isi tanggal' }]}>
               <DatePicker min={TODAY} placeholder="Pilih tanggal" className="w-full" />
             </Form.Item>
           </div>
         </Form>
       </Modal>
 
+      <Modal
+        open={!!reopening}
+        title={reopenText.current.title}
+        okText="Pindahkan"
+        cancelText="Batal"
+        onOk={() => {
+          if (!reopening) return;
+          finishMove(reopening.key, reopening.to, reopening.before);
+          setReopening(null);
+        }}
+        onCancel={() => {
+          if (reopening?.moved) setDeals((list) => putBack(list, reopening.before, reopening.key));
+          setReopening(null);
+        }}
+      >
+        <p className="text-sm">{reopenText.current.text} Setelah dipindah, Anda masih bisa mengurungkannya.</p>
+      </Modal>
+
       <ReasonModal
         open={!!losing}
         title={`Tandai ${losing?.key ?? ''} kalah`}
-        description="Alasan kalah disimpan di deal dan dipakai di laporan win/loss."
+        description="Alasan kalah disimpan di deal dan dipakai di laporan menang dan kalah."
         reasons={LOST_REASONS}
         required
         danger

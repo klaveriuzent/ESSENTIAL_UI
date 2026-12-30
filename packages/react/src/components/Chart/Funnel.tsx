@@ -27,8 +27,8 @@ export interface FunnelProps<T extends object = Record<string, unknown>> extends
   layout?: 'vertical' | 'horizontal';
   /** Show the conversion % between stages. @default true */
   conversion?: boolean;
-  /** One color for every stage instead of the blue steps */
-  color?: string;
+  /** One color for every stage instead of the blue steps, or a list with one color per stage (in data order) */
+  color?: string | string[];
   /** Chart height (px). @default 300 */
   height?: number;
   /** Texts: conversion, ofFirst, stage, next (conversion text in the drawing), ariaLabel */
@@ -58,7 +58,7 @@ const MIN_COLUMN = 72;
  * @param {string} compareField     optional second value per stage (e.g. last period), drawn as a dashed outline
  * @param {'vertical'|'horizontal'} layout   vertical: stages top to bottom (default); horizontal: left to right
  * @param {boolean} conversion      show the conversion % between stages (default true)
- * @param {string} color            one color for every stage instead of the blue steps
+ * @param {string|string[]} color   one color for every stage instead of the blue steps, or one per stage
  * @param {object} meta             { [field]: { alias, formatter } }
  * @param {number} height           default 300
  */
@@ -96,11 +96,12 @@ export default function Funnel<T extends object = Record<string, unknown>>(props
   const pct = (r: number | null): string => formatPercent(r, numberLocale);
   const n = stages.length;
   const max = Math.max(0, ...stages.map((s) => Math.max(s.value ?? 0, s.compare ?? 0)));
-  const fillClass = (i: number): string => (color ? '' : ORDINAL_FILL[rampIndex(i, n, RAMP_STEPS)]);
+  const colorAt = (i: number): string | undefined => (Array.isArray(color) ? (color.length ? color[i % color.length] : undefined) : color);
+  const fillClass = (i: number): string => (colorAt(i) ? '' : ORDINAL_FILL[rampIndex(i, n, RAMP_STEPS)]);
   const nextText = (r: number | null): string => (typeof locale.next === 'function' ? locale.next(pct(r)) : `${pct(r)} ${locale.next ?? ''}`.trim());
 
-  const tipRows = (s: FunnelStage) => [
-    { name: y.name, color: color ?? 'var(--color-chart-1)', value: fmt(s.value) },
+  const tipRows = (s: FunnelStage, i: number) => [
+    { name: y.name, color: colorAt(i) ?? 'var(--color-chart-1)', value: fmt(s.value) },
     ...(compareField ? [{ name: cmp.name, color: 'var(--color-ink)', value: fmt(s.compare) }] : []),
     ...(s.ofFirst != null ? [{ name: locale.ofFirst, color: 'transparent', value: pct(s.ofFirst) }] : []),
     ...(s.fromPrev != null ? [{ name: locale.conversion, color: 'transparent', value: pct(s.fromPrev) }] : []),
@@ -123,7 +124,7 @@ export default function Funnel<T extends object = Record<string, unknown>>(props
 
       const tip =
         active != null && active < n
-          ? { x: cx0 + wOf(stages[active].value) / 2, y: pointer ?? top(active) + rowH / 2, title: stages[active].name, rows: tipRows(stages[active]) }
+          ? { x: cx0 + wOf(stages[active].value) / 2, y: pointer ?? top(active) + rowH / 2, title: stages[active].name, rows: tipRows(stages[active], active) }
           : null;
 
       return (
@@ -157,7 +158,7 @@ export default function Funnel<T extends object = Record<string, unknown>>(props
                       height={rowH}
                       rx={Math.min(4, rowH / 2)}
                       className={cx(fillClass(i), active != null && active !== i && 'opacity-60', 'transition-opacity')}
-                      style={color ? { fill: color } : undefined}
+                      style={colorAt(i) ? { fill: colorAt(i) } : undefined}
                     />
                   )}
                   {compareField && s.compare != null && s.compare > 0 && (
@@ -228,7 +229,7 @@ export default function Funnel<T extends object = Record<string, unknown>>(props
     const left = (i: number) => i * (colW + gap);
     const tip =
       active != null && active < n
-        ? { x: left(active) + colW / 2, y: pointer ?? cy0, title: stages[active].name, rows: tipRows(stages[active]) }
+        ? { x: left(active) + colW / 2, y: pointer ?? cy0, title: stages[active].name, rows: tipRows(stages[active], active) }
         : null;
     return (
       <>
@@ -255,7 +256,7 @@ export default function Funnel<T extends object = Record<string, unknown>>(props
                     height={h}
                     rx={Math.min(4, colW / 2)}
                     className={cx(fillClass(i), active != null && active !== i && 'opacity-60', 'transition-opacity')}
-                    style={color ? { fill: color } : undefined}
+                    style={colorAt(i) ? { fill: colorAt(i) } : undefined}
                   />
                 )}
                 {compareField && s.compare != null && s.compare > 0 && (
@@ -306,7 +307,7 @@ export default function Funnel<T extends object = Record<string, unknown>>(props
   const legendNode = compareField && (
     <ChartPart as="ul" part="legend" className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink/70 dark:text-ink-dark/70">
       <ChartPart as="li" part="legend-item" className="inline-flex items-center gap-1.5">
-        <span aria-hidden="true" className={cx('size-2.5 rounded-sm', !color && ORDINAL_BG[2])} style={color ? { background: color } : undefined} />
+        <span aria-hidden="true" className={cx('size-2.5 rounded-sm', Array.isArray(color) ? 'bg-ink/45 dark:bg-ink-dark/50' : !color && ORDINAL_BG[2])} style={typeof color === 'string' && color ? { background: color } : undefined} />
         {y.name}
       </ChartPart>
       <ChartPart as="li" part="legend-item" className="inline-flex items-center gap-1.5">

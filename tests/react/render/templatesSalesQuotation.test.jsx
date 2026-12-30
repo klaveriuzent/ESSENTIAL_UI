@@ -11,6 +11,7 @@ afterEach(() => {
     message.destroy();
     Modal.destroyAll?.();
   });
+  window.history.replaceState(null, '', window.location.pathname);
 });
 
 const discountField = () => screen.getByRole('spinbutton', { name: /Diskon/ });
@@ -29,7 +30,7 @@ describe('quotation template', () => {
     const user = userEvent.setup();
     render(<Demo />);
     while (screen.queryAllByRole('button', { name: /^Hapus baris/ }).length) await user.click(screen.queryAllByRole('button', { name: /^Hapus baris/ })[0]);
-    await user.click(screen.getByRole('button', { name: 'Ajukan approval' }));
+    await user.click(screen.getByRole('button', { name: 'Ajukan persetujuan' }));
     const summary = await waitFor(() => {
       const el = document.querySelector('[data-slot="form-error-summary"]');
       expect(el).toBeTruthy();
@@ -84,4 +85,30 @@ describe('quotation template', () => {
     expect(dialog.textContent).toMatch(/belum terkirim/);
     expect(termsField().disabled).toBe(false);
   }, 20000);
+
+  it('keeps a payment term picked by hand when the customer changes, and offers the usual one', async () => {
+    const user = userEvent.setup();
+    render(<Demo />);
+    const pick = async (field, option) => {
+      await user.click(screen.getByRole('combobox', { name: field }));
+      await user.click(await screen.findByRole('option', { name: option }));
+    };
+    await pick(/Termin pembayaran/, '60 hari setelah invoice');
+    await pick(/^Pelanggan/, 'CV Echo Bersama');
+    expect(await screen.findByText(/Termin biasa CV Echo Bersama: 14 hari setelah invoice/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Pakai termin biasa' }));
+    await waitFor(() => expect(screen.queryByText(/Termin biasa CV Echo Bersama/)).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: /Termin pembayaran/ }));
+    // not picked by hand any more: the next customer brings its own term
+    await pick(/^Pelanggan/, 'PT Delta Sarana');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: /Termin pembayaran/ }).closest('[data-slot="select"]').textContent).toContain('45 hari'));
+  }, 20000);
+
+  it('starts with the customer and deal from the address, and says the discount limits', () => {
+    window.history.replaceState(null, '', '?pelanggan=PT+Bravo+Teknik&deal=DL-0999');
+    render(<Demo />);
+    expect(screen.getByText('untuk PT Bravo Teknik')).toBeTruthy();
+    expect(screen.getByText('Paling besar 40%. Di atas 10% perlu persetujuan.')).toBeTruthy();
+    expect(screen.getByText('Daftar produk')).toBeTruthy();
+  });
 });

@@ -50,6 +50,9 @@ export const PRODUCTS = [
   { name: 'Pelatihan Pengguna', unit: 'Sesi', price: 2_750_000 },
 ];
 
+/** Why deals are lost: the choices of the reason dialog. */
+export const LOST_REASONS = ['Harga kurang bersaing', 'Memilih pemasok lain', 'Anggaran pelanggan ditunda', 'Kebutuhan berubah', 'Tidak ada respons'];
+
 const DEAL_TITLES = ['Pengadaan Produk A', 'Paket Layanan B tahunan', 'Perluasan Produk B', 'Kontrak perawatan', 'Produk C untuk cabang', 'Paket Layanan A + instalasi', 'Pelatihan pengguna baru', 'Penggantian Produk A'];
 const STAGE_ORDER = ['prospek', 'kualifikasi', 'penawaran', 'negosiasi', 'prospek', 'penawaran', 'kualifikasi', 'negosiasi', 'menang', 'penawaran', 'kalah', 'prospek'];
 
@@ -68,6 +71,7 @@ export const DEALS = Array.from({ length: 24 }, (_, i) => {
     owner: SALES_PEOPLE[(i * 3) % SALES_PEOPLE.length].name,
     value: (((i * 7919) % 46) + 4) * 5_000_000,
     close: new Date(closing).toISOString().slice(0, 10),
+    ...(stage === 'kalah' ? { lostReason: LOST_REASONS[i % LOST_REASONS.length] } : {}),
   };
 });
 
@@ -86,13 +90,13 @@ export const DISCOUNT_MATRIX = {
       match: {},
       bands: [
         { key: 'd-1', from: 0, to: 10, steps: [] },
-        { key: 'd-2', from: 10, to: 20, steps: [{ key: 'sm', title: 'Sales Manager', approvers: ['Hendra Wijaya'] }] },
+        { key: 'd-2', from: 10, to: 20, steps: [{ key: 'sm', title: 'Manajer Penjualan', approvers: ['Hendra Wijaya'] }] },
         {
           key: 'd-3',
           from: 20,
           to: null,
           steps: [
-            { key: 'sm', title: 'Sales Manager', approvers: ['Hendra Wijaya'] },
+            { key: 'sm', title: 'Manajer Penjualan', approvers: ['Hendra Wijaya'] },
             { key: 'dir', title: 'Direktur Penjualan', approvers: ['Ratna Lestari', 'Budi Gunawan'], mode: 'any' },
           ],
         },
@@ -100,6 +104,16 @@ export const DISCOUNT_MATRIX = {
     },
   ],
 };
+
+/** The largest discount that needs no approval (percent), read from the matrix, and the largest one anybody may give. */
+export const DISCOUNT_FREE = Math.max(0, ...DISCOUNT_MATRIX.rules[0].bands.filter((b) => !b.steps.length).map((b) => b.to));
+export const DISCOUNT_MAX = 40;
+
+/**
+ * The address of the quotation page for a deal; the page reads `pelanggan` and `deal` from it. In your app use the
+ * route of your quotation form, e.g. `/penawaran/baru?deal=DL-0310`.
+ */
+export const quotationHref = (deal) => `?${new URLSearchParams({ demo: 'templates-sales-quotation/01-quotation', pelanggan: deal.customer, deal: deal.key })}`;
 
 // ---- dashboard numbers (December runs until the 4th) ----
 export const MONTHS_12 = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -132,6 +146,9 @@ export const LEADERBOARD = [
   { name: 'Nadia Putri', branch: 'Cabang Jakarta', revenue: 4_480_000_000, target: 5_000_000_000, won: 26 },
   { name: 'Yusuf Hidayat', branch: 'Cabang Bandung', revenue: 3_380_000_000, target: 4_500_000_000, won: 19 },
 ];
+
+/** The part of the year target that is not given to a sales person yet (Rp). */
+export const UNASSIGNED_TARGET = YEAR_TARGET - LEADERBOARD.reduce((s, p) => s + p.target, 0);
 
 export const WEEKLY_REVENUE = [0.58, 0.62, 0.55, 0.71, 0.66, 0.69, 0.74, 0.7, 0.78, 0.81, 0.76, 0.84];
 

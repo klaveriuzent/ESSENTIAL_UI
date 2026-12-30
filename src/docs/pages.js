@@ -7241,7 +7241,7 @@ const entries = [
           ['compareField', { id: 'Nilai kedua per tahap (mis. periode lalu), digambar sebagai garis putus-putus', en: 'A second value per stage (e.g. last period), drawn as a dashed outline' }, 'string', '-'],
           ['layout', { id: 'vertical: tahap dari atas ke bawah; horizontal: dari kiri ke kanan', en: 'vertical: stages top to bottom; horizontal: left to right' }, "'vertical' | 'horizontal'", "'vertical'"],
           ['conversion', { id: 'Tampilkan % konversi antar tahap', en: 'Show the conversion % between stages' }, 'boolean', 'true'],
-          ['color', { id: 'Satu warna untuk semua tahap, sebagai ganti biru bertingkat', en: 'One color for every stage instead of the blue steps' }, 'string', '-'],
+          ['color', { id: 'Satu warna untuk semua tahap, sebagai ganti biru bertingkat, atau daftar dengan satu warna per tahap', en: 'One color for every stage instead of the blue steps, or a list with one color per stage' }, 'string | string[]', '-'],
           ['height', { id: 'Tinggi grafik (px)', en: 'Chart height (px)' }, 'number', '300'],
           ['meta', { id: 'Nama tampilan dan format angka per field', en: 'Display name and number format per field' }, '{ [field]: { alias?, formatter? } }', '-'],
           ['locale', { id: 'Teks: conversion, ofFirst, stage, next (konversi di gambar, mis. "89% lanjut"), ariaLabel. Di layar sempit layout horizontal digambar vertikal', en: 'Texts: conversion, ofFirst, stage, next (conversion in the drawing, e.g. "89% continue"), ariaLabel. On narrow screens the horizontal layout is drawn vertically' }, 'object', '-'],
@@ -9139,7 +9139,7 @@ export const pages = [
     'templates',
     { id: 'Penjualan', en: 'Sales' },
     {
-      id: 'Halaman lengkap untuk divisi penjualan, siap salin dan hanya memakai komponen ESSENTIAL UI: pipeline deal, form penawaran harga dengan approval diskon, dan dashboard penjualan. Menu, pengguna, dan data contoh penjualan ada di templates-sales-shared; bingkai aplikasi memakai templates-shared yang sama dengan template lain.',
+      id: 'Halaman lengkap untuk divisi penjualan, siap salin dan hanya memakai komponen ESSENTIAL UI: pipeline deal, form penawaran harga dengan persetujuan diskon, dan dashboard penjualan. Menu, pengguna, dan data contoh penjualan ada di templates-sales-shared; bingkai aplikasi memakai templates-shared yang sama dengan template lain.',
       en: 'Complete pages for the sales team, ready to copy and built only from ESSENTIAL UI components: a deal pipeline, a quotation form with discount approval, and a sales dashboard. The sales menu, user and sample data live in templates-sales-shared; the app frame is the same templates-shared as the other templates.',
     },
     ['templates-sales-pipeline', 'templates-sales-quotation', 'templates-sales-dashboard']

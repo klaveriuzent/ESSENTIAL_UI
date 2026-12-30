@@ -5,7 +5,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { message } from '@/components';
 import Demo from '../../../src/docs/demos/templates-sales-dashboard/01-dashboard.jsx';
-import { DEALS, LEADERBOARD, OPEN_STAGES, YEAR_REVENUE, YEAR_TARGET } from '../../../src/docs/demos/templates-sales-shared/_data.js';
+import { DEALS, LEADERBOARD, OPEN_STAGES, UNASSIGNED_TARGET, YEAR_REVENUE, YEAR_TARGET } from '../../../src/docs/demos/templates-sales-shared/_data.js';
 import { shortRupiah } from '../../../src/docs/demos/templates-shared/_data.js';
 
 afterEach(() => {
@@ -22,7 +22,7 @@ describe('sales dashboard template', () => {
     const month = wonIn(tileOf('Deal menang'));
     await user.click(screen.getByRole('radio', { name: 'Kuartal ini' }));
     const quarter = wonIn(tileOf('Deal menang'));
-    expect(within(tileOf('Deal menang')).getByText('vs 1 Jul–3 Sep')).toBeTruthy();
+    expect(within(tileOf('Deal menang')).getByText('dibanding 1 Jul–3 Sep')).toBeTruthy();
     await user.click(screen.getByRole('radio', { name: 'Tahun ini' }));
     const year = wonIn(tileOf('Deal menang'));
     expect(month).toBeLessThanOrEqual(quarter);
@@ -82,4 +82,11 @@ describe('sales dashboard template', () => {
     expect(screen.getByText('Belum ada deal di periode ini')).toBeTruthy();
     expect(screen.getByText('Tidak ada deal yang lewat tanggal tutup')).toBeTruthy();
   }, 20000);
+
+  it('accounts for the whole year target, and names the comparison', () => {
+    render(<Demo />);
+    expect(LEADERBOARD.reduce((s, p) => s + p.target, 0) + UNASSIGNED_TARGET).toBe(YEAR_TARGET);
+    expect(screen.getByText('Target yang belum dibagi ke tenaga penjualan').parentElement.textContent).toContain(shortRupiah(UNASSIGNED_TARGET));
+    expect(screen.getByRole('columnheader', { name: /Dibanding 1 Jan–4 Des 2025/ })).toBeTruthy();
+  });
 });

@@ -30,17 +30,17 @@ export default function Demo() {
   return (
     <PrintLayout
       company={COMPANY}
-      title="PURCHASE ORDER"
+      title="PESANAN PEMBELIAN"
       number="PO-2026-000781"
       meta={[
-        { label: 'Tanggal', value: '02 Desember 2026' },
+        { label: 'Tanggal', value: '2 Desember 2026' },
         { label: 'Ref. PR', value: 'PR-2026-0418' },
         { label: 'Cost center', value: 'CC-101-20' },
       ]}
       footerNote="PO-2026-000781"
       signatures={[
-        { role: 'Dibuat oleh', name: 'Rina Wulandari', title: 'Purchasing Staff', date: '02/12/2026' },
-        { role: 'Disetujui oleh', name: 'Hendra Wijaya', title: 'Purchasing Manager', date: '03/12/2026' },
+        { role: 'Dibuat oleh', name: 'Rina Wulandari', title: 'Purchasing Staff', date: '2 Desember 2026' },
+        { role: 'Disetujui oleh', name: 'Hendra Wijaya', title: 'Purchasing Manager', date: '3 Desember 2026' },
         { role: 'Diterima vendor', title: 'PT Lima Teknik Mandiri' },
       ]}
       footer="PO ini sah tanpa tanda tangan basah bila dikirim melalui sistem. Mohon cantumkan nomor PO pada surat jalan dan invoice."

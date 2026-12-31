@@ -12,9 +12,9 @@ export default function Demo() {
       <Alert
         type="warning"
         showIcon
-        message="Budget almost used up"
-        description="Department budget for printer toner is at 92%. New requests need approval from finance."
-        action={<Button size="small">View budget</Button>}
+        message="Anggaran hampir habis"
+        description="Anggaran departemen untuk toner printer sudah terpakai 92%. Permintaan baru perlu persetujuan keuangan."
+        action={<Button size="small">Lihat anggaran</Button>}
         closable
         classNames={{ box: 'rounded-none border-l-8', message: 'text-lg', action: 'self-center' }}
         styles={{ description: { maxWidth: 480 } }}
@@ -23,7 +23,7 @@ export default function Demo() {
         type="success"
         variant="soft"
         showIcon
-        message="PO-0451 safety helmets was sent to CV Beta Mandiri"
+        message="PO-0451 helm keselamatan sudah dikirim ke CV Beta Mandiri"
         closable
         closeIcon={false}
         classNames={{ box: 'rounded-full px-6', icon: 'text-success-strong' }}

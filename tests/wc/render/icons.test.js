@@ -1,6 +1,6 @@
 // icon="name": names the elements draw anyway are there at once; any other name loads the full icon set
 // (dynamic import) and fills the <svg> handed out meanwhile, or removes it for a name that does not exist.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { icon, iconNames, iconShapes, loadIcons } from '@klaveriuzent/essential-ui-wc/icons.js';
 import '@klaveriuzent/essential-ui-wc/button.js';
 
@@ -32,5 +32,16 @@ describe('built-in icons by name', () => {
     await loadIcons();
     expect(el.querySelector('[data-slot="button-icon"] svg').childNodes.length).toBeGreaterThan(0);
     document.body.innerHTML = '';
+  });
+
+  it('warns once per name that does not exist', async () => {
+    await loadIcons();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    icon('trsah');
+    icon('trsah');
+    icon('trash-2');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('"trsah"');
+    warn.mockRestore();
   });
 });

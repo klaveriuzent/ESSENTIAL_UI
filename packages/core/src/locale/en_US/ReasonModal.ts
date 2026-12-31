@@ -4,7 +4,8 @@ import type { LocalePack } from '../id_ID.ts';
 export default {
   quickReasons: 'Common reasons',
   note: 'Note',
-  placeholder: 'Explain what needs to change',
+  reason: 'Reason',
+  placeholder: 'Explain the reason',
   required: 'Please give a reason',
   requiredPick: 'Pick at least one reason or write a note',
   requiredHint: 'Required: write a reason',

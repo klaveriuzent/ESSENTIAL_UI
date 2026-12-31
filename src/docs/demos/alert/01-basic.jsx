@@ -9,15 +9,15 @@ import { Alert } from '@/components';
 export default function Demo() {
   return (
     <div className="space-y-3">
-      <Alert type="success" showIcon message="Purchase request submitted." />
-      <Alert type="info" showIcon message="Approval runs every hour." />
-      <Alert type="warning" showIcon message="92% of this month's budget is used." />
-      <Alert type="error" showIcon message="The vendor email could not be sent." />
+      <Alert type="success" showIcon message="Permintaan pembelian PR-0112 sudah dikirim." />
+      <Alert type="info" showIcon message="Persetujuan diproses setiap jam." />
+      <Alert type="warning" showIcon message="92% anggaran bulan ini sudah terpakai." />
+      <Alert type="error" showIcon message="Email ke PT Alfa Jaya gagal terkirim: alamatnya ditolak. Periksa alamat email vendor, lalu kirim ulang." />
       <Alert
         type="warning"
         showIcon
-        message="Price higher than the last order"
-        description="Safety Helmet is Rp 185.000 per piece, 12% higher than the previous PO (Rp 165.000). Please confirm with the vendor before approving."
+        message="Harga lebih tinggi dari pesanan terakhir"
+        description="Helm keselamatan Rp 185.000 per buah, 12% di atas PO sebelumnya (Rp 165.000). Konfirmasikan ke vendor sebelum menyetujui."
       />
     </div>
   );

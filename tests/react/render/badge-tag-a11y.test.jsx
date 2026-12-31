@@ -170,8 +170,8 @@ describe('SlaBadge', () => {
         <SlaBadge deadline={Date.now() + 2 * 864e5 + 5 * 36e5 + 30e3} />
       </ConfigProvider>
     );
-    expect(part(container, 'sla-badge-label').textContent).toBe('sisa 2hr 5j');
+    expect(part(container, 'sla-badge-label').textContent).toBe('Sisa 2hr 5j');
     expect(part(container, 'sla-badge-label').getAttribute('aria-hidden')).toBe('true');
-    expect(container.querySelector('.sr-only').textContent).toMatch(/^sisa 2 hari 5 jam\. Batas waktu: /);
+    expect(container.querySelector('.sr-only').textContent).toMatch(/^Sisa 2 hari 5 jam\. Batas waktu: /);
   });
 });

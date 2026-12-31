@@ -24,7 +24,7 @@ export default function Demo() {
   return (
     <PrintLayout
       company={COMPANY}
-      title="PURCHASE ORDER"
+      title="PESANAN PEMBELIAN"
       number="PO/2026/12/0108"
       meta={[{ label: 'Tanggal', value: '7 Desember 2026' }]}
       signatures={[{ role: 'Dibuat oleh', name: 'Andi Pratama' }, { role: 'Disetujui oleh', name: 'Sari Dewi' }]}

@@ -35,13 +35,13 @@ export default function Demo() {
   return (
     <PrintLayout
       company={COMPANY}
-      title="PURCHASE REQUISITION"
+      title="PERMINTAAN PEMBELIAN"
       number="PR-2026-0422"
-      meta={[{ label: 'Tanggal', value: '01 Desember 2026' }]}
+      meta={[{ label: 'Tanggal', value: '1 Desember 2026' }]}
       status="Menunggu approval"
       toolbarExtra={<Tag>Revisi 1</Tag>}
       signatures={[
-        { role: 'Pemohon', name: 'Andi Pratama', date: '01/12/2026' },
+        { role: 'Pemohon', name: 'Andi Pratama', date: '1 Desember 2026' },
         { role: 'Atasan', name: 'Maya Kusuma', title: 'IT Manager' },
         { role: 'Budget', name: 'Dewi Lestari', title: 'Finance Controller' },
         { role: 'Direktur', name: 'Ir. Santoso H.', title: 'Direktur Operasional' },

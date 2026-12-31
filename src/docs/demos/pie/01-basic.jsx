@@ -15,8 +15,8 @@ export default function Demo({ type = 'donut' }) {
       angleField="count"
       colorField="status"
       innerRadius={type === 'donut' ? 0.6 : 0}
-      meta={{ count: { alias: 'Requests' } }}
-      aria-label="Purchase requests by status"
+      meta={{ count: { alias: 'Permintaan' } }}
+      aria-label="Permintaan pembelian per status"
     />
   );
 }

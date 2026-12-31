@@ -11,27 +11,27 @@ export default function Demo() {
     <div className="grid gap-8 md:grid-cols-2">
       <Timeline
         items={[
-          { children: 'PR created by Admin Demo · 10 Nov 2026', color: 'gray' },
-          { children: 'Approved by head of department · 11 Nov 2026', color: 'green' },
-          { children: 'Approved by purchasing manager · 12 Nov 2026', color: 'green' },
-          { children: 'PO sent to PT Alfa Jaya · 12 Nov 2026' },
+          { children: <>PR dibuat oleh Admin Demo · <time dateTime="2026-11-10">10 Nov 2026</time></>, color: 'gray' },
+          { children: <>Disetujui kepala departemen · <time dateTime="2026-11-11">11 Nov 2026</time></>, color: 'green' },
+          { children: <>Disetujui manajer pembelian · <time dateTime="2026-11-12">12 Nov 2026</time></>, color: 'green' },
+          { children: <>PO dikirim ke PT Alfa Jaya · <time dateTime="2026-11-12">12 Nov 2026</time></> },
         ]}
-        pending="Waiting for delivery..."
+        pending="Menunggu pengiriman…"
       />
       <Timeline
         items={[
-          { children: 'Quotation received', dot: <CircleCheckIcon />, color: 'green' },
+          { children: 'Penawaran diterima', dot: <CircleCheckIcon />, color: 'green' },
           {
             children: (
               <>
-                <div className="font-medium">Budget check failed</div>
-                <div className="text-ink/65 dark:text-ink-dark/65">Amount exceeds the remaining budget by Rp 4.200.000.</div>
+                <div className="font-medium">Pemeriksaan anggaran gagal</div>
+                <div className="text-ink/65 dark:text-ink-dark/65">Nilainya melebihi sisa anggaran Rp 4.200.000.</div>
               </>
             ),
             dot: <CircleXIcon />,
             color: 'red',
           },
-          { children: 'Revised quotation requested', color: 'gray' },
+          { children: 'Penawaran revisi diminta', color: 'gray' },
         ]}
       />
     </div>

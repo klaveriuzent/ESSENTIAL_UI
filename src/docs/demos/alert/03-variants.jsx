@@ -11,16 +11,16 @@ import { Alert } from '@/components';
 export default function Demo({ variant = 'accent', banner = false }) {
   return (
     <div className="space-y-3">
-      <Alert variant={variant} banner={banner} type="success" showIcon message="Purchase request submitted." />
-      <Alert variant={variant} banner={banner} type="info" showIcon message="Approval runs every hour." />
-      <Alert variant={variant} banner={banner} type="warning" showIcon message="92% of this month's budget is used." closable />
+      <Alert variant={variant} banner={banner} type="success" showIcon message="Permintaan pembelian PR-0112 sudah dikirim." />
+      <Alert variant={variant} banner={banner} type="info" showIcon message="Persetujuan diproses setiap jam." />
+      <Alert variant={variant} banner={banner} type="warning" showIcon message="92% anggaran bulan ini sudah terpakai." closable />
       <Alert
         variant={variant}
         banner={banner}
         type="error"
         showIcon
-        message="The vendor email could not be sent"
-        description="PT Alfa Jaya's mail server rejected the message. Check the address and try again."
+        message="Email ke PT Alfa Jaya gagal terkirim"
+        description="Alamatnya ditolak server email vendor. Periksa alamat email vendor, lalu kirim ulang."
       />
     </div>
   );

@@ -15,7 +15,7 @@ export default function Demo({ label = true }) {
       xField="spend"
       yField="vendor"
       label={label}
-      meta={{ spend: { alias: 'Spend', formatter: rupiah }, vendor: { alias: 'Vendor' } }}
+      meta={{ spend: { alias: 'Belanja', formatter: rupiah }, vendor: { alias: 'Vendor' } }}
       aria-label="Pemasok mana dengan belanja terbesar?"
     />
   );

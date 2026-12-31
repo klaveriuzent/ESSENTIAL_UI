@@ -9,10 +9,10 @@
 import { Timeline } from '@/components';
 
 const items = [
-  { label: '10 Nov 2026', children: 'Purchase request created' },
-  { label: '11 Nov 2026', children: 'Approved by head of department', color: 'green' },
-  { label: '12 Nov 2026', children: 'PO sent to vendor' },
-  { label: '20 Nov 2026', children: 'Goods received', color: 'green' },
+  { label: <time dateTime="2026-11-10">10 Nov 2026</time>, children: 'Permintaan pembelian dibuat' },
+  { label: <time dateTime="2026-11-11">11 Nov 2026</time>, children: 'Disetujui kepala departemen', color: 'green' },
+  { label: <time dateTime="2026-11-12">12 Nov 2026</time>, children: 'PO dikirim ke vendor' },
+  { label: <time dateTime="2026-11-20">20 Nov 2026</time>, children: 'Barang diterima', color: 'green' },
 ];
 
 export default function Demo({ mode = 'left', reverse = false }) {

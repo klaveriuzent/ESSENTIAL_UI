@@ -57,7 +57,8 @@ export interface ReasonModalProps
 const DEFAULT_LOCALE = {
   quickReasons: 'Common reasons',
   note: 'Note',
-  placeholder: 'Explain what needs to change',
+  reason: 'Reason',
+  placeholder: 'Explain the reason',
   required: 'Please give a reason',
   requiredPick: 'Pick at least one reason or write a note',
   requiredHint: 'Required: write a reason',
@@ -272,7 +273,8 @@ export default function ReasonModal(props: ReasonModalProps) {
         </div>
       )}
       <label htmlFor={noteId} {...slot('label', 'mb-2 block text-sm text-ink/70 dark:text-ink-dark/70')}>
-        {locale.note}
+        {/* next to quick reasons it is an extra note; alone it is the reason itself */}
+        {reasons.length ? locale.note : locale.reason}
       </label>
       {minHint && (
         <p id={minId} {...slot('hint', '-mt-1 mb-2 text-xs text-ink/65 dark:text-ink-dark/65')}>

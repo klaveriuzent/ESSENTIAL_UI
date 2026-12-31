@@ -10,13 +10,13 @@
 import { Timeline } from '@/components';
 
 const items = [
-  { label: '10 Nov', children: 'Request created' },
-  { label: '11 Nov', children: 'Approved by department head', color: 'green' },
-  { label: '12 Nov', children: 'Approved by purchasing', color: 'green' },
-  { label: '13 Nov', children: 'PO sent to PT Alfa Jaya' },
-  { label: '18 Nov', children: 'Partial delivery (60%)', color: 'orange' },
+  { label: <time dateTime="2026-11-10">10 Nov</time>, children: 'Permintaan dibuat' },
+  { label: <time dateTime="2026-11-11">11 Nov</time>, children: 'Disetujui kepala departemen', color: 'green' },
+  { label: <time dateTime="2026-11-12">12 Nov</time>, children: 'Disetujui bagian pembelian', color: 'green' },
+  { label: <time dateTime="2026-11-13">13 Nov</time>, children: 'PO dikirim ke PT Alfa Jaya' },
+  { label: <time dateTime="2026-11-18">18 Nov</time>, children: 'Dikirim sebagian (60%)', color: 'orange' },
 ];
 
 export default function Demo({ orientation = 'horizontal', mode = 'left', pending = true }) {
-  return <Timeline orientation={orientation} mode={mode} pending={pending && 'Waiting for the rest...'} items={items} />;
+  return <Timeline orientation={orientation} mode={mode} pending={pending && 'Menunggu sisanya…'} items={items} />;
 }

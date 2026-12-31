@@ -9,14 +9,14 @@ import { Card, Spin } from '@/components';
 export default function Demo() {
   return (
     <Spin
-      tip="Loading purchase orders"
+      tip="Memuat pesanan pembelian"
       classNames={{
         indicator: 'text-success',
         tip: 'rounded bg-surface px-2 py-0.5 text-ink shadow-sm dark:bg-surface-dark dark:text-ink-dark',
         container: 'opacity-20 blur-none',
       }}
     >
-      <Card title="PO-0451">Safety helmets, 40 pcs, PT Alfa Jaya</Card>
+      <Card title="PO-0451">Helm keselamatan, 40 pcs, PT Alfa Jaya</Card>
     </Spin>
   );
 }

@@ -2,7 +2,7 @@
  * title: Label aset
  * title.en: Asset label
  * description: QRCode dan Barcode bisa digabung dalam satu label: QR berisi link ke halaman aset untuk dipindai dengan ponsel, barcode berisi nomor aset untuk pemindai gudang. Label berlatar putih di mode gelap juga, karena pemindai butuh kontras terang. QRCode memakai ruang kosong bawaan 4 kotak agar tetap terbaca pemindai.
- * description.en: QRCode and Barcode can share one label: the QR holds a link to the asset page for phones, the barcode holds the asset number for warehouse scanners. The label stays white in dark mode too, as scanners need a light background. The QRCode keeps its default blank margin of 4 modules so scanners still read it.
+ * description.en: QRCode and Barcode can share one label: the QR holds a link to the asset page for phones, the barcode holds the asset number for warehouse scanners. The label stays white in dark mode too, as scanners need a light background. The QRCode keeps its default blank margin of 4 modules and the barcode its 10 bar widths, so scanners still read it.
  */
 import { Barcode, QRCode } from '@/components';
 
@@ -36,7 +36,7 @@ export default function Demo() {
           </dl>
         </div>
         <div className="flex justify-center border-t border-dashed border-black/15 px-4 py-3">
-          <Barcode value={asset.code} height={40} barWidth={1.6} fontSize={12} margin={6} />
+          <Barcode value={asset.code} height={40} barWidth={1.6} fontSize={12} />
         </div>
       </div>
     </div>

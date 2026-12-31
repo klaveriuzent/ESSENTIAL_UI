@@ -8,17 +8,19 @@
  * control: fraction = point | cents
  * control: capitalize = sentence | title | upper
  */
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { AmountInWords, CurrencyInput, terbilang } from '@/components';
 
 export default function Demo({ lang = 'id', currency = 'rupiah', fraction = 'point', capitalize = 'sentence' }) {
   const [value, setValue] = useState(1_250_000.5);
+  const wordsId = useId();
   const words = { lang, currency: currency === 'none' ? '' : currency, fraction, capitalize };
 
   return (
     <div className="flex max-w-xl flex-col gap-4">
-      <CurrencyInput value={value} onChange={setValue} precision={2} aria-label="Nominal" />
-      <AmountInWords value={value} {...words} label={lang === 'id' ? 'Terbilang' : 'In words'} />
+      <CurrencyInput value={value} onChange={setValue} precision={2} aria-label="Nominal" aria-describedby={wordsId} />
+      {/* the words describe the field: a screen reader reads them after the number */}
+      <AmountInWords id={wordsId} value={value} {...words} label={lang === 'id' ? 'Terbilang' : 'In words'} />
       <div className="rounded-lg border border-line p-3 text-sm dark:border-line-dark">
         <div className="mb-1 text-xs text-ink/65 dark:text-ink-dark/65">terbilang(...)</div>
         <ul className="flex flex-col gap-1">

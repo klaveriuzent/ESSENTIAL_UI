@@ -13,11 +13,11 @@ export default function Demo() {
       classNames={{ content: 'font-medium', label: 'text-xs', tail: 'bg-primary/30 dark:bg-primary/40' }}
       styles={{ item: { paddingBottom: 28 } }}
       items={[
-        { label: '08:10', content: 'PR-0012 office chairs created', color: 'green' },
-        { label: '09:45', content: 'Approved by department head', color: '#0d9488', dot: <CircleCheckIcon /> },
+        { label: <time dateTime="08:10">08.10</time>, content: 'PR-0012 kursi kantor dibuat', color: 'green' },
+        { label: <time dateTime="09:45">09.45</time>, content: 'Disetujui kepala departemen', color: '#0d9488', dot: <CircleCheckIcon /> },
         {
-          label: '11:20',
-          content: 'Waiting for finance approval',
+          label: <time dateTime="11:20">11.20</time>,
+          content: 'Menunggu persetujuan keuangan',
           color: 'orange',
           dot: <ClockIcon />,
           className: 'rounded-md bg-warning/10 px-2 py-1',

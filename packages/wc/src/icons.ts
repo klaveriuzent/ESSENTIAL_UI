@@ -64,6 +64,14 @@ let loaded = false;
 /** empty <svg> placeholders handed out before the full set arrived, with the icon name they wait for */
 const waiting = new Map<SVGSVGElement, string>();
 
+const warned = new Set<string>();
+/** Says once per name that there is no such icon (a typo is easy to miss: nothing is drawn). */
+function warnUnknown(name: string): void {
+  if (warned.has(name)) return;
+  warned.add(name);
+  console.warn(`essential-ui: there is no icon named "${name}"`);
+}
+
 /**
  * Names of the built-in icons known so far: every icon once loadIcons() is done (the same array is
  * filled in place), before that only the ones the elements use.
@@ -83,7 +91,10 @@ export function loadIcons(): Promise<void> {
       for (const [svg, name] of waiting) {
         const found = known[name];
         if (found) svg.append(...svgIcon(found).childNodes);
-        else svg.remove();
+        else {
+          warnUnknown(name);
+          svg.remove();
+        }
       }
       waiting.clear();
     },
@@ -111,7 +122,10 @@ export function iconShapes(name: string): IconShapes | null {
 export function icon(name: string, options?: SvgIconOptions): SVGSVGElement | null {
   const found = iconShapes(name);
   if (found) return svgIcon(found, options);
-  if (loaded) return null;
+  if (loaded) {
+    warnUnknown(name);
+    return null;
+  }
   const placeholder = svgIcon([], options);
   waiting.set(placeholder, pascal(String(name)));
   return placeholder;

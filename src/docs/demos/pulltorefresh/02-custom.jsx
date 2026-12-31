@@ -5,10 +5,10 @@
  * description.en: classNames and styles style the parts of PullToRefresh: root (the scroll area), bar (the button row at the top), status (the time or error text in that row), refresh (the Refresh button), indicator (where the indicator sits), and content (what moves down). The indicator prop still draws your own indicator from the state and the pull distance. Drag the list down with the mouse to try it.
  */
 import { useState } from 'react';
-import { PullToRefresh } from '@/components';
+import { PullToRefresh, idID } from '@/components';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const LABELS = { pull: 'Tarik terus…', release: 'Lepaskan!', refreshing: 'Memuat…', done: 'Selesai' };
+const TEXTS = idID.PullToRefresh;
 
 export default function Demo() {
   const [count, setCount] = useState(3);
@@ -16,13 +16,14 @@ export default function Demo() {
     <PullToRefresh
       mouse
       height={260}
+      locale={TEXTS}
       onRefresh={async () => {
         await wait(900);
         setCount((c) => c + 1);
       }}
       indicator={(state, { progress }) => (
-        <span className="rounded-full bg-primary px-3 py-1 text-xs font-medium text-white" style={{ opacity: 0.5 + progress / 2 }}>
-          {LABELS[state]}
+        <span className="rounded-full bg-primary px-3 py-1 text-xs font-medium text-white" style={{ opacity: 0.75 + progress / 4 }}>
+          {TEXTS[state]}
         </span>
       )}
       className="mx-auto max-w-sm rounded-xl border border-line dark:border-line-dark"

@@ -1416,8 +1416,8 @@ const entries = [
           ['prefix', { id: 'Sebelum angka, mis. "Rp" atau ikon', en: 'Before the value, e.g. "Rp" or an icon' }, 'ReactNode', '-'],
           ['suffix', { id: 'Sesudah angka, mis. "%"', en: 'After the value, e.g. "%"' }, 'ReactNode', '-'],
           ['precision', { id: 'Jumlah angka desimal', en: 'Decimal places' }, 'number', '-'],
-          ['groupSeparator', { id: 'Pemisah ribuan', en: 'Thousands separator' }, 'string', "','"],
-          ['decimalSeparator', { id: 'Pemisah desimal', en: 'Decimal separator' }, 'string', "'.'"],
+          ['groupSeparator', { id: 'Pemisah ribuan', en: 'Thousands separator' }, 'string', { id: "dari locale, tanpa itu ','", en: "from the locale, else ','" }],
+          ['decimalSeparator', { id: 'Pemisah desimal', en: 'Decimal separator' }, 'string', { id: "dari locale, tanpa itu '.'", en: "from the locale, else '.'" }],
           ['valueStyle', { id: 'Style angka, mis. warna', en: 'Value style, e.g. color' }, 'CSSProperties', '-'],
           ['formatter', { id: 'Tampilan angka kustom', en: 'Custom value rendering' }, '(value) => ReactNode', '-'],
           ['loading', { id: 'Tampilkan placeholder', en: 'Show a placeholder' }, 'boolean', 'false'],
@@ -2681,7 +2681,7 @@ const entries = [
           [
             'locale',
             { id: 'Ganti teks bawaan', en: 'Override built-in texts' },
-            '{ quickReasons, note, placeholder, required, requiredPick, requiredHint, requiredPickHint, minLength, tooShort, failed, cancel }',
+            '{ quickReasons, note, reason, placeholder, required, requiredPick, requiredHint, requiredPickHint, minLength, tooShort, failed, cancel }',
             '-',
           ],
           ['...', { id: 'Props lain sama seperti Modal (width, centered, closable, footer, zIndex, ...)', en: 'Other props same as Modal (width, centered, closable, footer, zIndex, ...)' }, '-', '-'],
@@ -5040,8 +5040,8 @@ const entries = [
     group: 'dataDisplay',
     title: 'DocumentViewer',
     description: {
-      id: 'Pratinjau lampiran (PDF, gambar, teks) langsung di halaman, mis. di samping form persetujuan, tanpa perlu mengunduh dulu. PDF dibuka dengan penampil bawaan browser; gambar bisa diperbesar, diperkecil, dan diputar; berkas lain menampilkan tombol unduh. Beberapa berkas mendapat deretan tab.',
-      en: "Previews attachments (PDF, pictures, text) inside the page, e.g. next to an approval form, without downloading them first. PDFs open in the browser's own viewer; pictures can be zoomed and rotated; other files show a download button. Several files get a strip of tabs.",
+      id: 'Pratinjau lampiran (PDF, gambar, teks) langsung di halaman, mis. di samping form persetujuan, tanpa perlu mengunduh dulu. PDF dibuka dengan penampil bawaan browser: nomor halaman, lompat halaman, thumbnail, dan cetak berasal dari sana. PDF hasil pindai hanya berisi gambar, jadi tidak bisa dibacakan pembaca layar; sediakan unduhan atau versi teksnya. Gambar bisa diperbesar, diperkecil, dan diputar; berkas lain menampilkan tombol unduh. Beberapa berkas mendapat deretan tab.',
+      en: "Previews attachments (PDF, pictures, text) inside the page, e.g. next to an approval form, without downloading them first. PDFs open in the browser's own viewer, which brings the page numbers, page jump, thumbnails and printing. A scanned PDF is only pictures, so screen readers cannot read it; offer the download or a text version. Pictures can be zoomed and rotated; other files show a download button. Several files get a strip of tabs.",
     },
     api: [
       {
@@ -5215,7 +5215,7 @@ const entries = [
       {
         name: 'CheckIcon, SearchIcon, ...',
         props: [
-          ['size', { id: 'Lebar dan tinggi dalam px', en: 'Width and height in px' }, 'number | string', '24'],
+          ['size', { id: 'Lebar dan tinggi: angka = px, atau ukuran CSS. Di samping teks pakai size="1em" agar ikon ikut besar hurufnya', en: 'Width and height: a number = px, or a CSS size. Next to text use size="1em" so the icon grows with the font' }, 'number | string', '24'],
           ['color', { id: 'Warna garis', en: 'Stroke color' }, 'string', "'currentColor'"],
           ['strokeWidth', { id: 'Tebal garis', en: 'Stroke width' }, 'number', '2'],
           ['className', { id: 'Class tambahan, mis. size-4 text-primary', en: 'Extra classes, e.g. size-4 text-primary' }, 'string', '-'],
@@ -5267,7 +5267,7 @@ const entries = [
             'Empty.PRESENTED_IMAGE_DEFAULT',
           ],
           ['imageStyle', { id: 'Gaya wadah gambar, mis. { marginBottom: 4 }', en: 'Style of the picture box, e.g. { marginBottom: 4 }' }, 'object', '-'],
-          ['description', { id: 'Teks; false menyembunyikan', en: 'Text; false hides it' }, 'ReactNode | false', "'No data'"],
+          ['description', { id: 'Teks; false menyembunyikan', en: 'Text; false hides it' }, 'ReactNode | false', { id: "'No data'; 'Belum ada data' dengan locale idID", en: "'No data'; 'Belum ada data' with the idID locale" }],
           ['children', { id: 'Aksi di bawah teks', en: 'Action below the text' }, 'ReactNode', '-'],
           ['locale', { id: 'Teks komponen ini; bisa juga diatur untuk semua lewat ConfigProvider', en: "This component's texts; can also be set for all of them through ConfigProvider" }, '{ description }', '-'],
           ...custom('empty', ['image', 'description', 'footer']),
@@ -5467,7 +5467,7 @@ const entries = [
           ['showAvatar', { id: 'Avatar di samping pesan orang lain', en: "Avatars beside other people's messages" }, 'boolean', 'true'],
           ['showName', { id: 'Nama pengirim di atas pesan orang lain', en: "Sender names above other people's messages" }, 'boolean', { id: 'bila lebih dari satu orang lain', en: 'when more than one other person writes' }],
           ['gap', { id: 'Pesan satu pengirim yang jaraknya di bawah ini (ms) digabung', en: 'Messages of one sender closer than this (ms) are joined' }, 'number', '300000'],
-          ['height', { id: "Tinggi chat; pesan bergulir di dalamnya. '100%' mengisi induknya", en: "Height of the chat; the messages scroll inside it. '100%' fills the parent" }, 'number | string', '480'],
+          ['height', { id: "Tinggi chat; pesan bergulir di dalamnya. '100%' mengisi induknya, mis. satu layar HP penuh: height=\"100%\" di dalam kotak style={{ height: '100dvh' }} (dvh mengikuti bilah alamat dan keyboard)", en: "Height of the chat; the messages scroll inside it. '100%' fills the parent, e.g. a whole phone screen: height=\"100%\" inside a box with style={{ height: '100dvh' }} (dvh follows the address bar and keyboard)" }, 'number | string', '480'],
           ['disabled', { id: 'Kotak tulis dimatikan, mis. tiket yang ditutup', en: 'Composer turned off, e.g. a closed ticket' }, 'boolean', 'false'],
           ['placeholder', { id: 'Teks kosong kotak tulis', en: 'Empty text of the composer' }, 'string', '-'],
           ['locale', { id: 'Teks dan lang untuk nama hari dan jam', en: 'Texts and lang for day names and times' }, 'object', "{ lang: 'en', ... }"],
@@ -6249,8 +6249,8 @@ const entries = [
       {
         name: 'Compare',
         props: [
-          ['before', { id: 'Keadaan sebelum: gambar, peta, video, atau konten apa saja. Tampil di sisi kiri / atas pembatas', en: 'The earlier state: an image, map, video or any content. Shown left of / above the divider' }, 'ReactNode', '-'],
-          ['after', { id: 'Keadaan sesudah, ukurannya sama dengan before. Tampil di sisi kanan / bawah; tingginya menentukan tinggi area bila height kosong', en: 'The later state, the same size as before. Shown right of / below the divider; its height sets the height of the area when height is empty' }, 'ReactNode', '-'],
+          ['before', { id: 'Keadaan sebelum: gambar, peta, video, atau konten apa saja. Tampil di sisi kiri / atas pembatas. Beri isinya nama sendiri (alt gambar, atau role="img" + aria-label untuk SVG): slider hanya membacakan posisi', en: 'The earlier state: an image, map, video or any content. Shown left of / above the divider. Give the content a name of its own (alt on an image, role="img" + aria-label on an SVG): the slider only tells the position' }, 'ReactNode', '-'],
+          ['after', { id: 'Keadaan sesudah, ukurannya sama dengan before; beri nama sendiri juga. Tampil di sisi kanan / bawah; tingginya menentukan tinggi area bila height kosong', en: 'The later state, the same size as before; name it too. Shown right of / below the divider; its height sets the height of the area when height is empty' }, 'ReactNode', '-'],
           ['value / defaultValue', { id: 'Posisi pembatas dalam persen, 0-100 (terkendali) / posisi awal', en: 'Divider position in percent, 0-100 (controlled) / the position at first' }, 'number', '50'],
           ['onChange', { id: 'Pembatas digeser (seret, ketuk/klik pada area, panah, PageUp/PageDown, Home, End, atau arahkan kursor pada trigger hover)', en: 'The divider moved (drag, a tap / click on the area, arrows, PageUp/PageDown, Home, End, or pointing with trigger hover)' }, '(value: number) => void', '-'],
           ['layout', { id: 'horizontal: sebelum di kiri, sesudah di kanan; vertical: sebelum di atas', en: 'horizontal: before on the left, after on the right; vertical: before on top' }, "'horizontal' | 'vertical'", "'horizontal'"],
@@ -6549,6 +6549,16 @@ const entries = [
             "Partial<Record<'preview' | 'toolbar', string>> / Partial<Record<'preview' | 'toolbar', React.CSSProperties>>",
             '-',
           ],
+        ],
+      },
+      {
+        name: 'Keyboard',
+        props: [
+          ['+ / −', { id: 'Perbesar / perkecil', en: 'Zoom in / out' }, '-', '-'],
+          ['0', { id: 'Kembali ke ukuran awal', en: 'Back to the original size' }, '-', '-'],
+          ['← ↑ → ↓', { id: 'Menggeser gambar saat diperbesar; selain itu ← → pindah gambar', en: 'Pan the picture while zoomed in; otherwise ← → change the image' }, '-', '-'],
+          ['PageUp / PageDown', { id: 'Gambar sebelumnya / berikutnya, juga saat diperbesar', en: 'Previous / next image, also while zoomed in' }, '-', '-'],
+          ['Esc', { id: 'Menutup pratinjau', en: 'Close the preview' }, '-', '-'],
         ],
       },
     ],
@@ -6948,7 +6958,7 @@ const entries = [
           ['title', { id: 'Judul di atas tabel, mis. nomor PO dan vendor; juga nama tabel untuk pembaca layar', en: 'Title above the table, e.g. PO number and vendor; also the table name for screen readers' }, 'ReactNode', '-'],
           ['loading', { id: 'Baris kerangka selama data dimuat', en: 'Placeholder rows while the data loads' }, 'boolean', 'false'],
           ['error / onRetry', { id: 'Pesan galat di tempat baris (true: teks bawaan), dan tombol Muat ulang', en: 'Error message in place of the lines (true: the built-in text), and a Reload button' }, 'ReactNode / () => void', '-'],
-          ['locale', { id: 'Teks kolom, statuses dan marks (per status), summary(counts, n), toleranceNote(t), varianceNote, empty, acceptDescription(item, variance), accepted(item)', en: 'Column texts, statuses and marks (per status), summary(counts, n), toleranceNote(t), varianceNote, empty, acceptDescription(item, variance), accepted(item)' }, 'object', '-'],
+          ['locale', { id: 'Teks kolom, statuses dan marks (per status), summary(counts, n), toleranceNote(t, price), varianceNote, empty, acceptDescription(item, variance), accepted(item)', en: 'Column texts, statuses and marks (per status), summary(counts, n), toleranceNote(t, price), varianceNote, empty, acceptDescription(item, variance), accepted(item)' }, 'object', '-'],
           ...custom('three-way-match', ['header', 'title', 'status', 'summary', 'counts', 'container', 'table', 'thead', 'header-cell', 'row', 'item', 'cell', 'diff', 'footer', 'action', 'empty', 'notice', 'note']),
         ],
       },
@@ -7774,6 +7784,16 @@ const entries = [
           ...custom('swipe-action', ['actions', 'action', 'action-icon', 'action-text', 'content', 'menu']),
         ],
       },
+      {
+        name: 'Accessibility',
+        props: [
+          ['Tab', { id: 'Masuk ke tombol aksi; baris terbuka sendiri agar tombolnya terlihat, dan menutup saat fokus pindah ke luar baris', en: 'Moves to the action buttons; the row opens by itself to show them and closes when focus leaves the row' }, '-', '-'],
+          ['Enter / Space', { id: 'Menjalankan aksi yang sedang difokuskan', en: 'Runs the focused action' }, '-', '-'],
+          ['Esc', { id: 'Menutup baris yang terbuka; fokus kembali ke isi baris', en: 'Closes the open row; focus goes back to the row content' }, '-', '-'],
+          ['label', { id: 'Isi dengan nama baris agar pembaca layar tahu aksi itu untuk baris yang mana', en: 'Set it to the name of the row, so screen readers say which row the actions are for' }, '-', '-'],
+          ['actionsButton', { id: 'Nyalakan bila penggunanya mungkin tidak bisa menggeser atau tidak tahu barisnya bisa digeser', en: 'Turn it on when people may be unable to swipe or may not know that the row can be swiped' }, '-', '-'],
+        ],
+      },
     ],
   },
   {
@@ -8396,6 +8416,7 @@ const entries = [
             'number | bigint | string',
             '-',
           ],
+          ['id', { id: 'Hubungkan dengan angkanya: isi id di sini dan aria-describedby yang sama di kolom isian, sehingga pembaca layar membacakan terbilangnya sesudah angka', en: 'Link it to the figure: set an id here and the same aria-describedby on the field, so a screen reader reads the words after the number' }, 'string', '-'],
           ['decimalSeparator', { id: 'Tanda desimal untuk value berupa string; \',\' membaca format Indonesia "1.250.000,50" dan "1.000" sebagai seribu', en: 'Decimal mark of string values; \',\' reads the Indonesian format "1.250.000,50" and "1.000" as one thousand' }, "'.' | ','", "'.'"],
           [
             'lang',

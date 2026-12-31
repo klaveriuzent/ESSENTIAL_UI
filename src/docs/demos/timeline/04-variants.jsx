@@ -10,35 +10,35 @@ import { Timeline } from '@/components';
 
 const items = [
   {
-    title: '10 Nov 09:12',
+    title: <time dateTime="2026-11-10T09:12">10 Nov 09.12</time>,
     color: 'green',
     content: (
       <>
-        <div className="font-medium">Request created</div>
-        <div className="text-ink/65 dark:text-ink-dark/65">PR-2026-0042 by Admin Demo</div>
+        <div className="font-medium">Permintaan dibuat</div>
+        <div className="text-ink/65 dark:text-ink-dark/65">PR-2026-0042 oleh Admin Demo</div>
       </>
     ),
   },
   {
-    title: '11 Nov 14:30',
+    title: <time dateTime="2026-11-11T14:30">11 Nov 14.30</time>,
     color: 'green',
     content: (
       <>
-        <div className="font-medium">Approved by department head</div>
-        <div className="text-ink/65 dark:text-ink-dark/65">"Go ahead, urgent for line 2."</div>
+        <div className="font-medium">Disetujui kepala departemen</div>
+        <div className="text-ink/65 dark:text-ink-dark/65">"Silakan, mendesak untuk lini 2."</div>
       </>
     ),
   },
   {
-    title: '12 Nov 08:05',
+    title: <time dateTime="2026-11-12T08:05">12 Nov 08.05</time>,
     content: (
       <>
-        <div className="font-medium">Waiting for purchasing</div>
-        <div className="text-ink/65 dark:text-ink-dark/65">Comparing 3 quotations</div>
+        <div className="font-medium">Menunggu bagian pembelian</div>
+        <div className="text-ink/65 dark:text-ink-dark/65">Membandingkan 3 penawaran</div>
       </>
     ),
   },
-  { title: '-', color: 'gray', content: <div className="font-medium">Purchase order</div> },
+  { title: '-', color: 'gray', content: <div className="font-medium">Pesanan pembelian</div> },
 ];
 
 export default function Demo({ variant = 'card', orientation = 'vertical' }) {

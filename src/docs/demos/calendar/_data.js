@@ -14,10 +14,10 @@ export const ID_LOCALE = {
   weekdaysLong: ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'],
   weekStart: 1,
   more: (n) => `+${n} lainnya`,
-  events: (n) => `${n} jadwal`,
-  dayEvents: (date) => `Jadwal ${date}`,
-  loading: 'Memuat jadwal…',
-  noEvents: 'Tidak ada jadwal bulan ini.',
+  events: (n) => `${n} agenda`,
+  dayEvents: (date) => `Agenda ${date}`,
+  loading: 'Memuat agenda…',
+  noEvents: 'Tidak ada agenda bulan ini.',
 };
 
 const now = new Date();

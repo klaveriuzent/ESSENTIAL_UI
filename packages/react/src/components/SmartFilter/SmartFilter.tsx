@@ -108,10 +108,11 @@ type SmartFilterLocale = ComponentLocale<'SmartFilter'>;
 const ICONS = { Loader2, WandSparkles, X };
 
 const DEFAULT_LOCALE = {
-  placeholder: 'Describe what you are looking for, e.g. "orders over 100m this month, pending"',
+  placeholder: 'e.g. "orders over 100m"',
   understood: 'Understood as',
   search: 'Search',
   apply: 'Apply',
+  applyEmpty: 'Type what you are looking for first',
   examples: 'Try',
   nothing: 'No filters recognized; the text will be searched as typed.',
   reading: 'Reading…',
@@ -433,7 +434,7 @@ export default function SmartFilter(props: SmartFilterProps) {
             <X className="size-3.5" />
           </button>
         )}
-        <Button type="primary" size={size === 'large' ? 'middle' : 'small'} disabled={disabled || !hasText} onClick={apply}>
+        <Button type="primary" size={size === 'large' ? 'middle' : 'small'} disabled={disabled || !hasText} disabledReason={disabled ? undefined : locale.applyEmpty} onClick={apply}>
           {locale.apply}
         </Button>
       </div>

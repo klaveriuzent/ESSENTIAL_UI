@@ -117,7 +117,7 @@ export default function AmountInWords(props: AmountInWordsProps) {
   }
   const shownLabel = label === undefined ? locale.label : label;
   return (
-    <p {...slot('root', 'text-sm leading-relaxed text-ink dark:text-ink-dark')} {...rest} data-invalid={invalid ? 'true' : undefined} data-empty={empty ? 'true' : undefined}>
+    <div {...slot('root', 'text-sm leading-relaxed text-ink dark:text-ink-dark')} {...rest} data-invalid={invalid ? 'true' : undefined} data-empty={empty ? 'true' : undefined}>
       {shownLabel !== false && shownLabel != null && <span {...slot('label', 'mr-1 text-ink/65 dark:text-ink-dark/65')}>{shownLabel}:</span>}
       {invalid ? (
         <span {...slot('text', 'font-medium text-danger-strong dark:text-danger-light')}>
@@ -132,6 +132,6 @@ export default function AmountInWords(props: AmountInWordsProps) {
       ) : (
         <span {...slot('text', 'italic')}>{text}</span>
       )}
-    </p>
+    </div>
   );
 }

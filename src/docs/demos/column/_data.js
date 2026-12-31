@@ -1,14 +1,14 @@
 // Sample purchasing data shared by the chart demos (Column, Line, Pie).
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun'];
 
 /** Purchase requests per month (one series). */
 export const requestsPerMonth = MONTHS.map((month, i) => ({ month, requests: [42, 38, 55, 61, 49, 72][i] }));
 
 /** Purchase requests per month and department (several series). */
 const DEPTS = {
-  Production: [18, 15, 24, 27, 20, 31],
-  Maintenance: [12, 11, 14, 17, 13, 19],
-  Office: [7, 6, 9, 8, 9, 12],
+  Produksi: [18, 15, 24, 27, 20, 31],
+  Pemeliharaan: [12, 11, 14, 17, 13, 19],
+  Kantor: [7, 6, 9, 8, 9, 12],
   IT: [5, 6, 8, 9, 7, 10],
 };
 export const requestsByDept = MONTHS.flatMap((month, i) => Object.entries(DEPTS).map(([dept, v]) => ({ month, dept, requests: v[i] })));
@@ -19,16 +19,16 @@ export const poValue = MONTHS.map((month, i) => ({ month, value: [412, 389, 530,
 /** Average approval time (days) per month, by approval level; one month has no data yet. */
 export const approvalDays = MONTHS.flatMap((month, i) => [
   { month, level: 'Supervisor', days: [1.2, 1.4, 1.1, 1.6, 1.3, 1.0][i] },
-  { month, level: 'Manager', days: [2.4, 2.9, 2.2, null, 2.6, 2.1][i] },
-  { month, level: 'Director', days: [3.8, 4.1, 3.5, 4.6, 3.9, 3.2][i] },
+  { month, level: 'Manajer', days: [2.4, 2.9, 2.2, null, 2.6, 2.1][i] },
+  { month, level: 'Direktur', days: [3.8, 4.1, 3.5, 4.6, 3.9, 3.2][i] },
 ]);
 
 /** Purchase requests by status this month. */
 export const requestsByStatus = [
-  { status: 'Approved', count: 38 },
-  { status: 'Pending', count: 21 },
-  { status: 'Revised', count: 8 },
-  { status: 'Rejected', count: 5 },
+  { status: 'Disetujui', count: 38 },
+  { status: 'Menunggu', count: 21 },
+  { status: 'Direvisi', count: 8 },
+  { status: 'Ditolak', count: 5 },
 ];
 
 const id = (n) => n.toLocaleString('id-ID', { maximumFractionDigits: 1 });
@@ -48,8 +48,8 @@ export const spendByVendor = [
 
 /** Orders per vendor split by status (several series on a Bar). */
 export const ordersByVendor = ['PT Alfa Jaya', 'PT Bravo Teknik', 'CV Echo Bersama', 'PT Delta Supply'].flatMap((vendor, i) => [
-  { vendor, status: 'On time', orders: [42, 35, 28, 19][i] },
-  { vendor, status: 'Late', orders: [6, 9, 4, 7][i] },
+  { vendor, status: 'Tepat waktu', orders: [42, 35, 28, 19][i] },
+  { vendor, status: 'Terlambat', orders: [6, 9, 4, 7][i] },
 ]);
 
 /** Last 12 weeks of a few numbers, for the tiny charts in Statistic tiles. */

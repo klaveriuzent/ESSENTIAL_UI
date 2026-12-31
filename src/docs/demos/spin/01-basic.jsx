@@ -15,11 +15,11 @@ export default function Demo({ loading = true }) {
         <Spin />
         <Spin size="large" />
       </div>
-      <Spin spinning={loading} tip="Loading vendor data..." delay={300}>
+      <Spin spinning={loading} tip="Memuat data vendor…" delay={300}>
         <Alert
           type="info"
           message="PT Alfa Jaya"
-          description="Office supplies vendor since 2019. 42 purchase orders this year, on-time delivery 96%."
+          description="Vendor alat tulis kantor sejak 2019. 42 pesanan tahun ini, 96% dikirim tepat waktu."
         />
       </Spin>
     </div>

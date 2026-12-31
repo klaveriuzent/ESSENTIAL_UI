@@ -1163,7 +1163,8 @@ export const idID = {
   ReasonModal: {
     quickReasons: 'Alasan umum',
     note: 'Catatan',
-    placeholder: 'Jelaskan apa yang perlu diubah',
+    reason: 'Alasan',
+    placeholder: 'Jelaskan alasannya',
     required: 'Mohon isi alasannya',
     requiredPick: 'Pilih minimal satu alasan atau tulis catatan',
     requiredHint: 'Wajib: tulis alasannya',
@@ -1367,7 +1368,7 @@ export const idID = {
     restored: 'Tanda tangan dikembalikan',
   },
   SlaBadge: {
-    left: (d: string) => `sisa ${d}`,
+    left: (d: string) => `Sisa ${d}`,
     near: (d: string) => `Hampir habis, sisa ${d}`,
     overdue: (d: string) => `Terlambat ${d}`,
     doneEarly: (d: string) => `Selesai ${d} lebih cepat`,
@@ -1380,10 +1381,11 @@ export const idID = {
   },
   Slider: { start: 'Nilai awal', end: 'Nilai akhir', startOf: (label: string) => `${label} (awal)`, endOf: (label: string) => `${label} (akhir)` },
   SmartFilter: {
-    placeholder: 'Tulis yang Anda cari, mis. "PO di atas 100 juta bulan ini, menunggu"',
+    placeholder: 'Mis. "PO di atas 100 juta"',
     understood: 'Dipahami sebagai',
     search: 'Cari',
     apply: 'Terapkan',
+    applyEmpty: 'Tulis dulu yang Anda cari',
     examples: 'Coba',
     nothing: 'Tidak ada filter yang dikenali; teksnya akan dicari apa adanya.',
     reading: 'Membaca…',
@@ -1591,7 +1593,8 @@ export const idID = {
       mismatch: 'di luar toleransi',
     },
     summary: (counts: { match: number; accepted: number }, total: number) => `${counts.match + counts.accepted} dari ${total} baris beres`,
-    toleranceNote: (t: { qtyPercent?: number; pricePercent?: number }) => `Toleransi: qty ${t.qtyPercent ?? 0}%, harga ${t.pricePercent ?? 0}%`,
+    toleranceNote: (t: { qtyPercent?: number; pricePercent?: number; priceAbsolute?: number }, price?: string) =>
+      `Toleransi: qty ${t.qtyPercent ?? 0}%, harga ${[(t.pricePercent || !t.priceAbsolute) && `${t.pricePercent ?? 0}%`, t.priceAbsolute && price].filter(Boolean).join(' atau ')}`,
     varianceNote: 'Selisih = nilai invoice − qty diterima × harga PO',
     acceptDescription: (item: string, variance: string) => `${item} berselisih ${variance}, di luar toleransi. Tulis alasan untuk menerimanya.`,
     accepted: (item: string) => `Selisih ${item} diterima`,

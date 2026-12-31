@@ -35,7 +35,7 @@ describe('ReasonModal', () => {
   it('a click outside does not drop typed input; Esc asks first and Keep editing keeps it', async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    const note = await screen.findByRole('textbox', { name: 'Note' });
+    const note = await screen.findByRole('textbox', { name: 'Reason' });
     await user.type(note, 'Harga terlalu tinggi');
     const mask = document.querySelector('[data-slot="modal-wrapper"]');
     Object.defineProperty(mask, 'clientWidth', { configurable: true, value: 500 }); // jsdom has no layout
@@ -46,7 +46,7 @@ describe('ReasonModal', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Keep editing' })).toHaveFocus());
     await user.click(screen.getByRole('button', { name: 'Keep editing' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('Harga terlalu tinggi');
+    expect(screen.getByRole('textbox', { name: 'Reason' })).toHaveValue('Harga terlalu tinggi');
   });
 
   it('without input a click outside closes', async () => {
@@ -75,7 +75,7 @@ describe('ReasonModal', () => {
       let calls = 0;
       const onOk = vi.fn(() => (++calls === 1 ? Promise.reject(new Error('Server tidak menjawab')) : Promise.resolve()));
       render(<Harness onOk={onOk} />);
-      const note = await screen.findByRole('textbox', { name: 'Note' });
+      const note = await screen.findByRole('textbox', { name: 'Reason' });
       fireEvent.change(note, { target: { value: 'Stok masih ada' } });
       const ok = screen.getByRole('button', { name: 'Tolak permintaan' });
       await act(async () => {

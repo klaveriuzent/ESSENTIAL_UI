@@ -12,21 +12,21 @@ export default function Demo() {
     <Row gutter={[16, 16]}>
       <Col xs={24} sm={8}>
         <Card>
-          <Statistic title="Requests this month" value={72} />
+          <Statistic title="Permintaan bulan ini" value={72} />
         </Card>
       </Col>
       <Col xs={24} sm={8}>
         <Card>
-          <Statistic title="Approved" value={52.8} precision={1} suffix="%" />
+          <Statistic title="Disetujui" value={52.8} precision={1} suffix="%" />
         </Card>
       </Col>
       <Col xs={24} sm={8}>
         <Card>
-          <Statistic title="Avg. approval time" value={2.1} precision={1} suffix="days" />
+          <Statistic title="Rata-rata lama persetujuan" value={2.1} precision={1} suffix="hari" />
         </Card>
       </Col>
       <Col xs={24} lg={16}>
-        <Card title="Requests by department">
+        <Card title="Permintaan per departemen">
           <Column
             data={requestsByDept}
             xField="month"
@@ -35,12 +35,12 @@ export default function Demo() {
             stack
             height={240}
             legend={{ position: 'bottom' }}
-            aria-label="Requests by department"
+            aria-label="Permintaan per departemen"
           />
         </Card>
       </Col>
       <Col xs={24} lg={8}>
-        <Card title="Status this month">
+        <Card title="Status bulan ini">
           <Pie
             data={requestsByStatus}
             angleField="count"
@@ -48,7 +48,7 @@ export default function Demo() {
             innerRadius={0.6}
             height={240}
             legend={{ position: 'bottom' }}
-            aria-label="Requests by status"
+            aria-label="Permintaan per status"
           />
         </Card>
       </Col>

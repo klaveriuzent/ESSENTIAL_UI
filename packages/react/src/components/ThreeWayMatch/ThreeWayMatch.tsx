@@ -161,7 +161,7 @@ const DEFAULT_LOCALE: ComponentLocale<'ThreeWayMatch'> = {
     mismatch: 'beyond tolerance',
   },
   summary: (counts, total) => `${counts.match + counts.accepted} of ${total} lines clear`,
-  toleranceNote: (t) => `Tolerance: qty ${t.qtyPercent ?? 0}%, price ${t.pricePercent ?? 0}%`,
+  toleranceNote: (t, price) => `Tolerance: qty ${t.qtyPercent ?? 0}%, price ${[(t.pricePercent || !t.priceAbsolute) && `${t.pricePercent ?? 0}%`, t.priceAbsolute && price].filter(Boolean).join(' or ')}`,
   varianceNote: 'Variance = invoice amount − received qty × PO price',
   acceptDescription: (item, variance) => `${item} differs by ${variance}, beyond the tolerance. Give a reason to accept it.`,
   accepted: (item) => `Variance of ${item} accepted`,
@@ -618,7 +618,7 @@ export default function ThreeWayMatch<L extends ThreeWayMatchLine = ThreeWayMatc
                 )}
                 <td {...slot('cell', cx(num, !compact && 'border-l border-line dark:border-line-dark'))}>{variance(doc.totals.variance, doc.totals.gr)}</td>
                 <td colSpan={hasActions ? 2 : 1} className="px-3 py-2 text-xs font-normal text-ink/65 dark:text-ink-dark/65">
-                  {locale.toleranceNote(tolerance)}
+                  {locale.toleranceNote(tolerance, tolerance.priceAbsolute ? money(tolerance.priceAbsolute) : undefined)}
                 </td>
               </tr>
             </tfoot>

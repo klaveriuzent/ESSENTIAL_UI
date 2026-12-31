@@ -89,6 +89,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `emptyReadOnly`, `newTab`, DiffViewer `empty`, `emptyValue`, Typography `newTab`, PrintLayout `notDated`, `logo`,
   `noItems`, TaxSummary `label`, SmartFilter `clear`, AISuggestion `from`, `to`, Chat `messages`, Conversations `label`,
   Progress `active`.
+- New texts (English and Indonesian): SmartFilter `applyEmpty` (why Apply is disabled while the box is empty), ReasonModal
+  `reason` (the label of the field when there are no quick reasons). ThreeWayMatch `toleranceNote` gets the formatted
+  `priceAbsolute` as its second argument.
+- Web Components: an icon name that does not exist gives one warning in the console.
+- Docs: accessibility notes for SwipeAction, the keyboard keys of the Image preview, the size `1em` for an Icon next to text,
+  names for the content of Compare, a Chat that fills a phone screen, and what the browser's PDF viewer does in DocumentViewer.
 
 ### Changed
 - BottomSheet: at most 640 px wide and centered on a wide screen (it spanned the whole width).
@@ -161,6 +167,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Popconfirm (all packages): with a danger OK button the default icon is a triangle, not only a red circle.
 - LoadingBar: `aria-valuenow` moves in steps of 10, and `aria-busy` is gone from the bar (set it on the content that loads).
 - Conversations (all packages): the root is a navigation landmark named by the title, or "Conversations".
+- ReasonModal: without quick reasons the field is named "Reason" (was "Note"); the placeholder is "Explain the reason" (was
+  "Explain what needs to change"). Tests that look for the field by its old name need the new one.
+- SmartFilter: shorter default placeholder, `e.g. "orders over 100m"`, so it fits on a phone.
+- AmountInWords: the root is a `<div>` (was a `<p>`), so a `label` with block elements gives valid HTML. CSS that selects the
+  `<p>` needs a change.
+- SlaBadge: the Indonesian text starts with a capital, "Sisa 2hr 5j".
+- Docs examples: Indonesian texts in the Alert, Spin, Modal, Timeline, Descriptions, Icon, PrintLayout and chart examples;
+  buttons and titles name the action and the item, and errors say why and what to do next.
 
 ### Fixed
 - Templates, Booking ruang, and the room booking example of Scheduler: the end time is checked again when the start time
@@ -286,6 +300,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Progress, the badge and thumb icons of AISummary, and the "Why?" button in AISuggestion.Group.
 - Conversations (all packages): times carry the full date for screen readers and in `<time datetime>`.
 - Tour: warns in development when the target of a step is not on the page.
+- ThreeWayMatch: the tolerance note also names `priceAbsolute` ("price 2% or Rp 5.000").
+- Docs, Chat messenger example: on a phone it shows the list or the conversation, with a button back to the list.
+- Docs examples: the card stack of SwipeAction has buttons with text, Compare marks the active position, the asset label of
+  Barcode keeps the recommended blank margin, ExtractReview reads the confidence to screen readers, AmountInWords links the
+  figure to its words, Timeline uses `<time dateTime>`, and long names in the Icon gallery are no longer cut off.
 
 ## [0.8.2] - 2026-12-30
 
@@ -3580,70 +3599,29 @@ Problems that are still open (checked against the code on 2026-12-31). Limits an
   the built-in star.
 - Transfer: the stacked layout follows the window width (media query), not the width of the box the Transfer
   sits in.
-- Statistic docs: groupSeparator / decimalSeparator defaults read ',' / '.' though they come from the locale
 - Carousel: the left / right keys are not swapped for right-to-left pages
-- Image: no separate keyboard shortcut list in the docs (shortcuts are only described in the preview prop
-  row)
 - Charts (all of them): SVG text stays 12 px and its width is estimated, so it does not grow with the user's text size
-- Charts: the sample data shared by the docs examples (`column/_data.js`) still has English department, status and month names
 - Treemap: the arrow keys follow the data order, not the position of the tiles
-- Descriptions: `extra` button name without context in the basic demo ("Edit")
-- Timeline: demos do not show labels as `<time dateTime>` yet
 - FlowDiagram: with several outputs, the touch area of the + after each one is 32 px, not 44 (they would overlap)
-- Calendar: wording mixes "agenda" (locale) and "jadwal" (demos)
-- SlaBadge: Indonesian texts mix lower case ("sisa") and capitalised ("Terlambat") starts.
 - Typography: `aria-disabled` on disabled Text, Paragraph and Title (span, div, heading) has no effect for
   screen readers.
-- Compare: the controlled demo lists its buttons as After / Middle / Before and does not mark the active
-  position.
-- Compare: the docs do not yet say that the content in before / after needs its own accessible name.
-- Icon: the default size is a fixed 24 px; the docs do not yet suggest `size="1em"` next to text.
 - Icon: the spinning icon and other spinners treat reduced motion differently (one keeps spinning, others
   stop).
-- Icon: the gallery demo's copy texts are in English and long icon names are cut off.
-- Icon: in Web Components an unknown icon name is removed without a console warning.
-- ThreeWayMatch: the tolerance note does not mention `priceAbsolute`.
 - VendorScorecard: grade C uses a fixed amber text color instead of a theme token, and the yellow score ring
   is low in contrast (the number stays readable).
 - VendorScorecard.Compare: the sticky rank and vendor cells keep their own background, so the row hover
   shade does not reach them.
-- PrintLayout demos: the purchase order title is in English, and dates are written in mixed formats ("02
-  Desember 2026" and "02/12/2026").
 - TaxSummary: label patterns differ ("PPN 11%" vs "PPh 23 (2%)") and the PPh label does not name its base.
-- AmountInWords: the docs do not yet show the `id` + `aria-describedby` pattern that links the figure to its
-  words for screen readers.
-- AmountInWords: the root is a `<p>`, so a block element passed as `label` makes the HTML invalid.
 - SmartFilter: Esc clears the whole sentence at once, without an undo.
-- SmartFilter: the long default placeholder is cut off on narrow screens (375 px).
-- SmartFilter: Apply is disabled while the box is empty, without a hint why.
-- ExtractReview: the `fieldRender` docs example shows the confidence only as a colored tag, without the
-  screen-reader text of the built-in row.
-- SwipeAction: the round Reject / Approve / Undo buttons in the card stack demo show icons only, without
-  text.
-- SwipeAction: the docs have no accessibility notes section.
-- PullToRefresh: the second docs demo uses its own indicator texts instead of the built-in locale.
 - Chat (`<eui-chat>`): Retry always shows on failed messages, while React shows it only with `onRetry`.
-- Chat: the default height is a fixed 480 px; filling a phone screen (`height="100%"` in a `100dvh` box) is not shown
-  or documented.
-- Alert: some docs demos still use English texts and errors without a reason and next step.
 - Progress: the remaining track is only about 1.2:1 against the surface; a stronger mix or an outline is
   still to come.
 - Progress: the inner text is a fixed 11 px and the circle text size is in px, not em / rem.
-- Spin: the demo tips are still in English ("Loading vendor data...", "Saving purchase order...").
-- Empty: without a ConfigProvider locale the default text stays "No data"; the API table does not mention
-  the Indonesian text.
 - Tooltip: when neither the chosen side nor its opposite fits, the bubble shifts instead of trying a side at
   a right angle, and can cover the element.
-- Modal: the form demo labels ("Save") and the confirm demo titles ("Info", "Failed") are generic; they
-  should name the action and the item.
-- ReasonModal: the default label "Note" and placeholder "Explain what needs to change" fit a revision, not a
-  rejection without quick reasons.
-- DocumentViewer: docs do not yet say that page numbers, page jump, thumbnails and printing come from the
-  browser's PDF viewer, and that scanned PDFs are not read by screen readers (download them).
-- Barcode: the asset label demo uses a blank margin of 6 bar widths, below the recommended 10.
 - DocumentHeader: a `confirm` copies the action when it is clicked, so its dialog cannot show an error or a retry.
-- Chat, messenger example: on a phone the list and the conversation stay side by side, so the conversation is a few
-  letters wide.
+- AdminLayout: the full page demo is still in English, while the charts it shares with the chart pages now have Indonesian
+  labels.
 
 ### Limits
 

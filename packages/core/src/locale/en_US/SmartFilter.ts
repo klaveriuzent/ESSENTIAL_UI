@@ -2,10 +2,11 @@
 import type { LocalePack } from '../id_ID.ts';
 
 export default {
-  placeholder: 'Describe what you are looking for, e.g. "orders over 100m this month, pending"',
+  placeholder: 'e.g. "orders over 100m"',
   understood: 'Understood as',
   search: 'Search',
   apply: 'Apply',
+  applyEmpty: 'Type what you are looking for first',
   examples: 'Try',
   nothing: 'No filters recognized; the text will be searched as typed.',
   reading: 'Reading…',

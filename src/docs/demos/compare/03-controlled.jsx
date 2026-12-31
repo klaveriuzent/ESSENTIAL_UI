@@ -8,20 +8,23 @@ import { useState } from 'react';
 import { Button, Compare, Space } from '@/components';
 import { EstateMap } from './_map.jsx';
 
+// 100 shows only the earlier state, 0 only the later one
+const POSITIONS = [
+  ['Sebelum', 100],
+  ['Tengah', 50],
+  ['Sesudah', 0],
+];
+
 export default function Demo() {
   const [value, setValue] = useState(30);
   return (
     <div className="max-w-3xl">
       <Space className="mb-3" wrap>
-        <Button size="small" onClick={() => setValue(0)}>
-          Sesudah
-        </Button>
-        <Button size="small" onClick={() => setValue(50)}>
-          Tengah
-        </Button>
-        <Button size="small" onClick={() => setValue(100)}>
-          Sebelum
-        </Button>
+        {POSITIONS.map(([label, at]) => (
+          <Button key={at} size="small" type={Math.round(value) === at ? 'primary' : 'default'} aria-pressed={Math.round(value) === at} onClick={() => setValue(at)}>
+            {label}
+          </Button>
+        ))}
         <span className="text-sm text-ink/65 tabular-nums dark:text-ink-dark/65">Posisi: {Math.round(value)}%</span>
       </Space>
       <Compare value={value} onChange={setValue} step={5} beforeLabel="2024" afterLabel="2026" before={<EstateMap year={2024} />} after={<EstateMap year={2026} />} className="rounded-lg border border-line dark:border-line-dark" />

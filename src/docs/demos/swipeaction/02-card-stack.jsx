@@ -126,11 +126,17 @@ export default function Demo() {
             </div>
           )}
         </div>
-        <div className="flex items-center justify-center gap-3">
+        <div className="flex items-center justify-center gap-2">
           {/* swipeOut flies the card out to that side, then onAction records the decision */}
-          <Button shape="circle" size="large" danger aria-label="Tolak" icon={<XIcon />} disabled={!doc} onClick={() => card.current?.swipeOut('right')} />
-          <Button shape="circle" aria-label="Batalkan" icon={<UndoIcon />} disabled={!history.length} onClick={undo} />
-          <Button shape="circle" size="large" type="primary" aria-label="Setujui" icon={<CheckIcon />} disabled={!doc} onClick={() => card.current?.swipeOut('left')} />
+          <Button danger icon={<XIcon />} disabled={!doc} onClick={() => card.current?.swipeOut('right')}>
+            Tolak
+          </Button>
+          <Button icon={<UndoIcon />} disabled={!history.length} onClick={undo}>
+            Batalkan
+          </Button>
+          <Button type="primary" icon={<CheckIcon />} disabled={!doc} onClick={() => card.current?.swipeOut('left')}>
+            Setujui
+          </Button>
         </div>
       </div>
     </Phone>

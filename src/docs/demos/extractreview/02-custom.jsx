@@ -28,7 +28,11 @@ export default function Demo() {
         <div className="grid gap-1">
           <div className="flex items-center gap-2 text-xs text-ink/65 dark:text-ink-dark/65">
             {f.label}
-            <Tag color={TONE[level]}>{Math.round((f.confidence ?? 0) * 100)}%</Tag>
+            <Tag color={TONE[level]}>
+              {Math.round((f.confidence ?? 0) * 100)}%
+              {/* the color alone says nothing to a screen reader */}
+              <span className="sr-only"> {ID_TEXTS.level[level]}</span>
+            </Tag>
           </div>
           <div className={decision.status === 'rejected' ? 'text-base font-semibold line-through opacity-60' : 'text-base font-semibold'}>{value == null || value === '' ? '—' : String(f.render ? f.render(value) : value)}</div>
         </div>

@@ -7,22 +7,22 @@
 import { Badge, Button, Descriptions, PencilIcon } from '@/components';
 
 const items = [
-  { label: 'PO Number', children: 'PO-2026-0012' },
+  { label: 'Nomor PO', children: 'PO-2026-0012' },
   { label: 'Vendor', children: 'PT Alfa Jaya' },
-  { label: 'Status', children: <Badge count="Approved" color="success" /> },
-  { label: 'Order date', children: '12 Nov 2026' },
-  { label: 'Delivery', children: '30 Nov 2026' },
-  { label: 'Amount', children: 'Rp 57.800.000' },
-  { label: 'Address', children: 'Jl. Industri No. 12, Bekasi, Jawa Barat 17530', span: 2 },
+  { label: 'Status', children: <Badge count="Disetujui" color="success" /> },
+  { label: 'Tanggal pesan', children: '12 Nov 2026' },
+  { label: 'Pengiriman', children: '30 Nov 2026' },
+  { label: 'Nilai', children: 'Rp 57.800.000' },
+  { label: 'Alamat', children: 'Jl. Industri No. 12, Bekasi, Jawa Barat 17530', span: 2 },
 ];
 
 export default function Demo() {
   return (
     <Descriptions
-      title="Purchase Order"
+      title="Pesanan pembelian"
       extra={
         <Button size="small" icon={<PencilIcon />}>
-          Edit
+          Ubah PO
         </Button>
       }
       items={items}

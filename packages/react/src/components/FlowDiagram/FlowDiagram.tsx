@@ -2215,7 +2215,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
         >
           {loading ? (
             <>
-              <Loader2 className="animate-spin motion-reduce:animate-none" />
+              <Loader2 className="animate-spin" />
               {locale.loading}
             </>
           ) : (

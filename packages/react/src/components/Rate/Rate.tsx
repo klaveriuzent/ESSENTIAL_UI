@@ -17,6 +17,8 @@ export type RatePart = 'root' | 'item';
 export interface RateCharacterInfo {
   index: number;
   value: number;
+  /** true for the filled drawing of the symbol, false for the empty one under it: return an outline there */
+  filled: boolean;
 }
 
 export interface RateProps
@@ -90,7 +92,7 @@ const SIZES: Record<ComponentSize, string> = { small: 'text-base', middle: 'text
  * @param {(value: number|undefined) => void} onHoverChange
  * @param {boolean} allowHalf      half stars (click the left half of a star)
  * @param {boolean} allowClear     clicking the current value again clears it (default true); a double click does not clear
- * @param {ReactNode|((info: { index, value }) => ReactNode)} character   your own symbol instead of the star
+ * @param {ReactNode|((info: { index, value, filled }) => ReactNode)} character   your own symbol instead of the star
  * @param {string[]} tooltips      hint per star, e.g. ['Buruk', 'Kurang', 'Cukup', 'Baik', 'Sangat baik'];
  *                                 also shown above the stars while they have keyboard focus
  * @param {boolean} disabled
@@ -241,7 +243,7 @@ export default function Rate(props: RateProps) {
       )}
       {Array.from({ length: count }, (_, i) => {
         const fill = fillOf(i, shown);
-        const symbol = typeof character === 'function' ? character({ index: i, value: shown }) : character;
+        const symbol = (filled: boolean) => (typeof character === 'function' ? character({ index: i, value: shown, filled }) : character);
         const pick = (e: MouseEvent<HTMLSpanElement>) => {
           const r = e.currentTarget.getBoundingClientRect();
           return valueAt(i, r.width ? (e.clientX - r.left) / r.width : 1, allowHalf);
@@ -277,16 +279,16 @@ export default function Rate(props: RateProps) {
                 !still && hover !== null && Math.ceil(hover) === i + 1 && 'scale-110'
               )}
             >
-              {/* empty symbol underneath (an outline of at least 3:1), the filled part on top clipped to 0 / 50 / 100% */}
+              {/* empty symbol underneath (an outline of at least 3:1; your own symbol is drawn smaller, so it does not differ by color only), the filled part on top clipped to 0 / 50 / 100% */}
               <span aria-hidden="true" className={cx('inline-flex', invalid ? 'text-danger dark:text-danger-light' : 'text-line-field dark:text-line-field-dark')}>
-                {custom ? symbol : <Star />}
+                {custom ? <span className="inline-flex scale-75">{symbol(false)}</span> : <Star />}
               </span>
               <span
                 className={cx('absolute inset-y-0 left-0 overflow-hidden', !color && 'text-amber-600 dark:text-amber-400')}
                 style={{ width: `${fill * 100}%`, ...filledStyle }}
                 aria-hidden="true"
               >
-                {custom ? symbol : <Star filled />}
+                {custom ? symbol(true) : <Star filled />}
               </span>
             </span>
           </span>

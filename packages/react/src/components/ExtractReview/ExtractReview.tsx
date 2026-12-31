@@ -507,7 +507,7 @@ export default function ExtractReview<T extends ExtractReviewField = ExtractRevi
         {loading ? (
           <div role="status" aria-busy="true" className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-4">
             <span className="flex items-center gap-2 text-ink/65 dark:text-ink-dark/65">
-              <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               {locale.loading}
             </span>
             {[0, 1, 2].map((i) => (

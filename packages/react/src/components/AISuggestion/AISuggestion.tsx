@@ -451,7 +451,7 @@ export default function AISuggestion<V = unknown>(props: AISuggestionProps<V>) {
         ) : (
           <span {...slot('status', 'inline-flex items-center gap-1.5')}>
             {status === 'loading' ? (
-              <Loader2 aria-hidden="true" className="size-3.5 shrink-0 text-primary motion-safe:animate-spin dark:text-primary-light" />
+              <Loader2 aria-hidden="true" className="size-3.5 shrink-0 text-primary animate-spin dark:text-primary-light" />
             ) : status === 'error' ? (
               <Info aria-hidden="true" className="size-3.5 shrink-0 text-danger" />
             ) : (

@@ -380,7 +380,7 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
         onDoubleClick={(e) => setView((v) => (v.scale > 1 ? clamp({ ...v, scale: 1, x: 0, y: 0 }) : clamp({ ...v, ...zoomAt(v, 2, pointOf(e)) })))}
         className={cx('absolute inset-x-0 top-14 bottom-20 flex touch-none items-center justify-center overflow-hidden select-none', zoomed ? (drag?.moved ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default')}
       >
-        {!loaded && !failed && <span className="absolute size-8 animate-spin rounded-full border-2 border-white/25 border-t-white motion-reduce:animate-none" aria-hidden="true" />}
+        {!loaded && !failed && <span className="absolute size-8 animate-spin rounded-full border-2 border-white/25 border-t-white" aria-hidden="true" />}
         {failed ? (
           <span role="alert" className="flex flex-col items-center gap-3 px-4 text-center text-sm text-white/85">
             <span>{item.alt ? `${locale.error}: ${item.alt}` : locale.error}</span>

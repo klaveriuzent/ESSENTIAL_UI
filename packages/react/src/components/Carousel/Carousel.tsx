@@ -197,6 +197,14 @@ export default function Carousel(props: CarouselProps) {
 
   useEffect(() => () => clearTimeout(settleTimer.current), []);
 
+  // right-to-left page: the slides run from right to left, so the track, a swipe and the left / right keys turn around
+  const [rtl, setRtl] = useState(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the page direction can change at any time; the same value does not render again
+  useEffect(() => {
+    if (viewportRef.current) setRtl(getComputedStyle(viewportRef.current).direction === 'rtl');
+  });
+  const forward = rtl ? -1 : 1;
+
   const settleAfter = (fn: () => void) => {
     clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(fn, duration);
@@ -308,7 +316,7 @@ export default function Carousel(props: CarouselProps) {
     }
     d.dx = dx;
     // resist past the ends when not looping
-    const atEdge = !infinite && ((active === 0 && dx > 0) || (active === count - 1 && dx < 0));
+    const atEdge = !infinite && ((active === 0 && dx * forward > 0) || (active === count - 1 && dx * forward < 0));
     if (!fade) setDragX(atEdge ? dx / 3 : dx);
   };
 
@@ -320,7 +328,7 @@ export default function Carousel(props: CarouselProps) {
     setDragX(0);
     swallowClick.current = true; // the click that ends a drag must not open a link in the slide
     setTimeout(() => (swallowClick.current = false), 0);
-    const dir = e.type === 'pointerup' ? swipeDirection(d.dx, viewportRef.current?.offsetWidth ?? 0) : 0;
+    const dir = e.type === 'pointerup' ? swipeDirection(d.dx * forward, viewportRef.current?.offsetWidth ?? 0) : 0;
     const before = currentRef.current;
     if (dir) userGo(active + dir);
     if (currentRef.current === before && duration > 0) {
@@ -333,8 +341,8 @@ export default function Carousel(props: CarouselProps) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     // only from the carousel itself or its own buttons, so arrow keys inside slide content still work
     if (e.target !== e.currentTarget && !(e.target as HTMLElement | SVGElement).dataset?.carouselNav) return;
-    if (e.key === 'ArrowLeft') userGo(beside(-1));
-    else if (e.key === 'ArrowRight') userGo(beside(1));
+    if (e.key === 'ArrowLeft') userGo(beside(-forward));
+    else if (e.key === 'ArrowRight') userGo(beside(forward));
     else if (e.key === 'Home') userGo(0);
     else if (e.key === 'End') userGo(count - 1);
     else return;
@@ -400,7 +408,7 @@ export default function Carousel(props: CarouselProps) {
               setFocused(false);
             } else setStopped(true);
           }}
-          {...slot('pause', cx(controlLook, 'absolute left-2 z-20 h-8 gap-1 px-2.5 text-xs font-medium', dotPlacement === 'top' ? 'bottom-2' : 'top-2'))}
+          {...slot('pause', cx(controlLook, 'absolute left-2 z-20 h-8 rtl:right-2 rtl:left-auto gap-1 px-2.5 text-xs font-medium', dotPlacement === 'top' ? 'bottom-2' : 'top-2'))}
         >
           {stopped ? <Play className="size-3.5" /> : <CirclePause className="size-4" />}
           <span>{stopped ? locale.play : locale.pause}</span>
@@ -448,7 +456,7 @@ export default function Carousel(props: CarouselProps) {
         ) : (
           <div
             {...slot('track', 'flex', {
-              transform: `translateX(calc(${-trackPos * 100}% + ${dragX}px))`,
+              transform: `translateX(calc(${-trackPos * forward * 100}% + ${dragX}px))`,
               transition: transition ? `transform ${duration}ms ease` : 'none',
             })}
           >
@@ -482,9 +490,9 @@ export default function Carousel(props: CarouselProps) {
             aria-label={locale.prev}
             disabled={!canPrev}
             onClick={() => userGo(beside(-1))}
-            {...slot('arrow', cx(navButton, 'absolute top-1/2 left-2 z-10 -translate-y-1/2'))}
+            {...slot('arrow', cx(navButton, 'absolute top-1/2 left-2 z-10 -translate-y-1/2 rtl:right-2 rtl:left-auto'))}
           >
-            {prevArrow ?? <ChevronLeft className="size-5" />}
+            {prevArrow ?? <ChevronLeft className="size-5 rtl:rotate-180" />}
           </button>
           <button
             type="button"
@@ -492,9 +500,9 @@ export default function Carousel(props: CarouselProps) {
             aria-label={locale.next}
             disabled={!canNext}
             onClick={() => userGo(beside(1))}
-            {...slot('arrow', cx(navButton, 'absolute top-1/2 right-2 z-10 -translate-y-1/2'))}
+            {...slot('arrow', cx(navButton, 'absolute top-1/2 right-2 z-10 -translate-y-1/2 rtl:right-auto rtl:left-2'))}
           >
-            {nextArrow ?? <ChevronRight className="size-5" />}
+            {nextArrow ?? <ChevronRight className="size-5 rtl:rotate-180" />}
           </button>
         </>
       )}
@@ -517,7 +525,7 @@ export default function Carousel(props: CarouselProps) {
                   dotRender(i, on)
                 ) : (
                   <span data-slot="carousel-indicator" className={on ? indicatorOn : indicatorOff} style={indicatorSty}>
-                    {on && dotDuration && <span ref={fillRef} className="absolute inset-0 origin-left scale-x-0 bg-white" />}
+                    {on && dotDuration && <span ref={fillRef} className="absolute inset-0 origin-left scale-x-0 rtl:origin-right bg-white" />}
                   </span>
                 )}
               </button>

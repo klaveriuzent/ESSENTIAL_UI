@@ -110,8 +110,8 @@ const TOUCH_AREA =
 
 /** Classes of the inner parts (spinner, icon, label, and the fill of a press-and-hold button). */
 export const BUTTON_PARTS = {
-  // stands still when the user prefers reduced motion
-  spinner: 'inline-flex shrink-0 animate-spin motion-reduce:animate-none',
+  // turns slowly when the user prefers reduced motion (theme.css)
+  spinner: 'inline-flex shrink-0 animate-spin',
   // grows while the button is held, behind the content (clip and color: holdFillStyle in Button/hold.ts)
   hold: 'pointer-events-none absolute inset-0 -z-10',
   icon: 'inline-flex shrink-0 items-center',
@@ -121,6 +121,9 @@ export const BUTTON_PARTS = {
 
 // LOOKS looked up by any color name (an unknown one gives undefined)
 const LOOK_BY_NAME: Partial<Record<string, Record<ButtonVariant, string>>> = LOOKS;
+
+// a disabled button that can still be focused must not light up under the pointer
+const withoutHover = (look: string): string => look.replace(/\S*hover:\S+/g, '');
 
 export interface ButtonLookOptions {
   type?: ButtonType;
@@ -157,6 +160,7 @@ export function buttonLook({ type = 'default', danger = false, variant: variantP
   // a color that is not a theme name is a CSS color
   const customColor = typeof colorProp === 'string' && colorProp && !LOOK_BY_NAME[colorProp] ? colorProp : null;
   const color = (colorProp && LOOK_BY_NAME[colorProp] ? colorProp : danger ? 'danger' : typeColor) as ButtonThemeColor;
+  const look = customColor ? CUSTOM_LOOK[variant] : LOOKS[color][variant];
   const className = cx(
     'inline-flex shrink-0 cursor-pointer [&_svg]:shrink-0 items-center justify-center border transition-colors select-none',
     // a block button's long label wraps (narrow screens) instead of running out of the button
@@ -166,7 +170,7 @@ export function buttonLook({ type = 'default', danger = false, variant: variantP
     softDisabled
       ? 'cursor-not-allowed opacity-50'
       : 'disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50',
-    customColor ? CUSTOM_LOOK[variant] : LOOKS[color][variant],
+    softDisabled ? withoutHover(look) : look,
     s.box,
     block ? s.wrap : s.h,
     s.icon,

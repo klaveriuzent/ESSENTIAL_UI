@@ -1682,6 +1682,15 @@ const entries = [
           ...CHART_COMMON.filter((row) => row[0] !== 'legend' && row[0] !== 'meta').map((row) => (row[0] === 'height' ? [row[0], row[1], row[2], '320'] : row)),
         ],
       },
+      {
+        name: 'Keyboard',
+        props: [
+          ['← ↑ → ↓', { id: 'Ke petak di sebelahnya, sesuai letaknya di layar', en: 'To the tile beside it, as placed on the screen' }, '-', '-'],
+          ['Home / End', { id: 'Petak pertama / terakhir', en: 'First / last tile' }, '-', '-'],
+          ['Enter / Backspace', { id: 'Membuka kelompok / kembali', en: 'Open the group / go back' }, '-', '-'],
+          ['Esc', { id: 'Menutup keterangan petak', en: 'Close the tile readout' }, '-', '-'],
+        ],
+      },
     ],
   },
   {
@@ -2935,10 +2944,10 @@ const entries = [
         props: [
           ['fixed', { id: 'Tetap terlihat di bawah saat tabel di-scroll (scroll.y)', en: 'Stays visible at the bottom while the table scrolls (scroll.y)' }, 'boolean', 'false'],
           [
-            'Table.Summary.Cell colSpan / rowSpan / align',
-            { id: 'Sel baris total; hitung juga kolom pilih / buka bila ada', en: 'Summary cell; count the selection / expand columns too when present' },
-            "number / number / 'left' | 'center' | 'right'",
-            "- / - / 'left'",
+            'Table.Summary.Cell colSpan / rowSpan / align / scope',
+            { id: "Sel baris total; hitung juga kolom pilih / buka bila ada. scope='row' menjadikannya sel judul (<th>), sehingga pembaca layar menyebut labelnya bersama jumlahnya", en: "Summary cell; count the selection / expand columns too when present. scope='row' makes it a header cell (<th>), so screen readers read the label with the amount" },
+            "number / number / 'left' | 'center' | 'right' / 'row' | 'col'",
+            "- / - / 'left' / -",
           ],
         ],
       },
@@ -5454,7 +5463,7 @@ const entries = [
           ],
           ['currentUser', { id: 'Anda; pesan dari author ini tampil di kanan', en: 'You; messages from this author show on the right' }, 'string | { name, src? }', '-'],
           ['onSend', { id: 'Menampilkan kotak tulis. Enter mengirim, Shift + Enter baris baru (petunjuknya tampil di bawah kotak tulis di layar lebar); Promise yang gagal mempertahankan teks dan file dan menampilkan "Pesan belum terkirim" di atas kotak tulis', en: 'Shows the composer. Enter sends, Shift + Enter adds a line (a hint under the composer on wide screens); a rejected Promise keeps the text and files and shows "Message not sent" above the composer' }, '(text, { replyTo?, files: File[] }) => void | Promise', '-'],
-          ['onRetry', { id: 'Tombol Coba lagi pada pesan Anda yang gagal; sesudahnya fokus pindah ke kotak tulis', en: 'Retry button on your failed messages; focus then moves to the composer' }, '(message) => void', '-'],
+          ['onRetry', { id: 'Tombol Coba lagi pada pesan Anda yang gagal; sesudahnya fokus pindah ke kotak tulis. Di <eui-chat> tombolnya selalu ada; allow-retry="false" menghilangkannya', en: 'Retry button on your failed messages; focus then moves to the composer. In <eui-chat> the button is always there; allow-retry="false" leaves it out' }, '(message) => void', '-'],
           ['onStop', { id: 'Selama ada pesan dengan streaming: true, tombol Kirim berganti jadi Hentikan dan memanggil fungsi ini', en: 'While a message has streaming: true, the Send button becomes Stop and calls this' }, '() => void', '-'],
           ['attachment', { id: 'Tombol lampiran di kotak tulis; file ikut di onSend. Chip file menampilkan ukurannya; file di atas maxSize (byte) atau di luar accept menampilkan alasannya dan menahan pengiriman sampai dihapus', en: 'Attach button in the composer; the files come with onSend. A file chip shows its size; a file over maxSize (bytes) or outside accept shows why and holds sending until it is removed' }, 'boolean | { accept?, multiple?, maxSize? }', 'false'],
           ['loading', { id: 'Pesan pertama masih dimuat: gelembung bayangan sebagai ganti teks kosong', en: 'The first messages are still loading: placeholder bubbles instead of the empty text' }, 'boolean', 'false'],
@@ -5789,7 +5798,7 @@ const entries = [
           ['onHoverChange', { id: 'Nilai di bawah kursor', en: 'Value under the pointer' }, '(value: number | undefined) => void', '-'],
           ['allowHalf', { id: 'Setengah bintang (klik separuh kiri)', en: 'Half stars (click the left half)' }, 'boolean', 'false'],
           ['allowClear', { id: 'Klik nilai yang sama untuk mengosongkan (dengan petunjuk saat kursor di bintang terpilih; klik ganda tidak mengosongkan)', en: 'Click the same value again to clear it (with a hint while the pointer is on the chosen star; a double click does not clear)' }, 'boolean', 'true'],
-          ['character', { id: 'Simbol pengganti bintang', en: 'Symbol instead of the star' }, 'ReactNode | ({ index, value }) => ReactNode', '-'],
+          ['character', { id: 'Simbol pengganti bintang; yang kosong digambar lebih kecil, jadi bedanya bukan hanya warna. Sebagai fungsi, filled = false meminta gambar yang kosong (mis. garis tepinya saja)', en: 'Symbol instead of the star; the empty ones are drawn smaller, so they do not differ by color only. As a function, filled = false asks for the empty drawing (e.g. only its outline)' }, 'ReactNode | ({ index, value, filled }) => ReactNode', '-'],
           ['tooltips', { id: 'Keterangan per bintang; juga tampil di atas bintang saat difokus dengan keyboard', en: 'Hint per star; also shown above the stars while they have keyboard focus' }, 'string[]', '-'],
           ['readOnly', { id: 'Hanya menampilkan nilai: gambar berlabel ("Rata-rata: 4,5 dari 5 bintang"), tidak bisa difokus', en: 'Only shows the value: a named image ("Average: 4.5 of 5 stars"), not focusable' }, 'boolean', 'false'],
           ['disabled', { id: 'Nonaktif; bisa diatur sekali di Form', en: 'Disabled; can be set once on Form' }, 'boolean', 'false'],
@@ -7508,8 +7517,8 @@ const entries = [
           [
             'locale',
             {
-              id: 'Teks: placeholder, understood, search, apply, examples, nothing, reading, parseError, remove, ariaLabel, sourceCustom, sourceBuiltIn, recognized, removed, restored, undo, retry, timeout, offline, ops',
-              en: 'Texts: placeholder, understood, search, apply, examples, nothing, reading, parseError, remove, ariaLabel, sourceCustom, sourceBuiltIn, recognized, removed, restored, undo, retry, timeout, offline, ops',
+              id: 'Teks: placeholder, understood, search, apply, examples, nothing, reading, parseError, remove, clear, cleared, undoClear, applyEmpty, ariaLabel, sourceCustom, sourceBuiltIn, recognized, removed, restored, undo, retry, timeout, offline, ops',
+              en: 'Texts: placeholder, understood, search, apply, examples, nothing, reading, parseError, remove, clear, cleared, undoClear, applyEmpty, ariaLabel, sourceCustom, sourceBuiltIn, recognized, removed, restored, undo, retry, timeout, offline, ops',
             },
             'object',
             '-',

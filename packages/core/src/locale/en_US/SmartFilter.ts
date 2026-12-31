@@ -13,6 +13,8 @@ export default {
   parseError: 'The custom reading failed; showing the built-in one.',
   remove: 'Remove',
   clear: 'Clear text',
+  cleared: 'Text cleared. Press Ctrl+Z to bring it back.',
+  undoClear: 'Bring the text back',
   ariaLabel: 'Smart filter',
   sourceCustom: 'Read by AI',
   sourceBuiltIn: 'Read automatically',

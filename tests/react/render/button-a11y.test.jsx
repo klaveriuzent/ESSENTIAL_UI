@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 describe('Button', () => {
-  it('has a strong focus ring with a gap, a still spinner with reduced motion, and wraps only as a block', () => {
+  it('has a strong focus ring with a gap, and wraps only as a block', () => {
     const { container, rerender } = render(<Button loading>Simpan</Button>);
     const btn = container.querySelector('button');
     expect(btn.className).toContain('focus-visible:ring-primary ');
@@ -29,7 +29,6 @@ describe('Button', () => {
     expect(btn.className).not.toContain('ring-primary/30');
     expect(btn.className).toContain('whitespace-nowrap');
     expect(btn.className).toContain('h-8');
-    expect(container.querySelector('[data-slot="button-spinner"]').className).toContain('motion-reduce:animate-none');
     rerender(<Button block>Simpan perubahan dokumen yang sangat panjang</Button>);
     expect(btn.className).toContain('whitespace-normal');
     expect(btn.className).toContain('min-h-8');

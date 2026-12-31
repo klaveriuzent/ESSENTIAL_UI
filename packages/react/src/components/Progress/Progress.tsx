@@ -71,6 +71,8 @@ const STATUS_COLOR: Record<ProgressStatus, string> = {
   exception: 'var(--fg-danger)',
 };
 const TRAIL = 'color-mix(in srgb, currentColor 10%, transparent)';
+// the light track gets a thin edge (3:1 against the page), so the part still to go is seen; the fill covers it
+const EDGE = 'inset-ring inset-ring-line-field dark:inset-ring-line-field-dark';
 
 const clamp = (n: unknown): number => Math.max(0, Math.min(100, Number(n) || 0));
 
@@ -282,8 +284,8 @@ export default function Progress(props: ProgressProps) {
   if (type === 'line') {
     const align = percentPosition?.align ?? 'end';
     const baseHeight = strokeWidthProp !== undefined && strokeWidthProp > 0 ? strokeWidthProp : typeof size === 'number' ? size : Array.isArray(size) ? size[1] : size === 'small' ? 6 : classic ? 8 : 10;
-    // inner text needs room: at least 14px (small) / 18px tall
-    const height = inner ? Math.max(baseHeight, size === 'small' ? 14 : 18) : baseHeight;
+    // inner text needs room: at least 14px (small) / 18px tall, more when the user's text size is larger
+    const height = inner ? `max(${baseHeight}px, ${size === 'small' ? 0.875 : 1.125}rem)` : baseHeight;
     // too little fill for the text: show it just after the fill instead
     const roomInside = railW && labelW ? (railW * value) / 100 >= labelW + 12 : value >= (size === 'small' ? 14 : 10);
     const width = Array.isArray(size) ? size[0] : undefined;
@@ -304,7 +306,7 @@ export default function Progress(props: ProgressProps) {
                 <span
                   key={i}
                   data-active={on || undefined}
-                  {...slot('step', 'flex-1 transition-colors ease-linear motion-reduce:transition-none', {
+                  {...slot('step', cx('flex-1 transition-colors ease-linear motion-reduce:transition-none', !on && !trailColor && EDGE), {
                     ...blockTiming(move.current.from, move.current.to, i),
                     height,
                     background: on ? (Array.isArray(strokeColor) ? strokeColor[i] : solid) : trailColor ?? TRAIL,
@@ -314,7 +316,7 @@ export default function Progress(props: ProgressProps) {
             })}
           </div>
         ) : (
-          <div ref={railRef} {...slot('rail', cx('relative min-w-8 flex-1 overflow-hidden', round && 'rounded-full'), { height, background: trailColor ?? TRAIL })}>
+          <div ref={railRef} {...slot('rail', cx('relative min-w-8 flex-1 overflow-hidden', round && 'rounded-full', !trailColor && EDGE), { height, background: trailColor ?? TRAIL })}>
             <div
               {...slot(
                 'track',
@@ -332,7 +334,7 @@ export default function Progress(props: ProgressProps) {
               {inner && roomInside && (
                 // on the fill the colored status icons would vanish (green on green), so the inner label
                 // uses plain icons / the number: white on the fill, dark on the lighter dark-mode fill
-                <span {...slot('text', 'relative z-[1] flex items-center px-1.5 text-[11px] leading-none font-medium whitespace-nowrap text-white tabular-nums dark:text-ink')}>
+                <span {...slot('text', 'relative z-[1] flex items-center px-1.5 text-[0.6875rem] leading-none font-medium whitespace-nowrap text-white tabular-nums dark:text-ink')}>
                   <span ref={labelRef} className="inline-flex items-center gap-0.5">
                     {format ? (
                       info
@@ -353,7 +355,7 @@ export default function Progress(props: ProgressProps) {
               )}
             </div>
             {inner && !roomInside && (
-              <span {...slot('text', 'absolute inset-y-0 flex items-center pl-1.5 text-[11px] leading-none font-medium text-ink/70 tabular-nums transition-[left] duration-300 dark:text-ink-dark/70', { left: `${value}%` })}>
+              <span {...slot('text', 'absolute inset-y-0 flex items-center pl-1.5 text-[0.6875rem] leading-none font-medium text-ink/70 tabular-nums transition-[left] duration-300 dark:text-ink-dark/70', { left: `${value}%` })}>
                 <span ref={labelRef} className="inline-flex items-center">
                   {info}
                 </span>
@@ -397,6 +399,11 @@ export default function Progress(props: ProgressProps) {
   const track = circumference - gap;
   // rotate so the gap sits at the bottom (dashboard) or the start is at the top (circle)
   const rotate = dashboard ? 90 + gapDegree / 2 : -90;
+  const strokeUnits = (strokeWidth / diameter) * 100;
+  const thin = 100 / diameter; // 1px in viewBox units
+  // grows with the user's text size, up to what fits in the ring
+  const textPx = Math.max(12, diameter * 0.16);
+  const fontSize = `min(${textPx / 16}rem, ${Math.max(textPx, diameter * 0.24)}px)`;
   const arc = (pct: number, color: string, key: 'main' | 'success') => (
     <circle
       key={key}
@@ -406,7 +413,7 @@ export default function Progress(props: ProgressProps) {
       r={r}
       fill="none"
       stroke={color}
-      strokeWidth={(strokeWidth / diameter) * 100}
+      strokeWidth={strokeUnits}
       strokeLinecap={pct > 0 ? strokeLinecap : 'butt'}
       strokeDasharray={`${(track * pct) / 100} ${circumference}`}
       opacity={pct > 0 ? 1 : 0}
@@ -420,8 +427,8 @@ export default function Progress(props: ProgressProps) {
       {...rest}
       {...slot('root', 'relative inline-flex items-center justify-center', { width: diameter, height: diameter })}
     >
-      {/* unknown amount: a quarter arc that turns (still with reduced motion) */}
-      <div className={cx('absolute inset-0', indeterminate && 'motion-safe:animate-spin')}>
+      {/* unknown amount: a quarter arc that turns (slowly with reduced motion) */}
+      <div className={cx('absolute inset-0', indeterminate && 'animate-spin')}>
       <svg viewBox="0 0 100 100" className="absolute inset-0 size-full" style={{ transform: `rotate(${rotate}deg)` }}>
         {stops && (
           <defs>
@@ -440,16 +447,33 @@ export default function Progress(props: ProgressProps) {
           fill="none"
           stroke={trailColor ?? 'currentColor'}
           strokeOpacity={trailColor ? 1 : 0.1}
-          strokeWidth={(strokeWidth / diameter) * 100}
+          strokeWidth={strokeUnits}
           strokeLinecap={dashboard ? strokeLinecap : 'butt'}
           strokeDasharray={`${track} ${circumference}`}
         />
+        {/* the thin edges of the track, as on the line */}
+        {!trailColor &&
+          [r + (strokeUnits - thin) / 2, r - (strokeUnits - thin) / 2].map((edge) =>
+            edge > 0 ? (
+              <circle
+                key={edge}
+                cx="50"
+                cy="50"
+                r={edge}
+                fill="none"
+                strokeWidth={thin}
+                pathLength={360}
+                strokeDasharray={`${dashboard ? 360 - gapDegree : 360} 360`}
+                className="stroke-line-field dark:stroke-line-field-dark"
+              />
+            ) : null
+          )}
         {arc(indeterminate ? 25 : value, stops ? `url(#${gradientId})` : solid, 'main')}
         {success && !indeterminate && arc(successPercent, successColor, 'success')}
       </svg>
       </div>
       {info && (
-        <span {...slot('text', 'relative flex items-center justify-center text-center text-ink dark:text-ink-dark', { fontSize: Math.max(12, diameter * 0.16) })}>
+        <span {...slot('text', 'relative flex items-center justify-center text-center text-ink dark:text-ink-dark', { fontSize })}>
           {info}
         </span>
       )}

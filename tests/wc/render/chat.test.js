@@ -114,6 +114,11 @@ describe('<eui-chat>', () => {
     el.addEventListener('load-more', onMore);
     [...el.querySelectorAll('button')].find((b) => b.textContent === 'Retry').click();
     expect(onRetry).toHaveBeenCalledWith(5);
+    el.allowRetry = false;
+    await el.updateComplete;
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent === 'Retry')).toBe(false);
+    el.allowRetry = true;
+    await el.updateComplete;
     expect(part(el, 'chat-typing').textContent).toContain('Rina and Budi are typing…');
     expect(part(el, 'chat-unread').textContent).toBe('Unread messages');
     part(el, 'chat-more').querySelector('button').click();

@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChartFrame, ChartTooltip, DataTable, Legend, fieldMeta, legendPosition, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
-import { treemapLayout, treemapValue } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
-import type { TreemapNode, TreemapTile } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
+import { treemapBeside, treemapLayout, treemapValue } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
+import type { TreemapDirection, TreemapNode, TreemapTile } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
 import { colorAt, textWidth, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import { formatLocaleNumber } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
 import { labelInk, paletteSize, percentText } from '@klaveriuzent/essential-ui-core/Chart/chartPie.js';
@@ -44,6 +44,7 @@ const DEFAULT_LOCALE = {
 
 // tile keys: the names on the path, joined with a character that does not occur in names
 const SEP = '\u001f';
+const DIRECTIONS: Partial<Record<string, TreemapDirection>> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
 
 /** Nodes at the opened path; stops at the deepest group that still exists (data may change). */
 function nodesAt(root: readonly TreemapNode[], path: readonly string[]): { nodes: readonly TreemapNode[]; path: string[] } {
@@ -93,6 +94,7 @@ export default function Treemap(props: TreemapProps): ReactNode {
   const grouped = level.some((n) => n.children?.length);
   // tiles are keyed by their path; the leaves in data order, for the arrow keys
   const [active, setActive] = useState<string | null>(null);
+  const drawnTiles = useRef<TreemapTile[]>([]); // where the tiles are, for the arrow keys
   const leaves = useMemo(() => {
     const out: string[] = [];
     for (const { n } of drawn) {
@@ -137,11 +139,13 @@ export default function Treemap(props: TreemapProps): ReactNode {
       return;
     }
     if (!leaves.length) return;
-    const at = active === null ? -1 : leaves.indexOf(active);
     let to: string | null;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') to = leaves[Math.min(leaves.length - 1, at + 1)];
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') to = leaves[Math.max(0, at - 1)];
-    else if (e.key === 'Home') to = leaves[0];
+    const dir = DIRECTIONS[e.key];
+    if (dir) {
+      // to the tile beside it on the screen; the first press picks the first tile
+      const from = drawnTiles.current.find((t) => t.leaf && t.path.join(SEP) === active);
+      to = from ? (treemapBeside(drawnTiles.current, from, dir)?.path.join(SEP) ?? active) : leaves[0];
+    } else if (e.key === 'Home') to = leaves[0];
     else if (e.key === 'End') to = leaves[leaves.length - 1];
     else if (e.key === 'Escape') to = null;
     else return;
@@ -163,6 +167,7 @@ export default function Treemap(props: TreemapProps): ReactNode {
       height,
       { gap: 2, header: 22 }
     );
+    drawnTiles.current = tiles;
     const t = active !== null ? tiles.find((x) => x.leaf && x.path.join(SEP) === active) : undefined;
     const tip = t
       ? {

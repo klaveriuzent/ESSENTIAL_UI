@@ -31,6 +31,7 @@
  *                "Message not sent" line shows above the composer:
  *                chat.addEventListener('send', (e) => e.detail.waitUntil(save(e.detail.text)))
  *   `retry`      detail { key, message }: Retry was pressed on one of your failed messages
+ *                (allow-retry="false" leaves the button out, when nothing listens)
  *   `load-more`  detail { waitUntil(promise) }: "Load earlier messages" was pressed. Put the older
  *                messages in front; the view keeps its place. A rejected promise shows "could not be
  *                loaded" with Retry.
@@ -193,6 +194,7 @@ export class EuiChat extends EuiElement {
     hasMore: { type: 'boolean', attribute: 'has-more', default: false },
     unreadFrom: { type: 'string', attribute: 'unread-from' },
     allowReply: { type: 'boolean', attribute: 'allow-reply', default: true },
+    allowRetry: { type: 'boolean', attribute: 'allow-retry', default: true },
     showAvatar: { type: 'boolean', attribute: 'show-avatar', default: true },
     showName: { type: 'boolean', attribute: 'show-name' },
     gap: { type: 'number' },
@@ -215,6 +217,7 @@ export class EuiChat extends EuiElement {
   declare hasMore: boolean;
   declare unreadFrom: string | undefined;
   declare allowReply: boolean;
+  declare allowRetry: boolean;
   declare showAvatar: boolean;
   declare showName: boolean | undefined;
   declare gap: number | undefined;
@@ -636,7 +639,7 @@ export class EuiChat extends EuiElement {
   }
 
   /** One message row. */
-  _messageEl(m: ChatMessage, first: boolean, last: boolean, o: { namesOn: boolean; showAvatar: boolean; reply: boolean; byKey: Map<string, ChatMessage>; part: ReturnType<EuiElement['parts']>; texts: ReturnType<EuiChat['_texts']> }): HTMLElement {
+  _messageEl(m: ChatMessage, first: boolean, last: boolean, o: { namesOn: boolean; showAvatar: boolean; reply: boolean; retry: boolean; byKey: Map<string, ChatMessage>; part: ReturnType<EuiElement['parts']>; texts: ReturnType<EuiChat['_texts']> }): HTMLElement {
     const { part, texts } = o;
     const mine = this._isMine(m);
     const name = nameOf(m.author);
@@ -710,7 +713,7 @@ export class EuiChat extends EuiElement {
     column.append(line);
     if (mine && failed) {
       const retry = h('button', { className: CHAT_PARTS.retry, attrs: { type: 'button' }, text: texts.retry, on: { click: () => this._retry(m.key, m) } });
-      column.append(h('span', { className: CHAT_PARTS.failed }, [svgIcon(CircleAlert), texts.failed, ' · ', retry]));
+      column.append(h('span', { className: CHAT_PARTS.failed }, [svgIcon(CircleAlert), texts.failed, ...(o.retry ? [' · ', retry] : [])]));
     }
     if (!mine && o.showAvatar) {
       const box = h('span', { className: CHAT_PARTS.avatarBox });
@@ -834,11 +837,11 @@ export class EuiChat extends EuiElement {
       } else {
         const m = row.message;
         const replied = m.replyTo != null ? byKey.get(String(m.replyTo)) : undefined;
-        sig = JSON.stringify([m, row.first, row.last, this._isMine(m), namesOn, p.showAvatar, reply, this._flash === String(m.key), replied?.content, replied?.author, p.classNames, p.styles, texts.lang]);
+        sig = JSON.stringify([m, row.first, row.last, this._isMine(m), namesOn, p.showAvatar, reply, p.allowRetry, this._flash === String(m.key), replied?.content, replied?.author, p.classNames, p.styles, texts.lang]);
         const cached = this._rows.get(key);
         if (cached?.sig === sig) el = cached.el;
         else {
-          el = this._messageEl(m, row.first, row.last, { namesOn, showAvatar: !!p.showAvatar, reply, byKey, part, texts });
+          el = this._messageEl(m, row.first, row.last, { namesOn, showAvatar: !!p.showAvatar, reply, retry: !!p.allowRetry, byKey, part, texts });
           // a changed message (tick, flash, failed) is updated in place, not added again
           if (cached) el = this._keep(cached.el, el);
         }

@@ -95,6 +95,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Web Components: an icon name that does not exist gives one warning in the console.
 - Docs: accessibility notes for SwipeAction, the keyboard keys of the Image preview, the size `1em` for an Icon next to text,
   names for the content of Compare, a Chat that fills a phone screen, and what the browser's PDF viewer does in DocumentViewer.
+- Table.Summary.Cell: `scope` makes it a header cell (`<th>`). Rate: a function `character` also gets `filled`, so it can
+  return an outline for the empty drawing.
+- `<eui-chat>`: `allow-retry="false"` leaves out the Retry button on failed messages. Core: `treemapBeside` in
+  `Chart/chartShapes.js`.
+- SmartFilter: Ctrl+Z or an Undo button brings back a sentence cleared with Esc or ×. Texts `cleared` and `undoClear`.
 
 ### Changed
 - BottomSheet: at most 640 px wide and centered on a wide screen (it spanned the whole width).
@@ -175,6 +180,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SlaBadge: the Indonesian text starts with a capital, "Sisa 2hr 5j".
 - Docs examples: Indonesian texts in the Alert, Spin, Modal, Timeline, Descriptions, Icon, PrintLayout and chart examples;
   buttons and titles name the action and the item, and errors say why and what to do next.
+- Progress: the track has a thin gray edge (3:1 against the page), so the part still to go is seen; with your own
+  `trailColor` there is none. The text inside a bar or ring grows with the user's text size.
+- Rate: the empty drawing of your own `character` is smaller than the filled one, so they do not differ by color only.
+- Treemap: the arrow keys go to the tile beside the current one on the screen; they followed the data order.
+- With "reduce motion" on, every loading spinner now turns slowly; those of Button, Upload, Tree, Image, ExtractReview,
+  FlowDiagram, AISuggestion and a round Progress stood still.
+- EuiChat (Blazor): no Retry button without an `OnRetry` handler, as in React.
 
 ### Fixed
 - Templates, Booking ruang, and the room booking example of Scheduler: the end time is checked again when the start time
@@ -305,6 +317,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Docs examples: the card stack of SwipeAction has buttons with text, Compare marks the active position, the asset label of
   Barcode keeps the recommended blank margin, ExtractReview reads the confidence to screen readers, AmountInWords links the
   figure to its words, Timeline uses `<time dateTime>`, and long names in the Icon gallery are no longer cut off.
+- Button (all packages): no hover look while disabled with a `disabledReason`.
+- LineItems: the labels of the totals are row headers (`<th>`, were `<td>`), so screen readers read them with the
+  amount.
+- VendorScorecard: grade C uses the theme's warning text color, also for its ring, which was too light. In Compare the hover
+  shade also covers the sticky cells.
+- Carousel: on right-to-left pages the slides, a swipe, the arrows and the left / right keys follow the reading direction;
+  after the first slide the view was empty there.
 
 ## [0.8.2] - 2026-12-30
 
@@ -3589,34 +3608,16 @@ Problems that are still open (checked against the code on 2026-12-31). Limits an
   Web Components the arrows move only between drawn rows.
 - Dropdown: disabled items are still skipped by the arrow keys, so a screen reader user reaches
   `disabledReason` only in browse mode.
-- Button `disabledReason`: the hover look of the variant still shows on the focusable disabled button; the
-  reason shows as a native title, not a Tooltip.
-- LineItems: the summary label cells are `<td>`, not `<th scope="row">`: Table.Summary.Cell cannot render a
-  header cell yet.
+- Button `disabledReason`: the reason shows as a native title on hover, not a Tooltip.
 - Upload: picture-card shows the failure reason only as a tooltip and to screen readers (the 104 px tile has
   no room for the text); the text and picture lists show it in full.
-- Rate: a custom `character` is told apart from an empty one by color only; the outline shape works only for
-  the built-in star.
 - Transfer: the stacked layout follows the window width (media query), not the width of the box the Transfer
   sits in.
-- Carousel: the left / right keys are not swapped for right-to-left pages
 - Charts (all of them): SVG text stays 12 px and its width is estimated, so it does not grow with the user's text size
-- Treemap: the arrow keys follow the data order, not the position of the tiles
 - FlowDiagram: with several outputs, the touch area of the + after each one is 32 px, not 44 (they would overlap)
 - Typography: `aria-disabled` on disabled Text, Paragraph and Title (span, div, heading) has no effect for
   screen readers.
-- Icon: the spinning icon and other spinners treat reduced motion differently (one keeps spinning, others
-  stop).
-- VendorScorecard: grade C uses a fixed amber text color instead of a theme token, and the yellow score ring
-  is low in contrast (the number stays readable).
-- VendorScorecard.Compare: the sticky rank and vendor cells keep their own background, so the row hover
-  shade does not reach them.
 - TaxSummary: label patterns differ ("PPN 11%" vs "PPh 23 (2%)") and the PPh label does not name its base.
-- SmartFilter: Esc clears the whole sentence at once, without an undo.
-- Chat (`<eui-chat>`): Retry always shows on failed messages, while React shows it only with `onRetry`.
-- Progress: the remaining track is only about 1.2:1 against the surface; a stronger mix or an outline is
-  still to come.
-- Progress: the inner text is a fixed 11 px and the circle text size is in px, not em / rem.
 - Tooltip: when neither the chosen side nor its opposite fits, the bubble shifts instead of trying a side at
   a right angle, and can cover the element.
 - DocumentHeader: a `confirm` copies the action when it is clicked, so its dialog cannot show an error or a retry.

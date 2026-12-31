@@ -144,10 +144,10 @@ const signed = (delta: number, text: string): string => `${delta > 0 ? '+' : ''}
 const GRADE_TONE: Partial<Record<string, string>> = {
   A: 'bg-success/15 text-success-strong dark:text-success-light',
   B: 'bg-primary/12 text-primary-strong dark:text-primary-light',
-  C: 'bg-warning/20 text-amber-800 dark:text-warning',
+  C: 'bg-warning/15 text-[var(--fg-warning)]',
   D: 'bg-danger/12 text-danger-strong dark:text-danger-light',
 };
-const RING: Partial<Record<string, string>> = { A: 'var(--color-success)', B: 'var(--color-primary)', C: 'var(--color-warning)', D: 'var(--color-danger)' };
+const RING: Partial<Record<string, string>> = { A: 'var(--color-success)', B: 'var(--color-primary)', C: 'var(--fg-warning)', D: 'var(--color-danger)' };
 
 const numberText = (v: number, numberLocale: string | undefined, digits = 1, fixed = false): string => {
   try {
@@ -356,7 +356,7 @@ function VendorScorecardCompare(props: VendorScorecardCompareProps) {
   const shares = weightShares(criteria);
   const fmt = (v: number): string => numberText(v, numberLocale);
   // part props worked out once, not per cell
-  const rowProps = slot('row', cx('border-b border-line last:border-b-0 dark:border-line-dark', onSelect && 'cursor-pointer hover:bg-black/[0.025] dark:hover:bg-white/[0.04]'));
+  const rowProps = slot('row', cx('border-b border-line last:border-b-0 dark:border-line-dark', onSelect && 'group/row cursor-pointer hover:bg-black/[0.025] dark:hover:bg-white/[0.04]'));
   const cellCache: Record<string, string> = {};
   const cellCls = (base: string) => (cellCache[base] ??= slot.cls('cell', base));
   const cellSty = slot.sty('cell');
@@ -368,6 +368,11 @@ function VendorScorecardCompare(props: VendorScorecardCompareProps) {
   // rank and vendor stay in view while the criteria scroll sideways on narrow screens
   const stickyRank = 'sticky left-0 z-[1] w-12 min-w-12';
   const stickyName = 'sticky left-12 z-[1]';
+  // the sticky cells cover what scrolls under them, so they take the row's hover shade as a solid color
+  const stickyBody = cx(
+    'bg-surface dark:bg-surface-dark',
+    onSelect && 'group-hover/row:bg-[color-mix(in_srgb,var(--color-surface),black_2.5%)] dark:group-hover/row:bg-[color-mix(in_srgb,var(--color-surface-dark),white_4%)]'
+  );
   const cols = criteria.length + 5;
   const anyBest = rows.some((r) => criteria.some((c) => r.best?.[c.key]));
   const notScored = (
@@ -438,7 +443,7 @@ function VendorScorecardCompare(props: VendorScorecardCompareProps) {
                   <tr key={v.key ?? v.name} onClick={onSelect ? () => onSelect(v) : undefined} {...rowProps}>
                     <td
                       data-slot="vendor-scorecard-compare-cell"
-                      className={cellCls(cx(stickyRank, 'bg-surface px-3 py-2.5 text-center font-semibold text-ink/65 tabular-nums dark:bg-surface-dark dark:text-ink-dark/65'))}
+                      className={cellCls(cx(stickyRank, stickyBody, 'px-3 py-2.5 text-center font-semibold text-ink/65 tabular-nums dark:text-ink-dark/65'))}
                       style={cellSty}
                     >
                       {v.rank === null ? (
@@ -453,7 +458,7 @@ function VendorScorecardCompare(props: VendorScorecardCompareProps) {
                         </>
                       )}
                     </td>
-                    <th scope="row" data-slot="vendor-scorecard-compare-cell" className={cellCls(cx(stickyName, 'bg-surface px-3 py-2.5 text-left font-medium dark:bg-surface-dark'))} style={cellSty}>
+                    <th scope="row" data-slot="vendor-scorecard-compare-cell" className={cellCls(cx(stickyName, stickyBody, 'px-3 py-2.5 text-left font-medium'))} style={cellSty}>
                       {onSelect ? (
                         <button
                           type="button"

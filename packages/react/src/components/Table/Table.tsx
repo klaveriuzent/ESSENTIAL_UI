@@ -404,6 +404,8 @@ export interface TableSummaryCellProps {
   rowSpan?: number;
   /** Text alignment. @default 'left' */
   align?: TableAlign;
+  /** Makes it a header cell (`<th>`): 'row' for the label of a total, so screen readers read it with the amount */
+  scope?: 'row' | 'col';
   /** Extra class on the cell */
   className?: string;
   children?: ReactNode;
@@ -864,10 +866,12 @@ export function SummaryRow({ children, ...rest }: TableSummaryRowProps) {
 }
 
 /** One footer cell. Count the selection / expand columns too when using colSpan. */
-export function SummaryCell({ colSpan, rowSpan, align = 'left', className, children }: TableSummaryCellProps) {
+export function SummaryCell({ colSpan, rowSpan, align = 'left', scope, className, children }: TableSummaryCellProps) {
   const { pad, cellBorder, fixed } = useContext(SummaryContext);
+  const Cell = scope ? 'th' : 'td';
   return (
-    <td
+    <Cell
+      scope={scope}
       colSpan={colSpan}
       rowSpan={rowSpan}
       className={cx(
@@ -881,7 +885,7 @@ export function SummaryCell({ colSpan, rowSpan, align = 'left', className, child
       )}
     >
       {children}
-    </td>
+    </Cell>
   );
 }
 

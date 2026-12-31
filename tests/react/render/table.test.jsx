@@ -349,7 +349,7 @@ describe('Table (review fixes)', () => {
 });
 
 const money = (text) => Number(text.replace(/[^\d]/g, ''));
-const totalRow = (label) => screen.getByText(label, { selector: 'td' }).closest('tr');
+const totalRow = (label) => screen.getByText(label, { selector: 'th' }).closest('tr');
 
 describe('LineItems', () => {
   const lines = [
@@ -359,9 +359,9 @@ describe('LineItems', () => {
 
   it('shows amounts per line and subtotal / tax / total', () => {
     render(<LineItems defaultValue={lines} taxRate={0.11} />);
-    expect(money(within(totalRow('Subtotal')).getAllByRole('cell')[1].textContent)).toBe(750000);
-    expect(money(within(totalRow('Tax 11%')).getAllByRole('cell')[1].textContent)).toBe(82500);
-    expect(money(within(totalRow('Total')).getAllByRole('cell')[1].textContent)).toBe(832500);
+    expect(money(within(totalRow('Subtotal')).getAllByRole('cell')[0].textContent)).toBe(750000);
+    expect(money(within(totalRow('Tax 11%')).getAllByRole('cell')[0].textContent)).toBe(82500);
+    expect(money(within(totalRow('Total')).getAllByRole('cell')[0].textContent)).toBe(832500);
   });
 
   it('add item appends a line with qty 1; remove deletes one', async () => {
@@ -378,7 +378,7 @@ describe('LineItems', () => {
     await user.click(screen.getAllByRole('button', { name: /^Remove row/ })[0]);
     const rows = onChange.mock.calls.at(-1)[0];
     expect(rows.map((r) => r.item)).toEqual(['Tinta printer', undefined]);
-    expect(money(within(totalRow('Total')).getAllByRole('cell')[1].textContent)).toBe(250000);
+    expect(money(within(totalRow('Total')).getAllByRole('cell')[0].textContent)).toBe(250000);
   });
 
   it('editing quantity updates the totals and onTotalsChange', async () => {
@@ -388,7 +388,7 @@ describe('LineItems', () => {
     const qty = screen.getAllByRole('spinbutton', { name: /^Qty, row/ })[1];
     await user.clear(qty);
     await user.type(qty, '4');
-    expect(money(within(totalRow('Total')).getAllByRole('cell')[1].textContent)).toBe(1000000);
+    expect(money(within(totalRow('Total')).getAllByRole('cell')[0].textContent)).toBe(1000000);
     expect(onTotalsChange).toHaveBeenLastCalledWith({ subtotal: 1000000, discount: 0, tax: 0, total: 1000000 });
   });
 

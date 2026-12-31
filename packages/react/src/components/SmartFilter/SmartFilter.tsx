@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Loader2, WandSparkles, X } from '../../lib/icons.tsx';
+import { Loader2, Undo2, WandSparkles, X } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import Button from '../Button/Button.tsx';
@@ -105,7 +105,9 @@ export interface SmartFilterProps
 type SmartFilterLocale = ComponentLocale<'SmartFilter'>;
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { Loader2, WandSparkles, X };
+// the small × / Undo button inside the box
+const CLEAR = 'flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-ink/65 hover:bg-black/5 hover:text-ink dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark';
+const ICONS = { Loader2, Undo2, WandSparkles, X };
 
 const DEFAULT_LOCALE = {
   placeholder: 'e.g. "orders over 100m"',
@@ -119,6 +121,8 @@ const DEFAULT_LOCALE = {
   parseError: 'The custom reading failed; showing the built-in one.',
   remove: 'Remove',
   clear: 'Clear text',
+  cleared: 'Text cleared. Press Ctrl+Z to bring it back.',
+  undoClear: 'Bring the text back',
   ariaLabel: 'Smart filter',
   sourceCustom: 'Read by AI',
   sourceBuiltIn: 'Read automatically',
@@ -231,7 +235,7 @@ export default function SmartFilter(props: SmartFilterProps) {
     ...rest // id, data-* reach the root element
   } = useComponentProps('SmartFilter', props);
   const slot = slots('smart-filter', { className, style, classNames, styles });
-  const { Loader2, WandSparkles, X } = useIcons(ICONS);
+  const { Loader2, Undo2, WandSparkles, X } = useIcons(ICONS);
   const locale = useComponentLocale('SmartFilter', DEFAULT_LOCALE, localeProp);
   const fmt = useFormatLocale();
   const preset = useFieldPreset('SmartFilter');
@@ -240,6 +244,7 @@ export default function SmartFilter(props: SmartFilterProps) {
   const [text, setTextState] = useControlled(valueProp, defaultValue);
   const [dropped, setDropped] = useState(() => new Set<string>()); // filters removed from the preview, by content
   const [lastRemoved, setLastRemoved] = useState<{ key: string; text: string } | null>(null); // what Undo brings back
+  const [cleared, setCleared] = useState<{ text: string; dropped: Set<string> } | null>(null); // the sentence Esc or × took away
   const [notice, setNotice] = useState(''); // "Removed: …" / "Restored: …" for the live region
   const [custom, setCustom] = useState<{ text: string; result: SmartFilterParsed } | null>(null); // { text, result } from `parse`
   const [reading, setReading] = useState(false);
@@ -271,9 +276,24 @@ export default function SmartFilter(props: SmartFilterProps) {
       setDropped(new Set());
       setLastRemoved(null);
     }
+    if (t) setCleared(null);
     setNotice('');
     setFailed(null);
     onChange?.(t);
+  };
+
+  // Esc and × empty the box; Ctrl+Z or the Undo button bring the sentence back, with the chips that were removed
+  const clear = () => {
+    setCleared({ text, dropped });
+    setText('');
+    inputRef.current?.focus();
+  };
+  const undoClear = () => {
+    if (!cleared) return;
+    setText(cleared.text);
+    setDropped(cleared.dropped);
+    setCleared(null);
+    inputRef.current?.focus();
   };
 
   // the app's own reader, after a pause in typing; a newer text, the time limit or unmounting aborts an older call
@@ -335,10 +355,13 @@ export default function SmartFilter(props: SmartFilterProps) {
   const failText = failed === 'timeout' ? locale.timeout : failed === 'offline' ? locale.offline : failed ? locale.parseError : '';
   const hasText = text.trim().length > 0;
   const search = result.search ?? '';
+  const canRestore = !text && !!cleared && !disabled;
 
   // one short live message after a pause ("Read by AI: 3 filters recognized"), not the whole preview on every keystroke
   const message = !hasText
-    ? ''
+    ? canRestore
+      ? locale.cleared
+      : ''
     : reading
       ? locale.reading
       : [notice, failText, `${source ? `${source}: ` : ''}${locale.recognized(kept.length)}`].filter(Boolean).join('. ');
@@ -411,7 +434,11 @@ export default function SmartFilter(props: SmartFilterProps) {
             if (e.key === 'Enter') {
               e.preventDefault();
               apply();
-            } else if (e.key === 'Escape' && text) setText('');
+            } else if (e.key === 'Escape' && text) clear();
+            else if (canRestore && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+              e.preventDefault();
+              undoClear();
+            }
           }}
           placeholder={placeholder ?? locale.placeholder}
           aria-label={ariaLabel ?? (label != null && label !== false ? undefined : locale.ariaLabel)}
@@ -425,13 +452,15 @@ export default function SmartFilter(props: SmartFilterProps) {
           <button
             type="button"
             aria-label={locale.clear}
-            onClick={() => {
-              setText('');
-              inputRef.current?.focus();
-            }}
-            {...slot('clear', 'flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-ink/65 hover:bg-black/5 hover:text-ink dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark')}
+            onClick={clear}
+            {...slot('clear', CLEAR)}
           >
             <X className="size-3.5" />
+          </button>
+        )}
+        {canRestore && (
+          <button type="button" aria-label={locale.undoClear} title={locale.undoClear} onClick={undoClear} {...slot('clear', CLEAR)}>
+            <Undo2 className="size-3.5" />
           </button>
         )}
         <Button type="primary" size={size === 'large' ? 'middle' : 'small'} disabled={disabled || !hasText} disabledReason={disabled ? undefined : locale.applyEmpty} onClick={apply}>

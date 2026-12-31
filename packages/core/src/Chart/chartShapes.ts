@@ -397,3 +397,27 @@ export function sankeyLinkPath(x0: number, sy: number, x1: number, ty: number, w
   const r = (v: number) => Math.round(v * 100) / 100;
   return `M${r(x0)},${r(sy)}C${r(xm)},${r(sy)} ${r(xm)},${r(ty)} ${r(x1)},${r(ty)}L${r(x1)},${r(ty + w)}C${r(xm)},${r(ty + w)} ${r(xm)},${r(sy + w)} ${r(x0)},${r(sy + w)}Z`;
 }
+
+export type TreemapDirection = 'left' | 'right' | 'up' | 'down';
+
+/**
+ * The leaf tile beside `from` in a direction, for the arrow keys: of the tiles that share a side with it
+ * (or are the nearest that way), the one level with its center. Null at the edge of the map.
+ */
+export function treemapBeside(tiles: readonly TreemapTile[], from: TreemapTile, dir: TreemapDirection): TreemapTile | null {
+  const across = dir === 'left' || dir === 'right';
+  const center = across ? from.y + from.h / 2 : from.x + from.w / 2;
+  const near: { tile: TreemapTile; gap: number; off: number }[] = [];
+  for (const t of tiles) {
+    if (!t.leaf || t === from) continue;
+    const gap = dir === 'right' ? t.x - from.x - from.w : dir === 'left' ? from.x - t.x - t.w : dir === 'down' ? t.y - from.y - from.h : from.y - t.y - t.h;
+    const start = across ? t.y : t.x;
+    const end = start + (across ? t.h : t.w);
+    const beside = across ? Math.min(end, from.y + from.h) > Math.max(start, from.y) : Math.min(end, from.x + from.w) > Math.max(start, from.x);
+    if (gap >= 0 && beside) near.push({ tile: t, gap, off: Math.max(0, start - center, center - end) });
+  }
+  if (!near.length) return null;
+  // a group's header sits between its tiles and the ones above: allow for it
+  const reach = Math.min(...near.map((n) => n.gap)) + 32;
+  return near.filter((n) => n.gap <= reach).sort((a, b) => a.off - b.off || a.gap - b.gap)[0].tile;
+}

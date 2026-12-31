@@ -426,7 +426,7 @@ Check("chat: messages, people, flags and the extra slot",
     && html.Contains(J("{\"key\":\"2\",\"author\":\"Admin Demo\",\"content\":\"Hi\",\"status\":\"read\",\"replyTo\":\"1\",\"attachments\":[{\"name\":\"po.pdf\",\"url\":\"/po.pdf\",\"size\":\"1 MB\"}]}"))
     && html.Contains(J("{\"key\":\"3\",\"type\":\"system\",\"content\":\"Rina joined\"}"))
     && html.Contains("attachment=\"" + J("{\"accept\":\"image/*\"}") + "\"") && html.Contains("typing=\"" + J("[\"Rina Wati\"]") + "\"")
-    && html.Contains(" has-more") && html.Contains("unread-from=\"2\"") && html.Contains("allow-reply=\"false\"") && html.Contains("height=\"" + J("\"100%\"") + "\"")
+    && html.Contains(" has-more") && html.Contains("unread-from=\"2\"") && html.Contains("allow-reply=\"false\"") && html.Contains("allow-retry=\"false\"") && html.Contains("height=\"" + J("\"100%\"") + "\"")
     && html.Contains("avatar=\"false\"") && html.Contains("<span slot=\"extra\">call</span>"), html);
 
 html = await Render<EuiConversations>(new()

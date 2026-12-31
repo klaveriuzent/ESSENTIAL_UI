@@ -561,7 +561,7 @@ export default function LineItems<L extends LineItem = LineItem>(props: LineItem
   const summaryRowProps = (strong: boolean | undefined, base?: string) => (strong ? slot('total', slot.cls('summary-row', base), slot.sty('summary-row')) : slot('summary-row', base));
   const summaryRow = (label: ReactNode, amount: string, strong?: boolean) => (
     <Table.Summary.Row {...summaryRowProps(strong)}>
-      <Table.Summary.Cell colSpan={labelSpan} align="right" className={cx(!strong && 'font-normal text-ink/70 dark:text-ink-dark/70')}>
+      <Table.Summary.Cell scope="row" colSpan={labelSpan} align="right" className={cx(!strong && 'font-normal text-ink/70 dark:text-ink-dark/70')}>
         {label}
       </Table.Summary.Cell>
       <Table.Summary.Cell align="right" className={cx('tabular-nums', strong ? 'text-base' : 'font-normal')}>

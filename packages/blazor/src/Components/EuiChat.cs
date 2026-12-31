@@ -101,7 +101,7 @@ public sealed class EuiChat : EuiComponentBase
     /// <summary>The composer sent a message.</summary>
     [Parameter] public EventCallback<ChatSendEventArgs> OnSend { get; set; }
 
-    /// <summary>Retry was pressed on one of your failed messages: its key.</summary>
+    /// <summary>Retry was pressed on one of your failed messages: its key. Without a handler the button is left out.</summary>
     [Parameter] public EventCallback<string> OnRetry { get; set; }
 
     /// <summary>"Load earlier messages" was pressed: put older messages in front (the view keeps its place).</summary>
@@ -141,6 +141,8 @@ public sealed class EuiChat : EuiComponentBase
         a.Add("has-more", HasMore);
         a.Add("unread-from", UnreadFrom);
         a.AddState("allow-reply", AllowReply);
+        // without a handler Retry would do nothing: no button
+        if (!OnRetry.HasDelegate) a.AddState("allow-retry", false);
         a.AddState("show-avatar", ShowAvatar);
         a.AddState("show-name", ShowName);
         a.Add("gap", Gap);

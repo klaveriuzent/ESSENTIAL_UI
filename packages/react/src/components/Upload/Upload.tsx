@@ -389,7 +389,7 @@ function ListItem({ file, listType, onRemove, onPreview, onRetry, disabled, loca
       {picture ? (
         <span {...slot('item-icon', 'flex size-12 shrink-0 items-center justify-center overflow-hidden rounded bg-page dark:bg-page-dark')}>
           {uploading ? (
-            <Loader2 aria-hidden="true" className="size-5 animate-spin text-primary motion-reduce:animate-none dark:text-primary-light" />
+            <Loader2 aria-hidden="true" className="size-5 animate-spin text-primary dark:text-primary-light" />
           ) : error ? (
             <CircleAlert aria-hidden="true" className="size-5 text-danger-strong dark:text-danger-light" />
           ) : thumb && isImage(file) ? (
@@ -406,7 +406,7 @@ function ListItem({ file, listType, onRemove, onPreview, onRetry, disabled, loca
             cx('flex size-8 shrink-0 items-center justify-center rounded-md [&_svg]:size-4', error ? 'bg-danger/10 text-danger-strong dark:text-danger-light' : 'bg-primary/10 text-primary-strong dark:text-primary-light')
           )}
         >
-          {uploading ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : error ? <CircleAlert /> : <FileText />}
+          {uploading ? <Loader2 className="animate-spin" /> : error ? <CircleAlert /> : <FileText />}
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col">

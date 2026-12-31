@@ -513,7 +513,7 @@ export default function Tree<N extends TreeDataNode = TreeDataNode>(props: TreeP
           <span key={d} aria-hidden="true" className={cx('shrink-0', LEVEL)} />
         ))}
         <span aria-hidden="true" className={cx('flex shrink-0 items-center justify-center', INDENT)}>
-          {!failedRow && <Spinner className="size-4 animate-spin motion-reduce:animate-none" />}
+          {!failedRow && <Spinner className="size-4 animate-spin" />}
         </span>
         <span className="min-w-0 py-1 break-words">{failedRow ? locale.loadError : locale.loading}</span>
         {failedRow && <span className="shrink-0 rounded-md border border-current px-2 text-xs font-medium">{locale.retry}</span>}

@@ -77,6 +77,7 @@ const SKIP = new Set([
   'flowdiagram:validateFlow',
   'scheduler:Keyboard',
   'image:Keyboard',
+  'treemap:Keyboard',
   'swipeaction:Accessibility',
   'popconfirm:When to use', // rows are guidance, not props
   'popconfirm:Accessibility',

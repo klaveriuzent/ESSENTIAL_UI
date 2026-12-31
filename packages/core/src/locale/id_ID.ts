@@ -1392,6 +1392,8 @@ export const idID = {
     parseError: 'Pembacaan khusus gagal; yang ditampilkan hasil pembacaan bawaan.',
     remove: 'Hapus',
     clear: 'Hapus teks',
+    cleared: 'Teks dihapus. Tekan Ctrl+Z untuk mengembalikannya.',
+    undoClear: 'Kembalikan teks',
     ariaLabel: 'Filter pintar',
     sourceCustom: 'Dibaca AI',
     sourceBuiltIn: 'Dibaca otomatis',

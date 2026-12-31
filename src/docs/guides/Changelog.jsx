@@ -142,7 +142,7 @@ export default function Changelog() {
           onChange={(e) => setType(e.target.value)}
           options={[{ value: 'all', label: t(TEXT.all) }, ...types.map((ty) => ({ value: ty, label: TYPE_LABEL[ty] ? t(TYPE_LABEL[ty]) : ty }))]}
         />
-        <Input.Search className="w-full sm:w-72" allowClear placeholder={t(TEXT.search)} aria-label={t(TEXT.searchLabel)} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <Input.Search className="w-full sm:w-auto sm:min-w-72 sm:flex-1" allowClear placeholder={t(TEXT.search)} aria-label={t(TEXT.searchLabel)} value={query} onChange={(e) => setQuery(e.target.value)} />
         <Button type="link" href={RELEASES_URL} target="_blank" icon={<ExternalLinkIcon />} className="sm:ml-auto">
           {t(TEXT.allReleases)}
         </Button>

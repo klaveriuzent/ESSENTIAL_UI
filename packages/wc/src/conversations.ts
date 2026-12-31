@@ -79,6 +79,8 @@ export interface ConversationAction {
   icon?: string;
   danger?: boolean;
   disabled?: boolean;
+  /** Why a disabled action cannot be used */
+  disabledReason?: string;
 }
 /** detail of the action event */
 export interface ConversationsActionDetail {

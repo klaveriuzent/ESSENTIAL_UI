@@ -6,6 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-31
+
+### Upgrading
+- **No export and no prop was removed.** Check the points below in an app that comes from 0.8.x; the full lists are under
+  Added, Changed and Fixed.
+- **Button in a Form (React):** a submit button shows `loading` by itself while the Form waits for the Promise of
+  `onFinish`. `loading={false}` turns it off.
+- **Disabled Button with a reason:** `disabledReason` shows in a bubble and is no longer in the `title` attribute. A test that reads
+  `title` needs an update.
+- **Tests that look for roles or names:** notification cards are a group named by type and title (no `role="alert"` /
+  `role="status"`), their close button is named after the card, the DocumentHeader heading includes a text `type`, its
+  menu button is "More actions", and the field of ReasonModal is named "Reason".
+- **Dropdown:** the arrow keys also stop on disabled items.
+- **Drawer and BottomSheet:** a BottomSheet is at most 640 px wide, and a top or bottom Drawer leaves a strip of the page in
+  view on a short screen.
+- **AmountInWords:** the root is a `<div>`, no longer a `<p>`; check CSS that selects the `<p>`.
+- **TaxSummary:** the PPh row reads "PPh 23 2% × Rp 1.200.000" instead of "PPh 23 (2%)".
+- **Charts:** texts and the room for them grow with the user's text size. Nothing changes at the usual 16 px, except that
+  legend buttons are a little taller.
+
 ### Added
 - Form.Item `dependencies` (React, Web Components `<eui-form-item dependencies='["start"]'>`, Vue): the names of the
   fields its rules read. When the user changes one of them, the field is checked again, so an end time is no longer
@@ -195,7 +215,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `disabledReason`. A menu still opens on the first item that can be picked.
 - Transfer: the lists go above each other when the Transfer itself is narrower than 520 px; it followed the window (640 px).
 - Docs: the figures on the Changelog page are named "Total releases" and "Total changes" (were "Versions" and "Changes"), and
-  the full page example of AdminLayout is in Indonesian.
+  the full page example of AdminLayout is in Indonesian. The search box of the Changelog page fills its row, in line with the cards.
 - Gantt `rowHeight` / `listWidth` and SCurveSchedule `columnWidth` / `nameWidth` are px at the default text size and now
   grow with the user's text size, like the texts in them.
 - Button (React, Web Components, Blazor): the `disabledReason` is no longer set as the native `title`.
@@ -4701,7 +4721,8 @@ assistants.
 ### Fixed
 - Priority 1–3 UI bugs from the component audit; keyboard and screen reader improvements.
 
-[Unreleased]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/klaveriuzent/ESSENTIAL_UI/compare/v0.7.0...v0.8.0

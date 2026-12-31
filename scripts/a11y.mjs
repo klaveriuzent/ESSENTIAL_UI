@@ -24,9 +24,9 @@
  *              focus-within:bg-* without its dark: partner only shows then. Also checks the search box
  *              of the docs site itself (id "docs-site").
  * Warnings:
- *   aria-controls to a missing id (often a closed popup), text over images or gradients
- *   (contrast not measured), clickable-looking elements without a role, a text field that did not
- *   take the focus.
+ *   aria-controls to a missing id (often a closed popup), text over images (contrast not measured; over
+ *   a gradient the worst of its colors counts), clickable-looking elements without a role or a control
+ *   inside, a text field that did not take the focus.
  */
 import { writeFileSync } from 'node:fs';
 import process from 'node:process';
@@ -80,26 +80,66 @@ function contrastTools() {
   const parentOf = (n) => n.parentElement ?? n.getRootNode().host ?? null;
   const page = rgba(getComputedStyle(document.body).backgroundColor);
   const pageBg = page[3] ? over(page, [255, 255, 255, 1]) : rgba(getComputedStyle(document.documentElement).backgroundColor)[3] ? over(rgba(getComputedStyle(document.documentElement).backgroundColor), [255, 255, 255, 1]) : [255, 255, 255, 1];
-  /** Background behind el: layers of background colors up the tree; null when an image / gradient is in the way. */
-  const backgroundOf = (el) => {
-    const layers = [];
+  /** The layers of a computed background-image, split at the commas outside brackets. */
+  const imagesOf = (value) => {
+    const parts = [''];
+    let depth = 0;
+    for (const ch of value) {
+      if (ch === ',' && depth === 0) {
+        parts.push('');
+        continue;
+      }
+      if (ch === '(') depth++;
+      if (ch === ')') depth--;
+      parts[parts.length - 1] += ch;
+    }
+    return parts.map((p) => p.trim());
+  };
+  const COLOR = /(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\([^()]*\)|#[0-9a-f]{3,8}\b/gi;
+  /** A small repeated dot (the grid of a canvas): a texture, not the background of the text. */
+  const isTexture = (image, size) => image.startsWith('radial-gradient') && size.split(' ').every((v) => v.endsWith('px') && parseFloat(v) <= 40);
+  /**
+   * Backgrounds behind el: layers of background colors and gradients up the tree. A gradient gives one
+   * background per color in it, so a caller takes the worst; null when a picture is in the way.
+   */
+  const backgroundsOf = (el) => {
+    const layers = []; // each: the colors that may be there
     for (let n = el; n && n !== document.documentElement; n = parentOf(n)) {
       const s = getComputedStyle(n);
-      if (s.backgroundImage && s.backgroundImage !== 'none') return null;
+      let covered = false;
+      if (s.backgroundImage && s.backgroundImage !== 'none') {
+        const sizes = imagesOf(s.backgroundSize);
+        for (const [i, image] of imagesOf(s.backgroundImage).entries()) {
+          if (isTexture(image, sizes[i % sizes.length])) continue;
+          const colors = /^(repeating-)?(linear|radial|conic)-gradient/.test(image) ? (image.match(COLOR) ?? []).map(rgba) : [];
+          if (!colors.length) return null;
+          layers.push(colors);
+          covered = colors.every((c) => c[3] >= 1);
+          if (covered) break;
+        }
+      }
+      if (covered) break;
       const c = rgba(s.backgroundColor);
-      if (c[3] > 0) layers.push(c);
+      if (c[3] > 0) layers.push([c]);
       if (c[3] >= 1) break;
     }
-    let bg = pageBg;
-    for (const c of layers.reverse()) bg = over(c, bg);
-    return bg;
+    let bgs = [pageBg];
+    for (const colors of layers.reverse()) {
+      const next = new Map();
+      for (const bg of bgs) for (const c of colors) next.set(hex(over(c, bg)), over(c, bg));
+      bgs = [...next.values()];
+    }
+    return bgs;
   };
+  /** The background with the least contrast against a text color (rgb + alpha). */
+  const worst = (color, bgs) =>
+    bgs.map((bg) => ({ bg, fg: over(color, bg) })).map((p) => ({ ...p, value: ratio(p.fg, p.bg) })).sort((a, b) => a.value - b.value)[0];
   const opacityOf = (el) => {
     let o = 1;
     for (let n = el; n && n !== document.documentElement; n = parentOf(n)) o *= Number(getComputedStyle(n).opacity);
     return o;
   };
-  globalThis.__contrast = { rgba, over, ratio, hex, backgroundOf, opacityOf };
+  globalThis.__contrast = { rgba, hex, backgroundsOf, worst, opacityOf };
 }
 
 /** Runs inside the page: DOM-level checks. Returns [{ rule, level, message, html }]. */
@@ -167,11 +207,13 @@ function domChecks() {
     if (!visible(el) || getComputedStyle(el).cursor !== 'pointer') continue;
     if (el.closest('a, button, label, summary, [role], input, select, textarea, [tabindex]')) continue;
     if (el.parentElement && getComputedStyle(el.parentElement).cursor === 'pointer') continue;
+    // the box around the control that does the same: the field of a Select, the track of a Slider, the header of a panel
+    if (el.querySelector('[role="combobox"], [role="slider"], button[aria-expanded]')) continue;
     add('clickable', 'warning', 'looks clickable (cursor: pointer) but has no role or tabindex', el);
   }
 
   // contrast
-  const { rgba, over, ratio, hex, backgroundOf, opacityOf } = globalThis.__contrast;
+  const { rgba, hex, backgroundsOf, worst, opacityOf } = globalThis.__contrast;
   const checked = new Set();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let unmeasured = 0;
@@ -188,25 +230,24 @@ function domChecks() {
     if (el.closest('input:disabled, button:disabled')) continue;
     // the text of a label whose control is disabled (checkbox / radio), and content under a loading overlay
     if (el.closest('label')?.querySelector('input:disabled') || el.closest('[aria-busy="true"]')) continue;
-    const bg = backgroundOf(el);
-    if (!bg) {
+    const bgs = backgroundsOf(el);
+    if (!bgs) {
       unmeasured++;
       continue;
     }
     const fgRaw = rgba(s.color);
     const op = opacityOf(el);
     if (op < 0.05) continue; // fully transparent: shown only on hover / when expanded
-    const fg = over([fgRaw[0], fgRaw[1], fgRaw[2], fgRaw[3] * op], bg);
+    const { fg, bg, value: r } = worst([fgRaw[0], fgRaw[1], fgRaw[2], fgRaw[3] * op], bgs);
     const size = parseFloat(s.fontSize);
     const bold = Number(s.fontWeight) >= 700;
     const large = size >= 24 || (bold && size >= 18.66);
     const need = large ? 3 : 4.5;
-    const r = ratio(fg, bg);
     if (r < need) {
       add('contrast', 'error', `contrast ${r.toFixed(2)}:1 (needs ${need}:1) — text ${hex(fg)} on ${hex(bg)}, ${size}px: "${t.textContent.trim().slice(0, 40)}"`, el);
     }
   }
-  if (unmeasured) out.push({ rule: 'contrast-unmeasured', level: 'warning', message: `${unmeasured} text element(s) over an image or gradient: contrast not measured`, html: '' });
+  if (unmeasured) out.push({ rule: 'contrast-unmeasured', level: 'warning', message: `${unmeasured} text element(s) over an image: contrast not measured`, html: '' });
   return out;
 }
 
@@ -215,7 +256,7 @@ function domChecks() {
  * placeholder against the background it has at that moment. Needs focus emulation, see checkFocus.
  */
 async function focusChecks() {
-  const { rgba, over, ratio, hex, backgroundOf, opacityOf } = globalThis.__contrast;
+  const { rgba, hex, backgroundsOf, worst, opacityOf } = globalThis.__contrast;
   const out = [];
   let focused = 0;
   const NOT_TEXT = new Set(['checkbox', 'radio', 'range', 'file', 'color', 'hidden', 'submit', 'button', 'reset', 'image']);
@@ -245,13 +286,16 @@ async function focusChecks() {
       }
     }
     if (root.activeElement !== el) {
+      // a code field sends the focus to its first empty box: that box is measured itself
+      const group = el.closest('[role="group"]');
+      if (group && fields.includes(root.activeElement) && group.contains(root.activeElement)) continue;
       out.push({ rule: 'focus-contrast', level: 'warning', message: 'the text field did not keep the focus: not measured', html });
       continue;
     }
     focused++;
     const opacity = opacityOf(el);
-    const bg = backgroundOf(el);
-    if (!bg || opacity < 0.05) {
+    const bgs = backgroundsOf(el);
+    if (!bgs || opacity < 0.05) {
       el.blur();
       continue;
     }
@@ -259,8 +303,7 @@ async function focusChecks() {
       const size = parseFloat(style.fontSize);
       const need = size >= 24 || (Number(style.fontWeight) >= 700 && size >= 18.66) ? 3 : 4.5;
       const c = rgba(style.color);
-      const fg = over([c[0], c[1], c[2], c[3] * opacity * extra], bg);
-      const value = ratio(fg, bg);
+      const { fg, bg, value } = worst([c[0], c[1], c[2], c[3] * opacity * extra], bgs);
       if (value < need) out.push({ rule: 'focus-contrast', level: 'error', message: `${what} of a focused field: contrast ${value.toFixed(2)}:1 (needs ${need}:1) — ${hex(fg)} on ${hex(bg)}`, html });
     };
     const style = getComputedStyle(el);
@@ -318,6 +361,7 @@ async function axChecks(page) {
     } catch {
       // node gone
     }
+    if (role === 'separator' && !/tabindex=/.test(html)) continue; // a plain line; one that can be moved does need a name
     if (role === 'img' && /^<(svg|span|i)\b/.test(html) && !/role="img"/.test(html)) continue; // decorative icon reported as image by the tree
     out.push({ rule: 'name', level: SOFT_NAME.has(role) ? 'warning' : 'error', message: `${role} has no accessible name`, html });
   }

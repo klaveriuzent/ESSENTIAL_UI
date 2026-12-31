@@ -1607,7 +1607,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
                 top: b.y,
                 width: b.w,
                 height: b.h,
-                background: `color-mix(in srgb, ${colorVar(color)} 9%, transparent)`,
+                background: `color-mix(in srgb, ${colorVar(color)} 7%, transparent)`,
                 borderColor: `color-mix(in srgb, ${colorVar(color)} 38%, transparent)`,
                 ...groupStyle,
               }}

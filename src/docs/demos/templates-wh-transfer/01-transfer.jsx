@@ -702,7 +702,7 @@ export default function Demo({ keadaan = 'normal' }) {
                     <div className="text-neutral-600">{WAREHOUSES.find((w) => w.key === header.destination)?.address}</div>
                   </div>
                 </div>
-                <PrintLayout.Table columns={printColumns} data={printLines} summary={[{ label: 'Jumlah total', value: qty(totalQty) }]} />
+                <PrintLayout.Table aria-label="Daftar barang" columns={printColumns} data={printLines} summary={[{ label: 'Jumlah total', value: qty(totalQty) }]} />
                 {header.note && <p className="mt-3 text-neutral-600">Catatan: {header.note}</p>}
               </PrintLayout>
             </div>

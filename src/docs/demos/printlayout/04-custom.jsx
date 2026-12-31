@@ -37,6 +37,7 @@ export default function Demo() {
       styles={{ page: { borderTop: '6px solid var(--color-primary)' } }}
     >
       <PrintLayout.Table
+        aria-label="Daftar barang"
         columns={columns}
         data={LINES}
         summary={[{ label: 'Total', value: rupiah(LINES.reduce((s, l) => s + l.amount, 0)), strong: true }]}

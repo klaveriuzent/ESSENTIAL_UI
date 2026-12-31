@@ -42,7 +42,7 @@ export default function Demo() {
         <span className="text-neutral-500">Tujuan: </span>
         <span className="font-medium">Cabang Surabaya, Jl. Contoh Raya No. 18, Surabaya</span>
       </div>
-      <PrintLayout.Table columns={columns} data={LINES} />
+      <PrintLayout.Table aria-label="Daftar barang" columns={columns} data={LINES} />
     </PrintLayout>
   );
 }

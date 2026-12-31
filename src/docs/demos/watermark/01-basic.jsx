@@ -28,7 +28,7 @@ export default function Demo({ content = 'rahasia' }) {
           </div>
           <Tag color="warning">Menunggu approval</Tag>
         </div>
-        <table className="mt-5 w-full text-sm">
+        <table aria-label="Daftar barang" className="mt-5 w-full text-sm">
           <thead>
             <tr className="border-b border-line text-left text-ink/65 dark:border-line-dark dark:text-ink-dark/65">
               <th className="py-2 font-medium">Barang</th>

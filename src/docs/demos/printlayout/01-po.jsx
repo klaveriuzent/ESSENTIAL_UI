@@ -61,6 +61,7 @@ export default function Demo() {
         </div>
       </div>
       <PrintLayout.Table
+        aria-label="Daftar barang"
         columns={columns}
         data={LINES}
         summary={[

@@ -480,6 +480,7 @@ export default function Demo() {
           <Col span={24}>
             <Card title={`Pemakaian per departemen, ${scope}`}>
               <Table
+                aria-label={`Pemakaian per departemen, ${scope}`}
                 size="small"
                 rowKey="key"
                 pagination={false}
@@ -666,6 +667,7 @@ export default function Demo() {
               className="h-full"
             >
               <Table
+                aria-label={`Persetujuan terbesar, ${where}`}
                 size="small"
                 rowKey="key"
                 pagination={false}

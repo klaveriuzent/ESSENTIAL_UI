@@ -294,6 +294,7 @@ export default function Demo() {
               <div>
                 <h3 className="mb-2 text-sm font-semibold">Deal lewat tanggal tutup</h3>
                 <Table
+                  aria-label="Deal lewat tanggal tutup"
                   size="small"
                   pagination={false}
                   rowKey="key"
@@ -521,6 +522,7 @@ export default function Demo() {
             }
           >
             <Table
+              aria-label="Pelanggan teratas"
               size="small"
               pagination={false}
               rowKey="key"

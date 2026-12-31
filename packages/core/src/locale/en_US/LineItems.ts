@@ -2,6 +2,7 @@
 import type { LocalePack } from '../id_ID.ts';
 
 export default {
+  table: 'Line items',
   no: 'No',
   item: 'Item',
   qty: 'Qty',

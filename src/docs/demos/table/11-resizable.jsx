@@ -26,6 +26,7 @@ export default function Demo({ fit = false }) {
   return (
     <>
       <Table
+        aria-label="Purchase orders"
         dataSource={orders}
         columns={columns}
         resizable={fit ? { fit: true } : true}

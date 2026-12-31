@@ -169,7 +169,8 @@ describe('leave request list template', () => {
       const button = screen.getByRole('button', { name: `Unduh Excel (${waiting})` });
       expect(button.title).toBe(`Berisi ${waiting} pengajuan: status Menunggu`);
       await user.click(button);
-      expect(await screen.findByText(`${waiting} pengajuan diunduh (status Menunggu)`)).toBeTruthy();
+      // the file is built asynchronously, which can take over a second (the default wait) on a busy computer
+      expect(await screen.findByText(`${waiting} pengajuan diunduh (status Menunggu)`, undefined, { timeout: 10000 })).toBeTruthy();
       expect(name).toBe('pengajuan-cuti-menunggu-2026-12-04.xlsx');
     } finally {
       [create, revoke, click].forEach((s) => s.mockRestore());

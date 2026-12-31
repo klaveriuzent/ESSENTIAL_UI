@@ -33,5 +33,5 @@ const columns = [
 ];
 
 export default function Demo() {
-  return <Table size="small" rowKey="key" columns={columns} dataSource={INVOICES} pagination={false} scroll={{ x: 480 }} />;
+  return <Table aria-label="Invoices" size="small" rowKey="key" columns={columns} dataSource={INVOICES} pagination={false} scroll={{ x: 480 }} />;
 }

@@ -31,6 +31,7 @@ const columns = [
 export default function Demo({ grouped = true }) {
   return (
     <Table
+      aria-label="Purchase orders by vendor"
       dataSource={orders}
       columns={columns}
       groupBy={grouped ? 'vendor' : undefined}

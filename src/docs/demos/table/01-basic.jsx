@@ -17,5 +17,5 @@ const columns = [
 ];
 
 export default function Demo() {
-  return <Table dataSource={orders} columns={columns} scroll={{ x: 'max-content' }} />;
+  return <Table aria-label="Purchase orders" dataSource={orders} columns={columns} scroll={{ x: 'max-content' }} />;
 }

@@ -47,7 +47,7 @@ export default function Demo() {
 
   return (
     <>
-      <Table dataSource={rows} columns={columns} pagination={false} size="middle" />
+      <Table aria-label="Daftar PO" dataSource={rows} columns={columns} pagination={false} size="middle" />
       {rows.length < initial.length && (
         <Button type="link" size="small" className="mt-2" onClick={() => setRows(initial)}>
           Kembalikan baris

@@ -20,5 +20,5 @@ const columns = [
 ];
 
 export default function Demo() {
-  return <Table size="small" pagination={false} columns={columns} dataSource={rows} />;
+  return <Table aria-label="Pilihan panel menurut keperluan" size="small" pagination={false} columns={columns} dataSource={rows} />;
 }

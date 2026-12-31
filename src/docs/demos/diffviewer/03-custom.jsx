@@ -21,6 +21,7 @@ Pembayaran: 45 hari setelah invoice`;
 export default function Demo() {
   return (
     <DiffViewer
+      aria-label="Perbandingan revisi"
       oldValue={before}
       newValue={after}
       oldTitle="Revisi 1"

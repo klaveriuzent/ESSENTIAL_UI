@@ -40,7 +40,7 @@ export default function Demo() {
   return (
     <div className="space-y-3">
       <FilterBar fields={fields} value={filters} onChange={setFilters} searchValue={search} onSearch={setSearch} extra={`${rows.length} of ${orders.length}`} />
-      <Table dataSource={rows} columns={columns} size="small" pagination={{ pageSize: 6 }} scroll={{ x: 'max-content' }} />
+      <Table aria-label="Daftar PO" dataSource={rows} columns={columns} size="small" pagination={{ pageSize: 6 }} scroll={{ x: 'max-content' }} />
     </div>
   );
 }

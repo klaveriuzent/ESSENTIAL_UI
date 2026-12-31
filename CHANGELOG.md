@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- LineItems: the table has a name for screen readers, "Line items" / "Daftar barang" (text `table` in `locale`).
+  `aria-label` and `aria-labelledby` now name the table instead of the box around it.
+- Calendar: the month / year switch has a name, "View" / "Tampilan" (text `view` in `locale`).
+
+### Fixed
+- FlowDiagram: the title of a group in the `info` color was just under the contrast limit (4.49:1, needs 4.5:1). The
+  tint of every group is a little lighter.
+- Docs: the slides in the Carousel examples are darker, so the white text on them is readable (it was 2.25:1 at worst).
+- Docs: the tables, the tree, the comparison and the option group in the examples have a name for screen readers.
+- Accessibility check (`npm run a11y`): text over a gradient is now measured, against the worst of its colors, instead of
+  skipped. No more false warnings for Select, Slider, Collapse, InputOTP and plain separators.
+- Development: `ws` 8.23.4, which closes four security reports. It is used by the tests only and was never part of a
+  published package.
+
 ## [0.9.0] - 2026-12-31
 
 ### Upgrading

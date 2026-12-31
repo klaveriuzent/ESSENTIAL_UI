@@ -198,3 +198,30 @@ describe('LineItems read-only and texts', () => {
     expect(screen.queryByText(/Add the first item/)).toBeNull();
   });
 });
+
+describe('LineItems table name', () => {
+  it('names the table by itself, in the language of the page', () => {
+    const { unmount } = render(<LineItems defaultValue={lines} layout="table" />);
+    expect(screen.getByRole('table', { name: 'Line items' })).toBeInTheDocument();
+    unmount();
+    render(
+      <ConfigProvider locale={idID}>
+        <LineItems defaultValue={lines} layout="table" />
+      </ConfigProvider>
+    );
+    expect(screen.getByRole('table', { name: 'Daftar barang' })).toBeInTheDocument();
+  });
+
+  it('aria-label and aria-labelledby name the table, not the box around it', () => {
+    const { container, rerender } = render(<LineItems defaultValue={lines} layout="table" aria-label="Barang yang diminta" />);
+    expect(screen.getByRole('table', { name: 'Barang yang diminta' })).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="line-items"]')).not.toHaveAttribute('aria-label');
+    rerender(
+      <>
+        <h2 id="lines-title">Barang</h2>
+        <LineItems defaultValue={lines} layout="table" aria-labelledby="lines-title" />
+      </>
+    );
+    expect(screen.getByRole('table', { name: 'Barang' })).toBeInTheDocument();
+  });
+});

@@ -42,7 +42,7 @@ export default function Demo() {
         }}
       />
       <FilterBar fields={FIELDS} value={filters} onChange={setFilters} searchValue={search} onSearch={setSearch} extra={`${rows.length} dari ${orders.length}`} />
-      <Table dataSource={rows} columns={columns} size="small" pagination={{ pageSize: 5 }} scroll={{ x: 'max-content' }} />
+      <Table aria-label="Daftar PO" dataSource={rows} columns={columns} size="small" pagination={{ pageSize: 5 }} scroll={{ x: 'max-content' }} />
     </div>
   );
 }

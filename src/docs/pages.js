@@ -2538,6 +2538,7 @@ const entries = [
           ['validate', { id: 'Pemeriksaan bawaan: kuantitas yang diisi harus lebih dari 0, harga tidak boleh di bawah 0. errors menang atas pesannya. Sebelum menyimpan, buang baris kosong dengan isBlankLine dari core', en: 'Built-in checks: a filled-in quantity must be above 0, a price not below 0. errors win over them. Before saving, drop blank lines with isBlankLine from core' }, 'boolean', 'true'],
           ['onRemove', { id: 'Dipanggil sebelum baris dihapus; kembalikan false untuk membatalkan (mis. setelah konfirmasi sendiri)', en: 'Called before a line is removed; return false to keep it (e.g. after your own confirm)' }, '(line, index) => boolean | void', '-'],
           ['undoable', { id: 'Setelah hapus tampil "Baris 2 dihapus" dengan Urungkan, sampai dipakai atau ditutup', en: 'After a remove, show "Row 2 removed" with Undo until it is used or closed' }, 'boolean', 'true'],
+          ['aria-label / aria-labelledby', { id: 'Nama tabel barang untuk pembaca layar', en: 'Name of the lines table for screen readers' }, 'string', { id: "'Daftar barang' (locale.table)", en: "'Line items' (locale.table)" }],
           ['locale', { id: 'Ganti teks bawaan (judul kolom, tombol, label total)', en: 'Override built-in texts (column titles, buttons, total labels)' }, 'object', '-'],
           ...custom('line-items', ['table', 'row', 'cell', 'summary', 'summary-row', 'total', 'add', 'empty', 'errors', 'error', 'notice']),
         ],

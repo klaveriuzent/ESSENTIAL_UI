@@ -17,7 +17,7 @@ export default function Demo() {
   const [status, setStatus] = useState('submitted');
   return (
     <div className="grid gap-3">
-      <Radio.Group optionType="button" value={status} onChange={(e) => setStatus(e.target.value)} options={Object.entries(statusMap).map(([value, s]) => ({ value, label: s.label }))} />
+      <Radio.Group aria-label="Status" optionType="button" value={status} onChange={(e) => setStatus(e.target.value)} options={Object.entries(statusMap).map(([value, s]) => ({ value, label: s.label }))} />
       <DocumentHeader
         type="Purchase Order"
         number="PO-2026-000451"

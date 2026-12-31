@@ -301,6 +301,7 @@ export const idID = {
     today: 'Hari ini',
     month: 'Bulan',
     year: 'Tahun',
+    view: 'Tampilan',
     prevMonth: 'Bulan sebelumnya',
     nextMonth: 'Bulan berikutnya',
     prevYear: 'Tahun sebelumnya',
@@ -1002,6 +1003,7 @@ export const idID = {
   LoadingBar: { label: 'Memuat', loading: 'Memuat…', loaded: 'Selesai dimuat', failed: 'Gagal memuat', slow: 'Masih memuat. Ini lebih lama dari biasanya.' },
   Line: { noData: 'Tidak ada data' },
   LineItems: {
+    table: 'Daftar barang',
     no: 'No',
     item: 'Barang',
     qty: 'Kuantitas',

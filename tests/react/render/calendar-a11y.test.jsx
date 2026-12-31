@@ -132,3 +132,10 @@ describe('Calendar narrow', () => {
     expect(onChange).toHaveBeenCalledWith('2026-12-15');
   });
 });
+
+describe('Calendar month / year switch', () => {
+  it('has a name', () => {
+    render(<Calendar defaultValue="2026-07-15" />);
+    expect(screen.getByRole('radiogroup', { name: 'View' })).toBeInTheDocument();
+  });
+});

@@ -356,6 +356,7 @@ export default function Demo() {
               </p>
             )}
             <Table
+              aria-label="Pengajuan cuti menunggu keputusan"
               size="small"
               pagination={false}
               rowKey="key"

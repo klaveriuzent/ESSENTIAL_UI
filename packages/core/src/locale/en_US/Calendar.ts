@@ -5,6 +5,7 @@ export default {
   today: 'Today',
   month: 'Month',
   year: 'Year',
+  view: 'View',
   prevMonth: 'Previous month',
   nextMonth: 'Next month',
   prevYear: 'Previous year',

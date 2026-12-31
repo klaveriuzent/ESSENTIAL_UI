@@ -22,6 +22,7 @@ const locale = { emptyText: 'Tidak ada data', itemsPerPage: '/ halaman', prevPag
 export default function Demo({ size = 'middle', bordered = true, loading = false }) {
   return (
     <Table
+      aria-label="Purchase orders"
       dataSource={orders}
       columns={columns}
       size={size}

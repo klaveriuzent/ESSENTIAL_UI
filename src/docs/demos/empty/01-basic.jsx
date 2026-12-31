@@ -21,7 +21,7 @@ export default function Demo() {
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
       </Card>
       <Card title="Empty table">
-        <Table size="small" pagination={false} dataSource={[]} columns={[{ title: 'PO Number', dataIndex: 'po' }, { title: 'Vendor', dataIndex: 'vendor' }]} />
+        <Table aria-label="Purchase orders" size="small" pagination={false} dataSource={[]} columns={[{ title: 'PO Number', dataIndex: 'po' }, { title: 'Vendor', dataIndex: 'vendor' }]} />
       </Card>
     </div>
   );

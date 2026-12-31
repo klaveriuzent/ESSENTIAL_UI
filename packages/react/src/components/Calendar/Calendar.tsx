@@ -20,6 +20,7 @@ const DEFAULT_LOCALE = {
   today: 'Today',
   month: 'Month',
   year: 'Year',
+  view: 'View',
   prevMonth: 'Previous month',
   nextMonth: 'Next month',
   prevYear: 'Previous year',
@@ -137,7 +138,7 @@ export interface CalendarProps<E extends CalendarEvent = CalendarEvent>
   loading?: boolean;
   /** A fullscreen month narrower than 640 px shows a list of days with their events instead of the grid. @default true */
   responsive?: boolean;
-  /** Texts: today, month, year, months, monthsShort, weekdays, weekdaysNarrow, weekdaysLong, weekStart, more(n), events(n), dayEvents(date), loading, noEvents, prev/next */
+  /** Texts: today, month, year, view, months, monthsShort, weekdays, weekdaysNarrow, weekdaysLong, weekStart, more(n), events(n), dayEvents(date), loading, noEvents, prev/next */
   locale?: ComponentLocaleProp<'Calendar'>;
   /** Grid name for screen readers */
   'aria-label'?: string;
@@ -403,6 +404,7 @@ export default function Calendar<E extends CalendarEvent = CalendarEvent>(props:
         <Button type="text" size="small" className={iconBtn} icon={<ChevronRight />} disabled={!canStep(1)} onClick={() => step(1)} aria-label={mode === 'year' ? locale.nextYear : locale.nextMonth} />
       </div>
       <Radio.Group
+        aria-label={locale.view}
         optionType="button"
         size="small"
         value={mode}

@@ -18,6 +18,7 @@ const columns = [
 export default function Demo() {
   return (
     <Table
+      aria-label="Purchase orders"
       dataSource={orders}
       columns={columns}
       filterRow

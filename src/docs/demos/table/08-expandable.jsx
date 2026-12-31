@@ -19,6 +19,7 @@ const columns = [
 export default function Demo() {
   return (
     <Table
+      aria-label="Purchase orders"
       dataSource={orders.slice(0, 6)}
       columns={columns}
       pagination={false}

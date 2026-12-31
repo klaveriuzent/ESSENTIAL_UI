@@ -18,7 +18,7 @@ export default function Demo() {
   return (
     <div className="relative mx-auto max-w-2xl overflow-hidden rounded-lg border border-line dark:border-line-dark">
       <div ref={list} className="h-72 overflow-y-auto">
-        <table className="w-full text-sm">
+        <table aria-label="Daftar PO" className="w-full text-sm">
           <thead className="sticky top-0 bg-page text-left dark:bg-page-dark">
             <tr>
               <th className="px-4 py-2 font-medium">No. PO</th>

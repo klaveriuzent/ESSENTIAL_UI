@@ -148,6 +148,7 @@ interface SummaryLine {
 const ICONS = { Plus, Trash2, X };
 
 const DEFAULT_LOCALE = {
+  table: 'Line items',
   no: 'No',
   item: 'Item',
   qty: 'Qty',
@@ -283,6 +284,8 @@ export default function LineItems<L extends LineItem = LineItem>(props: LineItem
   style,
   classNames,
   styles,
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledby,
   ...rest
   } = useComponentProps('LineItems', props);
   const slot = slots('line-items', { className, style, classNames, styles });
@@ -696,6 +699,8 @@ export default function LineItems<L extends LineItem = LineItem>(props: LineItem
   const tableStyles = styles && (styles.row || styles.cell || styles.summary) ? { row: styles.row, cell: styles.cell, summary: styles.summary } : undefined;
   const tableView = (
     <Table
+      aria-label={ariaLabel ?? (ariaLabelledby ? undefined : locale.table)}
+      aria-labelledby={ariaLabelledby}
       className={slot.cls('table')}
       style={slot.sty('table')}
       classNames={tableParts}
@@ -727,7 +732,7 @@ export default function LineItems<L extends LineItem = LineItem>(props: LineItem
   return (
     <FormItemContext.Provider value={NO_ITEM}>
       {/* w-full min-w-0: inside a flex row (a Form.Item) the table must not stretch the field past its column */}
-      <div ref={boxRef} {...rest} {...slot('root', 'w-full min-w-0')}>
+      <div ref={boxRef} {...rest} aria-label={stacked ? ariaLabel : undefined} aria-labelledby={stacked ? ariaLabelledby : undefined} {...slot('root', 'w-full min-w-0')}>
         {errorSummary}
         {stacked ? stackedView : tableView}
         {summary && summaryRender && <div {...slot('summary', 'mt-2')}>{summaryRender(sum, { lines: rows, money })}</div>}

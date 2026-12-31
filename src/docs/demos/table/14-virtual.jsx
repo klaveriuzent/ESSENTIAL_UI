@@ -56,6 +56,7 @@ export default function Demo({ rows = '50000' }) {
 
   return (
     <Table
+      aria-label="Purchase orders"
       dataSource={data}
       columns={columns}
       virtual

@@ -32,7 +32,7 @@ export default function Demo() {
   return (
     <div className="mx-auto grid max-w-4xl gap-6">
       <BudgetMeter.List items={CENTERS} columns={2} showTotal formatter={juta} locale={LOCALE} />
-      <Table dataSource={CENTERS} columns={columns} pagination={false} size="small" />
+      <Table aria-label="Budgets by cost center" dataSource={CENTERS} columns={columns} pagination={false} size="small" />
     </div>
   );
 }

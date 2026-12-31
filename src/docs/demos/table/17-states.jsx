@@ -33,6 +33,7 @@ export default function Demo({ state = 'loading' }) {
 
   return (
     <Table
+      aria-label="Purchase orders"
       key={state}
       dataSource={rows}
       columns={columns}

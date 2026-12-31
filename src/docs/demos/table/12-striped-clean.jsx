@@ -21,5 +21,5 @@ const columns = [
 ];
 
 export default function Demo({ striped = true, variant = 'clean', size = 'middle' }) {
-  return <Table dataSource={orders} columns={columns} striped={striped} variant={variant} size={size} pagination={{ pageSize: 6 }} scroll={{ x: 'max-content' }} />;
+  return <Table aria-label="Purchase orders" dataSource={orders} columns={columns} striped={striped} variant={variant} size={size} pagination={{ pageSize: 6 }} scroll={{ x: 'max-content' }} />;
 }

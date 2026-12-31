@@ -10,6 +10,7 @@ import { ORGANIZATION } from './_data.jsx';
 export default function Demo() {
   return (
     <Tree
+      aria-label="Struktur organisasi"
       treeData={ORGANIZATION}
       defaultExpandedKeys={['hq', 'ops']}
       checkable

@@ -8,7 +8,7 @@ export const SLIDES = [
     text: 'PR untuk bulan ini diterima paling lambat tanggal 25. PR setelahnya masuk periode Januari.',
     action: 'Lihat jadwal',
     icon: CalendarIcon,
-    tone: 'from-blue-700 via-primary to-sky-500',
+    tone: 'from-blue-900 via-blue-800 to-sky-700',
   },
   {
     tag: 'Vendor',
@@ -16,7 +16,7 @@ export const SLIDES = [
     text: 'Vendor peralatan kantor dan jasa kebersihan sudah bisa dipilih di RFQ mulai hari ini.',
     action: 'Lihat vendor',
     icon: CircleCheckIcon,
-    tone: 'from-emerald-700 via-emerald-600 to-teal-500',
+    tone: 'from-emerald-900 via-emerald-800 to-teal-700',
   },
   {
     tag: 'Approval',
@@ -24,7 +24,7 @@ export const SLIDES = [
     text: 'Mohon approver meninjau PO yang tertunda agar pengiriman tidak mundur.',
     action: 'Buka antrean',
     icon: ClockIcon,
-    tone: 'from-orange-600 via-amber-500 to-yellow-500',
+    tone: 'from-orange-900 via-orange-800 to-amber-700',
   },
   {
     tag: 'Sistem',
@@ -32,7 +32,7 @@ export const SLIDES = [
     text: 'Aplikasi tidak bisa diakses Sabtu pukul 22.00–24.00 WIB. Simpan draf sebelum jam tersebut.',
     action: 'Detail',
     icon: InfoIcon,
-    tone: 'from-rose-700 via-rose-600 to-pink-500',
+    tone: 'from-rose-900 via-rose-800 to-pink-700',
   },
 ];
 
@@ -45,9 +45,9 @@ export function Slide({ tag, title, text, action, icon: Icon, tone }) {
       <span className="pointer-events-none absolute -bottom-24 right-32 size-44 rounded-full bg-white/[0.07]" />
 
       <div className="relative min-w-0 flex-1">
-        <span className="inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium tracking-wide">{tag}</span>
+        <span className="inline-block rounded-full bg-black/20 px-2.5 py-0.5 text-xs font-medium tracking-wide">{tag}</span>
         <h3 className="mt-2 text-lg leading-snug font-semibold sm:text-xl">{title}</h3>
-        <p className="mt-1 max-w-md text-sm text-white/85">{text}</p>
+        <p className="mt-1 max-w-md text-sm text-white/95">{text}</p>
         <button type="button" className="mt-3 cursor-pointer rounded-md bg-white px-3 py-1.5 text-sm font-medium text-ink shadow-sm transition-colors hover:bg-white/90">
           {action} →
         </button>

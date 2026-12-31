@@ -49,6 +49,8 @@ export interface FloatingTriggerProps {
   disabled?: boolean;
   /** Role of the popup element. @default 'tooltip' */
   role?: string;
+  /** false: the popup only repeats the trigger's name, so it is not linked as its description. @default true */
+  describes?: boolean;
   /** Popup content; empty = not shown */
   popup?: ReactNode;
   /** Class of the popup element */
@@ -122,6 +124,7 @@ export function FloatingTrigger({
   mouseLeaveDelay = 0.1,
   disabled = false,
   role = 'tooltip',
+  describes = true,
   popup,
   panelClassName,
   panelStyle,
@@ -316,7 +319,7 @@ export function FloatingTrigger({
   let child = children;
   if (isValidElement<Record<string, unknown>>(children) && panelRole === 'tooltip') {
     const own = typeof children.props['aria-describedby'] === 'string' ? (children.props['aria-describedby'] as string) : undefined;
-    const ids = [own, open && !wrapStop ? id : undefined].filter(Boolean).join(' ') || undefined;
+    const ids = [own, open && !wrapStop && describes ? id : undefined].filter(Boolean).join(' ') || undefined;
     if (ids !== own) child = cloneElement(children as ReactElement<Record<string, unknown>>, { 'aria-describedby': ids });
   } else if (isValidElement<Record<string, unknown>>(children) && panelRole !== 'tooltip' && children.props['aria-expanded'] === undefined && children.props['aria-haspopup'] === undefined) {
     // A dialog panel: the trigger says it opens one, whether it is open, and (while open) which element it is.

@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useId } from 'react';
 import { ArrowDownRight, ArrowUpRight, Minus } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
@@ -97,6 +97,18 @@ const DEFAULT_LOCALE = {
   error: 'Could not load',
   asOf: 'As of',
   finished: 'Time is up',
+  timeLeft: (d: number, h: number, m: number, s: number) =>
+    (
+      [
+        [d, 'day'],
+        [h, 'hour'],
+        [m, 'minute'],
+        [s, 'second'],
+      ] as const
+    )
+      .filter(([n]) => n > 0)
+      .map(([n, unit]) => `${n} ${unit}${n === 1 ? '' : 's'}`)
+      .join(' ') || '0 seconds',
 };
 
 const THEME: readonly string[] = ['primary', 'secondary', 'success', 'danger', 'warning', 'info'];
@@ -194,6 +206,9 @@ function Statistic(props: StatisticProps) {
   ...rest // id, aria-*, data-* reach the root element
   } = useComponentProps('Statistic', props);
   const slot = slots('statistic', { className, style, classNames, styles });
+  const titleId = useId();
+  // title and value belong together: a group named by the title (an own name or role wins)
+  const group = title && !rest['aria-label'] && !rest['aria-labelledby'] ? { role: 'group', 'aria-labelledby': titleId } : {};
   const fmt = useFormatLocale();
   const groupSeparator = groupProp ?? fmt.groupSeparator ?? ',';
   const decimalSeparator = decimalProp ?? fmt.decimalSeparator ?? '.';
@@ -214,7 +229,7 @@ function Statistic(props: StatisticProps) {
   const body = (
     <>
       {/* small caps title: the library's label look (same as Descriptions and the clean Table header) */}
-      {title && <div {...slot('title', 'mb-1.5 text-xs font-medium tracking-wide text-ink/65 uppercase dark:text-ink-dark/65')}>{title}</div>}
+      {title && <div id={titleId} {...slot('title', 'mb-1.5 text-xs font-medium tracking-wide text-ink/65 uppercase dark:text-ink-dark/65')}>{title}</div>}
       {loading ? (
         <>
           <div className="h-8 w-32 animate-pulse rounded bg-skeleton dark:bg-skeleton-dark" role="status" aria-busy="true">
@@ -266,7 +281,7 @@ function Statistic(props: StatisticProps) {
     // the icon is text-like: a theme color uses its readable shade (lighter in dark mode); the tint keeps the base
     const fg = THEME.includes(color) ? `var(--fg-${color})` : c;
     return (
-      <div {...rest} {...slot('root', 'flex items-center gap-4')}>
+      <div {...group} {...rest} {...slot('root', 'flex items-center gap-4')}>
         {icon && (
           <span
             aria-hidden="true"
@@ -283,7 +298,7 @@ function Statistic(props: StatisticProps) {
     );
   }
   return (
-    <div {...rest} {...slot('root')}>
+    <div {...group} {...rest} {...slot('root')}>
       {body}
     </div>
   );
@@ -342,7 +357,7 @@ function Trend({ value, suffix = '%', label, good = 'up', slotProps, texts, grou
 Statistic.Countdown = function StatisticCountdown(props: StatisticCountdownProps) {
   const own = useComponentProps('Statistic.Countdown', props);
   const t = useComponentLocale('Statistic', DEFAULT_LOCALE, own.locale);
-  return <Countdown Statistic={Statistic} finishedLabel={t.finished} {...own} />;
+  return <Countdown Statistic={Statistic} finishedLabel={t.finished} timeLeft={t.timeLeft} {...own} />;
 };
 
 export default Statistic;

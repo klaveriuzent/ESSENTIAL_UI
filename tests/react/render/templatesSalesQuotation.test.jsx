@@ -69,7 +69,7 @@ describe('quotation template', () => {
     await user.click(screen.getByRole('button', { name: 'Buat revisi' }));
     const ask = await screen.findByRole('dialog', { name: 'Buat revisi QUO-2026-0087?' });
     await user.click(within(ask).getByRole('button', { name: 'Buat revisi' }));
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'QUO-2026-0087 Rev. 1' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: /QUO-2026-0087 Rev\. 1$/ })).toBeTruthy());
     expect(termsField().disabled).toBe(false);
     expect(screen.getByText(/Riwayat versi \(3\)/)).toBeTruthy();
   }, 20000);

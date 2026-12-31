@@ -294,7 +294,9 @@ describe('LoadingBar', () => {
     const root = part(container, 'loading-bar');
     expect(root.getAttribute('aria-valuemin')).toBe('0');
     expect(root.getAttribute('aria-valuemax')).toBe('100');
-    expect(Number(root.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
+    // told in steps of 10, so screen readers do not talk without a pause
+    expect(Number(root.getAttribute('aria-valuenow')) % 10).toBe(0);
+    expect(root.hasAttribute('aria-busy')).toBe(false);
     expect(part(container, 'loading-bar-bar').style.transition).toBe('none'); // frames move it, not a transition
   });
 

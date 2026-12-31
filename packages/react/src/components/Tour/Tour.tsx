@@ -103,6 +103,15 @@ export interface TourProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onChang
   locale?: ComponentLocaleProp<'Tour'>;
 }
 
+const warned = new Set<number>();
+/** Development: a step whose target is not on the page shows centered, which is easy to miss. */
+function warnMissing(step: number) {
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.NODE_ENV;
+  if (env === 'production' || warned.has(step)) return;
+  warned.add(step);
+  console.warn(`essential-ui Tour: the target of step ${step + 1} is not on the page, so the step shows centered.`);
+}
+
 /** Where the panel sits: next to the target, or centered (no side). */
 type PanelPosition = PopupPosition | { left: number; top: number; side: null };
 
@@ -233,6 +242,7 @@ export default function Tour(props: TourProps) {
     if (el && scrollIntoViewOptions && !inView(el)) {
       el.scrollIntoView(typeof scrollIntoViewOptions === 'object' ? scrollIntoViewOptions : { block: 'center', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
     }
+    if (!el && step.target) warnMissing(current);
     measure();
     const onMove = () => measure();
     window.addEventListener('scroll', onMove, true);

@@ -3,7 +3,7 @@ import type { LocalePack } from '../id_ID.ts';
 
 export default {
   back: 'Back',
-  more: 'More',
+  more: 'More actions',
   actions: 'Actions',
   confirmTitle: (action, number) => `${action}${number ? ` ${number}` : ''}?`,
   confirmContent: 'This cannot be undone.',

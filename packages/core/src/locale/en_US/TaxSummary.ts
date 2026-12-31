@@ -11,6 +11,7 @@ export default {
   pph: 'Withholding tax',
   payable: 'Amount payable',
   inWords: 'In words',
+  label: 'Totals and taxes',
   inclusiveNote: 'Prices include VAT',
   deducted: 'minus',
   dppTitle: '',

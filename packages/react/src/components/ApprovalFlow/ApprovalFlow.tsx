@@ -281,7 +281,8 @@ export default function ApprovalFlow<T extends ApprovalItem = ApprovalItem>(prop
     return (
       // self-start: in a row with a long note the wrapper must not stretch, or the badge slides down
       <span {...slot('avatar', 'relative inline-flex shrink-0 self-start')}>
-        <Avatar src={item.approver?.avatar} alt={name} variant="gradient" seed={name} className={cx(dim(item.status) && 'grayscale') /* no opacity: the initials stay readable */}>
+        {/* decorative: the name stands next to it as text */}
+        <Avatar aria-hidden="true" src={item.approver?.avatar} variant="gradient" seed={name} className={cx(dim(item.status) && 'grayscale') /* no opacity: the initials stay readable */}>
           {initialsOf(name)}
         </Avatar>
         {badgeOf(item.status)}
@@ -398,7 +399,7 @@ export default function ApprovalFlow<T extends ApprovalItem = ApprovalItem>(prop
           <div className="min-w-0 flex-1">
             <div className={cx('flex flex-wrap items-center gap-x-2', horizontal && 'sm:justify-center')}>
               {nameOf(m, 'font-medium')}
-              {!horizontal && m.approver?.description && <span {...slot('description', 'text-ink/65 dark:text-ink-dark/65')}>· {m.approver.description}</span>}
+              {m.approver?.description && <span {...slot('description', horizontal ? 'w-full text-xs text-ink/65 dark:text-ink-dark/65' : 'text-ink/65 dark:text-ink-dark/65')}>{horizontal ? m.approver.description : <>· {m.approver.description}</>}</span>}
               {statusTag(m)}
             </div>
             {timeOf(m, cx(MUTED, 'block tabular-nums'))}
@@ -462,6 +463,7 @@ export default function ApprovalFlow<T extends ApprovalItem = ApprovalItem>(prop
                     ) : (
                       <>
                         <div>{nameOf(first, 'font-medium')}</div>
+                        {first.approver?.description && <div {...slot('description', MUTED)}>{first.approver.description}</div>}
                         <div className="mt-0.5">{statusTag(first)}</div>
                         {timeOf(first, cx(MUTED, 'block tabular-nums'))}
                         {waitingOf(first, cx(MUTED, 'block'))}

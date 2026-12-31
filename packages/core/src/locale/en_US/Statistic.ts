@@ -12,4 +12,16 @@ export default {
   error: 'Could not load',
   asOf: 'As of',
   finished: 'Time is up',
+  timeLeft: (d: number, h: number, m: number, s: number) =>
+    (
+      [
+        [d, 'day'],
+        [h, 'hour'],
+        [m, 'minute'],
+        [s, 'second'],
+      ] as const
+    )
+      .filter(([n]) => n > 0)
+      .map(([n, unit]) => `${n} ${unit}${n === 1 ? '' : 's'}`)
+      .join(' ') || '0 seconds',
 } satisfies NonNullable<LocalePack['Statistic']>;

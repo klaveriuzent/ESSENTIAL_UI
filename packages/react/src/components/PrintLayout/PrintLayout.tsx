@@ -70,6 +70,8 @@ export interface PrintLayoutProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   company?: PrintLayoutCompany;
   /** Document title, e.g. "PURCHASE ORDER" */
   title?: ReactNode;
+  /** Heading level of the title for screen readers. @default 2 */
+  headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   /** Document number. A text or number is also printed in the bottom left margin of every page when footerNote is not set */
   number?: ReactNode;
   /** Document status printed as text next to the title, e.g. "DRAFT" or "LUNAS" (on screen and on paper) */
@@ -138,6 +140,8 @@ export interface PrintLayoutTableProps extends Omit<TableHTMLAttributes<HTMLTabl
   columns?: PrintLayoutTableColumn[];
   /** Rows. @default [] */
   data?: PrintTableRow[];
+  /** Shown in place of the rows when there are none; null for nothing. @default locale 'No items' */
+  emptyText?: ReactNode;
   /** Summary rows at the foot (label + value). @default [] */
   summary?: PrintLayoutTableSummary[];
 }
@@ -153,6 +157,9 @@ const DEFAULT_LOCALE: ComponentLocale<'PrintLayout'> = {
   hint: 'Prints this document only, on its own pages.',
   signedBy: 'Name',
   date: 'Date',
+  noItems: 'No items',
+  logo: 'Company logo',
+  notDated: 'to be filled in',
   preview: 'Document preview',
 };
 
@@ -309,7 +316,13 @@ function Signatures({ items = [], locale, slot }: { items?: PrintLayoutSignature
           <div className="w-full border-t border-neutral-500 pt-1 font-semibold">{s.name ?? <span className="text-neutral-500">{locale.signedBy}</span>}</div>
           {s.title && <div className="text-neutral-600">{s.title}</div>}
           <div className="text-neutral-500">
-            {locale.date}: {s.date ?? '__________'}
+            {locale.date}:{' '}
+            {s.date ?? (
+              <>
+                <span aria-hidden="true">__________</span>
+                <span className="sr-only">{locale.notDated}</span>
+              </>
+            )}
           </div>
         </div>
       ))}
@@ -347,6 +360,7 @@ export default function PrintLayout(props: PrintLayoutProps) {
   const {
     company = {},
     title,
+    headingLevel = 2,
     number,
     status,
     meta = [],
@@ -383,7 +397,7 @@ export default function PrintLayout(props: PrintLayoutProps) {
   useBrowserPrint(sheetRef, { onBeforePrint, onAfterPrint });
 
   const logo =
-    typeof company.logo === 'string' ? <img src={company.logo} alt="" className="h-12 w-auto object-contain" /> : company.logo ?? null;
+    typeof company.logo === 'string' ? <img src={company.logo} alt={company.name ? '' : locale.logo} className="h-12 w-auto object-contain" /> : company.logo ?? null;
 
   return (
     <div {...rest} {...slot('root', 'grid gap-3')}>
@@ -421,7 +435,11 @@ export default function PrintLayout(props: PrintLayoutProps) {
               </div>
             </div>
             <div {...slot('meta', 'shrink-0 text-right')}>
-              {title && <div className="text-[17px] font-bold tracking-wide">{title}</div>}
+              {title && (
+                <div role="heading" aria-level={headingLevel} className="text-[17px] font-bold tracking-wide">
+                  {title}
+                </div>
+              )}
               {number && <div className="font-semibold">{number}</div>}
               {status != null && status !== false && status !== '' && (
                 <div {...slot('status', 'mt-1 inline-block rounded border-2 border-neutral-900 px-2 py-0.5 text-[13px] font-bold uppercase tracking-widest text-neutral-900')}>{status}</div>
@@ -440,7 +458,7 @@ export default function PrintLayout(props: PrintLayoutProps) {
           </header>
           <div {...slot('body', 'pt-5')}>{children}</div>
           <Signatures items={signatures} locale={locale} slot={slot} />
-          {footer && <footer {...slot('footer', 'mt-8 border-t border-neutral-300 pt-2 text-[10px] text-neutral-500')}>{footer}</footer>}
+          {footer && <footer {...slot('footer', 'mt-8 border-t border-neutral-300 pt-2 text-[11px] text-neutral-600')}>{footer}</footer>}
         </article>
       </div>
     </div>
@@ -454,7 +472,9 @@ export default function PrintLayout(props: PrintLayoutProps) {
  * presets: <ConfigProvider components={{ 'PrintLayout.Table': {...} }}>.
  */
 function PrintTable(props: PrintLayoutTableProps) {
-  const { caption, columns = [], data = [], summary = [], className, style, classNames, styles, ...rest } = useComponentProps('PrintLayout.Table', props);
+  const { caption, columns = [], data = [], summary = [], emptyText, className, style, classNames, styles, ...rest } = useComponentProps('PrintLayout.Table', props);
+  const locale = useComponentLocale('PrintLayout', DEFAULT_LOCALE);
+  const nothing = emptyText === undefined ? locale.noItems : emptyText;
   const slot = slots('print-table', { className, style, classNames, styles });
   // part classes once per render, not per cell
   const cellBase = 'border border-neutral-300 px-2 py-1.5';
@@ -481,6 +501,13 @@ function PrintTable(props: PrintLayoutTableProps) {
         </tr>
       </thead>
       <tbody>
+        {data.length === 0 && nothing != null && nothing !== false && nothing !== '' && (
+          <tr>
+            <td colSpan={Math.max(1, columns.length)} className={cx(cellBase, 'py-3 text-center text-neutral-600')}>
+              {nothing}
+            </td>
+          </tr>
+        )}
         {data.map((row, i) => (
           <tr key={row.key ?? i} {...rowProps}>
             {columns.map((c) => (

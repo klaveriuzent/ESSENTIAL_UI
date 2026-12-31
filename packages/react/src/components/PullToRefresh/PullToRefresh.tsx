@@ -306,7 +306,7 @@ export default function PullToRefresh(props: PullToRefreshProps) {
         ) : state === 'done' ? (
           <Check className="size-4" />
         ) : (
-          <ArrowDown className="size-4 transition-transform duration-200 motion-reduce:transition-none" style={{ transform: `rotate(${state === 'release' ? 180 : 0}deg)`, opacity: 0.4 + progress * 0.6 }} />
+          <ArrowDown className="size-4 transition-transform duration-200 motion-reduce:transition-none" style={{ transform: `rotate(${state === 'release' ? 180 : 0}deg)`, opacity: 0.75 + progress * 0.25 }} />
         )}
       </span>
       {label}

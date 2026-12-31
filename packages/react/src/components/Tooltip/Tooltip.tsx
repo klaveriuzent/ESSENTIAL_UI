@@ -3,6 +3,7 @@ import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { TOOLTIP_PARTS, tooltipLook } from '@klaveriuzent/essential-ui-core/recipes/tooltip.js';
 import type { BubbleAliasProps, FloatingTriggerProp, Placement } from '../Popover/Popover.tsx';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
+import { isValidElement } from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
 
 /** Theme color names a Tooltip takes besides any CSS color. */
@@ -88,6 +89,8 @@ export default function Tooltip(props: TooltipProps) {
       mouseEnterDelay={mouseEnterDelay}
       mouseLeaveDelay={mouseLeaveDelay}
       role="tooltip"
+      // the hint of an icon button is often its name too: not read a second time
+      describes={!(typeof title === 'string' && isValidElement<{ 'aria-label'?: string }>(children) && children.props['aria-label'] === title)}
       zIndex={1070}
       popup={title}
       {...bubbleProps(

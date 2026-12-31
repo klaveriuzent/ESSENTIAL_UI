@@ -77,6 +77,7 @@ const DEFAULT_LOCALE = {
   pph: 'Withholding tax',
   payable: 'Amount payable',
   inWords: 'In words',
+  label: 'Totals and taxes',
   inclusiveNote: 'Prices include VAT',
   deducted: 'minus',
   dppTitle: '',
@@ -228,7 +229,7 @@ export default function TaxSummary(props: TaxSummaryProps) {
   const wordsKey = inWords === true ? (sum.pphLines?.length ? 'payable' : 'total') : inWords || null;
 
   return (
-    <div {...rest} {...slot('root', 'flex justify-end text-ink dark:text-ink-dark')}>
+    <div role="group" aria-label={rest['aria-labelledby'] ? undefined : locale.label} {...rest} {...slot('root', 'flex justify-end text-ink dark:text-ink-dark')}>
       <div {...slot('box', 'w-full max-w-sm')}>
         <dl {...slot('list', 'text-sm')}>
           {sum.rows.map((row) => {

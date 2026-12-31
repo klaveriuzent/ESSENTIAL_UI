@@ -70,8 +70,8 @@ export default function Minimap({ items, view, size, onCenter, label, style }: M
   return (
     <svg
       ref={svgRef}
-      role="img"
-      aria-label={label}
+      // a pointer shortcut only: the steps themselves are reachable by keyboard, so screen readers skip it
+      aria-hidden="true"
       width={W}
       height={H}
       viewBox={`0 0 ${W} ${H}`}
@@ -84,6 +84,7 @@ export default function Minimap({ items, view, size, onCenter, label, style }: M
       }}
       onPointerMove={(e) => e.buttons === 1 && centerAt(e)}
     >
+      <title>{label}</title>
       {items.map((r, i) => (
         <rect key={i} x={ox + r.x * k} y={oy + r.y * k} width={Math.max(2, r.w * k)} height={Math.max(2, r.h * k)} rx={r.round ? 1.5 : 1} style={{ fill: fillOf(r.color) }} />
       ))}

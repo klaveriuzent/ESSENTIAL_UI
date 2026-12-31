@@ -139,7 +139,7 @@ export const CONVERSATIONS_PARTS = {
   search: 'relative mx-1 mb-2 shrink-0',
   searchIcon: `pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 ${MUTED}`,
   searchInput:
-    'block h-9 w-full rounded-md border border-line bg-page pr-3 pl-8 text-sm outline-none transition-[border-color,box-shadow] placeholder:text-ink/65 focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20 dark:border-line-dark dark:bg-page-dark dark:placeholder:text-ink-dark/65 dark:focus:bg-surface-dark',
+    'block h-9 w-full pointer-coarse:h-11 rounded-md border border-line bg-page pr-3 pl-8 text-sm outline-none transition-[border-color,box-shadow] placeholder:text-ink/65 focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20 dark:border-line-dark dark:bg-page-dark dark:placeholder:text-ink-dark/65 dark:focus:bg-surface-dark',
   list: 'min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1',
   // one list entry: the row button and, beside it (not inside), the "more" button
   row: 'relative',
@@ -176,7 +176,7 @@ export const CONVERSATIONS_PARTS = {
  */
 export const conversationItemClass = (active: boolean, withMore = false): string =>
   cx(
-    'relative flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset dark:focus-visible:ring-primary-light disabled:cursor-not-allowed disabled:opacity-50',
+    'relative flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset dark:focus-visible:ring-primary-light disabled:cursor-not-allowed disabled:text-ink/65 disabled:[&>:first-child]:opacity-50 dark:disabled:text-ink-dark/65',
     withMore && 'pr-11',
     active
       ? 'bg-primary/10 before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-full before:bg-primary dark:bg-primary/20 dark:before:bg-primary-light'

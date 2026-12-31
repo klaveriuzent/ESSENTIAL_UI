@@ -488,7 +488,7 @@ const groupInput =
   'w-full rounded border border-line bg-surface px-1.5 py-0.5 outline-none select-text focus:border-primary dark:border-line-dark dark:bg-surface-dark';
 
 const toolButton =
-  'flex size-8 cursor-pointer items-center justify-center text-ink/65 transition-colors hover:bg-black/5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-4';
+  'flex size-8 pointer-coarse:size-11 cursor-pointer items-center justify-center text-ink/65 transition-colors hover:bg-black/5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark [&_svg]:size-4';
 
 /**
  * Diagram of steps joined by curved arrows, e.g. an approval route that branches on the amount, or
@@ -1951,7 +1951,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
                           type="button"
                           aria-label={`${locale.addAfter} ${n.title}${name ? ` (${name})` : ''}`}
                           title={locale.addStep}
-                          className="flex size-5 cursor-pointer items-center justify-center rounded-md border border-line bg-surface text-ink/65 transition-colors hover:border-primary hover:text-primary dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark/65 dark:hover:text-primary-light [&_svg]:size-3"
+                          className={cx('relative flex size-5 cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:-translate-1/2 items-center justify-center rounded-md border border-line bg-surface text-ink/65 transition-colors hover:border-primary hover:text-primary dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark/65 dark:hover:text-primary-light [&_svg]:size-3', outs.length > 1 ? 'pointer-coarse:after:size-8' : 'pointer-coarse:after:size-11')}
                         >
                           <Plus strokeWidth={2.5} />
                         </button>
@@ -2057,7 +2057,6 @@ export default function FlowDiagram(props: FlowDiagramProps) {
             </Dropdown>
           ) : (
             <span
-              role="status"
               className="flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-sm shadow-sm dark:border-line-dark dark:bg-surface-dark [&_svg]:size-4"
               style={{ color: fgVar('success') }}
             >
@@ -2231,6 +2230,12 @@ export default function FlowDiagram(props: FlowDiagramProps) {
       <p id={hintId} className="sr-only">
         {locale.hint}
       </p>
+      {/* the number of problems, read out when it changes */}
+      {editable && (
+        <div role="status" className="sr-only" data-flow-issues="">
+          {issues.length > 0 ? locale.issueCount(issues.length) : locale.noIssues}
+        </div>
+      )}
       {/* the selected link, read out */}
       <div role="status" className="sr-only">
         {sel?.type === 'edge' && edges[sel.index] ? edgeName(edges[sel.index]) : ''}

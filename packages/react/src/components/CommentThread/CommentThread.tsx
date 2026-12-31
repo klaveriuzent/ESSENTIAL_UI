@@ -10,6 +10,7 @@ import Tooltip from '../Tooltip/Tooltip.tsx';
 import { insertMention, matchNames, mentionQuery, mentionsIn, parseMentions } from '@klaveriuzent/essential-ui-core/CommentThread/mentions.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
+import { isMacPlatform } from '@klaveriuzent/essential-ui-core/CommandPalette/command.js';
 import type { CSSProperties, HTMLAttributes, KeyboardEvent, ReactNode } from 'react';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocale, ComponentLocaleProp } from '../ConfigProvider/context.ts';
@@ -134,6 +135,8 @@ const DEFAULT_LOCALE = {
   activity: 'Activity',
   hint: 'Ctrl + Enter to send',
   empty: 'No comments yet. Start the conversation.',
+  emptyReadOnly: 'No comments yet.',
+  emptyActivity: 'No activity yet.',
   label: 'Your comment',
   replyLabel: 'Your reply',
   editLabel: 'Edit comment',
@@ -155,6 +158,7 @@ const DEFAULT_LOCALE = {
   reopen: 'Reopen',
   resolvedMark: 'Resolved',
   attach: 'Attach files',
+  newTab: 'opens in a new tab',
   removeFile: (name) => `Remove ${name}`,
   tooLong: (n) => (n === 1 ? '1 character too many' : `${n} characters too many`),
   lang: 'en',
@@ -340,7 +344,11 @@ function Composer(props: ComposerProps) {
     } else if (e.key === 'Escape' && onCancel) onCancel();
   };
 
-  const describedBy = cx(failed && `${id}-error`, maxLength != null && `${id}-count`) || undefined;
+  // read after mounting: the server can't tell a Mac
+  const [mac, setMac] = useState(false);
+  useEffect(() => setMac(isMacPlatform()), []);
+
+  const describedBy = cx(failed && `${id}-error`, maxLength != null && `${id}-count`, `${id}-hint`);
 
   return (
     <div className="flex gap-3">
@@ -424,7 +432,10 @@ function Composer(props: ComposerProps) {
                 <Button size="small" type="text" icon={<Paperclip />} aria-label={locale.attach} disabled={busy} onClick={() => fileRef.current?.click()} />
               </>
             )}
-            <span className="mr-auto hidden pl-1 text-xs text-ink/65 sm:inline dark:text-ink-dark/65">{locale.hint}</span>
+            {/* narrow screens have no room to show it, but it is still read with the field */}
+            <span id={`${id}-hint`} className="mr-auto pl-1 text-xs text-ink/65 max-sm:sr-only dark:text-ink-dark/65">
+              {mac ? locale.hint.replace('Ctrl', '⌘') : locale.hint}
+            </span>
             {maxLength != null && (
               <span id={`${id}-count`} className={cx('text-xs tabular-nums', over > 0 ? 'font-medium text-danger-strong dark:text-danger-light' : 'text-ink/65 dark:text-ink-dark/65')}>
                 {over > 0 ? locale.tooLong(over) : `${text.length}/${maxLength}`}
@@ -732,11 +743,12 @@ export default function CommentThread<T extends CommentThreadItem = CommentThrea
             </>
           );
           return f.url ? (
-            <a key={i} href={f.url} target="_blank" rel="noreferrer" {...fileLinkProps}>
+            <a key={i} href={f.url} target="_blank" rel="noreferrer" title={f.name} {...fileLinkProps}>
               {body}
+              <span className="sr-only"> ({locale.newTab})</span>
             </a>
           ) : (
-            <span key={i} {...fileProps}>
+            <span key={i} title={f.name} {...fileProps}>
               {body}
             </span>
           );
@@ -937,7 +949,7 @@ export default function CommentThread<T extends CommentThreadItem = CommentThrea
       ) : (
         <div {...slot('empty', 'flex items-center gap-2 py-4 text-sm text-ink/65 dark:text-ink-dark/65 [&_svg]:size-4')}>
           <MessageSquare aria-hidden="true" />
-          {locale.empty}
+          {filterOn && filter === 'activity' ? locale.emptyActivity : onSubmit ? locale.empty : locale.emptyReadOnly}
         </div>
       )}
       {order !== 'newest' && composer}

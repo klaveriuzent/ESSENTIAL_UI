@@ -21,7 +21,7 @@ describe('ApprovalMatrix', () => {
   it('removing a step offers Undo that restores it exactly, and moves focus to the next step', async () => {
     const onChange = vi.fn();
     const { container } = render(<ApprovalMatrix defaultValue={value()} onChange={onChange} />);
-    fireEvent.click(within(container.querySelector('[data-am-band="b1"]')).getByRole('button', { name: 'Remove step 1' }));
+    fireEvent.click(within(container.querySelector('[data-am-band="b1"]')).getByRole('button', { name: /^Remove step 1, band / }));
     expect(screen.queryByDisplayValue('Supervisor')).toBeNull();
     const status = screen.getByRole('status');
     expect(status.textContent).toContain('Step 1 removed');
@@ -64,7 +64,7 @@ describe('ApprovalMatrix', () => {
     const onChange = vi.fn();
     const { container } = render(<ApprovalMatrix defaultValue={value()} onChange={onChange} />);
     fireEvent.click(screen.getByRole('button', { name: /^Add a step to band Over/ }));
-    const title = await within(container.querySelector('[data-am-band="b2"]')).findByRole('textbox', { name: 'Step 2: role' });
+    const title = await within(container.querySelector('[data-am-band="b2"]')).findByRole('textbox', { name: /^Step 2: role, band / });
     await waitFor(() => expect(document.activeElement).toBe(title));
     expect(title.getAttribute('aria-invalid')).toBeNull();
     expect(container.textContent).not.toContain('needs a role');

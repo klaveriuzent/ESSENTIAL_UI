@@ -74,12 +74,14 @@ const DEFAULT_LOCALE = {
   after: 'After',
   field: 'Field',
   noChanges: 'No changes',
+  emptyValue: 'empty',
+  empty: 'Nothing to compare',
   unchanged: (n) => `${n} unchanged ${n === 1 ? 'line' : 'lines'}`,
   unchangedFields: (n) => `${n} unchanged ${n === 1 ? 'field' : 'fields'}`,
   added: 'added',
   removed: 'removed',
   changed: 'changed',
-  tooLarge: 'Too large to compare line by line: every old line is shown as removed and every new line as added.',
+  tooLarge: 'Too large to compare line by line: every old line is shown as removed and every new line as added. Compare it in smaller parts to see the exact changes.',
   prevChange: 'Previous change',
   nextChange: 'Next change',
   changeOf: (i, n) => `Change ${i} of ${n}`,
@@ -300,7 +302,7 @@ function TextDiff({ oldValue, newValue, splitView, responsive, showNavigation, c
 
   const foldProps = slot(
     'fold',
-    'flex w-full cursor-pointer items-center justify-center gap-2 border-y border-line bg-primary/[0.06] py-1 font-sans text-xs text-primary-strong transition-colors hover:bg-primary/[0.12] focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none focus-visible:ring-inset dark:border-line-dark dark:text-primary-light'
+    'flex w-full cursor-pointer items-center justify-center gap-2 border-y border-line bg-primary/[0.06] py-1 font-sans pointer-coarse:min-h-11 text-xs text-primary-strong transition-colors hover:bg-primary/[0.12] focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none focus-visible:ring-inset dark:border-line-dark dark:text-primary-light'
   );
   const cols = split ? (showLineNumbers ? 6 : 4) : showLineNumbers ? 4 : 2;
   // part props once per render (or once per look), not per line
@@ -415,16 +417,16 @@ function TextDiff({ oldValue, newValue, splitView, responsive, showNavigation, c
         <div {...slot('header', cx(headerBase, split ? 'grid grid-cols-2' : 'flex items-center gap-3 px-3'))}>
           {split ? (
             <>
-              <span className="truncate border-r border-line px-3 dark:border-line-dark">{before}</span>
+              <span className="min-w-0 border-r border-line px-3 [overflow-wrap:anywhere] dark:border-line-dark">{before}</span>
               <span className="flex min-w-0 items-center gap-3 px-3">
-                <span className="truncate">{after}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{after}</span>
                 <Summary added={added} removed={removed} locale={locale} />
                 {navigation}
               </span>
             </>
           ) : (
             <>
-              <span className="truncate">
+              <span className="min-w-0 [overflow-wrap:anywhere]">
                 {before} → {after}
               </span>
               <Summary added={added} removed={removed} locale={locale} />
@@ -493,7 +495,7 @@ function TextDiff({ oldValue, newValue, splitView, responsive, showNavigation, c
             {added === 0 && removed === 0 ? (
               <tr>
                 <td colSpan={cols} {...slot('empty', 'px-3 py-6 text-center font-sans text-sm text-ink/65 dark:text-ink-dark/65')}>
-                  {locale.noChanges}
+                  {rows.length ? locale.noChanges : locale.empty}
                 </td>
               </tr>
             ) : (
@@ -574,12 +576,17 @@ function FieldDiff({ oldValue, newValue, fields, hideUnchanged, oldTitle, newTit
   const changed = all.filter((f) => f.changed);
   const list = hideUnchanged ? changed : all;
   const hidden = all.length - list.length;
-  const empty = <span className="text-ink/65 dark:text-ink-dark/65">—</span>;
+  const empty = (
+    <span className="text-ink/65 dark:text-ink-dark/65">
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{locale.emptyValue}</span>
+    </span>
+  );
   // part props once per render, not per row
   const textProps = textCellProps(slot);
   const valueCell = 'px-3 py-2 align-top break-words';
   const rowProps = slot('line', 'border-b border-line last:border-b-0 dark:border-line-dark');
-  const labelBase = 'px-3 py-2 text-left align-top font-normal whitespace-nowrap';
+  const labelBase = 'px-3 py-2 text-left align-top font-normal break-words sm:whitespace-nowrap';
   const labelOn = slot('label', cx(labelBase, 'font-medium'));
   const labelOff = slot('label', cx(labelBase, 'text-ink/65 dark:text-ink-dark/65'));
 
@@ -623,7 +630,7 @@ function FieldDiff({ oldValue, newValue, fields, hideUnchanged, oldTitle, newTit
             {list.length === 0 && (
               <tr>
                 <td colSpan={3} {...slot('empty', 'px-3 py-6 text-center text-ink/65 dark:text-ink-dark/65')}>
-                  {locale.noChanges}
+                  {all.length ? locale.noChanges : locale.empty}
                 </td>
               </tr>
             )}

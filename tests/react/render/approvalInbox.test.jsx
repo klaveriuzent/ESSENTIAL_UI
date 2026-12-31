@@ -201,7 +201,7 @@ describe('DocumentHeader', () => {
         ]}
       />
     );
-    const more = screen.getByRole('button', { name: 'More' });
+    const more = screen.getByRole('button', { name: 'More actions' });
     await user.click(more);
     const items = screen.getAllByRole('menuitem');
     expect(items.map((i) => i.textContent)).toEqual(['History', 'Cancel PO']);

@@ -3,6 +3,8 @@ import type { LocalePack } from '../id_ID.ts';
 
 export default {
   suggestion: 'AI suggestion',
+  from: 'from',
+  to: 'to',
   accept: 'Accept',
   dismiss: 'Dismiss',
   why: 'Why?',

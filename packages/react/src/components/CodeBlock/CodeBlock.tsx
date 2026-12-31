@@ -81,7 +81,7 @@ const DEFAULT_LOCALE = {
   copyFailed: 'Could not copy',
   copyFailedHelp: 'Could not copy. Select the code and press Ctrl+C.',
   region: 'Code',
-  tabs: 'Languages',
+  tabs: 'Code versions',
 };
 
 const ICONS = { Check, CircleAlert, Copy };

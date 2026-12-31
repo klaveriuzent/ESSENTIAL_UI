@@ -33,6 +33,7 @@ function useReducedMotion() {
 export default function Countdown({
   Statistic,
   finishedLabel,
+  timeLeft,
   value,
   format = 'HH:mm:ss',
   onFinish,
@@ -40,7 +41,7 @@ export default function Countdown({
   finishedText,
   paused = false,
   ...rest
-}: StatisticCountdownProps & { Statistic: ComponentType<StatisticProps>; finishedLabel: ReactNode }) {
+}: StatisticCountdownProps & { Statistic: ComponentType<StatisticProps>; finishedLabel: ReactNode; timeLeft: (d: number, h: number, m: number, s: number) => string }) {
   const end = toDate(value).getTime();
   const reduced = useReducedMotion();
   // milliseconds change 30 times a second: too much motion when the user asks for less (WCAG 2.2.2)
@@ -63,9 +64,20 @@ export default function Countdown({
 
   const endText = finishedText === undefined ? finishedLabel : finishedText;
   const showEnd = done && endText !== null && endText !== false;
+  // the same time in words for screen readers ("2 hours 5 minutes 33 seconds"); seconds only when the format shows them
+  const total = Math.floor(remaining / 1000);
+  const seconds = /s/i.test(format.replace(/\[[^\]]*\]/g, ''));
+  const inWords = () => timeLeft(Math.floor(total / 86400), Math.floor(total / 3600) % 24, Math.floor(total / 60) % 60, seconds ? total % 60 : 0);
+  const clock = () => (
+    // role="timer" is silent while it ticks; it is read when the user reaches it
+    <span role="timer">
+      <span aria-hidden="true">{formatCountdown(remaining, format)}</span>
+      <span className="sr-only">{inWords()}</span>
+    </span>
+  );
   return (
     <>
-      <Statistic {...rest} value={remaining} formatter={() => (showEnd ? endText : formatCountdown(remaining, format))} />
+      <Statistic {...rest} value={remaining} formatter={() => (showEnd ? endText : clock())} />
       {/* announced once, politely, when the time is up; the ticking seconds are never announced */}
       <span className="sr-only" role="status">
         {done && endText !== null && endText !== false ? endText : ''}

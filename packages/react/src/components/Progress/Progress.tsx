@@ -58,7 +58,7 @@ export interface ProgressProps extends Omit<HTMLAttributes<HTMLDivElement>, 'cla
   locale?: ComponentLocaleProp<'Progress'>;
 }
 
-const DEFAULT_LOCALE = { label: 'Progress', done: 'Done', failed: 'Failed', loading: 'Loading…' };
+const DEFAULT_LOCALE = { label: 'Progress', done: 'Done', failed: 'Failed', loading: 'Loading…', active: 'in progress' };
 
 // built-in icons; a ConfigProvider `icons` map may replace them
 const ICONS = { Check, CircleCheck, CircleX, X };
@@ -180,7 +180,7 @@ export default function Progress(props: ProgressProps) {
   // a name is always there: the built-in "Progress" unless the app names it
   const name = ariaLabel ?? (rest['aria-labelledby'] ? undefined : locale.label);
   const formatted = format && !indeterminate ? format(value, successPercent) : null;
-  const statusWord = status === 'exception' ? locale.failed : status === 'success' ? locale.done : '';
+  const statusWord = status === 'exception' ? locale.failed : status === 'success' ? locale.done : status === 'active' ? locale.active : '';
   // what screen readers read: the same text as shown (also a custom format) plus the status
   const ariaValueText = indeterminate
     ? locale.loading
@@ -332,7 +332,7 @@ export default function Progress(props: ProgressProps) {
               {inner && roomInside && (
                 // on the fill the colored status icons would vanish (green on green), so the inner label
                 // uses plain icons / the number: white on the fill, dark on the lighter dark-mode fill
-                <span {...slot('text', 'flex items-center px-1.5 text-[11px] leading-none font-medium whitespace-nowrap text-white tabular-nums dark:text-ink')}>
+                <span {...slot('text', 'relative z-[1] flex items-center px-1.5 text-[11px] leading-none font-medium whitespace-nowrap text-white tabular-nums dark:text-ink')}>
                   <span ref={labelRef} className="inline-flex items-center gap-0.5">
                     {format ? (
                       info

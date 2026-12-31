@@ -485,7 +485,7 @@ export default function Calendar<E extends CalendarEvent = CalendarEvent>(props:
         {...slot(
           'cell',
           cx(
-            'group/cell relative outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-inset',
+            'group/cell relative outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-primary dark:focus-visible:ring-primary-light focus-visible:ring-inset',
             disabled ? 'cursor-not-allowed bg-black/[0.03] dark:bg-white/[0.03]' : 'cursor-pointer',
             fullscreen
               ? cx(
@@ -585,6 +585,7 @@ export default function Calendar<E extends CalendarEvent = CalendarEvent>(props:
         aria-selected={selected}
         aria-disabled={disabled || undefined}
         aria-current={isNow ? 'date' : undefined}
+        aria-label={[`${locale.months[m]} ${d.getFullYear()}`, count > 0 && locale.events(count)].filter(Boolean).join(', ')}
         onClick={() => {
           setKeyboard(false);
           if (!disabled) pick(key, 'month');
@@ -592,7 +593,7 @@ export default function Calendar<E extends CalendarEvent = CalendarEvent>(props:
         {...slot(
           'cell',
           cx(
-            'relative flex flex-col gap-1 outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-inset',
+            'relative flex flex-col gap-1 outline-none focus-visible:ring-2 focus-visible:ring-primary dark:focus-visible:ring-primary-light focus-visible:ring-inset',
             fullscreen ? 'min-h-24 border-t-2 p-2 transition-colors' : 'h-14 items-center justify-center rounded-md text-sm',
             fullscreen && (selected ? 'border-primary bg-primary/[0.06] dark:bg-primary/15' : 'border-line dark:border-line-dark'),
             !fullscreen && selected && 'bg-primary text-white',
@@ -677,6 +678,12 @@ export default function Calendar<E extends CalendarEvent = CalendarEvent>(props:
           </>
         )}
       </div>
+      {/* an own header may not say which month is shown: read it out when it changes */}
+      {headerRender && (
+        <div role="status" className="sr-only">
+          {title}
+        </div>
+      )}
       {narrow ? (
         agendaList()
       ) : (

@@ -775,7 +775,7 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
           role="grid"
           aria-label={gridLabel}
           aria-busy={loading || undefined}
-          aria-rowcount={resourceRows.length + 1}
+          aria-rowcount={rows.length + 1}
           aria-colcount={slots.length + 1}
           onKeyDown={onGridKey}
           onBlur={() => setKeyboard(false)}
@@ -926,7 +926,7 @@ export default function Scheduler<E extends SchedulerEvent = SchedulerEvent, R e
           role="grid"
           aria-label={gridLabel}
           aria-busy={loading || undefined}
-          aria-rowcount={resourceRows.length + 1}
+          aria-rowcount={rows.length + 1}
           aria-colcount={days.length + 1}
           onKeyDown={onGridKey}
           onBlur={() => setKeyboard(false)}

@@ -91,7 +91,7 @@ describe('Statistic.Countdown', () => {
 
   it('finishedText null keeps the zero time', () => {
     const { container } = render(<Statistic.Countdown value={Date.now() - 1000} finishedText={null} />);
-    expect(container.querySelector('[data-slot="statistic-value"]').textContent).toBe('00:00:00');
+    expect(container.querySelector('[data-slot="statistic-value"]').textContent).toBe('00:00:000 seconds'); // the time, then in words for screen readers
   });
 
   it('does not announce the ticking time, then announces the end once', () => {

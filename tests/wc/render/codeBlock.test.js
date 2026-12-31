@@ -63,7 +63,7 @@ describe('<eui-code-block>', () => {
     el.addEventListener('change', (e) => changes.push(e.detail.activeKey));
     const tabs = () => [...el.querySelectorAll('[role="tab"]')];
     expect(tabs().map((t) => t.textContent)).toEqual(['HTML', 'Blazor']);
-    expect(el.querySelector('[role="tablist"]').getAttribute('aria-label')).toBe('Languages');
+    expect(el.querySelector('[role="tablist"]').getAttribute('aria-label')).toBe('Code versions');
     expect(el.querySelector('[role="tabpanel"]').getAttribute('aria-labelledby')).toBe(tabs()[0].id);
     tabs()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     await settle(el);

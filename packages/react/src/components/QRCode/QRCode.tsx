@@ -164,7 +164,7 @@ export default function QRCode(props: QRCodeProps) {
   const under = caption ?? (showValue && value ? isLink ? <a href={value} target="_blank" rel="noreferrer" className="text-primary-strong underline underline-offset-2 dark:text-primary-light">{value}</a> : value : null);
 
   const code = (
-    <div {...(under != null || timed ? {} : rest)} {...slot('root', cx('relative inline-flex shrink-0 overflow-hidden', bordered && 'rounded-lg border border-line p-2 dark:border-line-dark'), { background: bgColor })}>
+    <div aria-busy={status === 'loading' || undefined} {...(under != null || timed ? {} : rest)} {...slot('root', cx('relative inline-flex shrink-0 overflow-hidden', bordered && 'rounded-lg border border-line p-2 dark:border-line-dark'), { background: bgColor })}>
       {qr ? (
         <svg
           role="img"

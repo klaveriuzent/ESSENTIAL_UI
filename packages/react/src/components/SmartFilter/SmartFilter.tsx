@@ -117,6 +117,7 @@ const DEFAULT_LOCALE = {
   reading: 'Reading…',
   parseError: 'The custom reading failed; showing the built-in one.',
   remove: 'Remove',
+  clear: 'Clear text',
   ariaLabel: 'Smart filter',
   sourceCustom: 'Read by AI',
   sourceBuiltIn: 'Read automatically',
@@ -422,7 +423,7 @@ export default function SmartFilter(props: SmartFilterProps) {
         {hasText && !disabled && (
           <button
             type="button"
-            aria-label={locale.remove}
+            aria-label={locale.clear}
             onClick={() => {
               setText('');
               inputRef.current?.focus();
@@ -481,6 +482,9 @@ export default function SmartFilter(props: SmartFilterProps) {
                   key={`${i}:${keyOf(f)}`}
                   onPointerEnter={() => setHot(i)}
                   onPointerLeave={() => setHot(null)}
+                  // keyboard: the chip's remove button lights up the word it came from
+                  onFocus={() => setHot(i)}
+                  onBlur={() => setHot(null)}
                   data-slot="smart-filter-chip"
                   className={hot === i ? chipClass.on : chipClass.off}
                   style={chipStyle}

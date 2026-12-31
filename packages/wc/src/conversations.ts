@@ -29,7 +29,7 @@
  *   `retry`   the Reload button of the error was pressed
  */
 import { countText, listTime, matchConversations, pinnedFirst } from '@klaveriuzent/essential-ui-core/Chat/chatUtils.js';
-import { fullTime } from '@klaveriuzent/essential-ui-core/time.js';
+import { fullTime, isoTime } from '@klaveriuzent/essential-ui-core/time.js';
 import type { DateInput } from '@klaveriuzent/essential-ui-core/time.js';
 import { BellOff, Ellipsis, MessagesSquare, Pin, Search } from '@klaveriuzent/essential-ui-core/icons.js';
 import {
@@ -58,6 +58,8 @@ export interface ConversationItem {
   pinned?: boolean;
   online?: boolean;
   disabled?: boolean;
+  /** Why a disabled row cannot be opened: shown in place of the description */
+  disabledReason?: string;
 }
 
 /** detail of the change event */
@@ -77,7 +79,6 @@ export interface ConversationAction {
   icon?: string;
   danger?: boolean;
   disabled?: boolean;
-  disabledReason?: string;
 }
 /** detail of the action event */
 export interface ConversationsActionDetail {
@@ -425,11 +426,14 @@ export class EuiConversations extends EuiElement {
       this.applyPart(titleEl, part('title', conversationTitleClass(!!count, on)));
       const line1 = h('span', { className: CONVERSATIONS_PARTS.line }, [titleEl]);
       if (it.time != null) {
-        const time = h('time', { attrs: { title: fullTime(it.time, texts.lang) }, text: listTime(it.time, now, texts.lang, texts) });
+        const time = h('time', { attrs: { datetime: isoTime(it.time) ?? null, title: fullTime(it.time, texts.lang) } }, [
+          h('span', { attrs: { 'aria-hidden': 'true' }, text: listTime(it.time, now, texts.lang, texts) }),
+          h('span', { className: 'sr-only', text: fullTime(it.time, texts.lang) }),
+        ]);
         this.applyPart(time, part('time', conversationTimeClass(!!count && !it.muted)));
         line1.append(time);
       }
-      const desc = h('span', { text: String(it.description ?? '') });
+      const desc = h('span', { text: String((it.disabled && it.disabledReason) || it.description || '') });
       this.applyPart(desc, part('description', CONVERSATIONS_PARTS.description));
       const marks = h('span', { className: CONVERSATIONS_PARTS.marks });
       if (it.muted) marks.append(svgIcon(BellOff, { label: texts.muted }));
@@ -457,7 +461,8 @@ export class EuiConversations extends EuiElement {
       if (this._list.children[i] !== li) this._list.insertBefore(li, this._list.children[i] ?? null);
     });
 
-    setAttrs(this._list, { 'aria-label': p.title || null, 'aria-busy': p.loading ? 'true' : null });
+    setAttrs(this._root as HTMLElement, { role: 'navigation', 'aria-label': p.title || String(texts.label) });
+    setAttrs(this._list, { 'aria-label': p.title || String(texts.label), 'aria-busy': p.loading ? 'true' : null });
 
     this.applyPart(this._empty, part('empty', CONVERSATIONS_PARTS.empty));
     const query = this._query.trim();

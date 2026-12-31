@@ -116,6 +116,10 @@ export interface DocumentHeaderProps extends Omit<HTMLAttributes<HTMLElement>, '
   collapseBelow?: number;
   /** Shows a back button */
   onBack?: () => void;
+  /** Name of the back button, saying where it leads, e.g. "Back to purchase orders". @default the locale text ('Back') */
+  backLabel?: string;
+  /** Heading level of the document number (the look stays the same). @default 1 */
+  headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   /** Content above the title, e.g. a Breadcrumb */
   breadcrumb?: ReactNode;
   /** Content right of the title before the actions */
@@ -145,7 +149,7 @@ const ICONS = { ChevronDown, ChevronLeft, Ellipsis };
 
 const DEFAULT_LOCALE: ComponentLocale<'DocumentHeader'> = {
   back: 'Back',
-  more: 'More',
+  more: 'More actions',
   actions: 'Actions',
   confirmTitle: (action, number) => `${action}${number ? ` ${number}` : ''}?`,
   confirmContent: 'This cannot be undone.',
@@ -224,6 +228,8 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
   maxActions = 3,
   collapseBelow = 640,
   onBack,
+  backLabel,
+  headingLevel = 1,
   breadcrumb,
   extra,
   sticky = false,
@@ -240,6 +246,7 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
   const slot = slots('document-header', { className, style, classNames, styles });
   const { ChevronDown, ChevronLeft, Ellipsis } = useIcons(ICONS);
   const locale = useComponentLocale('DocumentHeader', DEFAULT_LOCALE, localeProp);
+  const Heading = `h${headingLevel}` as 'h1';
   const rootRef = useRef<HTMLElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const narrow = useNarrow(rootRef, collapseBelow);
@@ -348,16 +355,21 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
             <button
               type="button"
               onClick={onBack}
-              aria-label={locale.back}
+              aria-label={backLabel ?? locale.back}
+              title={backLabel}
               {...slot('back', '-ml-1 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink/65 transition-colors hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark')}
             >
               <ChevronLeft className="size-5" />
             </button>
           )}
           <div className="min-w-0 flex-1">
-            {type && <div {...slot('type', 'text-xs font-medium tracking-wide text-ink/65 uppercase dark:text-ink-dark/65')}>{type}</div>}
+            {/* a text type is read as part of the heading instead ("Purchase order PO-001") */}
+            {type && <div aria-hidden={typeof type === 'string' || undefined} {...slot('type', 'text-xs font-medium tracking-wide text-ink/65 uppercase dark:text-ink-dark/65')}>{type}</div>}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 {...slot('number', 'text-xl font-semibold [overflow-wrap:anywhere]')}>{number}</h1>
+              <Heading {...slot('number', 'text-xl font-semibold [overflow-wrap:anywhere]')}>
+                {typeof type === 'string' && type && <span className="sr-only">{type} </span>}
+                {number}
+              </Heading>
               {tag}
             </div>
             {title && <div {...slot('title', 'mt-0.5 text-sm text-ink/70 dark:text-ink-dark/70')}>{title}</div>}

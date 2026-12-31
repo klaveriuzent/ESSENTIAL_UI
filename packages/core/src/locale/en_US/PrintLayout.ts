@@ -7,5 +7,8 @@ export default {
   hint: 'Prints this document only, on its own pages.',
   signedBy: 'Name',
   date: 'Date',
+  noItems: 'No items',
+  logo: 'Company logo',
+  notDated: 'to be filled in',
   preview: 'Document preview',
 } satisfies NonNullable<LocalePack['PrintLayout']>;

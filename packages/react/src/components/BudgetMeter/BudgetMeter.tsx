@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { CircleAlert } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
@@ -195,6 +195,14 @@ export default function BudgetMeter(props: BudgetMeterProps) {
   // without a budget there is nothing to measure against: a note instead of the meter
   const noBudget = !(b.budget > 0);
   const stateText = noBudget ? null : b.state === 'over' ? locale.overBy(format(b.over)) : b.state === 'warning' ? locale.nearLimit : null;
+  // the budget came near its limit or went over while the page is open: said once per change, not on the first draw
+  const [alertNews, setAlertNews] = useState('');
+  const lastState = useRef(b.state);
+  useEffect(() => {
+    if (lastState.current === b.state) return;
+    lastState.current = b.state;
+    setAlertNews(stateText ?? '');
+  }, [b.state, stateText]);
   const pct = noBudget ? '' : formatPercent(b.used / b.budget, numberLocale);
   const requestText = b.segments[2].value > 0 ? `, ${locale.includesRequest(format(b.segments[2].value))}` : '';
   const summary = `${locale.used(pct)} ${locale.ofBudget(format(b.budget))}, ${locale.remaining.toLowerCase()} ${format(Math.max(0, b.remaining))}${requestText}${stateText ? `, ${stateText}` : ''}`;
@@ -310,6 +318,9 @@ export default function BudgetMeter(props: BudgetMeterProps) {
           {stateText}
         </div>
       )}
+      <span role="status" className="sr-only">
+        {alertNews}
+      </span>
       {showLegend && (
         <dl {...slot('legend', 'grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4')}>
           {legend.map(([key, value]) => (

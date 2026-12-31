@@ -5,6 +5,7 @@ export default {
   copy: 'Copy',
   copied: 'Copied',
   copyFailed: 'Could not copy',
+  newTab: 'Opens in a new tab',
   expand: 'more',
   collapse: 'less',
   deleted: 'deleted:',

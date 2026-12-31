@@ -201,6 +201,7 @@ const DEFAULT_LOCALE = {
   loadMoreFailed: 'Earlier messages could not be loaded.',
   loadedMore: (n: number) => (n === 1 ? '1 earlier message loaded' : `${n} earlier messages loaded`),
   loading: 'Loading messages…',
+  messages: 'Messages',
   stop: 'Stop generating',
   hint: 'Enter to send · Shift + Enter for a new line',
   fileTooLarge: (max: string) => `Too large (max. ${max})`,
@@ -575,7 +576,7 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
       </div>
     );
     return (
-      <div key={m.key} data-key={m.key} {...slot('message', chatMessageClass({ mine, last }))}>
+      <div key={m.key} data-key={m.key} role="article" aria-label={(mine ? locale.you : name) || undefined} {...slot('message', chatMessageClass({ mine, last }))}>
         {!mine && showAvatar && (
           <span className={CHAT_PARTS.avatarBox}>
             {last && (
@@ -645,7 +646,7 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
         role="log"
         aria-live="polite"
         aria-busy={loading || moreBusy || streamingNow || undefined}
-        aria-label={typeof title === 'string' ? title : undefined}
+        aria-label={typeof title === 'string' && title ? title : locale.messages}
         tabIndex={0}
         onScroll={onScroll}
         {...slot('list', CHAT_PARTS.list)}

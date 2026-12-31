@@ -4,6 +4,7 @@ import type { LocalePack } from '../id_ID.ts';
 export default {
   preview: 'Preview',
   dialog: 'Image preview',
+  toolbar: 'Image tools',
   close: 'Close',
   previous: 'Previous image',
   next: 'Next image',

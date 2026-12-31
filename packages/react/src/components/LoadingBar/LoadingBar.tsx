@@ -273,10 +273,10 @@ export default function LoadingBar(props: LoadingBarProps) {
       <div
         role="progressbar"
         aria-label={ariaLabel ?? locale.label}
-        aria-busy={!done && !failed}
         aria-valuemin={known ? 0 : undefined}
         aria-valuemax={known ? 100 : undefined}
-        aria-valuenow={known ? Math.round(percent) : undefined}
+        // steps of 10: a value that changes every frame makes screen readers talk without a pause
+        aria-valuenow={known ? Math.floor(percent / 10) * 10 : undefined}
         data-status={failed ? 'error' : slow ? 'slow' : undefined}
         {...rest}
         {...slot('root', cx('pointer-events-none inset-x-0 top-0 z-[1100]', fixed ? 'fixed' : 'absolute'), { height })}

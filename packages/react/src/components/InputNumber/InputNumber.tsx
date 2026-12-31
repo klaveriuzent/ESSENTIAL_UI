@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { ChevronDown, ChevronUp, Minus, Plus } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
@@ -15,7 +15,7 @@ import {
   rangeIssue,
 } from '@klaveriuzent/essential-ui-core/InputNumber/numberText.js';
 import { describedBy } from '@klaveriuzent/essential-ui-core/Input/count.js';
-import { useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
+import { FormItemContext, useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -159,6 +159,7 @@ export default function InputNumber(props: InputNumberProps) {
   const locale = useComponentLocale('InputNumber', DEFAULT_LOCALE, localeProp);
   const fmt = useFormatLocale();
   const preset = useFieldPreset('InputNumber');
+  const item = useContext(FormItemContext);
   const { size, disabled, status, id, variant } = useFieldProps({ size: props.size, disabled: props.disabled, status: statusProp, id: idProp, variant: props.variant, preset });
   // an app's own formatter / parser keeps reading the plain "2.5" text unless a separator is set here
   const custom = !!(formatter || parser);
@@ -307,7 +308,7 @@ export default function InputNumber(props: InputNumberProps) {
         aria-valuenow={value ?? undefined}
         aria-valuetext={valueText && valueText !== String(value) ? valueText : undefined}
         aria-invalid={status === 'error' || !!typedIssue || undefined}
-        aria-describedby={describedBy(ariaDescribedBy, message && messageId)}
+        aria-describedby={describedBy(ariaDescribedBy, item.describedBy, message && messageId)}
         // the formatted text while not typing; the plain number while focused
         value={focused ? text : shown(text)}
         placeholder={placeholder}

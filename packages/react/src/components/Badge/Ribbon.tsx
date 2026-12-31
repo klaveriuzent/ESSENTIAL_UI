@@ -41,7 +41,7 @@ export default function Ribbon(props: RibbonProps) {
     <div {...rest} {...slot('root', RIBBON_ROOT)}>
       {children}
       <div {...slot('ribbon', look.ribbon, look.style)}>
-        <span {...slot('text', RIBBON_TEXT)}>{text}</span>
+        <span title={typeof text === 'string' ? text : undefined} {...slot('text', RIBBON_TEXT)}>{text}</span>
         <span aria-hidden="true" {...slot('corner', look.corner, look.cornerStyle)} />
       </div>
     </div>

@@ -112,7 +112,7 @@ export function alertDescriptionLook({ solid }: AlertSetup): string {
 // 24 px button; the ::before layer widens the area that takes a click or tap to 44 px
 export function alertCloseLook({ solid }: AlertSetup): string {
   return cx(
-    'relative flex size-6 shrink-0 cursor-pointer items-center justify-center rounded transition-colors [&_svg]:size-4 before:absolute before:-inset-2.5',
+    'relative flex size-6 shrink-0 cursor-pointer items-center justify-center rounded transition-colors [&_svg]:size-4 before:absolute before:-inset-2.5 focus-visible:outline-2 focus-visible:outline-current',
     solid ? 'hover:bg-black/10' : 'text-ink/65 hover:text-ink dark:text-ink-dark/65 dark:hover:text-ink-dark'
   );
 }

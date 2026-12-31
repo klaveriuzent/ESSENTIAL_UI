@@ -293,7 +293,9 @@ export class EuiBubble extends EuiElement {
     this._linked = target;
     const dialog = this._role(p) !== 'tooltip';
     const ids = (target.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((x) => x && x !== this._id);
-    if (open && !dialog) ids.push(this._id);
+    // a hint that only repeats the element's name is not read a second time
+    const repeats = !dialog && target.getAttribute('aria-label') === this._box.textContent?.trim();
+    if (open && !dialog && !repeats) ids.push(this._id);
     setAttrs(target, { 'aria-describedby': ids.length ? ids.join(' ') : null });
     // the dialog attributes only when this bubble is (or was) a dialog: a tooltip leaves the app's own alone
     if (dialog || this._dialog) setAttrs(target, { 'aria-haspopup': dialog ? 'dialog' : null, 'aria-expanded': dialog ? String(open) : null, 'aria-controls': dialog && open ? this._id : null });

@@ -163,6 +163,7 @@ const ICONS = { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Eye
 const DEFAULT_LOCALE: ComponentLocale<'Image'> = {
   preview: 'Preview',
   dialog: 'Image preview',
+  toolbar: 'Image tools',
   close: 'Close',
   previous: 'Previous image',
   next: 'Next image',
@@ -362,7 +363,8 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
       ref={panelRef}
       role="dialog"
       aria-modal="true"
-      aria-label={locale.dialog}
+      // named after the picture, so it says which one is open
+      aria-label={item.alt ? `${locale.dialog}: ${item.alt}` : locale.dialog}
       tabIndex={-1}
       onKeyDown={onKeyDown}
       {...slot('preview', cx('fixed inset-0 text-white outline-none transition-opacity duration-200 motion-reduce:transition-none', visible ? 'opacity-100 starting:opacity-0' : 'opacity-0'), { zIndex })}
@@ -445,7 +447,7 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
 
       {/* toolbar */}
       <div className="absolute inset-x-0 bottom-5 flex justify-center px-4">
-        <div role="toolbar" aria-label={locale.dialog} {...slot('toolbar', 'flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-white/10 px-2 py-1 backdrop-blur-md')}>
+        <div role="toolbar" aria-label={locale.toolbar} {...slot('toolbar', 'flex max-w-full flex-wrap items-center justify-center gap-0.5 rounded-3xl bg-white/10 px-2 py-1 backdrop-blur-md')}>
           {tools.map((t) => (
             // aria-disabled, not disabled: a zoom button reaching its limit keeps the focus
             <button key={t.label} type="button" aria-label={t.label} title={t.label} aria-pressed={t.pressed} aria-disabled={t.disabled || undefined} onClick={() => !t.disabled && t.run()} className={toolButton}>

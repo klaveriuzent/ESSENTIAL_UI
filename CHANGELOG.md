@@ -80,6 +80,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - TimePicker: locale text `separator` (":" or ".") between hours and minutes in the field. Core: `formatTime` option `separator`.
 - Chat (React, Web Components, Vue, Blazor): locale text `emptyReadOnly`, shown instead of "Say hello" when nobody can write.
 - RangePicker: locale text `endBeforeStart`. ReasonModal: locale text `busy`.
+- DocumentHeader: `backLabel` (says where the back button leads) and `headingLevel` (default 1). PrintLayout:
+  `headingLevel` of the document title (default 2). PrintLayout.Table: `emptyText`, "No items" by default.
+- Conversations (all packages): `disabledReason` per item, shown in place of the description of a disabled row.
+- Carousel: Home and End go to the first and last slide.
+- Core: `isoTime` in `time.js`, the value for `<time datetime>`.
+- New texts (English and Indonesian): Statistic `timeLeft`, Image `toolbar`, CommentThread `emptyActivity`,
+  `emptyReadOnly`, `newTab`, DiffViewer `empty`, `emptyValue`, Typography `newTab`, PrintLayout `notDated`, `logo`,
+  `noItems`, TaxSummary `label`, SmartFilter `clear`, AISuggestion `from`, `to`, Chat `messages`, Conversations `label`,
+  Progress `active`.
 
 ### Changed
 - BottomSheet: at most 640 px wide and centered on a wide screen (it spanned the whole width).
@@ -89,6 +98,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Charts: legend buttons, "Show table" and the Treemap path links are at least 24 px high, 44 px on touch screens (they
   were about 16), so a chart with a legend is a little taller.
 - Size budget of the React "everything" bundle raised from 580 to 585 kB (gzip) for the changes above.
+- Size budget of the Web Components bundle raised from 170 to 175 kB (gzip) for the changes above.
 - Gantt (Indonesian texts): "Pekerjaan" and "Tonggak" instead of "Tugas" and "Milestone".
 - Button (React): a submit button inside a Form shows `loading` by itself while the Form waits for `onFinish`'s Promise,
   as `<eui-form>` already did. `loading={false}` turns it off.
@@ -143,6 +153,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - TimePicker with the Indonesian texts writes "09.00". The value and `timeString` keep the colon, and both forms can be typed.
 - SmartFilter: "7 hari lalu" is the day seven days ago, no longer the last seven days (that is "7 hari terakhir").
 - Known issues are split into problems, limits and ideas; five entries that no longer applied are gone.
+- DocumentHeader: a text `type` is read as part of the heading ("Purchase order PO-001"), so tests that look for the
+  heading by the number alone need the full name. The menu button is named "More actions" (was "More").
+- Default texts: CodeBlock `tabs` "Code versions" (was "Languages"), DocumentViewer position "File 2 of 3" (was
+  "2 of 3"), Indonesian ApprovalMatrix bands "Di atas Rp ..." (was "> Rp ..."). ApprovalMatrix `stepTitle`,
+  `stepApprovers`, `removeStep`, `stepEarlier`, `stepLater` also get the band's range.
+- Popconfirm (all packages): with a danger OK button the default icon is a triangle, not only a red circle.
+- LoadingBar: `aria-valuenow` moves in steps of 10, and `aria-busy` is gone from the bar (set it on the content that loads).
+- Conversations (all packages): the root is a navigation landmark named by the title, or "Conversations".
 
 ### Fixed
 - Templates, Booking ruang, and the room booking example of Scheduler: the end time is checked again when the start time
@@ -244,6 +262,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Select: a plain `<label htmlFor>` names it, and a click on the label focuses it.
 - Scheduler, room booking example: the button stays active with a clash and leads to the message; cancelled bookings no longer
   count as clashes.
+- Screen readers now get: the title with the value of a Statistic and a Countdown in words; the slide after a move in
+  Carousel; the picture's name in the Image preview; the approver's name once and the position also in a horizontal
+  ApprovalFlow; "empty" for an empty value in DiffViewer; the number of problems in FlowDiagram; the month in Calendar with
+  `headerRender` and full names in its year view; all rows of a grouped Scheduler; the band in the button names of
+  ApprovalMatrix; a budget that comes near its limit or goes over in BudgetMeter; confidence and status of the source
+  boxes in ExtractReview; "from ... to ..." in AISuggestion; "in progress" for an active Progress; a name for TaxSummary,
+  for the single picture of DocumentViewer, and (all packages) for the Chat log and its messages.
+- InputNumber, CurrencyInput: the help and error of their Form.Item stay linked while the field changes.
+- CommentThread: the send shortcut is linked to the field (⌘ on a Mac); attachments show their full name on hover and say
+  that they open a new tab; the empty text fits an empty Activity filter and a thread without `onSubmit`.
+- DiffViewer: long titles and labels wrap; "Nothing to compare" for empty data; the note for texts that are too large says what
+  to do.
+- Tooltip (all packages): a hint that repeats the name of its button is not read twice. Ribbon (all packages): the full text
+  shows on hover. Typography.Link: a link with `target="_blank"` says so on hover and to screen readers.
+- ApprovalMatrix: column headings on wide screens; an empty matrix without `dimensions` can start its first rule.
+- PrintLayout: the title is a heading, a logo without a company name has a name, an empty signature date is no longer read as
+  underscores, and the footer text is larger and darker.
+- SmartFilter: the clear button is named "Clear text"; focus on a chip marks the word it came from.
+- Touch areas of 44 px: Modal × (all packages), AISummary, FlowDiagram toolbar, DiffViewer fold button, and the search box of
+  Conversations (all packages). The Image preview toolbar wraps on a phone, so its last button is no longer cut off.
+- Clearer to see: the focus ring in Calendar and on the Alert × (all packages), the PullToRefresh arrow, the text of an active
+  Progress, the badge and thumb icons of AISummary, and the "Why?" button in AISuggestion.Group.
+- Conversations (all packages): times carry the full date for screen readers and in `<time datetime>`.
+- Tour: warns in development when the target of a step is not on the page.
 
 ## [0.8.2] - 2026-12-30
 
@@ -3522,7 +3564,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Known issues
 
-Problems that are still open (checked against the code on 2026-12-30). Limits and wishes have their own lists below.
+Problems that are still open (checked against the code on 2026-12-31). Limits and wishes have their own lists below.
 
 - Table (React): with `virtual`, a focused clickable row that scrolls far out of view is not kept drawn; there and in
   Web Components the arrows move only between drawn rows.
@@ -3530,8 +3572,6 @@ Problems that are still open (checked against the code on 2026-12-30). Limits an
   `disabledReason` only in browse mode.
 - Button `disabledReason`: the hover look of the variant still shows on the focusable disabled button; the
   reason shows as a native title, not a Tooltip.
-- Form.Item: InputNumber and CurrencyInput build their own `aria-describedby` and can drop the help / error ids until
-  the item renders again (the other library fields merge them themselves).
 - LineItems: the summary label cells are `<td>`, not `<th scope="row">`: Table.Summary.Cell cannot render a
   header cell yet.
 - Upload: picture-card shows the failure reason only as a tooltip and to screen readers (the 104 px tile has
@@ -3540,51 +3580,20 @@ Problems that are still open (checked against the code on 2026-12-30). Limits an
   the built-in star.
 - Transfer: the stacked layout follows the window width (media query), not the width of the box the Transfer
   sits in.
-- Statistic: title and value are not tied together (`role="group"` + `aria-labelledby`)
-- Statistic.Countdown: the time is read as "02:05:33" instead of words, no `role="timer"`
 - Statistic docs: groupSeparator / decimalSeparator defaults read ',' / '.' though they come from the locale
-- Carousel: a slide change is only announced through `aria-hidden` changes; no hidden "Slide N of M" status
-  yet
-- Carousel: no Home / End keys, and left / right are not swapped for right-to-left pages
-- Image: the preview dialog and its toolbar share the generic name "Image preview"; not tied to the caption
-  yet
+- Carousel: the left / right keys are not swapped for right-to-left pages
 - Image: no separate keyboard shortcut list in the docs (shortcuts are only described in the preview prop
   row)
 - Charts (all of them): SVG text stays 12 px and its width is estimated, so it does not grow with the user's text size
 - Charts: the sample data shared by the docs examples (`column/_data.js`) still has English department, status and month names
 - Treemap: the arrow keys follow the data order, not the position of the tiles
 - Descriptions: `extra` button name without context in the basic demo ("Edit")
-- Timeline: `li` with `display:contents` in the horizontal layout has no explicit `role="listitem"`
 - Timeline: demos do not show labels as `<time dateTime>` yet
-- ApprovalFlow: the horizontal layout does not show the approver description (position)
-- ApprovalFlow: the approver name is read twice by screen readers (avatar alt plus name text)
-- CommentThread: the empty text "No comments yet. Start the conversation." also shows for an empty Activity
-  filter and without `onSubmit`
-- CommentThread: the Ctrl + Enter hint is hidden below `sm`, is not linked by `aria-describedby`, and says
-  Ctrl on Mac
-- CommentThread: attachment names are truncated without the full name, and links open a new tab without
-  telling
-- CommentThread: contrast of `text-ink/65` at xs size is not yet measured in light and dark
-- DiffViewer: the fold button is about 24 px tall; not 44 px on touch screens.
-- DiffViewer: header titles are truncated and record field labels do not wrap.
-- DiffViewer: the tooLarge note gives no way out (e.g. "compare part by part").
-- DiffViewer: empty data and "no changes" use the same text, and the "—" for an empty value has no
-  screen-reader text.
-- FlowDiagram: Small targets (the + after an output is 20 px, toolbar buttons 32 px)
-- FlowDiagram: The minimap works by pointer only and is not marked decorative
-- FlowDiagram: The number of validation issues is not announced when it changes
-- Calendar: with `headerRender` the month change is not announced; no live region in the grid
-- Calendar: year view cells are named only by the short month ("Jan"), without year and event count
-- Calendar: focus ring `ring-primary/50` may be under 3:1
+- FlowDiagram: with several outputs, the touch area of the + after each one is 32 px, not 44 (they would overlap)
 - Calendar: wording mixes "agenda" (locale) and "jadwal" (demos)
-- Scheduler: group heading rows are rows in the grid but are not counted in `aria-rowcount`.
-- Ribbon: long text is cut with an ellipsis and there is no way to read it in full (no title or aria-label
-  with the full text).
 - SlaBadge: Indonesian texts mix lower case ("sisa") and capitalised ("Terlambat") starts.
-- Typography: a Link with `target="_blank"` has no visible or spoken hint that it opens a new tab.
 - Typography: `aria-disabled` on disabled Text, Paragraph and Title (span, div, heading) has no effect for
   screen readers.
-- CodeBlock: the tab list is always named "Languages", even when the tabs are npm / yarn.
 - Compare: the controlled demo lists its buttons as After / Middle / Before and does not mark the active
   position.
 - Compare: the docs do not yet say that the content in before / after needs its own accessible name.
@@ -3593,103 +3602,48 @@ Problems that are still open (checked against the code on 2026-12-30). Limits an
   stop).
 - Icon: the gallery demo's copy texts are in English and long icon names are cut off.
 - Icon: in Web Components an unknown icon name is removed without a console warning.
-- DocumentHeader: the icon-only "more" button is named "More", which does not say it holds actions.
-- DocumentHeader: the back button is named "Back" without saying where it leads (the locale text is not a
-  function of the list name).
-- DocumentHeader: only the document number is in the h1; the type and title line are not part of the page
-  heading.
-- ApprovalMatrix: the band list has no column headings ("Amount" / "Approvers"); the `amount` and
-  `approvers` locale texts are unused there.
-- ApprovalMatrix: the Indonesian band labels use the symbol ">" ("> Rp 50.000.000") instead of words such as
-  "Di atas".
-- ApprovalMatrix: button names repeat across bands ("Remove step 1" in every band) and the rule remove
-  button does not name the rule.
-- ApprovalMatrix: an empty matrix without `dimensions` offers no way to add a rule.
-- BudgetMeter: the near-limit / over warning is not announced when the amounts change while the page is
-  open.
 - ThreeWayMatch: the tolerance note does not mention `priceAbsolute`.
 - VendorScorecard: grade C uses a fixed amber text color instead of a theme token, and the yellow score ring
   is low in contrast (the number stays readable).
 - VendorScorecard.Compare: the sticky rank and vendor cells keep their own background, so the row hover
   shade does not reach them.
-- PrintLayout: the document title is a `div`, not a heading with a settable level.
-- PrintLayout: a logo given as an image URL has an empty `alt`, even when the company name is empty.
 - PrintLayout demos: the purchase order title is in English, and dates are written in mixed formats ("02
   Desember 2026" and "02/12/2026").
-- PrintLayout.Table: an empty `data` renders a table without rows and no "no items" text.
-- PrintLayout: the footer text is small (10 px) and light grey on paper.
-- PrintLayout: an empty signature date is shown as underscores, which screen readers read out.
-- TaxSummary: the summary has no group role or accessible name of its own.
 - TaxSummary: label patterns differ ("PPN 11%" vs "PPh 23 (2%)") and the PPh label does not name its base.
 - AmountInWords: the docs do not yet show the `id` + `aria-describedby` pattern that links the figure to its
   words for screen readers.
 - AmountInWords: the root is a `<p>`, so a block element passed as `label` makes the HTML invalid.
 - SmartFilter: Esc clears the whole sentence at once, without an undo.
-- SmartFilter: the clear-text button is just named "Remove", without saying what it clears.
-- SmartFilter: the link between a marked word and its chip lights up only on hover, not on keyboard focus.
 - SmartFilter: the long default placeholder is cut off on narrow screens (375 px).
 - SmartFilter: Apply is disabled while the box is empty, without a hint why.
-- AISummary the icon buttons are 28 px and the thumb icons 14 px; on narrow screens the touch area is below
-  40 px.
-- AISummary the "AI-generated" badge text is 11 px, below 12 px.
-- ExtractReview: the accessible name of a source box gives only the field name and value, not its confidence
-  and review status.
 - ExtractReview: the `fieldRender` docs example shows the confidence only as a colored tag, without the
   screen-reader text of the built-in row.
-- AISuggestion: the "old → new" correction uses `del`/`ins`, which screen readers do not announce as "from …
-  to …".
-- AISuggestion.Group: the reason button of a row is icon-only, without the visible word.
 - SwipeAction: the round Reject / Approve / Undo buttons in the card stack demo show icons only, without
   text.
 - SwipeAction: the docs have no accessibility notes section.
-- PullToRefresh: the arrow starts at 40% opacity, below 3:1 contrast at the start of a pull.
 - PullToRefresh: the second docs demo uses its own indicator texts instead of the built-in locale.
-- Chat: messages are plain `div`s (no `role="article"`), and the log has no fallback name without a text
-  title.
 - Chat (`<eui-chat>`): Retry always shows on failed messages, while React shows it only with `onRetry`.
 - Chat: the default height is a fixed 480 px; filling a phone screen (`height="100%"` in a `100dvh` box) is not shown
   or documented.
-- Conversations: without a `title` the list has no accessible name, and there is no landmark (`nav`).
-- Conversations: short times ("Mon", "3/12/26") are ambiguous and `<time>` has no `dateTime`; the full time
-  is only in a hover tooltip.
-- Conversations: disabled rows are dimmed with `opacity-50` and give no reason why they cannot be opened.
-- Conversations: the search box is 36 px high, below the 44 px touch target on touch screens.
-- Alert: the close button has no own visible focus style that also stands out on `solid` boxes.
 - Alert: some docs demos still use English texts and errors without a reason and next step.
 - Progress: the remaining track is only about 1.2:1 against the surface; a stronger mix or an outline is
   still to come.
-- Progress: status="active" shows only through motion; the read text does not say "in progress" and the
-  sweep runs over the inner text.
 - Progress: the inner text is a fixed 11 px and the circle text size is in px, not em / rem.
-- LoadingBar: `aria-busy` is still set on the progressbar itself; it belongs on the content area that is
-  loading.
-- LoadingBar: with `percent`, `aria-valuenow` changes every frame, which can make screen readers chatty.
 - Spin: the demo tips are still in English ("Loading vendor data...", "Saving purchase order...").
 - Empty: without a ConfigProvider locale the default text stays "No data"; the API table does not mention
   the Indonesian text.
-- Tooltip: when the hint text equals the element's aria-label, screen readers read it twice.
 - Tooltip: when neither the chosen side nor its opposite fits, the bubble shifts instead of trying a side at
   a right angle, and can cover the element.
-- Popconfirm: the danger icon differs from the normal one only by its red color; the shape stays the same.
-- Modal: the × button is 28-32 px, below a 44 px touch target on touch screens.
 - Modal: the form demo labels ("Save") and the confirm demo titles ("Info", "Failed") are generic; they
   should name the action and the item.
 - ReasonModal: the default label "Note" and placeholder "Explain what needs to change" fit a revision, not a
   rejection without quick reasons.
-- Tour: when a step's target is missing, or disappears during a step, the step moves to the center without
-  any hint or console warning.
-- DocumentViewer: the file position reads "2 of 3" instead of "File 2 of 3".
-- DocumentViewer: with a single picture the focusable area has no accessible name (with several files the tab names
-  it).
 - DocumentViewer: docs do not yet say that page numbers, page jump, thumbnails and printing come from the
   browser's PDF viewer, and that scanned PDFs are not read by screen readers (download them).
-- QRCode: the root has no `aria-busy` while the status is loading.
 - Barcode: the asset label demo uses a blank margin of 6 bar widths, below the recommended 10.
-- DocumentHeader: the document number is always an h1 and there is no heading-level prop; a `confirm` copies
-  the action when it is clicked, so its dialog cannot show an error or a retry.
+- DocumentHeader: a `confirm` copies the action when it is clicked, so its dialog cannot show an error or a retry.
 - Chat, messenger example: on a phone the list and the conversation stay side by side, so the conversation is a few
   letters wide.
-- Image: on a phone (390 px) the preview toolbar is wider than the screen, so its last button is cut off.
 
 ### Limits
 

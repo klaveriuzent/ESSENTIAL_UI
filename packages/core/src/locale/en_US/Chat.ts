@@ -30,6 +30,7 @@ export default {
   loadMoreFailed: 'Earlier messages could not be loaded.',
   loadedMore: (n: number) => (n === 1 ? '1 earlier message loaded' : `${n} earlier messages loaded`),
   loading: 'Loading messages…',
+  messages: 'Messages',
   stop: 'Stop generating',
   hint: 'Enter to send · Shift + Enter for a new line',
   fileTooLarge: (max: string) => `Too large (max. ${max})`,

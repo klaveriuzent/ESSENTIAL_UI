@@ -18,7 +18,7 @@ describe('DocumentViewer', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(3);
     expect(screen.getByRole('tab', { selected: true }).textContent).toContain('PO-1.pdf');
     expect(screen.getByText('2.0 KB')).toBeTruthy();
-    expect(screen.getByText('1 of 3')).toBeTruthy();
+    expect(screen.getByText('File 1 of 3')).toBeTruthy();
   });
 
   it('moves between files with the arrows and calls onChange', () => {

@@ -197,7 +197,7 @@ function Blocks({ text, caret }: { text: string; caret: boolean }) {
 }
 
 const iconButton =
-  'flex size-7 cursor-pointer items-center justify-center rounded-md text-ink/65 transition-colors hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark';
+  'flex size-7 pointer-coarse:size-11 cursor-pointer items-center justify-center rounded-md text-ink/65 transition-colors hover:bg-black/5 hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark';
 const pressed = 'bg-primary/10 text-primary-strong dark:bg-primary/20 dark:text-primary-light';
 const textButton = 'cursor-pointer rounded px-1 text-primary-strong underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none dark:text-primary-light';
 
@@ -506,7 +506,7 @@ export default function AISummary(props: AISummaryProps) {
           {title ?? locale.title}
         </h3>
         {(showBody || busy) && (
-          <span title={typeof disclaimerText === 'string' ? disclaimerText : locale.disclaimer} {...slot('badge', 'rounded-full bg-primary/10 px-2 py-px text-[11px] font-medium text-primary-strong dark:bg-primary/20 dark:text-primary-light')}>
+          <span title={typeof disclaimerText === 'string' ? disclaimerText : locale.disclaimer} {...slot('badge', 'rounded-full bg-primary/10 px-2 py-px text-xs font-medium text-primary-strong dark:bg-primary/20 dark:text-primary-light')}>
             {locale.aiGenerated}
             {/* without the note under the summary, screen readers still hear it with the badge */}
             {!disclaimer && <span className="sr-only">. {locale.disclaimer}</span>}
@@ -622,7 +622,7 @@ export default function AISummary(props: AISummaryProps) {
                 ] as const
               ).map(([v, Icon, label]) => (
                 <button key={v} type="button" aria-label={label} title={label} aria-pressed={feedback === v} onClick={() => rate(v)} className={cx(iconButton, feedback === v && pressed)}>
-                  <Icon className="size-3.5" />
+                  <Icon className="size-4" />
                 </button>
               ))}
             </span>

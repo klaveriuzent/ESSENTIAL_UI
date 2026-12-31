@@ -40,6 +40,7 @@ const DEFAULT_LOCALE = {
   copy: 'Copy',
   copied: 'Copied',
   copyFailed: 'Could not copy',
+  newTab: 'Opens in a new tab',
   expand: 'more',
   collapse: 'less',
   deleted: 'deleted:',
@@ -394,11 +395,12 @@ function Title(props: TitleProps) {
 
 function Link(props: LinkProps) {
   const p = useComponentProps('Typography.Link', props);
-  const { href, onClick, ...rest } = domRest(p) as Record<string, unknown> & Pick<LinkProps, 'href' | 'onClick' | 'onKeyDown' | 'target' | 'rel' | 'role' | 'tabIndex'>;
+  const locale = useComponentLocale('Typography', DEFAULT_LOCALE, p.locale);
+  const { href, onClick, ...rest } = domRest(p) as Record<string, unknown> & Pick<LinkProps, 'href' | 'onClick' | 'onKeyDown' | 'target' | 'rel' | 'role' | 'title' | 'tabIndex'>;
   // a disabled link has no href (not followed, not in the tab order) and says so to screen readers
   let linkRest: Record<string, unknown> = p.disabled
     ? { ...rest, role: 'link', 'aria-disabled': true, onClick: (e: MouseEvent<HTMLAnchorElement>) => e.preventDefault() }
-    : { ...rest, href, onClick, rel: rest.target === '_blank' ? (rest.rel ?? 'noopener noreferrer') : rest.rel };
+    : { ...rest, href, onClick, title: rest.title ?? (href && rest.target === '_blank' ? locale.newTab : undefined), rel: rest.target === '_blank' ? (rest.rel ?? 'noopener noreferrer') : rest.rel };
   // an action without an address is a button: it gets Tab focus and works with Enter and Space
   if (!p.disabled && !href && onClick) {
     const { onKeyDown } = rest;

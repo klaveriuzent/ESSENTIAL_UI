@@ -58,13 +58,15 @@ describe('Carousel autoplay control', () => {
     expect(timer().paused).toBe(true);
   });
 
-  it('any focus inside pauses, and the live region is polite while paused', () => {
+  it('any focus inside pauses, and the slide status speaks only once the slides stopped', () => {
     const { container } = render(<Carousel autoplay>{slidesOf(3)}</Carousel>);
-    const viewport = container.querySelector('[data-slot="carousel-viewport"]');
-    expect(viewport.getAttribute('aria-live')).toBe('off');
+    const status = container.querySelector('[role="status"]');
+    expect(status.textContent).toBe('');
     fireEvent.focus(screen.getByRole('button', { name: 'Slide 1' }));
     expect(timer().paused).toBe(true);
-    expect(viewport.getAttribute('aria-live')).toBe('polite');
+    expect(status.textContent).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Slide 2' }));
+    expect(status.textContent).toBe('Slide 2 of 3');
   });
 
   it('no toggle without autoplay', () => {

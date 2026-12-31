@@ -60,7 +60,12 @@ export class EuiRibbon extends EuiElement {
     if (!this.hasSlotted('text')) {
       this._textNode.textContent = p.text == null ? '' : String(p.text);
       if (this._textNode.parentNode !== this._text) this._text.append(this._textNode);
-    } else this._textNode.remove();
+      if (p.text) this._text.title = String(p.text);
+      else this._text.removeAttribute('title');
+    } else {
+      this._textNode.remove();
+      this._text.removeAttribute('title');
+    }
   }
 }
 

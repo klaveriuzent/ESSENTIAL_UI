@@ -10,7 +10,7 @@
  * Props: title (consumed attribute; or slot="title"), description (or slot="description"), ok-text /
  * cancel-text (default from the locale: OK / Cancel), ok-type ('primary' default), ok-button-props /
  * cancel-button-props (JSON: props of the <eui-button>s, e.g. {"danger":true}), icon (a built-in icon
- * name; "false" or "null" hides it; slot="icon" for any content; default the alert circle, red when
+ * name; "false" or "null" hides it; slot="icon" for any content; default the alert circle, or a red triangle when
  * OK is danger), show-cancel (default true), placement (default top; flips when it does not fit),
  * arrow (default true), open (controlled), disabled (a click does not open it; a disabled wrapped
  * element does not either), locale (JSON { okText, cancelText, failed }), error (a message shown in the
@@ -36,7 +36,7 @@
  *   open-change  it asks to open or close (detail { open }); without `open` the element follows itself.
  */
 import { POPCONFIRM_PARTS, POPCONFIRM_Z_INDEX, POPOVER_PARTS, popconfirmIconClass } from '@klaveriuzent/essential-ui-core/recipes/popover.js';
-import { CircleAlert } from '@klaveriuzent/essential-ui-core/icons.js';
+import { CircleAlert, TriangleAlert } from '@klaveriuzent/essential-ui-core/icons.js';
 import { failureText } from '@klaveriuzent/essential-ui-core/Modal/dialog.js';
 import { focusFallbacks, restoreFocus, warnOkText } from '@klaveriuzent/essential-ui-core/Popconfirm/focus.js';
 import popconfirmTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Popconfirm.js';
@@ -238,10 +238,10 @@ export class EuiPopconfirm extends EuiBubble {
     // icon: slot="icon", a built-in icon name, or the alert circle; false / null hides it
     const slottedIcon = this.hasSlotted('icon');
     const showIcon = slottedIcon || (p.icon !== false && p.icon !== null);
-    const key = slottedIcon || !showIcon ? '' : typeof p.icon === 'string' ? `name:${p.icon}` : 'alert';
+    const key = slottedIcon || !showIcon ? '' : typeof p.icon === 'string' ? `name:${p.icon}` : p.okButtonProps?.danger ? 'danger' : 'alert';
     if (this._iconKey !== key) {
       this._icon?.remove();
-      this._icon = key === '' ? null : key === 'alert' ? svgIcon(CircleAlert) : builtInIcon(p.icon as string);
+      this._icon = key === '' ? null : key === 'alert' ? svgIcon(CircleAlert) : key === 'danger' ? svgIcon(TriangleAlert) : builtInIcon(p.icon as string);
       if (this._icon) this._iconBox.prepend(this.mark(this._icon));
       this._iconKey = key;
     }

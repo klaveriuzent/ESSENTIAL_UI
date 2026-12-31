@@ -335,6 +335,8 @@ export default function Carousel(props: CarouselProps) {
     if (e.target !== e.currentTarget && !(e.target as HTMLElement | SVGElement).dataset?.carouselNav) return;
     if (e.key === 'ArrowLeft') userGo(beside(-1));
     else if (e.key === 'ArrowRight') userGo(beside(1));
+    else if (e.key === 'Home') userGo(0);
+    else if (e.key === 'End') userGo(count - 1);
     else return;
     e.preventDefault();
   };
@@ -404,10 +406,13 @@ export default function Carousel(props: CarouselProps) {
           <span>{stopped ? locale.play : locale.pause}</span>
         </button>
       )}
+      {/* read out when the slide changes, but not while the slides move on their own */}
+      <span role="status" className="sr-only">
+        {count > 1 && !(auto && !stopped) ? locale.slideOf(active + 1, count) : ''}
+      </span>
       <div
         ref={viewportRef}
         {...slot('viewport', cx('relative touch-pan-y overflow-hidden', draggable && count > 1 && (dragging ? 'cursor-grabbing' : 'cursor-grab'), dragging && 'select-none'))}
-        aria-live={auto && !paused ? 'off' : 'polite'}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}

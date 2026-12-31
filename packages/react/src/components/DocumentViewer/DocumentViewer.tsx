@@ -104,7 +104,7 @@ const DEFAULT_LOCALE = {
   loadError: 'The file could not be loaded. It may be damaged or no longer available; try downloading it.',
   blocked: 'This address cannot be shown.',
   empty: 'No file',
-  position: (n: number, total: number) => `${n} of ${total}`,
+  position: (n: number, total: number) => `File ${n} of ${total}`,
 };
 
 const ICONS = { ChevronLeft, ChevronRight, Download, ExternalLink, File, FileText, Image: ImageIcon, Maximize, Minimize, RotateCw, ZoomIn, ZoomOut };
@@ -451,8 +451,9 @@ export default function DocumentViewer(props: DocumentViewerProps): ReactNode {
       <div
         ref={bodyRef}
         id={`${id}-panel`}
-        role={many ? 'tabpanel' : undefined}
+        role={many ? 'tabpanel' : isImage ? 'group' : undefined}
         aria-labelledby={many ? `${id}-tab-${index}` : undefined}
+        aria-label={!many && isImage ? name : undefined}
         tabIndex={isImage ? 0 : undefined}
         {...slot('body', DOCUMENT_VIEWER_BODY)}
       >

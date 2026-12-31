@@ -3804,7 +3804,7 @@ const entries = [
           ['okText / cancelText', { id: 'Teks tombol. okText sebaiknya menyebut aksinya, mis. "Hapus PO-2026-0012"; OK danger dengan teks bawaan memunculkan peringatan di console saat pengembangan', en: 'Button texts. okText should name the action, e.g. "Delete PO-2026-0012"; a danger OK with the default text warns in the console during development' }, 'ReactNode', "'OK' / 'Cancel'"],
           ['okType', { id: 'Jenis tombol OK', en: 'OK button type' }, 'ButtonType', "'primary'"],
           ['okButtonProps / cancelButtonProps', { id: 'Props tambahan tombol, mis. { danger: true }', en: 'Extra button props, e.g. { danger: true }' }, 'ButtonProps', '-'],
-          ['icon', { id: 'Ikon di depan judul; null menyembunyikannya', en: 'Icon before the title; null hides it' }, 'ReactNode', '<CircleAlert />'],
+          ['icon', { id: 'Ikon di depan judul (segitiga merah bila tombol OK danger); null menyembunyikannya', en: 'Icon before the title (a red triangle when the OK button is danger); null hides it' }, 'ReactNode', '<CircleAlert />'],
           ['showCancel', { id: 'Tampilkan tombol Cancel', en: 'Show the Cancel button' }, 'boolean', 'true'],
           ['placement', { id: 'Posisi', en: 'Placement' }, 'string', "'top'"],
           ['arrow', { id: 'Tampilkan panah', en: 'Show the arrow' }, 'boolean', 'true'],
@@ -5492,7 +5492,7 @@ const entries = [
           [
             'items',
             { id: 'Percakapan; yang disematkan naik ke atas. avatar berupa URL gambar atau elemen sendiri', en: 'The conversations; pinned ones go first. avatar is an image URL or your own element' },
-            '{ key, title, description?, time?, avatar?, unread?, muted?, pinned?, online?, disabled? }[]',
+            '{ key, title, description?, time?, avatar?, unread?, muted?, pinned?, online?, disabled?, disabledReason? }[]',
             '[]',
           ],
           ['activeKey / defaultActiveKey', { id: 'Percakapan yang terbuka', en: 'The open conversation' }, 'string | number', '-'],
@@ -6784,6 +6784,8 @@ const entries = [
           ['maxActions', { id: 'Jumlah tombol sebelum sisanya masuk menu', en: 'Buttons shown before the rest go into the menu' }, 'number', '3'],
           ['collapseBelow', { id: 'Lebar header (px) di bawahnya aksi dilipat jadi satu tombol + menu', en: 'Header width (px) below which actions fold into one button + menu' }, 'number', '640'],
           ['onBack', { id: 'Menampilkan tombol kembali', en: 'Shows a back button' }, '() => void', '-'],
+          ['backLabel', { id: 'Nama tombol kembali yang menyebut tujuannya, mis. "Kembali ke daftar PO"', en: 'Name of the back button saying where it leads, e.g. "Back to purchase orders"' }, 'string', 'locale.back'],
+          ['headingLevel', { id: 'Tingkat judul nomor dokumen untuk pembaca layar; tampilannya tetap. `type` berupa teks ikut dibaca di judul', en: 'Heading level of the document number for screen readers; the look stays the same. A text `type` is read as part of the heading' }, '1 – 6', '1'],
           ['breadcrumb / extra', { id: 'Isi di atas judul / di kanan judul sebelum aksi', en: 'Content above the title / right of the title before the actions' }, 'ReactNode', '-'],
           ['sticky / stickyTop', { id: 'Menempel di atas saat digulir (dengan bayangan begitu menempel), dan jaraknya dari atas', en: 'Sticks to the top while scrolling (with a shadow once stuck), and its offset' }, 'boolean / number | string', 'false / 0'],
           ['children', { id: 'Isi di bawah meta, mis. Alert atau Steps', en: 'Content under the meta, e.g. an Alert or Steps' }, 'ReactNode', '-'],
@@ -7021,6 +7023,7 @@ const entries = [
         props: [
           ['company', { id: 'Kop: nama, logo (URL atau elemen), alamat, kontak', en: 'Letterhead: name, logo (URL or element), address, contact' }, '{ name, logo?, address?, contact? }', '{}'],
           ['title / number / meta', { id: 'Judul dan nomor dokumen, dan fakta di kanan kop', en: 'Document title and number, and facts on the right of the letterhead' }, 'ReactNode / ReactNode / { label, value }[]', '-'],
+          ['headingLevel', { id: 'Tingkat judul dokumen untuk pembaca layar; tampilannya tetap', en: 'Heading level of the document title for screen readers; the look stays the same' }, '1 – 6', '2'],
           ['status', { id: 'Status dokumen yang ikut tercetak sebagai teks berbingkai di bawah nomor, mis. "DRAFT" atau "LUNAS" (isi toolbarExtra tidak tercetak)', en: 'Document status printed as boxed text under the number, e.g. "DRAFT" or "PAID" (toolbarExtra is not printed)' }, 'ReactNode', '-'],
           ['signatures', { id: 'Kotak tanda tangan; tidak terpotong dan tidak berdiri sendiri di halaman baru', en: 'Signature boxes; kept whole and not left alone on a new page' }, '{ role, name?, title?, date?, signature? }[]', '[]'],
           [
@@ -7049,13 +7052,14 @@ const entries = [
             '() => void',
             '-',
           ],
-          ['locale', { id: 'Teks: print, pageText(page, pages) → potongan teks, hint, signedBy, date, preview (nama area pratinjau)', en: 'Texts: print, pageText(page, pages) → text parts, hint, signedBy, date, preview (name of the preview area)' }, 'object', '-'],
+          ['locale', { id: 'Teks: print, pageText(page, pages) → potongan teks, hint, signedBy, date, notDated, logo, noItems, preview (nama area pratinjau)', en: 'Texts: print, pageText(page, pages) → text parts, hint, signedBy, date, notDated, logo, noItems, preview (name of the preview area)' }, 'object', '-'],
           ...custom('print-layout', ['toolbar', 'page', 'header', 'company', 'meta', 'status', 'body', 'signatures', 'signature', 'footer']),
         ],
       },
       {
         name: 'PrintLayout.Table',
         props: [
+          ['emptyText', { id: 'Teks pengganti baris saat data kosong; null untuk tanpa teks', en: 'Shown in place of the rows when there are none; null for nothing' }, 'ReactNode', 'locale.noItems'],
           ['caption', { id: 'Nama tabel, tampil di atas tabel dan dibacakan pembaca layar', en: 'Table name, shown above the table and read by screen readers' }, 'ReactNode', '-'],
           ['columns', { id: 'Kolom; render untuk isi sendiri', en: 'Columns; render for your own content' }, "{ key, title, align?: 'left' | 'right' | 'center', width?, render?(value, row, i) }[]", '[]'],
           [

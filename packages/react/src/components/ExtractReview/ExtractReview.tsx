@@ -429,7 +429,7 @@ export default function ExtractReview<T extends ExtractReviewField = ExtractRevi
                     boxRefs.current[f.key] = el;
                   }}
                   tabIndex={f.key === stop ? 0 : -1}
-                  aria-label={`${f.label}: ${show(f, f.value) ?? locale.empty}`}
+                  aria-label={`${f.label}: ${show(f, f.value) ?? locale.empty}, ${hasConfidence(f.confidence) ? `${Math.round(Number(f.confidence) * 100)}% ${locale.level[level]}` : locale.unknownConfidence}, ${locale.status[status]}`}
                   onPointerEnter={() => setHot(f.key)}
                   onPointerLeave={() => setHot((h) => (h === f.key ? null : h))}
                   onFocus={() => {

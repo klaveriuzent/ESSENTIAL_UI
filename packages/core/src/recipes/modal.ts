@@ -65,6 +65,8 @@ export function modalLook({ visible = true, centered = false, variant = 'section
     // instead of overflowing above the scroll box where it cannot be reached
     wrapper: cx('absolute inset-0 overflow-y-auto px-4', centered ? 'flex py-8' : 'pt-[100px] pb-8', fs && 'max-sm:px-0 max-sm:pt-0 max-sm:pb-0'),
     close: cx(
+      // a 44 px tap area on touch screens; the button keeps its size
+      'pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-11 pointer-coarse:after:-translate-1/2',
       'absolute flex cursor-pointer items-center justify-center text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark',
       classic ? 'top-3.5 right-3.5 size-7 rounded' : 'top-3 right-3 size-8 rounded-md',
       // phones: stays in view above the header that does; the margins cancel its height, so the header keeps its place

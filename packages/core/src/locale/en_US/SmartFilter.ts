@@ -11,6 +11,7 @@ export default {
   reading: 'Reading…',
   parseError: 'The custom reading failed; showing the built-in one.',
   remove: 'Remove',
+  clear: 'Clear text',
   ariaLabel: 'Smart filter',
   sourceCustom: 'Read by AI',
   sourceBuiltIn: 'Read automatically',

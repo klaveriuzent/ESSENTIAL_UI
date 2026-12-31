@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { CircleAlert } from '../../lib/icons.tsx';
+import { CircleAlert, TriangleAlert } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { failureText } from '@klaveriuzent/essential-ui-core/Modal/dialog.js';
 import { warnOkText } from '@klaveriuzent/essential-ui-core/Popconfirm/focus.js';
@@ -68,7 +68,7 @@ export interface PopconfirmProps
 }
 
 // built-in icons; a ConfigProvider `icons` map may replace them
-const ICONS = { CircleAlert };
+const ICONS = { CircleAlert, TriangleAlert };
 
 const DEFAULT_LOCALE = { okText: 'OK', cancelText: 'Cancel', failed: 'Something went wrong. Please try again.' };
 
@@ -124,8 +124,9 @@ export default function Popconfirm(props: PopconfirmProps) {
   ...rest // id, aria-*, data-* reach the bubble
   } = useComponentProps('Popconfirm', props);
   const slot = bubbleSlots('popconfirm', { className, style, classNames, styles, popupClassName, popupStyle });
-  const { CircleAlert } = useIcons(ICONS);
-  const icon = iconProp === undefined ? <CircleAlert /> : iconProp;
+  const { CircleAlert, TriangleAlert } = useIcons(ICONS);
+  // a danger question differs by shape too, not only by its red color
+  const icon = iconProp === undefined ? okButtonProps?.danger ? <TriangleAlert /> : <CircleAlert /> : iconProp;
   const locale = useComponentLocale('Popconfirm', DEFAULT_LOCALE, localeProp);
   const okText = okTextProp ?? locale.okText;
   const cancelText = cancelTextProp ?? locale.cancelText;

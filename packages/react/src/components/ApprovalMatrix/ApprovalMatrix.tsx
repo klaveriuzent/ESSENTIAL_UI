@@ -106,11 +106,11 @@ const DEFAULT_LOCALE = {
   addStep: 'Step',
   addStepFor: (range) => `Add a step to band ${range}`,
   step: (n) => `Step ${n}`,
-  stepTitle: (n) => `Step ${n}: role`,
-  stepApprovers: (n) => `Step ${n}: approvers`,
-  removeStep: (n) => `Remove step ${n}`,
-  stepEarlier: (n) => `Move step ${n} earlier`,
-  stepLater: (n) => `Move step ${n} later`,
+  stepTitle: (n, range) => `Step ${n}: role${range ? `, band ${range}` : ''}`,
+  stepApprovers: (n, range) => `Step ${n}: approvers${range ? `, band ${range}` : ''}`,
+  removeStep: (n, range) => `Remove step ${n}${range ? `, band ${range}` : ''}`,
+  stepEarlier: (n, range) => `Move step ${n} earlier${range ? `, band ${range}` : ''}`,
+  stepLater: (n, range) => `Move step ${n} later${range ? `, band ${range}` : ''}`,
   titlePlaceholder: 'Role, e.g. Manager',
   approverPlaceholder: 'Name, then Enter',
   anyOne: 'Any one of them',
@@ -459,31 +459,31 @@ export default function ApprovalMatrix(props: ApprovalMatrixProps) {
                   className="min-w-0 flex-1"
                   value={s.title}
                   placeholder={locale.titlePlaceholder}
-                  aria-label={locale.stepTitle(n)}
+                  aria-label={locale.stepTitle(n, range)}
                   aria-describedby={describedBy}
                   data-am-field="title"
                   disabled={disabled}
                   status={stepIssues.length ? 'error' : undefined}
                   onChange={(e) => setStep(rule.key, band.key, s.key, { title: e.target.value })}
                 />
-                <Button type="text" size="small" icon={<ChevronLeft />} aria-label={locale.stepEarlier(n)} title={locale.stepEarlier(n)} disabled={disabled || i === 0} onClick={() => setSteps(rule.key, band.key, (st) => move(st, i, i - 1))} />
+                <Button type="text" size="small" icon={<ChevronLeft />} aria-label={locale.stepEarlier(n, range)} title={locale.stepEarlier(n, range)} disabled={disabled || i === 0} onClick={() => setSteps(rule.key, band.key, (st) => move(st, i, i - 1))} />
                 <Button
                   type="text"
                   size="small"
                   icon={<ChevronRight />}
-                  aria-label={locale.stepLater(n)}
-                  title={locale.stepLater(n)}
+                  aria-label={locale.stepLater(n, range)}
+                  title={locale.stepLater(n, range)}
                   disabled={disabled || i === band.steps.length - 1}
                   onClick={() => setSteps(rule.key, band.key, (st) => move(st, i, i + 1))}
                 />
                 {/* the dangerous button keeps 8px from the move buttons */}
-                <Button type="text" danger size="small" className="ml-1" icon={<X />} aria-label={locale.removeStep(n)} title={locale.removeStep(n)} disabled={disabled} onClick={() => removeStep(rule, band, i)} />
+                <Button type="text" danger size="small" className="ml-1" icon={<X />} aria-label={locale.removeStep(n, range)} title={locale.removeStep(n, range)} disabled={disabled} onClick={() => removeStep(rule, band, i)} />
               </div>
               <TagInput
                 size="small"
                 value={s.approvers.map((a) => a.name)}
                 placeholder={locale.approverPlaceholder}
-                aria-label={locale.stepApprovers(n)}
+                aria-label={locale.stepApprovers(n, range)}
                 aria-describedby={describedBy}
                 disabled={disabled}
                 onChange={(names: string[]) => setStep(rule.key, band.key, s.key, { approvers: names.map((name) => s.approvers.find((a) => a.name === name) ?? { name }) })}
@@ -598,7 +598,7 @@ export default function ApprovalMatrix(props: ApprovalMatrixProps) {
           {rule.label && <span className="text-sm font-semibold">{rule.label}</span>}
           {conditions(rule, ids(ownIssues.filter((x) => x.code === 'duplicate').map((x) => x.id)))}
           {canEditRules && matrix.rules.length > 1 && (
-            <Button type="text" danger size="small" icon={<Trash2 />} className="ml-auto" disabled={disabled} onClick={() => removeRule(ruleIndex)}>
+            <Button type="text" danger size="small" icon={<Trash2 />} className="ml-auto" aria-label={`${locale.removeRule}: ${rule.label ?? ruleIndex + 1}`} disabled={disabled} onClick={() => removeRule(ruleIndex)}>
               {locale.removeRule}
             </Button>
           )}
@@ -615,6 +615,13 @@ export default function ApprovalMatrix(props: ApprovalMatrixProps) {
                 {locale.sortBands}
               </Button>
             )}
+          </div>
+        )}
+        {rule.bands.length > 0 && (
+          // headings for the eye; each band is a named list item with named fields
+          <div aria-hidden="true" className={cx('hidden gap-x-4 border-b border-line px-3 py-1.5 text-xs font-medium md:grid md:grid-cols-[14rem_minmax(0,1fr)] dark:border-line-dark', muted)}>
+            <span>{locale.amount}</span>
+            <span>{locale.approvers}</span>
           </div>
         )}
         <ol aria-label={locale.bands}>
@@ -726,7 +733,8 @@ export default function ApprovalMatrix(props: ApprovalMatrixProps) {
       <div ref={rootRef} role="group" aria-label={ariaLabel ?? locale.matrix} {...rest} {...slot('root', 'space-y-3')}>
         {preview}
         {matrix.rules.length ? matrix.rules.map(ruleView) : <p {...slot('empty', cx('text-sm', muted))}>{locale.empty}</p>}
-        {canEditRules && (
+        {/* without conditions there is one rule at most; an empty matrix can still start it */}
+        {(canEditRules || (editable && matrix.rules.length === 0)) && (
           <Button
             className={slot.cls('add-rule')}
             style={slot.sty('add-rule')}

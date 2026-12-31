@@ -40,6 +40,12 @@ export function relativeTime(value: DateInput, now: DateInput = new Date(), lang
   return rtf.format(Math.sign(diff), 'minute');
 }
 
+/** The time for a <time dateTime>, or undefined for an invalid one. */
+export const isoTime = (value: DateInput): string | undefined => {
+  const d = toDate(value);
+  return Number.isNaN(+d) ? undefined : d.toISOString();
+};
+
 /** Full local date and time, for a title attribute next to a relative time. */
 export const fullTime = (value: DateInput, lang = 'en'): string => toDate(value).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
 

@@ -38,7 +38,7 @@ describe('CodeBlock', () => {
     const { container } = render(<CodeBlock items={items} onChange={onChange} />);
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((t) => t.textContent)).toEqual(['HTML', 'Vue', 'Blazor']);
-    expect(screen.getByRole('tablist').getAttribute('aria-label')).toBe('Languages');
+    expect(screen.getByRole('tablist').getAttribute('aria-label')).toBe('Code versions');
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(tabs[1].tabIndex).toBe(-1);
     const panel = screen.getByRole('tabpanel');

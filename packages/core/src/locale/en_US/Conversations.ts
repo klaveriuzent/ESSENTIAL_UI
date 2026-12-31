@@ -19,6 +19,7 @@ export default {
   deleted: (title: string) => `"${title}" deleted`,
   undo: 'Undo',
   loading: 'Loading conversations',
+  label: 'Conversations',
   loadError: 'Conversations could not be loaded',
   retry: 'Reload',
   lang: 'en',

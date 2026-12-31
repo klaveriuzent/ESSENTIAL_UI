@@ -391,7 +391,8 @@ export default function Timeline(props: TimelineProps) {
           const bottom = cx('min-w-0 px-2 text-center', v.hgap);
           const at = (row: number): CSSProperties => ({ gridColumn: i + 1, gridRow: row });
           return (
-            <li key={item.key ?? i} {...itemProps(item, 'contents')}>
+            // display: contents makes some browsers drop the list item role, so it is set
+            <li key={item.key ?? i} role="listitem" {...itemProps(item, 'contents')}>
               {label && (
                 <div className={bodyBelow ? top : bottom} style={at(bodyBelow ? 1 : dotRow + 1)}>
                   {label}

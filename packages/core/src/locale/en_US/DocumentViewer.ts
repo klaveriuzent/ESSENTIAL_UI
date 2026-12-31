@@ -26,5 +26,5 @@ export default {
   loadError: 'The file could not be loaded. It may be damaged or no longer available; try downloading it.',
   blocked: 'This address cannot be shown.',
   empty: 'No file',
-  position: (n: number, total: number) => `${n} of ${total}`,
+  position: (n: number, total: number) => `File ${n} of ${total}`,
 } satisfies NonNullable<LocalePack['DocumentViewer']>;

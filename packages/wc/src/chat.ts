@@ -641,7 +641,7 @@ export class EuiChat extends EuiElement {
     const mine = this._isMine(m);
     const name = nameOf(m.author);
     const failed = m.status === 'failed';
-    const row = h('div', { attrs: { 'data-key': String(m.key) } });
+    const row = h('div', { attrs: { 'data-key': String(m.key), role: 'article', 'aria-label': (mine ? String(texts.you) : name) || null } });
     this.applyPart(row, part('message', chatMessageClass({ mine, last })));
 
     // the bubble: quote, text, files, time and ticks
@@ -783,7 +783,7 @@ export class EuiChat extends EuiElement {
 
     // list
     this.applyPart(this._list, part('list', CHAT_PARTS.list));
-    setAttrs(this._list, { 'aria-label': title || null, 'aria-busy': !!p.loading || this._moreBusy || streaming ? 'true' : null });
+    setAttrs(this._list, { 'aria-label': title || String(texts.messages), 'aria-busy': !!p.loading || this._moreBusy || streaming ? 'true' : null });
     this.applyPart(this._more, part('more', CHAT_PARTS.more));
     const look = buttonLook({ type: 'text', size: 'small', loading: this._loadingMore });
     this._moreButton.className = look.className;

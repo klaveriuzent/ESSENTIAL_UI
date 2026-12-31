@@ -255,7 +255,7 @@ export default function CurrencyInput(props: CurrencyInputProps) {
   // Input shows an icon and a word for a status set on the field with nothing else describing it:
   // the currency symbol alone does not take that away
   const ownStatus = rest.status === 'error' || rest.status === 'warning';
-  const describe = describedBy(ariaDescribedBy, hasSymbol && (!ownStatus || !!ariaDescribedBy || !!message) && symbolId, message && messageId);
+  const describe = describedBy(ariaDescribedBy, item.describedBy, hasSymbol && (!ownStatus || !!ariaDescribedBy || !!message) && symbolId, message && messageId);
 
   const setRef = (el: HTMLInputElement | null) => {
     ref.current = el;

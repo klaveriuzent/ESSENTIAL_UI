@@ -138,6 +138,8 @@ const ICONS = { Check, Info, Loader2, WandSparkles, X };
 
 const DEFAULT_LOCALE = {
   suggestion: 'AI suggestion',
+  from: 'from',
+  to: 'to',
   accept: 'Accept',
   dismiss: 'Dismiss',
   why: 'Why?',
@@ -217,14 +219,17 @@ const acceptChip = 'text-primary-strong hover:bg-primary/10 dark:text-primary-li
 const badgeClass = 'rounded bg-primary/15 px-1 py-px text-[10px] font-medium text-primary-strong dark:text-primary-light';
 
 /** The suggested value, or "current → suggested" for a correction. */
-function Value({ current, label }: { current: unknown; label: ReactNode }) {
+function Value({ current, label, locale }: { current: unknown; label: ReactNode; locale: AISuggestionTexts }) {
   if (current == null || current === '') return <span className="font-medium text-ink dark:text-ink-dark">{label}</span>;
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
+      {/* del / ins are not announced by most screen readers: "from Rp 1.000 to Rp 1.200" */}
+      <span className="sr-only">{locale.from} </span>
       <del className="text-ink/65 decoration-danger/60 dark:text-ink-dark/65">{show(current)}</del>
       <span aria-hidden="true" className="text-ink/65 dark:text-ink-dark/65">
         →
       </span>
+      <span className="sr-only"> {locale.to} </span>
       <ins className="font-medium text-ink no-underline dark:text-ink-dark">{label}</ins>
     </span>
   );
@@ -502,7 +507,7 @@ export default function AISuggestion<V = unknown>(props: AISuggestionProps<V>) {
             {conf && <span {...slot('confidence', 'font-normal text-ink/65 tabular-nums dark:text-ink-dark/65')}>{conf}</span>}
           </p>
           <p {...slot('value', 'mt-0.5')}>
-            <Value current={current} label={shown} />
+            <Value current={current} label={shown} locale={locale} />
           </p>
           {reason && <p {...slot('reason', 'mt-1 text-xs text-ink/65 dark:text-ink-dark/65')}>{reason}</p>}
           <div className="mt-1.5 -ml-1.5">{actions}</div>
@@ -523,7 +528,7 @@ export default function AISuggestion<V = unknown>(props: AISuggestionProps<V>) {
       {icon}
       <span {...slot('label', 'font-medium text-primary-strong dark:text-primary-light')}>{locale.suggestion}:</span>
       <span {...slot('value')}>
-        <Value current={current} label={shown} />
+        <Value current={current} label={shown} locale={locale} />
       </span>
       {conf && <span {...slot('confidence', 'text-ink/65 tabular-nums dark:text-ink-dark/65')}>{conf}</span>}
       {actions}
@@ -646,7 +651,7 @@ function Group<T extends AISuggestionItem = AISuggestionItem>(props: AISuggestio
       <>
         <span {...cls.itemTitle}>{item.title}</span>
         <span {...cls.value}>
-          <Value current={item.current} label={item.label ?? show(item.value)} />
+          <Value current={item.current} label={item.label ?? show(item.value)} locale={locale} />
           {conf && <span {...cls.confidence}>{conf}</span>}
         </span>
         <span {...cls.actions}>
@@ -658,6 +663,7 @@ function Group<T extends AISuggestionItem = AISuggestionItem>(props: AISuggestio
             <Popover trigger="click" placement="bottomRight" title={locale.whyTitle} content={<WhyContent reason={item.reason} source={item.source} confidence={item.confidence} locale={locale} />}>
               <button type="button" aria-label={titleText ? `${locale.why} ${titleText}` : locale.why} {...cls.why}>
                 <Info aria-hidden="true" className="size-3.5" />
+                <span className="max-sm:sr-only">{locale.why}</span>
               </button>
             </Popover>
           )}

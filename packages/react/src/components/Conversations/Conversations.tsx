@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { BellOff, Ellipsis, MessagesSquare, Pin, Search, Trash2 } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { CONVERSATIONS_PARTS, conversationCountClass, conversationItemClass, conversationTimeClass, conversationTitleClass } from '@klaveriuzent/essential-ui-core/recipes/chat.js';
-import { fullTime } from '@klaveriuzent/essential-ui-core/time.js';
+import { fullTime, isoTime } from '@klaveriuzent/essential-ui-core/time.js';
 import { countText, listTime, matchConversations, pinnedFirst } from '@klaveriuzent/essential-ui-core/Chat/chatUtils.js';
 import { useNow } from '../../lib/useNow.ts';
 import Avatar, { initialsOf } from '../Avatar/Avatar.tsx';
@@ -44,6 +44,8 @@ export interface ConversationItem {
   online?: boolean;
   /** Cannot be picked; a disabled row has no "more" button */
   disabled?: boolean;
+  /** Why a disabled row cannot be opened: shown in place of the description */
+  disabledReason?: ReactNode;
 }
 
 /** One entry of the "more" menu of a row. */
@@ -128,6 +130,7 @@ const DEFAULT_LOCALE = {
   deleted: (title: string) => `"${title}" deleted`,
   undo: 'Undo',
   loading: 'Loading conversations',
+  label: 'Conversations',
   loadError: 'Conversations could not be loaded',
   retry: 'Reload',
   lang: 'en',
@@ -353,15 +356,18 @@ export default function Conversations<T extends ConversationItem = ConversationI
             <span {...slot('title', conversationTitleClass(!!count, on))}>{it.title}</span>
             {it.time != null && (
               <time
+                dateTime={isoTime(it.time)}
                 title={fullTime(it.time, locale.lang)}
                 {...slot('time', conversationTimeClass(!!count && !it.muted))}
               >
-                {listTime(it.time, now, locale.lang, locale)}
+                {/* "Mon" or "3/12/26" alone is unclear when heard: screen readers get the full time */}
+                <span aria-hidden="true">{listTime(it.time, now, locale.lang, locale)}</span>
+                <span className="sr-only">{fullTime(it.time, locale.lang)}</span>
               </time>
             )}
           </span>
           <span className={CONVERSATIONS_PARTS.line2}>
-            <span {...descProps}>{it.description}</span>
+            <span {...descProps}>{(it.disabled && it.disabledReason) || it.description}</span>
             <span className={CONVERSATIONS_PARTS.marks}>
               {it.muted && <icons.BellOff aria-label={locale.muted} />}
               {it.pinned && <icons.Pin aria-label={locale.pinned} />}
@@ -408,7 +414,7 @@ export default function Conversations<T extends ConversationItem = ConversationI
   };
 
   return (
-    <div {...rest} ref={rootRef} {...slot('root', CONVERSATIONS_PARTS.root)}>
+    <div role="navigation" aria-labelledby={title && !rest['aria-label'] ? titleId : undefined} aria-label={title ? undefined : locale.label} {...rest} ref={rootRef} {...slot('root', CONVERSATIONS_PARTS.root)}>
       {(title != null || extra != null) && (
         <div {...slot('header', CONVERSATIONS_PARTS.header)}>
           <div id={titleId} className={CONVERSATIONS_PARTS.headerTitle}>{title}</div>
@@ -462,7 +468,7 @@ export default function Conversations<T extends ConversationItem = ConversationI
           ))}
         </div>
       ) : shown.length ? (
-        <ul ref={listRef} aria-labelledby={title ? titleId : undefined} onKeyDown={onKeyDown} aria-busy={loading || undefined} {...slot('list', CONVERSATIONS_PARTS.list)}>
+        <ul ref={listRef} aria-labelledby={title ? titleId : undefined} aria-label={title ? undefined : locale.label} onKeyDown={onKeyDown} aria-busy={loading || undefined} {...slot('list', CONVERSATIONS_PARTS.list)}>
           {shown.map(row)}
         </ul>
       ) : error && !items.length ? null : (

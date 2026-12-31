@@ -4,9 +4,9 @@ import { ChevronDown, ChevronRight } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import Button from '../Button/Button.tsx';
-import { ChartParts, ChartTooltip, DataTable, useChartLocale, useTouchLeave, useWidth } from './ChartFrame.tsx';
+import { ChartParts, ChartTooltip, DataTable, useChartLocale, useTextScale, useTouchLeave, useWidth } from './ChartFrame.tsx';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
-import { colorAt, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { colorAt, truncate, textPx } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import { SCALE_PX, dayDate, dayNumber, dependencyPath, ganttRows, ganttTaskText, headerCells, isLate, normalizeTasks, timeRange, weekNumber } from '@klaveriuzent/essential-ui-core/Chart/ganttUtils.js';
 import type { ChartPartName, ChartTooltipRow } from './ChartFrame.tsx';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -110,7 +110,7 @@ const DEFAULT_LOCALE = {
   weekNumber: (n: number) => `Week ${n}`,
 };
 
-const HEADER = 44; // two header rows of 22px
+const HEADER_H = 44; // two header rows of 22px (they grow with the user's text size)
 
 /**
  * Gantt chart: tasks on a timeline, e.g. a procurement project or a delivery schedule. Tasks can be
@@ -139,7 +139,7 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
   onScaleChange,
   zoomControl = true,
   today: todayProp,
-  rowHeight = 36,
+  rowHeight: rowHeightProp = 36,
   listWidth: listWidthProp = 220,
   onTaskClick,
   loading = false,
@@ -174,9 +174,12 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const rows = useMemo(() => ganttRows(list, collapsed), [list, collapsed]);
   const [from, to] = useMemo(() => timeRange(list, scale, today), [list, scale, today]);
-  const px = SCALE_PX[scale] ?? SCALE_PX.week;
+  // days, header, rows and list grow with the user's text size
+  const px = (SCALE_PX[scale] ?? SCALE_PX.week) * useTextScale();
   const xOf = (day: number) => (day - from) * px;
   const timelineW = (to - from) * px;
+  const HEADER = textPx(HEADER_H);
+  const rowHeight = textPx(rowHeightProp);
   const bodyH = rows.length * rowHeight;
   const head = useMemo(() => headerCells(from, to, scale), [from, to, scale]);
 
@@ -198,7 +201,7 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
 
   const [rootRef, rootW] = useWidth();
   // narrow screens: the task list takes at most 40% of the width (never less than 96px)
-  const listWidth = rootW > 0 ? Math.min(listWidthProp, Math.max(96, Math.round(rootW * 0.4))) : listWidthProp;
+  const listWidth = rootW > 0 ? Math.min(textPx(listWidthProp), Math.max(96, Math.round(rootW * 0.4))) : textPx(listWidthProp);
   // the timeline fills the pane when the range is shorter than the space
   const svgW = Math.max(timelineW, rootW - listWidth - 1);
   const paneRef = useRef<HTMLDivElement>(null);
@@ -483,7 +486,7 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
                   r.task.group != null && <span className="w-4 shrink-0" />
                 )}
                 {!isGroup && <span aria-hidden="true" className={cx('size-2 shrink-0', r.task.milestone ? 'rotate-45 rounded-[1px]' : 'rounded-full')} style={{ background: colorOf(r.task) }} />}
-                <span className="min-w-0 flex-1 truncate">{truncate(name, listWidth - 48)}</span>
+                <span className="min-w-0 flex-1 truncate">{truncate(name, listWidth - textPx(48))}</span>
                 {isGroup && <span className="shrink-0 text-xs font-normal text-ink/65 tabular-nums dark:text-ink-dark/65">{r.count}</span>}
                 {!isGroup && r.task.progress != null && (
                   <span className="shrink-0 text-xs text-ink/65 tabular-nums dark:text-ink-dark/65">{Math.round(r.task.progress * 100)}%</span>
@@ -511,8 +514,8 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
             {head.top.map((c) => (
               <g key={`t${c.from}`}>
                 <line x1={xOf(c.from)} x2={xOf(c.from)} y1={0} y2={HEADER / 2} className="stroke-line dark:stroke-line-dark" shapeRendering="crispEdges" />
-                <text x={xOf(c.from) + 6} y={15} className="fill-ink/70 text-[11px] font-medium dark:fill-ink-dark/70">
-                  {(c.to - c.from) * px > 60 ? topLabel(c) : ''}
+                <text x={xOf(c.from) + 6} y={textPx(15)} className="fill-ink/70 text-[0.6875rem] font-medium dark:fill-ink-dark/70">
+                  {(c.to - c.from) * px > textPx(60) ? topLabel(c) : ''}
                 </text>
               </g>
             ))}
@@ -528,11 +531,11 @@ export default function Gantt<T extends GanttTask = GanttTask>(props: GanttProps
                 <line x1={xOf(c.from)} x2={xOf(c.from)} y1={HEADER / 2} y2={HEADER + bodyH} className="stroke-line/70 dark:stroke-line-dark/60" shapeRendering="crispEdges" />
                 <text
                   x={xOf(c.from) + ((c.to - c.from) * px) / 2}
-                  y={HEADER - 7}
+                  y={HEADER - textPx(7)}
                   textAnchor="middle"
-                  className={cx('pointer-events-none text-[11px] tabular-nums', c.weekend ? 'fill-ink/35 dark:fill-ink-dark/35' : 'fill-ink/55 dark:fill-ink-dark/55')}
+                  className={cx('pointer-events-none text-[0.6875rem] tabular-nums', c.weekend ? 'fill-ink/35 dark:fill-ink-dark/35' : 'fill-ink/55 dark:fill-ink-dark/55')}
                 >
-                  {(c.to - c.from) * px >= (scale === 'week' ? 44 : scale === 'month' ? 28 : 18) ? bottomLabel(c) : ''}
+                  {(c.to - c.from) * px >= textPx(scale === 'week' ? 44 : scale === 'month' ? 28 : 18) ? bottomLabel(c) : ''}
                 </text>
               </g>
             ))}

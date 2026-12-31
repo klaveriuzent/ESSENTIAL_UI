@@ -5,7 +5,7 @@ import { ChartFrame, ChartPart, ChartTooltip, DataTable, fieldMeta, keyboardProp
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { formatLocaleNumber, formatPercent, funnelStages, rampIndex } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
 import { ORDINAL_BG, ORDINAL_FILL } from '@klaveriuzent/essential-ui-core/Chart/chartRamps.js';
-import { textWidth, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { textWidth, truncate, textPx } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { FunnelStage } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
@@ -111,9 +111,9 @@ export default function Funnel<T extends object = Record<string, unknown>>(props
     // on a narrow screen a horizontal funnel is drawn top to bottom
     const vertical = layout !== 'horizontal' || (n > 0 && (width - 12 * (n - 1)) / n < MIN_COLUMN);
     if (vertical) {
-      const gap = 10;
+      const gap = textPx(10);
       const rowH = n ? (height - gap * (n - 1)) / n : 0;
-      const twoLines = rowH >= 34;
+      const twoLines = rowH >= textPx(34);
       const labelW = Math.min(width * 0.35, Math.max(...stages.map((s) => Math.max(textWidth(s.name), textWidth(fmt(s.value)) + (twoLines ? 0 : textWidth(s.name) + 12)))) + 16);
       const convW = conversion && n > 1 ? Math.min(width * 0.3, Math.max(...stages.map((s) => (s.fromPrev == null ? 0 : textWidth(nextText(s.fromPrev))))) + 12) : 0;
       const areaX = labelW;
@@ -174,7 +174,7 @@ export default function Funnel<T extends object = Record<string, unknown>>(props
                       className="stroke-ink/60 dark:stroke-ink-dark/70"
                     />
                   )}
-                  <text x={labelW - 12} y={top(i) + rowH / 2} textAnchor="end" className="text-[12px]">
+                  <text x={labelW - 12} y={top(i) + rowH / 2} textAnchor="end" className="text-[0.75rem]">
                     {twoLines ? (
                       <>
                         <tspan x={labelW - 12} dy="-0.25em" className="fill-ink/70 dark:fill-ink-dark/70">
@@ -192,7 +192,7 @@ export default function Funnel<T extends object = Record<string, unknown>>(props
                     )}
                   </text>
                   {conversion && i > 0 && s.fromPrev != null && (
-                    <text x={width - 4} y={top(i) - gap / 2} dy="0.32em" textAnchor="end" className="fill-ink/70 text-[12px] tabular-nums dark:fill-ink-dark/70">
+                    <text x={width - 4} y={top(i) - gap / 2} dy="0.32em" textAnchor="end" className="fill-ink/70 text-[0.75rem] tabular-nums dark:fill-ink-dark/70">
                       {truncate(nextText(s.fromPrev), convW - 4)}
                     </text>
                   )}
@@ -219,8 +219,8 @@ export default function Funnel<T extends object = Record<string, unknown>>(props
 
     // horizontal: stages left to right, bars centered vertically
     const gap = 12;
-    const labelH = 40;
-    const convH = conversion && n > 1 ? 20 : 0;
+    const labelH = textPx(40);
+    const convH = conversion && n > 1 ? textPx(20) : 0;
     const colW = n ? (width - gap * (n - 1)) / n : 0;
     const areaTop = convH;
     const areaH = Math.max(0, height - labelH - convH);
@@ -272,14 +272,14 @@ export default function Funnel<T extends object = Record<string, unknown>>(props
                     className="stroke-ink/60 dark:stroke-ink-dark/70"
                   />
                 )}
-                <text x={left(i) + colW / 2} y={height - labelH + 16} textAnchor="middle" className="fill-ink/70 text-[12px] dark:fill-ink-dark/70">
+                <text x={left(i) + colW / 2} y={height - labelH + textPx(16)} textAnchor="middle" className="fill-ink/70 text-[0.75rem] dark:fill-ink-dark/70">
                   {truncate(s.name, colW + gap - 4)}
                 </text>
-                <text x={left(i) + colW / 2} y={height - labelH + 32} textAnchor="middle" className="fill-ink text-[12px] font-semibold tabular-nums dark:fill-ink-dark">
+                <text x={left(i) + colW / 2} y={height - labelH + textPx(32)} textAnchor="middle" className="fill-ink text-[0.75rem] font-semibold tabular-nums dark:fill-ink-dark">
                   {fmt(s.value)}
                 </text>
                 {conversion && i > 0 && s.fromPrev != null && (
-                  <text x={left(i) - gap / 2} y={12} textAnchor="middle" className="fill-ink/70 text-[12px] tabular-nums dark:fill-ink-dark/70">
+                  <text x={left(i) - gap / 2} y={textPx(12)} textAnchor="middle" className="fill-ink/70 text-[0.75rem] tabular-nums dark:fill-ink-dark/70">
                     {truncate(nextText(s.fromPrev), colW + gap - 4)}
                   </text>
                 )}

@@ -3,7 +3,7 @@ import { ChartFrame, ChartTooltip, DataTable, fieldMeta, useChartNumber } from '
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { sankeyLayout, sankeyLinkPath } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
-import { colorAt, textWidth, toNumber, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { colorAt, textWidth, textPx, toNumber, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { KeyboardEvent, ReactNode } from 'react';
@@ -114,7 +114,7 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
 
   const render = (width: number) => {
     const pad = 8;
-    const { nodes, links } = sankeyLayout(flows, width, height - pad * 2, { nodeWidth, nodePadding, align: nodeAlign });
+    const { nodes, links } = sankeyLayout(flows, width, height - pad * 2, { nodeWidth, nodePadding: textPx(nodePadding), align: nodeAlign });
     const last = Math.max(0, ...nodes.map((n) => n.depth));
     const byId = new Map(nodes.map((n) => [n.id, n]));
     // left edge of each column, so a middle column's labels stop before the next column
@@ -171,7 +171,7 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
               return (
                 <g key={n.id} onPointerEnter={() => setHover({ kind: 'node', id: n.id })}>
                   <rect x={n.x0} y={n.y0} width={n.x1 - n.x0} height={h} rx={2} style={{ fill: colorOf(n.id) }} />
-                  {room > 24 && (
+                  {room > textPx(24) && textWidth(value) <= room && (
                     <text
                       x={right ? n.x1 + 6 : n.x0 - 6}
                       y={(n.y0 + n.y1) / 2}
@@ -179,7 +179,7 @@ export default function Sankey<T extends object = Record<string, unknown>>(props
                       textAnchor={right ? 'start' : 'end'}
                       strokeWidth={3}
                       strokeLinejoin="round"
-                      className="pointer-events-none fill-ink stroke-surface text-[12px] [paint-order:stroke] dark:fill-ink-dark dark:stroke-surface-dark"
+                      className="pointer-events-none fill-ink stroke-surface text-[0.75rem] [paint-order:stroke] dark:fill-ink-dark dark:stroke-surface-dark"
                     >
                       <tspan className="font-medium">{shown}</tspan>
                       <tspan className="fill-ink/70 tabular-nums dark:fill-ink-dark/70"> {value}</tspan>

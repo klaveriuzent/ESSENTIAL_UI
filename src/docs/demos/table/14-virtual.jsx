@@ -1,8 +1,8 @@
 /**
  * title: 50.000 baris (virtual) dan ekspor Excel
  * title.en: 50,000 rows (virtual) and Excel export
- * description: virtual menggambar hanya baris yang terlihat (ditambah beberapa di atas dan bawahnya), jadi puluhan ribu baris tetap ringan saat digulir; scroll.y menentukan tinggi tabel. Header tetap menempel, dan seleksi, urutan, filter, serta kolom fixed tetap bekerja. Tinggi baris diukur saat baris pertama kali tampil, jadi baris yang dibuka (expandable) atau judul grup boleh lebih tinggi. exportable dengan formats ['xlsx', 'csv'] memberi menu unduh; Excel menyimpan angka dan tanggal sebagai angka dan tanggal sungguhan, dan exportNumFmt mengatur formatnya.
- * description.en: virtual draws only the rows in view (plus a few above and below), so tens of thousands of rows stay light while scrolling; scroll.y sets the table's height. The header stays stuck, and selection, sorting, filters, and fixed columns keep working. Row heights are measured when a row first shows, so expanded rows or group headers may be taller. exportable with formats ['xlsx', 'csv'] gives a download menu; Excel keeps numbers and dates as real numbers and dates, and exportNumFmt sets their format.
+ * description: virtual menggambar hanya baris yang terlihat (ditambah beberapa di atas dan bawahnya), jadi puluhan ribu baris tetap ringan saat digulir; scroll.y menentukan tinggi tabel. Header tetap menempel, dan seleksi, urutan, filter, serta kolom fixed tetap bekerja. Tinggi baris diukur saat baris pertama kali tampil, jadi baris yang dibuka (expandable) atau judul grup boleh lebih tinggi. Klik baris untuk memilihnya; dengan keyboard, panah, Home, dan End berpindah ke baris mana pun, juga yang belum terlihat. exportable dengan formats ['xlsx', 'csv'] memberi menu unduh; Excel menyimpan angka dan tanggal sebagai angka dan tanggal sungguhan, dan exportNumFmt mengatur formatnya.
+ * description.en: virtual draws only the rows in view (plus a few above and below), so tens of thousands of rows stay light while scrolling; scroll.y sets the table's height. The header stays stuck, and selection, sorting, filters, and fixed columns keep working. Row heights are measured when a row first shows, so expanded rows or group headers may be taller. Click a row to select it; with the keyboard, the arrows, Home and End move to any row, also one out of view. exportable with formats ['xlsx', 'csv'] gives a download menu; Excel keeps numbers and dates as real numbers and dates, and exportNumFmt sets their format.
  * control: rows = 50000* | 10000 | 1000
  */
 import { useMemo, useState } from 'react';
@@ -63,6 +63,7 @@ export default function Demo({ rows = '50000' }) {
       size="middle"
       pagination={false}
       rowSelection={{ selectedRowKeys: selected, onChange: setSelected }}
+      onRow={(r) => ({ onClick: () => setSelected((keys) => (keys.includes(r.key) ? keys.filter((k) => k !== r.key) : [...keys, r.key])) })}
       exportable={{ filename: 'purchase-orders', formats: ['xlsx', 'csv'], sheetName: 'PO 2026' }}
       title={() => (
         <span className="text-sm">

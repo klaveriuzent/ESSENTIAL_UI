@@ -1,8 +1,8 @@
 /**
  * title: Gambar
  * title.en: Pictures
- * description: listType="picture-card" menampilkan kotak foto dengan tombol pratinjau dan hapus yang selalu terlihat di bawahnya; maxCount membatasi jumlah file (saat penuh, kotak tambah diganti keterangan "Maksimal 4 file", dan file berlebih ditolak dengan pesan). listType="picture" menampilkan daftar dengan thumbnail.
- * description.en: listType="picture-card" shows photo tiles with preview and remove buttons always visible under them; maxCount limits the number of files (when full, the add tile becomes a "Max 4 files" note, and extra files are refused with a message). listType="picture" shows a list with thumbnails.
+ * description: listType="picture-card" menampilkan kotak foto dengan tombol pratinjau dan hapus yang selalu terlihat di bawahnya, dan alasan bila unggahan gagal; maxCount membatasi jumlah file (saat penuh, kotak tambah diganti keterangan "Maksimal 4 file", dan file berlebih ditolak dengan pesan). listType="picture" menampilkan daftar dengan thumbnail.
+ * description.en: listType="picture-card" shows photo tiles with preview and remove buttons always visible under them, and the reason when an upload failed; maxCount limits the number of files (when full, the add tile becomes a "Max 4 files" note, and extra files are refused with a message). listType="picture" shows a list with thumbnails.
  */
 import { useState } from 'react';
 import { Button, Image, PlusIcon, Upload, UploadIcon } from '@/components';
@@ -22,7 +22,10 @@ export default function Demo() {
         accept="image/*"
         maxCount={4}
         customRequest={fakeRequest}
-        defaultFileList={[{ uid: 'p1', name: 'gudang.png', status: 'done', url: sample, type: 'image/png' }]}
+        defaultFileList={[
+          { uid: 'p1', name: 'gudang.png', status: 'done', url: sample, type: 'image/png' },
+          { uid: 'p2', name: 'rak-besi.png', status: 'error', error: new Error('Ukuran lebih dari 5 MB'), type: 'image/png' },
+        ]}
         onPreview={(file) => setPreview({ src: file.url ?? file.thumbUrl, alt: file.name })}
       >
         <PlusIcon className="size-5 text-ink/65 dark:text-ink-dark/65" />

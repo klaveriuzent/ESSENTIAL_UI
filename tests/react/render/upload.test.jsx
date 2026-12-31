@@ -250,7 +250,9 @@ describe('Upload picture-card', () => {
       </Upload>
     );
     expect(screen.getByText('Failed')).toBeInTheDocument();
-    expect(screen.getByText('Failed: Terlalu besar')).toHaveClass('sr-only');
+    const reason = screen.getByText('Terlalu besar'); // under the tile, for everyone
+    expect(reason).toHaveTextContent('Failed: Terlalu besar');
+    expect(reason).not.toHaveClass('sr-only');
     expect(screen.getByText('Max 2 files')).toBeInTheDocument();
     expect(screen.queryByText('Tambah')).toBeNull();
     // the thumbnail is decorative (the name is read instead); the add tile is not a role=button li

@@ -335,14 +335,16 @@ function ListItem({ file, listType, onRemove, onPreview, onRetry, disabled, loca
               <span className="sr-only">{file.name}</span>
             </div>
           ) : error ? (
-            // not colour alone: an icon and the word "Failed", the reason in the tooltip and read with the buttons
+            // not colour alone: an icon and the word "Failed"; the reason is under the tile and read with the buttons
             <div className="flex size-full flex-col items-center justify-center gap-0.5 px-1 text-center text-xs text-danger-strong dark:text-danger-light">
               <CircleAlert aria-hidden="true" {...slot('item-icon', 'size-5 shrink-0')} />
               <span className="font-semibold">{locale.failed}</span>
               <span {...slot('item-name', 'line-clamp-2 break-all')}>{file.name}</span>
-              <span id={statusId} className="sr-only">
-                {reason ? `${locale.failed}: ${reason}` : locale.failed}
-              </span>
+              {!reason && (
+                <span id={statusId} className="sr-only">
+                  {locale.failed}
+                </span>
+              )}
             </div>
           ) : thumb && isImage(file) ? (
             <>
@@ -356,6 +358,13 @@ function ListItem({ file, listType, onRemove, onPreview, onRetry, disabled, loca
             </div>
           )}
         </div>
+        {error && reason && (
+          // the 104 px tile has no room for it, so the reason stands under the tile in full
+          <p id={statusId} className="m-0 text-center text-xs [overflow-wrap:anywhere] text-danger-strong dark:text-danger-light">
+            <span className="sr-only">{locale.failed}: </span>
+            {reason}
+          </p>
+        )}
         {(canPreview || canRemove || retryButton) && (
           // always visible under the tile (not only on hover), so touch and keyboard users see them too
           <div {...slot('item-actions', 'flex flex-wrap items-center justify-center gap-1')}>

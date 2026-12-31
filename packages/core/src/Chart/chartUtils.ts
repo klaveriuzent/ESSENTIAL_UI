@@ -167,8 +167,59 @@ export function labelStep(count: number, plotWidth: number, labelWidth: number):
   return Math.max(1, Math.ceil((count * (labelWidth + 12)) / plotWidth));
 }
 
-/** Rough width of 12px text: enough to size axis margins and skip crowded labels. */
-export const textWidth = (text: unknown): number => String(text ?? '').length * 6.6;
+// the user's text size: the root font size against the usual 16px (1 = not changed, and until the first chart
+// is on the page, so a server-rendered chart starts out the same in the browser)
+let textScale = 1;
+const textWatchers = new Set<() => void>();
+let stopWatching: (() => void) | undefined;
+
+function readTextScale(): void {
+  const px = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  textScale = px > 0 ? px / 16 : 1;
+}
+
+/**
+ * The user's text size (the font size of <html>, which the browser's text size setting changes; 1 = 16px, and
+ * 1 without a page). Chart texts are in rem, so the room kept for them follows this.
+ */
+export function getTextScale(): number {
+  return textScale;
+}
+
+/** Calls `onChange` when the user's text size changes; returns what stops it. One 1rem box on the page is watched. */
+export function watchTextScale(onChange: () => void): () => void {
+  textWatchers.add(onChange);
+  const update = () => {
+    const before = textScale;
+    readTextScale();
+    if (textScale !== before) textWatchers.forEach((fn) => fn());
+  };
+  update();
+  if (!stopWatching && typeof ResizeObserver !== 'undefined') {
+    const probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:absolute;top:0;left:0;width:1rem;height:0;visibility:hidden;pointer-events:none';
+    document.body.appendChild(probe);
+    const ro = new ResizeObserver(update);
+    ro.observe(probe);
+    stopWatching = () => {
+      ro.disconnect();
+      probe.remove();
+    };
+  }
+  return () => {
+    textWatchers.delete(onChange);
+    if (textWatchers.size) return;
+    stopWatching?.();
+    stopWatching = undefined;
+  };
+}
+
+/** A length that belongs to text (line height, margin of a label), grown with the user's text size. */
+export const textPx = (px: number): number => px * getTextScale();
+
+/** Rough width of 12px (0.75rem) text: enough to size axis margins and skip crowded labels. */
+export const textWidth = (text: unknown): number => String(text ?? '').length * textPx(6.6);
 
 /** Index runs without gaps: [1, null, 3, 4] -> [[0], [2, 3]] (a line breaks at missing values). */
 export function segmentsOf(values: readonly unknown[]): number[][] {
@@ -301,11 +352,11 @@ export function hbarPath(x: number, y: number, w: number, h: number, radius = 4,
   return `M${f(x)} ${f(y)}h${f(w - r)}a${f(r)} ${f(r)} 0 0 1 ${f(r)} ${f(r)}v${f(h - 2 * r)}a${f(r)} ${f(r)} 0 0 1 ${f(-r)} ${f(r)}h${f(-(w - r))}Z`;
 }
 
-/** Cuts text to about `maxWidth` px (12px font) with an ellipsis. */
+/** Cuts text to about `maxWidth` px (0.75rem font) with an ellipsis. */
 export function truncate(text: unknown, maxWidth: number): string {
   const s = String(text ?? '');
   if (textWidth(s) <= maxWidth) return s;
-  const keep = Math.max(1, Math.floor(maxWidth / 6.6) - 1);
+  const keep = Math.max(1, Math.floor(maxWidth / textPx(6.6)) - 1);
   return `${s.slice(0, keep)}…`;
 }
 

@@ -108,6 +108,10 @@ export const BUTTON_FOCUS_RING =
 const TOUCH_AREA =
   'pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:-translate-1/2';
 
+/** The bubble with the reason of a disabled button (looks like a Tooltip). */
+export const BUTTON_REASON =
+  'pointer-events-none fixed z-[1070] w-max max-w-64 rounded-md bg-neutral-800 px-2 py-1 text-xs leading-relaxed font-medium wrap-break-word text-white shadow-md dark:bg-neutral-600';
+
 /** Classes of the inner parts (spinner, icon, label, and the fill of a press-and-hold button). */
 export const BUTTON_PARTS = {
   // turns slowly when the user prefers reduced motion (theme.css)

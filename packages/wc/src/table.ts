@@ -532,6 +532,8 @@ export class EuiTable extends EuiElement {
   declare _refocus: { index: number; columnKey: string | null } | null | undefined;
   /** the column being dragged (its width follows the pointer even with columnWidths set) */
   declare _dragKey: string | null | undefined;
+  /** virtual: every body item and which of them are clickable rows (for the arrow keys) */
+  declare _rowNav: { items: BodyItem[]; clickable: (it: BodyItem) => boolean } | undefined;
   /** the clickable row in the Tab order (the last one focused) */
   declare _focusRow: string | number | null | undefined;
   /** stops watching the screen width (column.responsive) */
@@ -1124,6 +1126,7 @@ export class EuiTable extends EuiElement {
       };
       if (!vopt) for (let n = 0; n < items.length; n++) trs.push(build(n));
       else {
+        this._rowNav = { items, clickable: (it) => !it.expanded && isClickable(it.record, it.index, it.key) };
         // virtual: the rows in view (plus overscan), spacer rows for the others (React's window logic, from core)
         const fresh = this._heightsFor !== data;
         if (fresh) {
@@ -1164,6 +1167,12 @@ export class EuiTable extends EuiElement {
         }
         gap(items.length);
         rowCount = items.length + 1;
+        // the row in the Tab order is scrolled out: Tab goes to the first clickable row in view
+        if (tabKey !== null && !trs.some((tr) => tr.getAttribute('tabindex') === '0')) {
+          const from = indexAt(offsets, Math.max(0, view.top + (this._thead.offsetHeight || 0))); // below the header
+          const n = show.find((k) => k >= from && this._rowNav?.clickable(items[k]));
+          if (n !== undefined) trs.find((tr) => tr.dataset.vkey === vkeyOf(items[n]))?.setAttribute('tabindex', '0');
+        }
       }
     }
     this._win = win;
@@ -1491,12 +1500,44 @@ export class EuiTable extends EuiElement {
       tr.click();
       return;
     }
+    if (this._win) {
+      void this._moveRow(e, tr.dataset.vkey);
+      return;
+    }
     const rows = [...(tr.parentElement?.children ?? [])].filter((el): el is HTMLElement => el instanceof HTMLElement && el.hasAttribute('data-row-nav'));
     const at = rows.indexOf(tr);
     const to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : -1;
     if (to < 0 || to >= rows.length || to === at) return;
     e.preventDefault();
     rows[to].focus();
+  }
+
+  /**
+   * virtual: arrows / Home / End look through every row, also the ones not drawn; the target is scrolled into
+   * view first and takes the focus once it is drawn.
+   */
+  async _moveRow(e: KeyboardEvent, from: string | undefined): Promise<void> {
+    const w = this._win;
+    const nav = this._rowNav;
+    const el = this._scroll;
+    const step = e.key === 'ArrowDown' || e.key === 'Home' ? 1 : e.key === 'ArrowUp' || e.key === 'End' ? -1 : 0;
+    if (!w || !nav || !step) return;
+    const at = nav.items.findIndex((it) => vkeyOf(it) === from);
+    if (at < 0) return;
+    const last = nav.items.length - 1;
+    let to = e.key === 'Home' ? 0 : e.key === 'End' ? last : at + step;
+    while (to >= 0 && to <= last && !nav.clickable(nav.items[to])) to += step;
+    if (to < 0 || to > last || to === at) return;
+    e.preventDefault();
+    // under the header, which stays in place over the rows
+    const top = w.offsets[to];
+    const bottom = w.offsets[to + 1] + (this._thead.offsetHeight || 0) - (el.clientHeight || w.height);
+    if (el.scrollTop > top) el.scrollTop = top;
+    else if (el.scrollTop < bottom) el.scrollTop = bottom;
+    this._checkWindow();
+    await this.updateComplete;
+    const want = vkeyOf(nav.items[to]);
+    for (const row of this._tbody.children as HTMLCollectionOf<HTMLElement>) if (row.dataset.vkey === want) row.focus({ preventScroll: true });
   }
 
   /** The focused row becomes the one in the Tab order. */

@@ -134,7 +134,9 @@ describe('leave request list template', () => {
     render(<Demo />);
     const approve = screen.getByRole('button', { name: 'Setujui cuti Yoga Pratama' });
     expect(approve.getAttribute('aria-disabled')).toBe('true');
-    expect(approve.title).toBe('Saldo cuti 2026 Yoga Pratama kurang 3 hari (tersisa 1 hari)');
+    // the reason shows in a bubble while the pointer is on the button
+    await user.hover(approve);
+    expect(document.querySelector('[data-slot="button-reason"]').textContent).toBe('Saldo cuti 2026 Yoga Pratama kurang 3 hari (tersisa 1 hari)');
     await user.click(approve);
     expect(screen.queryByText('Cuti Yoga Pratama disetujui')).toBeNull();
     expect(nameButton(leaveOf('Yoga Pratama').key)).toBeTruthy();

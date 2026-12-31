@@ -157,7 +157,7 @@ export default function Radar<T extends object = Record<string, unknown>>(props:
           }}
         >
           {/* grid: rings, spokes, ring values along the top spoke */}
-          <g aria-hidden="true" className="text-[11px]">
+          <g aria-hidden="true" className="text-[0.6875rem]">
             {rings.map((t) => (
               <path key={t} d={ringPath(cx, cy, radarRadius(t, axis, radius), n, gridShape)} fill="none" className={t === axis.max ? 'stroke-ink/25 dark:stroke-ink-dark/30' : 'stroke-line dark:stroke-line-dark'} strokeDasharray={t === axis.max ? undefined : '3 3'} />
             ))}
@@ -174,7 +174,7 @@ export default function Radar<T extends object = Record<string, unknown>>(props:
             {categories.map((c, i) => {
               const l = labelPlacement(cx, cy, radius, spokeAngle(i, n));
               return (
-                <text key={c} x={l.x} y={l.y} dy={l.dy} textAnchor={l.anchor} className={i === active ? 'fill-ink text-[12px] font-medium dark:fill-ink-dark' : 'fill-ink/70 text-[12px] dark:fill-ink-dark/70'}>
+                <text key={c} x={l.x} y={l.y} dy={l.dy} textAnchor={l.anchor} className={i === active ? 'fill-ink text-[0.75rem] font-medium dark:fill-ink-dark' : 'fill-ink/70 text-[0.75rem] dark:fill-ink-dark/70'}>
                   {truncate(xLabel(c), labelWidth)}
                 </text>
               );

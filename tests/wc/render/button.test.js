@@ -226,7 +226,13 @@ describe('<eui-button> for keyboard and screen reader users', () => {
     const btn = el.querySelector('button');
     expect(btn.disabled).toBe(false);
     expect(btn.getAttribute('aria-disabled')).toBe('true');
-    expect(btn.getAttribute('title')).toBe('Lengkapi data vendor dulu');
+    expect(btn.hasAttribute('title')).toBe(false);
+    const bubble = () => document.querySelector('[data-slot="button-reason"]');
+    btn.dispatchEvent(new Event('pointerenter'));
+    expect(bubble().textContent).toBe('Lengkapi data vendor dulu');
+    btn.dispatchEvent(new Event('pointerleave'));
+    expect(bubble()).toBeNull();
+    btn.dispatchEvent(new Event('pointerenter'));
     expect(described(btn)).toBe('Lengkapi data vendor dulu');
     btn.click();
     expect(onClick).not.toHaveBeenCalled();
@@ -237,6 +243,7 @@ describe('<eui-button> for keyboard and screen reader users', () => {
     expect(btn.disabled).toBe(true);
     expect(btn.hasAttribute('aria-describedby')).toBe(false);
     expect(document.querySelector('[data-eui-description]')).toBeNull();
+    expect(bubble()).toBeNull();
   });
 
   it('hold: a hint, and two clicks without a press go through (screen readers)', async () => {

@@ -20,7 +20,7 @@ import { BUTTON_PARTS, buttonLook } from '@klaveriuzent/essential-ui-core/recipe
 import { createHold, holdFillStyle, holdSettings, holdState, holdText } from '@klaveriuzent/essential-ui-core/Button/hold.js';
 import type { Hold, HoldOptions, HoldSettings } from '@klaveriuzent/essential-ui-core/Button/hold.js';
 import { Loader2 } from '@klaveriuzent/essential-ui-core/icons.js';
-import { HOLD_CONFIRM_MS, POINTER_CLICK_MS, announce, describe, undescribe } from '@klaveriuzent/essential-ui-core/Button/a11y.js';
+import { HOLD_CONFIRM_MS, POINTER_CLICK_MS, announce, describe, showReason, undescribe } from '@klaveriuzent/essential-ui-core/Button/a11y.js';
 import buttonTexts from '@klaveriuzent/essential-ui-core/locale/en_US/Button.js';
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PropDefs } from './base.ts';
@@ -123,6 +123,9 @@ export class EuiButton extends EuiElement {
   declare _armedAt: number | undefined;
   /** loading in the previous render (a start while focused is announced) */
   declare _wasLoading: boolean | undefined;
+  /** takes the bubble with the reason away */
+  declare _shownFor: string | undefined;
+  declare _hideReason: (() => void) | undefined;
   /** the texts of the hidden descriptions in use (reason, hold hint), with their ids */
   declare _described: { texts: string[]; ids: string } | undefined;
 
@@ -160,6 +163,7 @@ export class EuiButton extends EuiElement {
 
   override disconnected(): void {
     this._hold?.reset();
+    this._hideReason?.();
     this._describe([]);
   }
 
@@ -185,6 +189,15 @@ export class EuiButton extends EuiElement {
   _softDisabled(): boolean {
     const reason = this.prop('disabledReason');
     return !!this.prop('disabled') && typeof reason === 'string' && !!reason.trim();
+  }
+
+  /** The reason in a bubble, on hover and on keyboard focus (a title of the app's own stays the hint). */
+  _reasonListeners(el: HTMLElement): void {
+    const show = () => {
+      if (this._softDisabled() && !this.prop('title')) this._hideReason = showReason(el, this.prop('disabledReason') as string);
+    };
+    el.addEventListener('pointerenter', show);
+    el.addEventListener('focus', () => el.matches(':focus-visible') && show());
   }
 
   /** The hold settings of the current props, or null without hold. */
@@ -249,6 +262,7 @@ export class EuiButton extends EuiElement {
     const tag = p.href ? 'a' : 'button';
     if (!this._el || this._el.localName !== tag) {
       const old = this._el;
+      this._hideReason?.();
       this._el = h(tag);
       this._label = this._label ?? h('span');
       this._iconBox = this._iconBox ?? h('span');
@@ -256,6 +270,7 @@ export class EuiButton extends EuiElement {
       this._fill = this._fill ?? h('span', { attrs: { 'aria-hidden': 'true' } });
       this._holdLabel = this._holdLabel ?? h('span');
       this._holdListeners(this._el);
+      this._reasonListeners(this._el);
       this.own(this._el, old ?? null);
       this.drop(old);
       this.slotTarget('default', this._label);
@@ -286,6 +301,10 @@ export class EuiButton extends EuiElement {
     if (p.loading && this._wasLoading === false && el.isConnected && el.ownerDocument.activeElement === el) announce(t.loading, el);
     this._wasLoading = !!p.loading;
     const softDisabled = this._softDisabled();
+    // another reason, or none: the open bubble no longer tells the truth
+    const reason = softDisabled ? p.disabledReason : undefined;
+    if (reason !== this._shownFor) this._hideReason?.();
+    this._shownFor = reason;
     const progress = this._hold?.progress ?? 0;
     // the text while held (from the hold object), in place of the label
     const holdingText = p.hold && typeof p.hold === 'object' ? (p.hold as EuiButtonHold).holdingText : undefined;
@@ -313,7 +332,7 @@ export class EuiButton extends EuiElement {
       'aria-busy': p.loading ? 'true' : null,
       'aria-label': p.label ?? null,
       'aria-describedby': describedBy || null,
-      title: p.title ?? (softDisabled ? (p.disabledReason as string) : null),
+      title: p.title ?? null,
     };
     if (tag === 'a') {
       // a new tab gets no handle back to this page (rel noopener noreferrer), unless the app sets its own rel

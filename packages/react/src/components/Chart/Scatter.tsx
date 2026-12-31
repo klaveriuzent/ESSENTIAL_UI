@@ -4,7 +4,7 @@ import { ChartFrame, ChartParts, ChartTooltip, DataTable, PlotClip, fieldMeta, l
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { scaleOf, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
 import { bubbleRadius, nearestPoint } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
-import { colorAt, extent, textWidth, toNumber } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { colorAt, extent, textWidth, toNumber, textPx } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import { linearTrend, markerPath, markerShape, overlapCount } from '@klaveriuzent/essential-ui-core/Chart/chartMarks.js';
 import { MarkLegend } from './seriesMarks.tsx';
 import type { MarkerShape } from '@klaveriuzent/essential-ui-core/Chart/chartMarks.js';
@@ -179,8 +179,8 @@ export default function Scatter<T extends object = Record<string, unknown>>(prop
     const left = Math.ceil(Math.max(...ay.ticks.map((t) => textWidth(yText(t))))) + 12;
     const right = 16;
     // axis titles: y above the plot (left aligned, so it fits a narrow screen), x centred below the tick labels
-    const top = axisTitle ? 30 : 12;
-    const bottom = axisTitle ? 46 : 28;
+    const top = textPx(axisTitle ? 30 : 12);
+    const bottom = textPx(axisTitle ? 46 : 28);
     const plotW = Math.max(0, width - left - right);
     const plotH = Math.max(0, height - top - bottom);
     const px = scaleOf(ax, left, left + plotW);
@@ -369,7 +369,7 @@ function ChartAxesXY({
   const grid = 'stroke-line dark:stroke-line-dark';
   const label = 'fill-ink/60 tabular-nums dark:fill-ink-dark/60';
   return (
-    <g aria-hidden="true" {...slot('axis', 'text-[12px]')}>
+    <g aria-hidden="true" {...slot('axis', 'text-[0.75rem]')}>
       {yTicks.map((t) => (
         <g key={`y${t}`}>
           <line x1={left} x2={left + plotW} y1={py(t)} y2={py(t)} className={grid} strokeWidth={1} shapeRendering="crispEdges" />
@@ -382,14 +382,14 @@ function ChartAxesXY({
         <g key={`x${t}`}>
           <line x1={px(t)} x2={px(t)} y1={top} y2={top + plotH} className={grid} strokeWidth={1} shapeRendering="crispEdges" />
           {i % every === 0 && (
-            <text x={px(t)} y={top + plotH + 18} textAnchor="middle" className={label}>
+            <text x={px(t)} y={top + plotH + textPx(18)} textAnchor="middle" className={label}>
               {xText(t)}
             </text>
           )}
         </g>
       ))}
       {yTitle && (
-        <text x={0} y={12} data-axis-title="y" className="fill-ink/75 font-medium dark:fill-ink-dark/75">
+        <text x={0} y={textPx(12)} data-axis-title="y" className="fill-ink/75 font-medium dark:fill-ink-dark/75">
           {yTitle}
         </text>
       )}

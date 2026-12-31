@@ -170,7 +170,8 @@ export default function TaxSummary(props: TaxSummaryProps) {
       case 'ppn':
         return `${locale.ppn} ${pct(row.rate ?? 0)}`;
       case 'pph':
-        return row.label ? `${row.label} (${pct(row.rate ?? 0)})` : `${locale.pph} ${pct(row.rate ?? 0)}`;
+        // names what the rate applies to (a value saved before the base was kept has none)
+        return `${row.label || locale.pph} ${pct(row.rate ?? 0)}${row.base == null ? '' : ` \u00d7 ${money(row.base)}`}`;
       default:
         return locale[row.type] ?? row.type;
     }

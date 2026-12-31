@@ -6,7 +6,7 @@ import { valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
 import { formatLocaleNumber, formatPercent } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
 import { sCurvePoints, sCurveStatus } from '@klaveriuzent/essential-ui-core/Chart/sCurve.js';
 import type { SCurveFromTasksOptions, SCurvePoint, SCurveStatus, SCurveTask, SCurveTaskRow } from '@klaveriuzent/essential-ui-core/Chart/sCurve.js';
-import { colorAt, linePath } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { colorAt, linePath, textPx } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import type { ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ReactNode } from 'react';
@@ -173,9 +173,9 @@ export default function SCurve<T extends object = Record<string, unknown>>(props
         <svg width={width} height={height} className="block" aria-hidden="true">
           <Axes layout={layout} categories={categories} xAt={xAt} xLabel={xLabel} />
           {todayIndex >= 0 && todayIndex < n && (
-            <g className="text-[11px]">
+            <g className="text-[0.6875rem]">
               <line x1={xAt(todayIndex)} x2={xAt(todayIndex)} y1={plotTop} y2={plotTop + plotH} className="stroke-danger" strokeDasharray="3 3" strokeWidth={1} />
-              <text x={xAt(todayIndex) + 4} y={plotTop + 10} className="fill-danger dark:fill-danger-light">
+              <text x={xAt(todayIndex) + 4} y={plotTop + textPx(10)} className="fill-danger dark:fill-danger-light">
                 {dataUntil ?? locale.today}
               </text>
             </g>

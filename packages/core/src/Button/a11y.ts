@@ -4,8 +4,11 @@
  *   announce(text, from)  says a short message through a polite live region
  *   describe(text)        the id of a hidden element holding the text, for aria-describedby
  *                         (undescribe(text) when done with it)
- * Both do nothing during server render (no document).
+ *   showReason(el, text)  why a disabled button cannot be used, in a small bubble next to it
+ * They do nothing during server render (no document).
  */
+
+import { BUTTON_REASON } from '../recipes/button.ts';
 
 const SR_ONLY = 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
 
@@ -90,3 +93,52 @@ export const HOLD_CONFIRM_MS = 5000;
 
 /** A click that comes this long after a pointer press or release belongs to that press (ms). */
 export const POINTER_CLICK_MS = 1000;
+
+let hideReason: (() => void) | undefined;
+
+/**
+ * Shows `text` in a small bubble above `el` (below it without room above) until the pointer leaves, the
+ * focus moves on, Escape, or `el` scrolls out of view. One bubble at a time; screen readers get the text from
+ * describe(). Returns what takes it away (e.g. on unmount).
+ */
+export function showReason(el: HTMLElement, text: string): () => void {
+  hideReason?.();
+  const doc = el.ownerDocument;
+  const tip = doc.createElement('div');
+  tip.setAttribute('aria-hidden', 'true');
+  tip.dataset.slot = 'button-reason';
+  tip.className = BUTTON_REASON;
+  tip.textContent = text;
+  // inside an open <dialog>, which covers everything else
+  (el.closest('dialog[open]') ?? doc.body).appendChild(tip);
+  const place = () => {
+    const box = el.getBoundingClientRect();
+    const above = box.top - tip.offsetHeight - 6;
+    tip.style.top = `${above < 4 ? box.bottom + 6 : above}px`;
+    tip.style.left = `${Math.max(8, Math.min(box.left + (box.width - tip.offsetWidth) / 2, innerWidth - tip.offsetWidth - 8))}px`;
+  };
+  place();
+  const stop = new AbortController();
+  const hide = () => {
+    tip.remove();
+    stop.abort();
+  };
+  const { signal } = stop;
+  for (const type of ['pointerleave', 'blur']) el.addEventListener(type, hide, { signal });
+  // tabbing to a button out of view scrolls it into view: the bubble follows; a scroll elsewhere does not matter
+  const onScroll = (e: Event) => {
+    const area = e.target as Document | Element;
+    if (!area.contains(el)) return;
+    const box = el.getBoundingClientRect();
+    const view = area === doc ? { top: 0, bottom: innerHeight } : (area as Element).getBoundingClientRect();
+    const inView = box.bottom > view.top && box.top < view.bottom;
+    if (inView) place();
+    else if (shown) hide();
+    shown ||= inView;
+  };
+  let shown = false; // a smooth scroll may start with the button still out of view
+  doc.addEventListener('scroll', onScroll, { capture: true, signal });
+  doc.addEventListener('keydown', (e) => e.key === 'Escape' && hide(), { capture: true, signal });
+  hideReason = hide;
+  return hide;
+}

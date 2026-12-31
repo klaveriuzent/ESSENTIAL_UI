@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import { Axes, REFERENCE_LABEL, REFERENCE_LINE, ChartFrame, ChartPattern, ChartTooltip, DataTable, Legend, PlotClip, cartesianLayout, fieldMeta, keyboardProps, legendPosition, referenceLines, useChartLocale, useChartNumber, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { clampTo, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
-import { barPath, colorAt, groupSeries, stackSegments, textWidth, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { barPath, colorAt, groupSeries, stackSegments, textWidth, truncate, textPx } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartBarAxisRange, ChartCommonProps, ChartField, ChartPartName, ChartReferenceLine } from './ChartFrame.tsx';
 import type { ReactElement, ReactNode } from 'react';
 
@@ -230,16 +230,16 @@ export default function Column<T extends object = Record<string, unknown>>(props
             return (
               <g key={`ref${i}`} data-reference={l.value}>
                 <line x1={left} x2={left + plotW} y1={ly} y2={ly} style={{ stroke: l.color }} {...REFERENCE_LINE} />
-                <text x={end ? left + plotW : left + 4} y={ly < top + 14 ? ly + 14 : ly - 5} textAnchor={end ? 'end' : 'start'} strokeWidth={3} strokeLinejoin="round" className={REFERENCE_LABEL}>
+                <text x={end ? left + plotW : left + 4} y={ly < top + textPx(14) ? ly + textPx(14) : ly - 5} textAnchor={end ? 'end' : 'start'} strokeWidth={3} strokeLinejoin="round" className={REFERENCE_LABEL}>
                   {truncate(l.full, plotW)}
                 </text>
               </g>
             );
           })}
           {/* values keep an outline when a reference line may cross them */}
-          <g className={lines.length ? 'stroke-surface text-[12px] [paint-order:stroke] dark:stroke-surface-dark' : 'text-[12px]'} strokeWidth={lines.length ? 3 : 0} strokeLinejoin="round">
+          <g className={lines.length ? 'stroke-surface text-[0.75rem] [paint-order:stroke] dark:stroke-surface-dark' : 'text-[0.75rem]'} strokeWidth={lines.length ? 3 : 0} strokeLinejoin="round">
             {labels.map((l) => (
-              <text key={l.key} x={l.x} y={l.v < 0 ? Math.min(top + plotH - 4, py(clampTo(axis, l.v)) + 14) : Math.max(top, py(clampTo(axis, l.v)) - 6)} textAnchor="middle" className="fill-ink/70 tabular-nums dark:fill-ink-dark/70">
+              <text key={l.key} x={l.x} y={l.v < 0 ? Math.min(top + plotH - 4, py(clampTo(axis, l.v)) + textPx(14)) : Math.max(top, py(clampTo(axis, l.v)) - 6)} textAnchor="middle" className="fill-ink/70 tabular-nums dark:fill-ink-dark/70">
                 {fmt(l.v)}
               </text>
             ))}

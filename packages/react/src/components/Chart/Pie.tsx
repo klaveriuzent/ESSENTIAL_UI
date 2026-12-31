@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { ChartFrame, ChartTooltip, DataTable, Legend, fieldMeta, legendPosition, useHidden } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
-import { arcPath, colorAt, groupSeries, midPoint, pieSlices, textWidth } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { arcPath, colorAt, groupSeries, midPoint, pieSlices, textWidth, textPx } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import { formatLocaleNumber } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
 import { foldSlices, labelInk, paletteSize, percentText } from '@klaveriuzent/essential-ui-core/Chart/chartPie.js';
 import type { ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
@@ -195,7 +195,7 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
               const text = pct(s.percent);
               // a label only where it fits and reaches 4.5:1 on its fill (else the legend and tooltip carry the %)
               const ink = labelInk(s.index, color);
-              const room = !!ink && (s.endAngle - s.startAngle) * (r0 > 0 ? mid : r * 0.62) > textWidth(text) + 8 && r - r0 >= 18;
+              const room = !!ink && (s.endAngle - s.startAngle) * (r0 > 0 ? mid : r * 0.62) > textWidth(text) + 8 && r - r0 >= textPx(18);
               return (
                 <g
                   key={s.index}
@@ -217,7 +217,7 @@ export default function Pie<T extends object = Record<string, unknown>>(props: P
                     className="stroke-surface dark:stroke-surface-dark"
                   />
                   {label && room && (
-                    <text x={lx} y={ly} dy="0.32em" textAnchor="middle" className={`pointer-events-none text-[12px] font-medium tabular-nums ${ink.className ?? ''}`} style={ink.fill ? { fill: ink.fill } : undefined}>
+                    <text x={lx} y={ly} dy="0.32em" textAnchor="middle" className={`pointer-events-none text-[0.75rem] font-medium tabular-nums ${ink.className ?? ''}`} style={ink.fill ? { fill: ink.fill } : undefined}>
                       {text}
                     </text>
                   )}

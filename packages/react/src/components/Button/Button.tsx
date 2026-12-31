@@ -5,7 +5,7 @@ import { BUTTON_PARTS, buttonLook } from '@klaveriuzent/essential-ui-core/recipe
 import { createHold, holdFillStyle, holdSettings, holdState, holdText } from '@klaveriuzent/essential-ui-core/Button/hold.js';
 import type { Hold, HoldDirection, HoldOptions, HoldRelease, HoldState } from '@klaveriuzent/essential-ui-core/Button/hold.js';
 import { safeUrl } from '@klaveriuzent/essential-ui-core/url.js';
-import { HOLD_CONFIRM_MS, POINTER_CLICK_MS, announce, describe, undescribe } from '@klaveriuzent/essential-ui-core/Button/a11y.js';
+import { HOLD_CONFIRM_MS, POINTER_CLICK_MS, announce, describe, showReason, undescribe } from '@klaveriuzent/essential-ui-core/Button/a11y.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import { FormStatusContext } from '../Form/context.ts';
@@ -62,8 +62,8 @@ export interface ButtonProps extends ButtonElementAttributes, PartProps<ButtonPa
   disabled?: boolean;
   /**
    * Why the button is disabled. With disabled, the button stays focusable (aria-disabled instead of the
-   * disabled attribute), screen readers read the reason (aria-describedby) and it shows on hover (title).
-   * Clicks still do nothing.
+   * disabled attribute), screen readers read the reason (aria-describedby) and it shows in a small bubble
+   * on hover and keyboard focus (unless you set your own title). Clicks still do nothing.
    */
   disabledReason?: string;
   /** Full width. @default false */
@@ -275,11 +275,26 @@ export default function Button(props: ButtonProps) {
         },
       }
     : undefined;
+  // the reason in a bubble, on hover and on keyboard focus (a title of the app's own stays the hint)
+  const hideHint = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => hideHint.current?.(), [reason, !href]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hint = (el: HTMLElement) => {
+    if (reason && rest.title === undefined) hideHint.current = showReason(el, reason);
+  };
+  const hoverProps = reason
+    ? {
+        onPointerEnter: (e: PointerEvent<HTMLButtonElement & HTMLAnchorElement>) => {
+          rest.onPointerEnter?.(e);
+          hint(e.currentTarget);
+        },
+      }
+    : undefined;
   // remembers the focused element for the loading announcement
   const focusProps = {
     onFocus: (e: FocusEvent<HTMLButtonElement & HTMLAnchorElement>) => {
       rest.onFocus?.(e);
       focused.current = e.currentTarget;
+      if (e.currentTarget.matches(':focus-visible')) hint(e.currentTarget);
     },
     onBlur: (e: FocusEvent<HTMLButtonElement & HTMLAnchorElement>) => {
       rest.onBlur?.(e);
@@ -338,7 +353,6 @@ export default function Button(props: ButtonProps) {
     onClick?.(e);
   };
   const ariaDescribedBy = [rest['aria-describedby'], describedBy].filter(Boolean).join(' ') || undefined;
-  const reasonTitle = reason && rest.title === undefined ? reason : rest.title;
 
   if (href) {
     return (
@@ -352,8 +366,8 @@ export default function Button(props: ButtonProps) {
         aria-disabled={disabled || undefined}
         aria-busy={loading || undefined}
         aria-describedby={ariaDescribedBy}
-        title={reasonTitle}
         {...focusProps}
+        {...hoverProps}
         {...holdProps}
         onClick={handleClick}
         {...rootProps}
@@ -366,13 +380,13 @@ export default function Button(props: ButtonProps) {
     <button
       {...rest}
       {...focusProps}
+      {...hoverProps}
       {...holdProps}
       type={htmlType}
       disabled={disabled && !softDisabled}
       aria-disabled={softDisabled || undefined}
       aria-busy={loading || undefined}
       aria-describedby={ariaDescribedBy}
-      title={reasonTitle}
       onClick={handleClick}
       {...rootProps}
     >

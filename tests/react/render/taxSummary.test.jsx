@@ -39,7 +39,7 @@ describe('TaxSummary abbreviations', () => {
     );
     const titles = [...container.querySelectorAll('abbr')].map((a) => `${a.textContent}=${a.title}`);
     expect(titles).toEqual(['DPP=Dasar Pengenaan Pajak', 'PPN=Pajak Pertambahan Nilai', 'PPh=Pajak Penghasilan']);
-    expect(container.querySelector('[data-type="pph"] dt').textContent).toBe('PPh 23 (2%)');
+    expect(container.querySelector('[data-type="pph"] dt').textContent).toBe('PPh 23 2% × Rp 1.200.000');
   });
 });
 

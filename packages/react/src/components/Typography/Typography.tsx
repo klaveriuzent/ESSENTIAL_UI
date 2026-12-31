@@ -48,6 +48,7 @@ const DEFAULT_LOCALE = {
   successLabel: 'Success:',
   warningLabel: 'Warning:',
   dangerLabel: 'Important:',
+  disabledLabel: 'Unavailable:',
 };
 
 const ICONS = { Check, CircleAlert, Copy };
@@ -346,12 +347,16 @@ function useBase(props: TypographyCommon, { tag, root, inline, rest, ellipsis: e
   const typeHint =
     typeLabel && type && TYPOGRAPHY_LABELED_TYPES.includes(type) ? srHint(typeLabel === true ? locale[`${type as 'success' | 'warning' | 'danger'}Label`] : typeLabel) : null;
 
+  // grey alone says nothing to a screen reader, and aria-disabled is ignored on plain text (a link says it itself)
+  const disabledHint = props.disabled && tag !== 'a' ? srHint(locale.disabledLabel) : null;
+
   // a cut block keeps its buttons on the last line, next to the "…"
   const actionsBesideCut = cut && !inline && (showExpand || copy);
   return createElement(
     tag,
     { ...rest, ...slot('root', cx(root, actionsBesideCut && 'flex items-end')) },
     <>
+      {disabledHint}
       {typeHint}
       {content}
       {showExpand && (

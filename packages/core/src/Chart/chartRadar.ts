@@ -2,7 +2,7 @@
  * Radar chart geometry, with no framework in it: one spoke per category, starting at the top and going
  * clockwise; values measured from the center (the axis minimum) out to the radius (the axis maximum).
  */
-import { textWidth } from './chartUtils.ts';
+import { textPx, textWidth } from './chartUtils.ts';
 
 export type RadarGridShape = 'polygon' | 'circle';
 type Point = readonly [number, number];
@@ -54,13 +54,13 @@ export function ringPath(cx: number, cy: number, r: number, n: number, shape: Ra
  * Center and radius for a box, leaving room for the category labels around it.
  * labelWidth: the widest label (px; capped, longer labels are cut).
  */
-export function radarLayout(width: number, height: number, categories: readonly string[], maxLabel = 128): { cx: number; cy: number; radius: number; labelWidth: number } {
+export function radarLayout(width: number, height: number, categories: readonly string[], maxLabel = textPx(128)): { cx: number; cy: number; radius: number; labelWidth: number } {
   // on narrow boxes the labels are cut rather than shrinking the circle: it keeps at least 60% of
   // the radius it would have without side labels (at least 40 px for a label)
-  const room = Math.max(0, Math.min(width / 2 - 14, height / 2 - 26));
+  const room = Math.max(0, Math.min(width / 2 - 14, height / 2 - textPx(26)));
   const cap = Math.max(40, width / 2 - 14 - room * 0.6);
   const labelWidth = Math.min(maxLabel, cap, Math.max(0, ...categories.map((c) => textWidth(c))));
-  const radius = Math.max(0, Math.min(width / 2 - labelWidth - 14, height / 2 - 26));
+  const radius = Math.max(0, Math.min(width / 2 - labelWidth - 14, height / 2 - textPx(26)));
   return { cx: width / 2, cy: height / 2, radius, labelWidth };
 }
 

@@ -5,7 +5,7 @@ import { ChartFrame, ChartPart, ChartTooltip, DataTable, PlotClip, fieldMeta, ke
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { alignedAxis, axisOptions, scaleOf, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
 import { formatLocaleNumber } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
-import { barPath, colorAt, groupSeries, labelStep, linePath, textWidth } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { barPath, colorAt, groupSeries, labelStep, linePath, textWidth, textPx } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartAxisRange, ChartBarAxisRange, ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ReactNode } from 'react';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
@@ -125,8 +125,8 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
     const tickR = (v: number): string => (rm.format ? String(rm.format(v)) : formatLocaleNumber(v, numberLocale, compactR));
     const padL = Math.ceil(Math.max(...lt.map((t) => textWidth(tickL(t))))) + 12;
     const padR = Math.ceil(Math.max(...rt.map((t) => textWidth(tickR(t))))) + 12;
-    const top = 10;
-    const bottom = 28;
+    const top = textPx(10);
+    const bottom = textPx(28);
     const plotW = Math.max(0, width - padL - padR);
     const plotH = Math.max(0, height - top - bottom);
     const pyL = scaleOf(axisL, top + plotH, top);
@@ -164,7 +164,7 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
       <>
         <svg width={width} height={height} className="block" aria-hidden="true">
           {active != null && active < n && <rect x={padL + band * active} y={top} width={band} height={plotH} className="fill-ink/5 dark:fill-ink-dark/10" />}
-          <ChartPart as="g" part="axis" className="text-[12px]">
+          <ChartPart as="g" part="axis" className="text-[0.75rem]">
             {lt.map((t, k) => (
               <g key={k}>
                 <line
@@ -190,7 +190,7 @@ export default function DualAxes<T extends object = Record<string, unknown>>(pro
             ))}
             {categories.map((c, i) =>
               i % step ? null : (
-                <text key={c} x={xAt(i)} y={top + plotH + 18} textAnchor="middle" className="fill-ink/60 dark:fill-ink-dark/60">
+                <text key={c} x={xAt(i)} y={top + plotH + textPx(18)} textAnchor="middle" className="fill-ink/60 dark:fill-ink-dark/60">
                   {xLabel(c)}
                 </text>
               )

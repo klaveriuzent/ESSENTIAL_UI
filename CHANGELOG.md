@@ -102,6 +102,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - SmartFilter: Ctrl+Z or an Undo button brings back a sentence cleared with Esc or ×. Texts `cleared` and `undoClear`.
 - DocumentHeader: when the `onClick` of a confirmed action returns a Promise that fails, the dialog stays open and shows the
   error's message with "please try again" (text `confirmFailed`). Core: `computePosition` takes `turn`.
+- Typography: locale text `disabledLabel` ("Unavailable:"), read by screen readers before a disabled Text, Paragraph or
+  Title.
 
 ### Changed
 - BottomSheet: at most 640 px wide and centered on a wide screen (it spanned the whole width).
@@ -194,6 +196,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Transfer: the lists go above each other when the Transfer itself is narrower than 520 px; it followed the window (640 px).
 - Docs: the figures on the Changelog page are named "Total releases" and "Total changes" (were "Versions" and "Changes"), and
   the full page example of AdminLayout is in Indonesian.
+- Gantt `rowHeight` / `listWidth` and SCurveSchedule `columnWidth` / `nameWidth` are px at the default text size and now
+  grow with the user's text size, like the texts in them.
+- Button (React, Web Components, Blazor): the `disabledReason` is no longer set as the native `title`.
+- TaxSummary: the PPh label is written like the PPN one and names the amount it applies to: "PPh 23 2% × Rp 1.200.000" (was
+  "PPh 23 (2%)"). Core: the PPh rows of `computeTax` carry that amount as `base`.
 
 ### Fixed
 - Templates, Booking ruang, and the room booking example of Scheduler: the end time is checked again when the start time
@@ -335,6 +342,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   element instead of covering it. Every popup now also flips when it has to shift sideways to fit; it covered its trigger
   then. When no side has room it still overlaps.
 - DocumentHeader: an open confirm dialog follows its action, so a changed text, handler or state shows at once.
+- Table (React): with `virtual`, the row holding the focus stays drawn (and focused) when it scrolls out of view.
+- Table (React, Web Components): with `virtual`, the arrows, Home and End on clickable rows reach every row, not only the
+  drawn ones; Tab finds a clickable row in view when the last one used is scrolled out.
+- Button (React, Web Components, Blazor): `disabledReason` shows in a small bubble on hover and on keyboard focus.
+- Upload: picture-card shows the failure reason in full under the tile.
+- Charts: the texts follow the user's text size, and margins, labels and row heights make room for them; Gauge keeps its
+  value inside the circle when the text is large.
+- FlowDiagram: on touch, the + after each of several outputs has a full 44 px area (at 100% zoom) that does not overlap those
+  of the same step; the "Add step" button keeps its icon and full width on touch.
+- Typography: a disabled Text, Paragraph or Title says so to screen readers.
 
 ## [0.8.2] - 2026-12-30
 
@@ -3613,18 +3630,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Known issues
 
-Problems that are still open (checked against the code on 2026-12-31). Limits and wishes have their own lists below.
-
-- Table (React): with `virtual`, a focused clickable row that scrolls far out of view is not kept drawn; there and in
-  Web Components the arrows move only between drawn rows.
-- Button `disabledReason`: the reason shows as a native title on hover, not a Tooltip.
-- Upload: picture-card shows the failure reason only as a tooltip and to screen readers (the 104 px tile has
-  no room for the text); the text and picture lists show it in full.
-- Charts (all of them): SVG text stays 12 px and its width is estimated, so it does not grow with the user's text size
-- FlowDiagram: with several outputs, the touch area of the + after each one is 32 px, not 44 (they would overlap)
-- Typography: `aria-disabled` on disabled Text, Paragraph and Title (span, div, heading) has no effect for
-  screen readers.
-- TaxSummary: label patterns differ ("PPN 11%" vs "PPh 23 (2%)") and the PPh label does not name its base.
+None right now (checked against the code on 2026-12-31). Limits and wishes have their own lists below.
 
 ### Limits
 

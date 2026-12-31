@@ -5,7 +5,7 @@ import { ChartFrame, ChartPart } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { GAUGE_END, GAUGE_START, bandOf, formatLocaleNumber, gaugeAngle, gaugeBands } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
 import { statusColor } from '@klaveriuzent/essential-ui-core/Chart/chartRamps.js';
-import { arcPath } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { arcPath, textPx } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartCommonProps, ChartPartName } from './ChartFrame.tsx';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { GaugeRange } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
@@ -111,7 +111,7 @@ export default function Gauge(props: GaugeProps) {
 
   const draw = (width: number) => {
     const pad = 6;
-    const labelSpace = small ? 18 : 24; // min / max labels under the arc ends
+    const labelSpace = textPx(small ? 18 : 24); // min / max labels under the arc ends
     const r = Math.max(10, Math.min(width / 2 - pad, (height - pad - labelSpace) / 1.5));
     const used = pad + r * 1.5 + labelSpace;
     const cxp = width / 2;
@@ -124,6 +124,9 @@ export default function Gauge(props: GaugeProps) {
     const endY = cyp + r * Math.cos(Math.PI / 3);
     const tick = (ang: number, inner: number, outer: number) => [cxp + inner * Math.sin(ang), cyp - inner * Math.cos(ang), cxp + outer * Math.sin(ang), cyp - outer * Math.cos(ang)];
     const ta = target != null ? gaugeAngle(target, min, max) : null;
+
+    // large text of the user only grows up to a share of the circle, so the value stays inside
+    const fit = (rem: number, share: number) => (textPx(1) > 1 ? `min(${rem}rem, ${Math.max(11, Math.round(r0 * share))}px)` : `${rem}rem`);
 
     return (
       <svg width={width} height={height} className="block" aria-hidden="true">
@@ -141,20 +144,20 @@ export default function Gauge(props: GaugeProps) {
             const [x1, y1, x2, y2] = tick(ta, r0 - 3, r1 + 3);
             return <line x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={2.5} strokeLinecap="round" className="stroke-ink dark:stroke-ink-dark" />;
           })()}
-        <text x={cxp + (r1 - t / 2) * Math.sin(GAUGE_START)} y={endY + (small ? 14 : 18)} textAnchor="middle" className="fill-ink/65 text-[11px] tabular-nums dark:fill-ink-dark/65">
+        <text x={cxp + (r1 - t / 2) * Math.sin(GAUGE_START)} y={endY + textPx(small ? 14 : 18)} textAnchor="middle" className="fill-ink/65 text-[0.6875rem] tabular-nums dark:fill-ink-dark/65">
           {text(min)}
         </text>
-        <text x={cxp + (r1 - t / 2) * Math.sin(GAUGE_END)} y={endY + (small ? 14 : 18)} textAnchor="middle" className="fill-ink/65 text-[11px] tabular-nums dark:fill-ink-dark/65">
+        <text x={cxp + (r1 - t / 2) * Math.sin(GAUGE_END)} y={endY + textPx(small ? 14 : 18)} textAnchor="middle" className="fill-ink/65 text-[0.6875rem] tabular-nums dark:fill-ink-dark/65">
           {text(max)}
         </text>
-        <foreignObject x={cxp - r0} y={cyp - r0 * 0.62} width={r0 * 2} height={r0 * 1.25}>
+        <foreignObject className="overflow-visible" x={cxp - r0} y={cyp - r0 * 0.62} width={r0 * 2} height={r0 * 1.25}>
           <div className="flex h-full flex-col items-center justify-center text-center">
-            <div className={cx('leading-tight tabular-nums', has ? 'font-semibold' : 'text-ink/65 dark:text-ink-dark/65', has ? (small ? 'text-lg' : 'text-3xl') : small ? 'text-xs' : 'text-sm')}>
+            <div className={cx('leading-tight tabular-nums', has ? 'font-semibold' : 'text-ink/65 dark:text-ink-dark/65', !has && (small ? 'text-xs' : 'text-sm'))} style={has ? { fontSize: fit(small ? 1.125 : 1.875, 0.4) } : undefined}>
               {valueText}
             </div>
-            {title != null && <div className={cx('mt-0.5 leading-tight text-ink/65 dark:text-ink-dark/65', small ? 'text-[11px]' : 'text-sm')}>{title}</div>}
+            {title != null && <div className="mt-0.5 leading-tight text-ink/65 dark:text-ink-dark/65" style={{ fontSize: fit(small ? 0.6875 : 0.875, 0.19) }}>{title}</div>}
             {band && (
-              <div className={cx('mt-1 inline-flex items-center gap-1.5', small ? 'text-[11px]' : 'text-xs')}>
+              <div className={cx('mt-1 inline-flex items-center gap-1.5', !small && 'leading-[1.334]')} style={{ fontSize: fit(small ? 0.6875 : 0.75, 0.19) }}>
                 <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: valueColor }} />
                 {band.label && <span className="font-medium">{band.label}</span>}
                 <span className="text-ink/65 tabular-nums dark:text-ink-dark/65">{bandRange}</span>

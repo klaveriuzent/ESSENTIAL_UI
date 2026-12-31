@@ -47,6 +47,7 @@ import { downloadBytes, writeXlsx } from '@klaveriuzent/essential-ui-core/xlsx/x
 import { ChevronRight, ChevronsUpDown, Download, createIcon } from '../../lib/icons.tsx';
 import { ArrowLeftRight, ZoomIn, ZoomOut } from '../../lib/icons.tsx';
 import { flushSync } from 'react-dom';
+import { useTextScale } from './ChartFrame.tsx';
 import { canStepZoom, clampZoom, fitZoom, scheduleMonthLabel, scheduleZoomDetail, stepZoom, zoomLevels as sortZoomLevels, zoomScrollLeft, zoomedColumnWidth } from '@klaveriuzent/essential-ui-core/Chart/scheduleZoom.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -469,8 +470,8 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     today,
     title,
     precision = 3,
-    columnWidth = 56,
-    nameWidth = 260,
+    columnWidth: columnWidthProp = 56,
+    nameWidth: nameWidthProp = 260,
     valueFormatter,
     curve = true,
     maxHeight,
@@ -509,6 +510,11 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     ...rest // id, aria-*, data-* reach the root element
   } = useComponentProps('SCurveSchedule', props);
   const locale = useComponentLocale('SCurveSchedule', DEFAULT_LOCALE, localeProp);
+  // the columns are as wide as their texts need: they grow with the user's text size
+  const textScale = useTextScale();
+  const wide = (px: number) => Math.round(px * textScale);
+  const columnWidth = wide(columnWidthProp);
+  const nameWidth = wide(nameWidthProp);
   const { lang, numberLocale } = useFormatLocale();
   const slot = slots('s-curve-schedule', { className, style, classNames, styles });
   // edits made here (until new items come in), and the move being dragged (shown before it is dropped)
@@ -616,18 +622,18 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
 
   // the fixed columns on the left
   const leads = [
-    { key: 'no', label: locale.no, width: 44 },
+    { key: 'no', label: locale.no, width: wide(44) },
     { key: 'name', label: locale.name, width: nameWidth },
-    { key: 'weight', label: locale.weight, width: 64 },
-    ...(withValue ? [{ key: 'value', label: locale.value, width: 104 }] : []),
-    { key: 'duration', label: locale.duration, width: 60 },
-    ...(layout.itemProgress || editable ? [{ key: 'progress', label: locale.progress, width: 64 }] : []),
+    { key: 'weight', label: locale.weight, width: wide(64) },
+    ...(withValue ? [{ key: 'value', label: locale.value, width: wide(104) }] : []),
+    { key: 'duration', label: locale.duration, width: wide(60) },
+    ...(layout.itemProgress || editable ? [{ key: 'progress', label: locale.progress, width: wide(64) }] : []),
   ];
   const leftOf = leads.map((_, i) => leads.slice(0, i).reduce((s, c) => s + c.width, 0));
   const leadIndex = { duration: leads.findIndex((c) => c.key === 'duration'), progress: leads.findIndex((c) => c.key === 'progress') };
   const fmtRatio = (v: number) => new Intl.NumberFormat(numberLocale ?? 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
   const fmtPct = (v: number) => new Intl.NumberFormat(numberLocale ?? 'en-US', { maximumFractionDigits: 1 }).format(v);
-  const AXIS = 36;
+  const AXIS = wide(36);
 
   // months: runs of periods that start in the same month
   const months: { month: string; span: number }[] = [];
@@ -685,7 +691,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   const zoom = zoomOn ? clampZoom(zoomProp ?? innerZoom, levels) : 1;
   const colW = printing ? columnWidth : zoomedColumnWidth(columnWidth, zoom);
   // narrower than columnWidth: dates and numbers shorten to what fits
-  const detail = colW < columnWidth ? scheduleZoomDetail(colW, precision) : null;
+  const detail = colW < columnWidth ? scheduleZoomDetail(colW / textScale, precision) : null;
   const zoomNow = useRef({ zoom, colW });
   zoomNow.current = { zoom, colW };
   // the spot to keep under the pointer while the columns change width
@@ -725,7 +731,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     const ro = new ResizeObserver(update);
     ro.observe(box);
     return () => ro.disconnect();
-  }, [fitting, zoomOn, leadWidth, periods.length, columnWidth, levels]);
+  }, [fitting, zoomOn, leadWidth, periods.length, columnWidth, levels, AXIS]);
   // Ctrl/⌘ + + / - / 0 with the focus inside the schedule, Ctrl/⌘ + wheel over the table (around the pointer);
   // printing uses the plain column width
   useEffect(() => {
@@ -920,7 +926,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
     ro.observe(box);
     ro.observe(root);
     return () => ro.disconnect();
-  }, [overlayOn, geo, fitBox, overlayLead]);
+  }, [overlayOn, geo, fitBox, overlayLead, AXIS]);
   const unit = locale.durationUnit[step];
   // an item's progress against its own plan by the last report (blank while it is not due to start)
   const rowTone = (r: ScheduleRow) => {
@@ -979,7 +985,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
       return xAt(i + (d - dayNumber(periods[i].start)! + 0.5) / len);
     };
     const marks = (milestones ?? []).map((m, k) => {
-      const muted = 'fill-ink/75 text-[10px] font-medium dark:fill-ink-dark/75';
+      const muted = 'fill-ink/75 text-[0.625rem] font-medium dark:fill-ink-dark/75';
       if (m.value !== undefined) {
         const at = milestoneReach(layout, m.value);
         const yy = y(m.value);
@@ -1007,7 +1013,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
       );
     });
     // a tick every 10, or 20 / 25 / 50 when the rows are too short for that
-    const tickStep = [10, 20, 25, 50].find((t) => ((bottom - top) * t) / scaleMax >= 14) ?? 100;
+    const tickStep = [10, 20, 25, 50].find((t) => ((bottom - top) * t) / scaleMax >= 14 * textScale) ?? 100;
     const ticks = Array.from({ length: Math.floor(scaleMax / tickStep) + 1 }, (_, k) => k * tickStep);
     return (
       <svg ref={svgRef} width={geo.width} height={geo.height} aria-hidden="true" {...slot('curve', SCHEDULE_CURVE)}>
@@ -1022,21 +1028,21 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
               transform={`rotate(-90 ${cx} ${cy})`}
               textAnchor="middle"
               dominantBaseline="central"
-              className="fill-ink/70 text-[22px] font-semibold tracking-[0.2em] uppercase dark:fill-ink-dark/70"
+              className="fill-ink/70 text-[1.375rem] font-semibold tracking-[0.2em] uppercase dark:fill-ink-dark/70"
             >
               {r.label}
             </text>
           ) : null;
         })}
         {ticks.map((t) => (
-          <text key={t} x={axisX} y={y(t)} dominantBaseline="central" className="fill-ink/60 text-[10px] tabular-nums dark:fill-ink-dark/60">
+          <text key={t} x={axisX} y={y(t)} dominantBaseline="central" className="fill-ink/60 text-[0.625rem] tabular-nums dark:fill-ink-dark/60">
             {t}
           </text>
         ))}
         {todayX !== null && (
           <g>
             <line x1={todayX} x2={todayX} y1={top} y2={bottom} className="stroke-danger" strokeDasharray="4 3" strokeWidth={1.5} />
-            <text x={todayX + 4} y={top + 12} className="fill-danger text-[11px] font-medium dark:fill-danger-light">
+            <text x={todayX + 4} y={top + 12 * textScale} className="fill-danger text-[0.6875rem] font-medium dark:fill-danger-light">
               {locale.today}
             </text>
           </g>
@@ -1546,7 +1552,7 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
                 {months.map((m) => (
                   <th key={m.month} scope="colgroup" colSpan={m.span} className={scheduleHeadClass(false)}>
                     {detail
-                      ? short(dateText(`${m.month}-01`, { month: 'long', year: 'numeric' }), MONTH_FORMS[scheduleMonthLabel(m.span * colW)], (o) => dateText(`${m.month}-01`, o))
+                      ? short(dateText(`${m.month}-01`, { month: 'long', year: 'numeric' }), MONTH_FORMS[scheduleMonthLabel((m.span * colW) / textScale)], (o) => dateText(`${m.month}-01`, o))
                       : dateText(`${m.month}-01`, { month: 'long', year: 'numeric' })}
                   </th>
                 ))}

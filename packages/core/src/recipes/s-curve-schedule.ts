@@ -42,7 +42,7 @@ export const SCHEDULE_SCROLL =
   'relative max-h-(--schedule-max-h) overflow-auto rounded-lg border border-line bg-surface dark:border-line-dark dark:bg-surface-dark print:max-h-none print:overflow-visible';
 // no transitions on the cells: the curve is measured from their sizes as soon as the zoom changes them (a
 // reduce-motion page gives every element a tiny transition, which would hand the measurement the old sizes)
-export const SCHEDULE_TABLE = 'relative table-fixed border-separate border-spacing-0 text-[11px] leading-tight [&_td]:transition-none [&_th]:transition-none';
+export const SCHEDULE_TABLE = 'relative table-fixed border-separate border-spacing-0 text-[0.6875rem] leading-tight [&_td]:transition-none [&_th]:transition-none';
 
 const EDGE = 'border-b border-e border-line dark:border-line-dark';
 /** The header block: stays at the top while the rows scroll. */

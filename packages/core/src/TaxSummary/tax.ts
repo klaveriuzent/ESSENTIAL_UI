@@ -62,6 +62,8 @@ export interface TaxRow {
   label?: string | null;
   negative?: boolean;
   strong?: boolean;
+  /** PPh row: the amount the rate applies to. */
+  base?: number;
   /** Discount row: the asked discount was more than the subtotal and was limited to it. */
   clamped?: boolean;
 }
@@ -227,7 +229,7 @@ export function computeTax(input: number | TaxLine[], options: TaxOptions = {}):
   if (ratio !== 1 || showDpp) rows.push({ key: 'dpp', type: 'dpp', value: dpp, ratio, label: (typeof dppOption === 'object' && dppOption?.label) || (ratio !== 1 ? ratioLabel(ratio) : null) });
   if (rate > 0) rows.push({ key: 'ppn', type: 'ppn', value: ppn, rate });
   rows.push({ key: 'total', type: 'total', value: total, strong: pphLines.length === 0 });
-  for (const p of pphLines) rows.push({ key: p.key, type: 'pph', value: p.amount, rate: p.rate, label: p.label, negative: true });
+  for (const p of pphLines) rows.push({ key: p.key, type: 'pph', value: p.amount, rate: p.rate, base: p.base === 'dpp' ? dpp : net, label: p.label, negative: true });
   if (pphLines.length) rows.push({ key: 'payable', type: 'payable', value: payable, strong: true });
 
   return { subtotal, discount, net, dpp, ppn, total, pph, payable, pphLines, rows, inclusive, discountClamped, rounding, precision, invalidPph };

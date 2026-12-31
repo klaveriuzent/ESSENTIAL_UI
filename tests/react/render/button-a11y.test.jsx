@@ -56,7 +56,17 @@ describe('Button', () => {
     const btn = container.querySelector('button');
     expect(btn.disabled).toBe(false);
     expect(btn.getAttribute('aria-disabled')).toBe('true');
-    expect(btn.getAttribute('title')).toBe('Lengkapi data vendor dulu');
+    // in a bubble on hover, not a native title (which keyboard users never see)
+    expect(btn.hasAttribute('title')).toBe(false);
+    const bubble = () => document.querySelector('[data-slot="button-reason"]');
+    expect(bubble()).toBeNull();
+    fireEvent.pointerEnter(btn);
+    expect(bubble().textContent).toBe('Lengkapi data vendor dulu');
+    expect(bubble().getAttribute('aria-hidden')).toBe('true');
+    fireEvent.scroll(document); // the button is still in view
+    expect(bubble()).not.toBeNull();
+    fireEvent.keyDown(btn, { key: 'Escape' });
+    expect(bubble()).toBeNull();
     expect(btn.getAttribute('aria-describedby').split(' ')[0]).toBe('other');
     expect(description(btn)).toContain('Lengkapi data vendor dulu');
     expect(btn.className).toContain('cursor-not-allowed');

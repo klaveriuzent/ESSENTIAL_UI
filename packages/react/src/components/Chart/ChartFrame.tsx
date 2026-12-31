@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { slots } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
@@ -6,7 +6,7 @@ import Button from '../Button/Button.tsx';
 import Empty from '../Empty/Empty.tsx';
 import Spin from '../Spin/Spin.tsx';
 import { scaleOf, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
-import { CHART_COLORS, formatNumber, labelStep, textWidth } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { CHART_COLORS, formatNumber, getTextScale, labelStep, textPx, textWidth, watchTextScale } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import { textOn } from '@klaveriuzent/essential-ui-core/colors.js';
 import type { PartProps, Slot } from '../ConfigProvider/componentProps.ts';
 import type { ValueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
@@ -132,7 +132,7 @@ export function referenceLines(prop: ChartReferenceLine | readonly ChartReferenc
 
 /** Look of a reference line and of its label (outlined in the surface color, so it reads over the bars). */
 export const REFERENCE_LINE = { strokeWidth: 1.5, strokeDasharray: '6 4' };
-export const REFERENCE_LABEL = 'fill-ink stroke-surface text-[12px] font-medium tabular-nums [paint-order:stroke] dark:fill-ink-dark dark:stroke-surface-dark';
+export const REFERENCE_LABEL = 'fill-ink stroke-surface text-[0.75rem] font-medium tabular-nums [paint-order:stroke] dark:fill-ink-dark dark:stroke-surface-dark';
 
 /*
  * Parts shared by every chart: root, legend, legend-item, plot (the measured drawing box), axis, tooltip.
@@ -206,10 +206,16 @@ export function ChartPart({
   );
 }
 
+const usualTextScale = () => 1;
+
+/** The user's text size (1 = usual). The component renders again when it changes, with room for its texts (textPx). */
+export const useTextScale = (): number => useSyncExternalStore(watchTextScale, getTextScale, usualTextScale);
+
 /** Width of an element, kept up to date with ResizeObserver: charts redraw to fit their container. */
 export function useWidth(): [RefObject<HTMLDivElement | null>, number] {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  useTextScale();
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -497,8 +503,8 @@ export function cartesianLayout({
   const tickText = (v: number): string => (format ? String(format(v)) : formatNumber(v, compact, locale));
   const left = Math.ceil(Math.max(...ticks.map((t) => textWidth(tickText(t))))) + 12;
   const right = 12;
-  const top = 12;
-  const bottom = 28;
+  const top = textPx(12);
+  const bottom = textPx(28);
   const plotW = Math.max(0, width - left - right);
   const plotH = Math.max(0, height - top - bottom);
   const y = scaleOf(ax, top + plotH, top);
@@ -538,7 +544,7 @@ export function Axes({
   const { ticks, tickText, left, top, plotW, plotH, y, step } = layout;
   const slot = useContext(ChartParts);
   return (
-    <g aria-hidden="true" {...slot('axis', 'text-[12px]')}>
+    <g aria-hidden="true" {...slot('axis', 'text-[0.75rem]')}>
       {ticks.map((t) => (
         <g key={t}>
           <line
@@ -557,7 +563,7 @@ export function Axes({
       ))}
       {categories.map((c, i) =>
         i % step ? null : (
-          <text key={i} x={xAt(i)} y={top + plotH + 18} textAnchor="middle" className="fill-ink/60 dark:fill-ink-dark/60">
+          <text key={i} x={xAt(i)} y={top + plotH + textPx(18)} textAnchor="middle" className="fill-ink/60 dark:fill-ink-dark/60">
             {xLabel(c)}
           </text>
         )

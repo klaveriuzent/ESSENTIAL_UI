@@ -1690,6 +1690,7 @@ export const idID = {
     successLabel: 'Berhasil:',
     warningLabel: 'Peringatan:',
     dangerLabel: 'Penting:',
+    disabledLabel: 'Tidak tersedia:',
   },
   Upload: {
     remove: (name: string) => `Hapus ${name}`,

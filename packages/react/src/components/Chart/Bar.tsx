@@ -1,8 +1,8 @@
 import { useId, useMemo, useState } from 'react';
-import { REFERENCE_LABEL, REFERENCE_LINE, ChartFrame, ChartPart, ChartPattern, ChartTooltip, DataTable, Legend, fieldMeta, keyboardProps, legendPosition, referenceLines, useChartLocale, useChartNumber, useHidden } from './ChartFrame.tsx';
+import { REFERENCE_LABEL, REFERENCE_LINE, ChartFrame, ChartPart, ChartPattern, ChartTooltip, DataTable, Legend, fieldMeta, keyboardProps, legendPosition, referenceLines, useChartLocale, useChartNumber, useHidden, useTextScale } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { clampTo, scaleOf, valueAxis } from '@klaveriuzent/essential-ui-core/Chart/chartAxis.js';
-import { colorAt, groupSeries, hbarPath, labelStep, stackSegments, textWidth, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { colorAt, groupSeries, hbarPath, labelStep, stackSegments, textWidth, truncate, textPx } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartBarAxisRange, ChartCommonProps, ChartField, ChartPartName, ChartReferenceLine } from './ChartFrame.tsx';
 import type { ReactElement, ReactNode } from 'react';
 
@@ -125,7 +125,8 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
     autoSummary = locale.summary(`${catLabel(categories[hi])} (${plain(totals[hi])})`, `${catLabel(categories[lo])} (${plain(totals[lo])})`);
   }
   const k = stack ? 1 : Math.max(1, visible.length);
-  const height = heightProp ?? Math.max(160, categories.length * Math.min(56, 16 + k * 14) + 40 + lines.length * 16);
+  useTextScale(); // the height follows the text size
+  const height = heightProp ?? Math.max(160, categories.length * Math.min(56, 16 + k * 14) + textPx(40) + lines.length * textPx(16));
 
   const position = all.length > 1 ? legendPosition(legend) : null;
   const legendNode = position && (
@@ -141,8 +142,8 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
     const valueRoom = label ? Math.max(0, ...visible.flatMap((s) => s.values).concat(totals).map((v) => (v == null ? 0 : textWidth(fmt(v))))) + 8 : 0;
     const right = Math.max(12, textWidth(tickText(ticks[ticks.length - 1])) / 2 + 4, valueRoom);
     // each reference line writes its label on its own row above the bars
-    const top = 4 + lines.length * 16;
-    const bottom = 24;
+    const top = 4 + lines.length * textPx(16);
+    const bottom = textPx(24);
     const plotW = Math.max(0, width - left - right);
     const plotH = Math.max(0, height - top - bottom);
     const px = scaleOf(axis, left, left + plotW);
@@ -179,7 +180,7 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
         } else {
           x0 = negative ? px(v) : zero;
           w = Math.abs(px(v) - zero);
-          if (label && (k === 1 || t >= 12)) labels.push({ key: `${j}-${i}`, y: by + t / 2, v });
+          if (label && (k === 1 || t >= textPx(12))) labels.push({ key: `${j}-${i}`, y: by + t / 2, v });
         }
         if (w <= 0) return;
         bars.push(
@@ -211,7 +212,7 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
       <>
         <svg width={width} height={height} className="block" aria-hidden="true">
           {active != null && active < n && <rect x={left} y={top + band * active} width={plotW} height={band} className="fill-ink/5 dark:fill-ink-dark/10" />}
-          <ChartPart as="g" part="axis" className="text-[12px]">
+          <ChartPart as="g" part="axis" className="text-[0.75rem]">
             {ticks.map((tk, ti) => (
               <g key={tk}>
                 <line
@@ -224,7 +225,7 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
                   shapeRendering="crispEdges"
                 />
                 {ti % tickStep === 0 && (
-                  <text x={px(tk)} y={top + plotH + 16} textAnchor="middle" className="fill-ink/60 tabular-nums dark:fill-ink-dark/60">
+                  <text x={px(tk)} y={top + plotH + textPx(16)} textAnchor="middle" className="fill-ink/60 tabular-nums dark:fill-ink-dark/60">
                     {tickText(tk)}
                   </text>
                 )}
@@ -249,15 +250,15 @@ export default function Bar<T extends object = Record<string, unknown>>(props: B
             const flip = lx > left + plotW / 2;
             return (
               <g key={`ref${i}`} data-reference={l.value}>
-                <line x1={lx} x2={lx} y1={i * 16 + 4} y2={top + plotH} style={{ stroke: l.color }} {...REFERENCE_LINE} />
-                <text x={flip ? lx - 6 : lx + 6} y={i * 16 + 13} textAnchor={flip ? 'end' : 'start'} strokeWidth={3} strokeLinejoin="round" className={REFERENCE_LABEL}>
+                <line x1={lx} x2={lx} y1={i * textPx(16) + 4} y2={top + plotH} style={{ stroke: l.color }} {...REFERENCE_LINE} />
+                <text x={flip ? lx - 6 : lx + 6} y={i * textPx(16) + textPx(13)} textAnchor={flip ? 'end' : 'start'} strokeWidth={3} strokeLinejoin="round" className={REFERENCE_LABEL}>
                   {truncate(l.full, flip ? lx - 6 : width - lx - 6)}
                 </text>
               </g>
             );
           })}
           {/* values keep an outline when a reference line may cross them */}
-          <g className={lines.length ? 'stroke-surface text-[12px] [paint-order:stroke] dark:stroke-surface-dark' : 'text-[12px]'} strokeWidth={lines.length ? 3 : 0} strokeLinejoin="round">
+          <g className={lines.length ? 'stroke-surface text-[0.75rem] [paint-order:stroke] dark:stroke-surface-dark' : 'text-[0.75rem]'} strokeWidth={lines.length ? 3 : 0} strokeLinejoin="round">
             {labels.map((l) => (
               <text
                 key={l.key}

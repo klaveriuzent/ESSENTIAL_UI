@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
-import { ChartFrame, ChartPart, ChartTooltip, DataTable, fieldMeta } from './ChartFrame.tsx';
+import { ChartFrame, ChartPart, ChartTooltip, DataTable, fieldMeta, useTextScale } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { bucketOf, calendarCells, dayDate, dayNumber, formatLocaleNumber, heatGrid } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
 import { EMPTY_BG, EMPTY_FILL, SEQUENTIAL_BG, SEQUENTIAL_FILL } from '@klaveriuzent/essential-ui-core/Chart/chartRamps.js';
-import { labelStep, textWidth, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { labelStep, textWidth, truncate, textPx } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { KeyboardEvent, ReactNode } from 'react';
@@ -155,9 +155,10 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
   const dateText = (day: number, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(lang ?? 'en-US', { timeZone: 'UTC', ...opts }).format(dayDate(day));
 
   // ---- calendar mode
+  useTextScale(); // the label margins follow the text size
   const step = cellSize + 3;
-  const calTop = 18;
-  const calLeft = 30;
+  const calTop = textPx(18);
+  const calLeft = textPx(30);
   const calHeight = calendar ? calTop + 7 * step : 0;
   const height = calendar ? calHeight : heightProp;
 
@@ -202,12 +203,12 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
         <div ref={scroller} className="overflow-x-auto overflow-y-hidden" onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}>
           <svg width={svgW} height={calHeight} className="block" aria-hidden="true">
             {cal.months.map((m) => (
-              <text key={`${m.year}-${m.month}`} x={calLeft + m.col * step} y={11} className="fill-ink/60 text-[11px] dark:fill-ink-dark/60">
+              <text key={`${m.year}-${m.month}`} x={calLeft + m.col * step} y={textPx(11)} className="fill-ink/60 text-[0.6875rem] dark:fill-ink-dark/60">
                 {new Intl.DateTimeFormat(lang ?? 'en-US', { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(m.year, m.month, 1)))}
               </text>
             ))}
             {(firstDayOfWeek === 1 ? [0, 2, 4] : [1, 3, 5]).map((r) => (
-              <text key={r} x={calLeft - 6} y={calTop + r * step + cellSize / 2} dy="0.32em" textAnchor="end" className="fill-ink/60 text-[11px] dark:fill-ink-dark/60">
+              <text key={r} x={calLeft - 6} y={calTop + r * step + cellSize / 2} dy="0.32em" textAnchor="end" className="fill-ink/60 text-[0.6875rem] dark:fill-ink-dark/60">
                 {dateText(firstRowDay + r, { weekday: 'short' })}
               </text>
             ))}
@@ -241,7 +242,7 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
     const xLabel = (c: string): string => (xm.format ? String(xm.format(c)) : c);
     const yLabel = (c: string): string => (ym.format ? String(ym.format(c)) : c);
     const left = Math.min(width * 0.3, Math.max(...ys.map((c) => textWidth(yLabel(c))))) + 10;
-    const bottom = 24;
+    const bottom = textPx(24);
     const plotW = Math.max(0, width - left);
     const plotH = Math.max(0, height - bottom);
     const cw = plotW / xs.length;
@@ -260,13 +261,13 @@ export default function Heatmap<T extends object = Record<string, unknown>>(prop
       <>
         <svg width={width} height={height} className="block" aria-hidden="true">
           {ys.map((yc, yi) => (
-            <text key={yc} x={left - 8} y={ch * (yi + 0.5)} dy="0.32em" textAnchor="end" className="fill-ink/60 text-[12px] dark:fill-ink-dark/60">
+            <text key={yc} x={left - 8} y={ch * (yi + 0.5)} dy="0.32em" textAnchor="end" className="fill-ink/60 text-[0.75rem] dark:fill-ink-dark/60">
               {truncate(yLabel(yc), left - 10)}
             </text>
           ))}
           {xs.map((xc, xi) =>
             xi % stepX ? null : (
-              <text key={xc} x={left + cw * (xi + 0.5)} y={plotH + 17} textAnchor="middle" className="fill-ink/60 text-[12px] dark:fill-ink-dark/60">
+              <text key={xc} x={left + cw * (xi + 0.5)} y={plotH + textPx(17)} textAnchor="middle" className="fill-ink/60 text-[0.75rem] dark:fill-ink-dark/60">
                 {xLabel(xc)}
               </text>
             )

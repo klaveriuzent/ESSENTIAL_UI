@@ -13,4 +13,5 @@ export default {
   successLabel: 'Success:',
   warningLabel: 'Warning:',
   dangerLabel: 'Important:',
+  disabledLabel: 'Unavailable:',
 } satisfies NonNullable<LocalePack['Typography']>;

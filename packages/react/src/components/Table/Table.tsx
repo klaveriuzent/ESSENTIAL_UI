@@ -1643,12 +1643,16 @@ export default function Table<T extends object = Record<string, unknown>>(props:
       e.currentTarget.click();
       return;
     }
-    const rows = [...(e.currentTarget.parentElement?.children ?? [])].filter((el): el is HTMLElement => (el as HTMLElement).dataset?.rowNav !== undefined);
+    if (isVirtual) {
+      moveRow(e);
+      return;
+    }
+    const rows = [...e.currentTarget.parentElement!.querySelectorAll<HTMLElement>(':scope > [data-row-nav]')];
     const at = rows.indexOf(e.currentTarget);
-    const to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : -1;
-    if (to < 0 || to >= rows.length || to === at) return;
+    const to = rows[e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : -1];
+    if (!to || to === e.currentTarget) return;
     e.preventDefault();
-    rows[to].focus();
+    to.focus();
   };
 
   // --- virtual scrolling: render the rows in view; each row's height is measured once shown ---
@@ -1674,6 +1678,28 @@ export default function Table<T extends object = Record<string, unknown>>(props:
     ? visibleRange(offsets, view.top - view.head, view.height - view.head, virtualOpt.overscan ?? 8)
     : { start: 0, end: items.length, top: 0, bottom: 0 };
 
+  // the row holding the focus stays drawn when it scrolls out of the window (else the focus is lost)
+  const [focusItem, setFocusItem] = useState<string | null>(null);
+  const kept = isVirtual && focusItem !== null ? items.findIndex((it) => it.vkey === focusItem) : -1;
+  // a removed row fires no blur: forget it
+  if (focusItem !== null && kept < 0) setFocusItem(null);
+  const lastFocusItem = useRef<string | null>(null);
+  const tabInView = useRef<Key | null>(null);
+  // nothing focused and the row in the Tab order is scrolled out: Tab goes to the first clickable row in view
+  if (isVirtual && offsets && tabRowKey !== null && kept < 0) {
+    const drawn = items.slice(range.start, range.end);
+    const isDrawn = (key: Key | null) => drawn.some((it) => it.type === 'row' && it.key === key);
+    if (!isDrawn(tabRowKey)) {
+      // (the same one for as long as it is drawn: another key renders every row again)
+      if (!isDrawn(tabInView.current)) {
+        const from = indexAt(offsets, view.top) - range.start;
+        const next = drawn.find((it, k) => k >= from && it.type === 'row' && isClickable(it.record, it.index));
+        tabInView.current = (next?.key as Key | undefined) ?? null;
+      }
+      tabRowKey = tabInView.current ?? tabRowKey;
+    }
+  }
+
   const frame = useRef(0);
   const readView = useCallback(() => {
     const el = scrollRef.current;
@@ -1681,6 +1707,31 @@ export default function Table<T extends object = Record<string, unknown>>(props:
     const next = { top: el.scrollTop, height: el.clientHeight, head: theadRef.current?.offsetHeight ?? 0 };
     setView((v) => (v.top === next.top && v.height === next.height && v.head === next.head ? v : next));
   }, [setView]);
+  // virtual: arrows / Home / End on a clickable row look through every row, also the ones not drawn; the
+  // target is scrolled into view first and takes the focus once it is drawn
+  const [pendingRow, setPendingRow] = useState<string | null>(null);
+  // (drawn rows keep their handlers while the table scrolls: the current layout is read from here)
+  const layoutRef = useRef({ items, offsets, isClickable });
+  layoutRef.current = { items, offsets, isClickable };
+  const moveRow = (e: ReactKeyboardEvent<HTMLTableRowElement>) => {
+    const { items, offsets, isClickable } = layoutRef.current;
+    const el = scrollRef.current;
+    const at = items.findIndex((it) => it.vkey === e.currentTarget.dataset.vkey);
+    // where the search starts, and its direction
+    const [from, step] = { ArrowDown: [at + 1, 1], ArrowUp: [at - 1, -1], Home: [0, 1], End: [items.length - 1, -1] }[e.key] ?? [];
+    if (!el || !offsets || at < 0 || from === undefined || !step) return;
+    let to = from;
+    for (let it = items[to]; it && !(it.type === 'row' && isClickable(it.record, it.index)); it = items[to]) to += step;
+    if (!items[to] || to === at) return;
+    e.preventDefault();
+    // under the header, which stays in place over the rows
+    const top = offsets[to];
+    const bottom = offsets[to + 1] + (theadRef.current?.offsetHeight ?? 0) - el.clientHeight;
+    if (el.scrollTop > top) el.scrollTop = top;
+    else if (el.scrollTop < bottom) el.scrollTop = bottom;
+    setPendingRow(items[to].vkey);
+    readView();
+  };
   const onScroll = () => {
     if (hasFixed) updatePing();
     if (!virtualOpt) return;
@@ -1734,6 +1785,12 @@ export default function Table<T extends object = Record<string, unknown>>(props:
     }
     if (changed) setMeasured((m) => m + 1);
   }, [isVirtual, range.start, range.end, items.length, measured, size, cols.length]);
+  useLayoutEffect(() => {
+    if (pendingRow === null) return;
+    setPendingRow(null);
+    const body = theadRef.current?.parentElement?.querySelector('tbody');
+    body?.querySelector<HTMLElement>(`:scope > [data-vkey="${CSS.escape(pendingRow)}"]`)?.focus({ preventScroll: true });
+  }, [pendingRow]);
   // a new data source starts the cache over (keys may point at other rows now)
   useEffect(() => {
     heights.current.clear();
@@ -1776,6 +1833,32 @@ export default function Table<T extends object = Record<string, unknown>>(props:
   const rowClassOf = (selected: boolean, stripe: boolean, clickable: boolean) => {
     const k = `${+selected}${+stripe}${+clickable}`;
     return (rowCls[k] ??= slot.cls('row', tableRowClass({ selected, stripe, clickable })));
+  };
+
+  /**
+   * virtual: the rows in view, spacers for the others, and the focused row at its own place. One flat keyed
+   * list, so React never moves or remounts the focused row (that would drop the focus).
+   */
+  const windowRows = (): ReactNode[] => {
+    const out: ReactNode[] = [];
+    if (!offsets) return out;
+    const show: number[] = [];
+    for (let n = range.start; n < range.end; n++) show.push(n);
+    // the focused row, and the one about to take the focus
+    for (const n of [kept, items.findIndex((it) => it.vkey === pendingRow)]) if (n >= 0 && !show.includes(n)) show.push(n);
+    show.sort((x, y) => x - y);
+    let at = 0;
+    const gap = (to: number, key: string) => {
+      const height = offsets[to] - offsets[at];
+      if (height > 0) out.push(<Spacer key={`gap:${key}`} height={height} colSpan={colCount} />);
+    };
+    for (const n of show) {
+      gap(n, items[n].vkey);
+      out.push(<VirtualRow key={items[n].vkey} item={items[n]} n={n} version={rowVersion} render={renderItem} />);
+      at = n + 1;
+    }
+    gap(items.length, 'end');
+    return out;
   };
 
   /** One body row (<tr>) of any kind. n = position among all body items (for aria-rowindex). */
@@ -2138,7 +2221,26 @@ export default function Table<T extends object = Record<string, unknown>>(props:
                 </tr>
               )}
             </thead>
-            <tbody {...slot('tbody', tableBodyClass({ bordered, hasSummary: !!summary }))}>
+            <tbody
+              {...slot('tbody', tableBodyClass({ bordered, hasSummary: !!summary }))}
+              onFocus={
+                isVirtual
+                  ? (e) => {
+                      // the row of this table (not of a table inside it); a popup opened from a row keeps that row
+                      if (e.currentTarget.contains(e.target)) {
+                        let row: HTMLElement | null = e.target;
+                        while (row && row.parentElement !== e.currentTarget) row = row.parentElement;
+                        lastFocusItem.current = row?.dataset.vkey ?? null;
+                      }
+                      setFocusItem(lastFocusItem.current);
+                    }
+                  : undefined
+              }
+              onBlur={(e) => {
+                // (another window in front keeps the focus where it was)
+                if (![e.relatedTarget, document.activeElement].some((el) => e.currentTarget.contains(el))) setFocusItem(null);
+              }}
+            >
               {bodyState === 'skeleton' ? (
                 Array.from({ length: skeletonRowCount(pagination ? pageSize : false) }, (_, r) => (
                   <tr key={`sk${r}`} aria-hidden="true" {...slot('skeleton')}>
@@ -2191,13 +2293,7 @@ export default function Table<T extends object = Record<string, unknown>>(props:
                   </td>
                 </tr>
               ) : virtualOpt ? (
-                <>
-                  {range.top > 0 && <Spacer height={range.top} colSpan={colCount} />}
-                  {items.slice(range.start, range.end).map((item, k) => (
-                    <VirtualRow key={item.vkey} item={item} n={range.start + k} version={rowVersion} render={renderItem} />
-                  ))}
-                  {range.bottom > 0 && <Spacer height={range.bottom} colSpan={colCount} />}
-                </>
+                windowRows()
               ) : (
                 items.map((item, k) => renderItem(item, k))
               )}

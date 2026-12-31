@@ -127,6 +127,22 @@ describe('<eui-table virtual>', () => {
     expect(spacers.reduce((a, b) => a + b, 0) + rows.length * 47).toBe(10000 * 47);
   });
 
+  it('End and arrow keys reach clickable rows that are not drawn', async () => {
+    const el = await mount({ onRow: () => ({ onClick: () => {} }) });
+    const active = () => document.activeElement?.dataset?.vkey;
+    const press = async (key) => {
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      await settle(el);
+    };
+    dataRows(el)[0].focus();
+    await press('End');
+    expect(active()).toBe('r:9999');
+    await press('ArrowUp');
+    expect(active()).toBe('r:9998');
+    await press('Home');
+    expect(active()).toBe('r:0');
+  });
+
   it('keeps the summary row and resizable columns', async () => {
     const el = await mount({ summary: ['Total', '999'], resizable: true });
     expect(el.querySelector('tfoot').textContent).toBe('Total999');

@@ -4,7 +4,7 @@ import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.t
 import { Axes, ChartFrame, ChartPart, ChartTooltip, DataTable, cartesianLayout, fieldMeta, keyboardProps, useChartLocale } from './ChartFrame.tsx';
 import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { formatLocaleNumber, waterfallBars, waterfallDomain } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
-import { barPath, textWidth } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { barPath, textWidth, textPx } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import type { ChartCommonProps, ChartField, ChartPartName } from './ChartFrame.tsx';
 import type { ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { WaterfallBar } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
@@ -184,7 +184,7 @@ export default function Waterfall<T extends object = Record<string, unknown>>(pr
             );
           })}
           {label && (
-            <g className="text-[12px]">
+            <g className="text-[0.75rem]">
               {bars.map((b, i) => {
                 const text = b.kind === 'total' ? fmt(b.value) : signed(b.value);
                 const below = b.kind === 'fall' || (b.kind === 'total' && b.end < 0);
@@ -197,7 +197,7 @@ export default function Waterfall<T extends object = Record<string, unknown>>(pr
                   const d = below ? `M${cx0 - r},${tipY}L${cx0 + r},${tipY}L${cx0},${tipY + r * 1.5}Z` : `M${cx0 - r},${tipY}L${cx0 + r},${tipY}L${cx0},${tipY - r * 1.5}Z`;
                   return <path key={i} d={d} data-mark={b.kind} className="fill-ink/70 dark:fill-ink-dark/70" />;
                 }
-                const yy = below ? py(Math.min(b.start, b.end)) + 14 : py(Math.max(b.start, b.end)) - 6;
+                const yy = below ? py(Math.min(b.start, b.end)) + textPx(14) : py(Math.max(b.start, b.end)) - 6;
                 return (
                   <text key={i} x={xAt(i)} y={yy} textAnchor="middle" className={cx('tabular-nums', b.kind === 'total' ? 'fill-ink font-semibold dark:fill-ink-dark' : 'fill-ink/70 dark:fill-ink-dark/70')}>
                     {text}

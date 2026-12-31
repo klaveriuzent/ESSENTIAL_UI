@@ -4,7 +4,7 @@ import { useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.ts';
 import { treemapBeside, treemapLayout, treemapValue } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
 import type { TreemapDirection, TreemapNode, TreemapTile } from '@klaveriuzent/essential-ui-core/Chart/chartShapes.js';
-import { colorAt, textWidth, truncate } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
+import { colorAt, textWidth, truncate, textPx } from '@klaveriuzent/essential-ui-core/Chart/chartUtils.js';
 import { formatLocaleNumber } from '@klaveriuzent/essential-ui-core/Chart/chartLayouts.js';
 import { labelInk, paletteSize, percentText } from '@klaveriuzent/essential-ui-core/Chart/chartPie.js';
 import type { ChartCommonProps, ChartPartName } from './ChartFrame.tsx';
@@ -165,7 +165,7 @@ export default function Treemap(props: TreemapProps): ReactNode {
       drawn.map(({ n }) => n),
       width,
       height,
-      { gap: 2, header: 22 }
+      { gap: 2, header: textPx(22) }
     );
     drawnTiles.current = tiles;
     const t = active !== null ? tiles.find((x) => x.leaf && x.path.join(SEP) === active) : undefined;
@@ -179,18 +179,18 @@ export default function Treemap(props: TreemapProps): ReactNode {
       : null;
 
     const text = (tile: TreemapTile) => {
-      if (!label || tile.w < 40 || tile.h < 20) return null;
+      if (!label || tile.w < 40 || tile.h < textPx(20)) return null;
       // only a label color that reaches 4.5:1 on the tile; otherwise the tooltip and table carry it
       const ink = labelInk(groupIndex(tile.group), color);
       if (!ink) return null;
       const name = truncate(tile.name, tile.w - 12);
       const value = String(vm.format ? vm.format(tile.value) : formatLocaleNumber(tile.value, numberLocale, tile.value >= 10000));
-      const two = tile.h >= 40 && textWidth(value) <= tile.w - 12;
+      const two = tile.h >= textPx(40) && textWidth(value) <= tile.w - 12;
       return (
-        <text x={tile.x + 6} y={tile.y + 15} className={`pointer-events-none text-[12px] ${ink.className ?? ''}`} style={ink.fill ? { fill: ink.fill } : undefined}>
+        <text x={tile.x + 6} y={tile.y + textPx(15)} className={`pointer-events-none text-[0.75rem] ${ink.className ?? ''}`} style={ink.fill ? { fill: ink.fill } : undefined}>
           <tspan className="font-medium">{name}</tspan>
           {two && (
-            <tspan x={tile.x + 6} dy={16} className="tabular-nums">
+            <tspan x={tile.x + 6} dy={textPx(16)} className="tabular-nums">
               {value}
             </tspan>
           )}
@@ -210,8 +210,8 @@ export default function Treemap(props: TreemapProps): ReactNode {
               return (
                 <g key={key} onClick={() => open(tile.name)} className="cursor-pointer">
                   <rect x={tile.x} y={tile.y} width={tile.w} height={tile.h} rx={3} style={{ fill }} fillOpacity={0.16} />
-                  {tile.h > 44 && tile.w > 40 && (
-                    <text x={tile.x + 6} y={tile.y + 15} className="pointer-events-none fill-ink text-[12px] font-semibold dark:fill-ink-dark">
+                  {tile.h > textPx(44) && tile.w > 40 && (
+                    <text x={tile.x + 6} y={tile.y + textPx(15)} className="pointer-events-none fill-ink text-[0.75rem] font-semibold dark:fill-ink-dark">
                       {truncate(`${tile.name} · ${String(fmt(tile.value))}`, tile.w - 12)}
                     </text>
                   )}

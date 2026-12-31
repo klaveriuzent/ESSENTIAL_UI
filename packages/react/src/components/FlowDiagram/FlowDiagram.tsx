@@ -37,7 +37,7 @@ import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocale, ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { IconComponent } from '../../lib/icons.tsx';
-import type { HTMLAttributes, KeyboardEvent, MouseEvent, PointerEvent, ReactNode, SyntheticEvent } from 'react';
+import type { CSSProperties, HTMLAttributes, KeyboardEvent, MouseEvent, PointerEvent, ReactNode, SyntheticEvent } from 'react';
 import type { DropdownMenu, DropdownMenuClickInfo, DropdownMenuEntry } from '../Dropdown/Dropdown.tsx';
 import type { Box, FlowEdge, FlowGroup, FlowIssue, FlowNode, FlowNote as FlowNoteData, Point, Rect } from '@klaveriuzent/essential-ui-core/FlowDiagram/flow.js';
 import {
@@ -386,6 +386,7 @@ const fgVar = (c: string): string => (THEME.includes(c) ? `var(--fg-${c})` : c);
 
 // node geometry (diagram units): a square card with the label below it, inside a box of BOX_W x BOX_H
 const CARD = 56;
+const TOUCH = 44; // room each + after an output takes on touch
 const BOX_W = 148;
 const BOX_H = 96;
 const CARD_X = (BOX_W - CARD) / 2;
@@ -1937,28 +1938,38 @@ export default function FlowDiagram(props: FlowDiagramProps) {
               )}
               {/* + after every output that has no link yet */}
               {editable &&
-                outs.map((name, i) =>
-                  linkedOut.has(`${n.key}\u0000${name ?? ''}`) ? null : (
+                outs.map((name, i) => {
+                  if (linkedOut.has(`${n.key}\u0000${name ?? ''}`)) return null;
+                  const port = (CARD * (i + 1)) / (outs.length + 1);
+                  // on touch the + of several outputs stand 44 apart, each with a slanted line back to its output;
+                  // three or more take turns in two columns, so they stay beside their own step
+                  const staggered = outs.length > 2;
+                  const touch = CARD / 2 + (i - (outs.length - 1) / 2) * (staggered ? TOUCH / 2 : TOUCH);
+                  const reach = 16 + (staggered && i % 2 ? TOUCH : 0);
+                  return (
                     <div
                       key={`add-${name ?? i}`}
-                      className="absolute flex items-center"
-                      style={{ left: CARD_X + CARD + 6, top: (CARD * (i + 1)) / (outs.length + 1) - 10 }}
+                      className="absolute top-(--add-y) flex items-center pointer-coarse:top-(--add-touch-y)"
+                      style={{ left: CARD_X + CARD + 6, '--add-y': `${port - 10}px`, '--add-touch-y': `${touch - 10}px` } as CSSProperties}
                       onPointerDown={(e) => e.stopPropagation()}
                     >
-                      <span aria-hidden="true" className="h-px w-4 bg-ink/25 dark:bg-ink-dark/30" />
+                      <span aria-hidden="true" className="h-px w-4 bg-ink/25 pointer-coarse:hidden dark:bg-ink-dark/30" />
+                      <svg aria-hidden="true" width={reach} height={20} className="pointer-events-none hidden shrink-0 overflow-visible stroke-ink/25 pointer-coarse:block dark:stroke-ink-dark/30">
+                        <line x1={0} y1={10 + port - touch} x2={reach} y2={10} />
+                      </svg>
                       <Dropdown menu={templateMenu(n.key, name)} trigger={['click']} placement="bottomLeft">
                         <button
                           type="button"
                           aria-label={`${locale.addAfter} ${n.title}${name ? ` (${name})` : ''}`}
                           title={locale.addStep}
-                          className={cx('relative flex size-5 cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:-translate-1/2 items-center justify-center rounded-md border border-line bg-surface text-ink/65 transition-colors hover:border-primary hover:text-primary dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark/65 dark:hover:text-primary-light [&_svg]:size-3', outs.length > 1 ? 'pointer-coarse:after:size-8' : 'pointer-coarse:after:size-11')}
+                          className="relative flex size-5 cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-11 pointer-coarse:after:-translate-1/2 items-center justify-center rounded-md border border-line bg-surface text-ink/65 transition-colors hover:border-primary hover:text-primary dark:border-line-dark dark:bg-surface-dark dark:text-ink-dark/65 dark:hover:text-primary-light [&_svg]:size-3"
                         >
                           <Plus strokeWidth={2.5} />
                         </button>
                       </Dropdown>
                     </div>
-                  )
-                )}
+                  );
+                })}
               <div {...captionProps}>
                 {nodeRender ? (
                   nodeRender(n, { selected, order, status: n.status, issues: issuesOf.get(n.key) ?? [] })
@@ -1991,7 +2002,7 @@ export default function FlowDiagram(props: FlowDiagramProps) {
           onPointerDown={(e) => e.stopPropagation()}
         >
           <Dropdown menu={templateMenu()} trigger={['click']} placement="bottomLeft">
-            <button type="button" className={cx(toolButton, 'w-auto gap-1.5 px-2.5 text-sm font-medium')}>
+            <button type="button" className={cx(toolButton, 'w-auto pointer-coarse:w-auto gap-1.5 px-2.5 text-sm font-medium')}>
               <Plus />
               {locale.addStep}
             </button>

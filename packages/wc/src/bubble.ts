@@ -219,6 +219,7 @@ export class EuiBubble extends EuiElement {
       anchor: () => this._anchor(),
       placement: () => this.prop('placement') as string,
       gap: () => (this.prop('arrow') ? 10 : 6),
+      turn: true,
       onPosition: () => this._draw(this.props as BubbleProps),
       onEscape: (e) => this._escape(e),
       onOutside: () => (this._triggers().includes('click') || this._triggers().includes('contextMenu')) && this._setOpen(false),

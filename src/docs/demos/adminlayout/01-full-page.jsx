@@ -6,47 +6,47 @@
  * iframe: 640
  */
 import { useEffect, useState } from 'react';
-import { AdminLayout, AppFooter, AppHeader, AppSidebar, Badge, DatabaseIcon, FileChartColumnIcon, GaugeIcon, LogOutIcon, NotificationCenter, SettingsIcon, ShoppingCartIcon, UserIcon, findItem, findParentKeys } from '@/components';
+import { AdminLayout, AppFooter, AppHeader, AppSidebar, Badge, ConfigProvider, DatabaseIcon, FileChartColumnIcon, GaugeIcon, LogOutIcon, NotificationCenter, SettingsIcon, ShoppingCartIcon, UserIcon, findItem, findParentKeys, idID } from '@/components';
 import { PAGES, PageSkeleton } from './_pages.jsx';
 
 const menu = [
   {
     type: 'group',
-    label: 'Main menu',
+    label: 'Menu utama',
     children: [
       { key: 'dashboard', label: 'Dashboard', icon: <GaugeIcon /> },
       {
         key: 'master', label: 'Data Master', icon: <DatabaseIcon />,
         children: [
-          { key: 'items', label: 'Items' },
-          { key: 'vendors', label: 'Vendors' },
+          { key: 'items', label: 'Barang' },
+          { key: 'vendors', label: 'Vendor' },
         ],
       },
       {
-        key: 'transactions', label: 'Transactions', icon: <ShoppingCartIcon />,
+        key: 'transactions', label: 'Transaksi', icon: <ShoppingCartIcon />,
         children: [
-          { key: 'pr', label: 'Purchase Request' },
-          { key: 'po', label: 'Purchase Order', extra: <Badge count={3} /> },
+          { key: 'pr', label: 'Permintaan pembelian' },
+          { key: 'po', label: 'Pesanan pembelian', extra: <Badge count={3} /> },
         ],
       },
     ],
   },
   {
     type: 'group',
-    label: 'Others',
+    label: 'Lainnya',
     children: [
-      { key: 'reports', label: 'Reports', icon: <FileChartColumnIcon /> },
-      { key: 'settings', label: 'Settings', icon: <SettingsIcon /> },
+      { key: 'reports', label: 'Laporan', icon: <FileChartColumnIcon /> },
+      { key: 'settings', label: 'Pengaturan', icon: <SettingsIcon /> },
     ],
   },
 ];
 
 const now = Date.now();
 const notifications = [
-  { key: 1, type: 'warning', title: '3 orders are close to their approval SLA', description: 'Open Purchase Order to see them.', time: now - 15 * 6e4, page: 'po' },
-  { key: 2, avatar: { name: 'Budi Santoso' }, title: 'Budi Santoso mentioned you', description: '"@Admin Demo the budget code is fine now."', time: now - 2 * 36e5, page: 'pr' },
-  { key: 3, type: 'success', title: 'PO-2026-0057 approved', time: now - 5 * 36e5, page: 'po' },
-  { key: 4, type: 'info', title: 'Monthly report is ready', description: 'November 2026', time: now - 30 * 36e5, page: 'reports', read: true },
+  { key: 1, type: 'warning', title: '3 pesanan hampir melewati SLA persetujuan', description: 'Buka Pesanan pembelian untuk melihatnya.', time: now - 15 * 6e4, page: 'po' },
+  { key: 2, avatar: { name: 'Budi Santoso' }, title: 'Budi Santoso menyebut Anda', description: '"@Admin Demo kode anggarannya sudah benar."', time: now - 2 * 36e5, page: 'pr' },
+  { key: 3, type: 'success', title: 'PO-2026-0057 disetujui', time: now - 5 * 36e5, page: 'po' },
+  { key: 4, type: 'info', title: 'Laporan bulanan sudah siap', description: 'November 2026', time: now - 30 * 36e5, page: 'reports', read: true },
 ];
 
 export default function Demo() {
@@ -67,44 +67,46 @@ export default function Demo() {
   }, [selectedKey]);
 
   return (
-    <AdminLayout
-      theme={theme}
-      loading={loading}
-      title={current.label}
-      breadcrumb={[{ title: 'Home', href: '#' }, ...parent.map((title) => ({ title })), { title: current.label }]}
-      header={
-        <AppHeader
-          menuItems={[
-            { key: 'home', label: 'Home', href: '#' },
-            { key: 'contact', label: 'Contact', href: '#' },
-          ]}
-          selectedKeys={['home']}
-          theme={theme}
-          onThemeChange={setTheme}
-          user={{ name: 'Admin Demo', description: 'Purchasing' }}
-          userMenu={{
-            items: [
-              { key: 'profile', label: 'Profile', icon: <UserIcon /> },
-              { type: 'divider' },
-              { key: 'logout', label: 'Sign out', icon: <LogOutIcon />, danger: true },
-            ],
-            onClick: ({ key }) => (key === 'profile' ? setSelectedKey('settings') : alert(key)),
-          }}
-        >
-          <NotificationCenter items={notifications} onItemClick={(it) => it.page && setSelectedKey(it.page)} />
-        </AppHeader>
-      }
-      sider={
-        <AppSidebar
-          title="Essential Project"
-          items={menu}
-          selectedKeys={[selectedKey]}
-          onSelect={({ key }) => setSelectedKey(key)}
-        />
-      }
-      footer={<AppFooter extra="Version 0.1"><strong>© 2026 Essential Project.</strong></AppFooter>}
-    >
-      {loading ? <PageSkeleton page={selectedKey} /> : <Page />}
-    </AdminLayout>
+    <ConfigProvider locale={idID}>
+      <AdminLayout
+        theme={theme}
+        loading={loading}
+        title={current.label}
+        breadcrumb={[{ title: 'Beranda', href: '#' }, ...parent.map((title) => ({ title })), { title: current.label }]}
+        header={
+          <AppHeader
+            menuItems={[
+              { key: 'home', label: 'Beranda', href: '#' },
+              { key: 'contact', label: 'Kontak', href: '#' },
+            ]}
+            selectedKeys={['home']}
+            theme={theme}
+            onThemeChange={setTheme}
+            user={{ name: 'Admin Demo', description: 'Pembelian' }}
+            userMenu={{
+              items: [
+                { key: 'profile', label: 'Profil', icon: <UserIcon /> },
+                { type: 'divider' },
+                { key: 'logout', label: 'Keluar', icon: <LogOutIcon />, danger: true },
+              ],
+              onClick: ({ key }) => (key === 'profile' ? setSelectedKey('settings') : alert(key)),
+            }}
+          >
+            <NotificationCenter items={notifications} onItemClick={(it) => it.page && setSelectedKey(it.page)} />
+          </AppHeader>
+        }
+        sider={
+          <AppSidebar
+            title="Essential Project"
+            items={menu}
+            selectedKeys={[selectedKey]}
+            onSelect={({ key }) => setSelectedKey(key)}
+          />
+        }
+        footer={<AppFooter extra="Versi 0.1"><strong>© 2026 Essential Project.</strong></AppFooter>}
+      >
+        {loading ? <PageSkeleton page={selectedKey} /> : <Page />}
+      </AdminLayout>
+    </ConfigProvider>
   );
 }

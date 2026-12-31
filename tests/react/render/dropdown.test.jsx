@@ -76,11 +76,14 @@ describe('Dropdown keyboard and screen reader', () => {
     expect(focused()).toContain('Ubah');
   });
 
-  it('arrows skip disabled items and enter groups; type-ahead jumps by letters', () => {
+  it('arrows stop on disabled items, so their reason is read, and enter groups; type-ahead jumps by letters', () => {
     const { trigger } = setup();
     fireEvent.click(trigger, { detail: 0 });
     key('ArrowDown');
-    key('ArrowDown'); // Arsipkan is disabled
+    key('ArrowDown');
+    expect(document.activeElement).toHaveAttribute('aria-disabled', 'true');
+    expect(document.activeElement).toHaveAccessibleDescription('Dokumen masih draf');
+    key('ArrowDown');
     expect(focused()).toBe('Surel');
     key('h');
     expect(focused()).toBe('Hapus');

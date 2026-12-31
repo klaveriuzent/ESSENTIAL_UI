@@ -211,9 +211,12 @@ const DEFAULT_LOCALE = { more: 'More actions' };
 const itemClass = dropdownItemClass;
 
 // Items of this menu level, including those inside a type: 'group', but not those of a submenu.
-const LEVEL_ITEMS = [':scope > li > [role=menuitem]', ':scope > li > ul[role=group] > li > [role=menuitem]']
-  .map((sel) => sel + ':not([aria-disabled])')
-  .join(', ');
+// Disabled items count too: the arrow keys stop on them, so their disabledReason is read out.
+const LEVEL = [':scope > li > [role=menuitem]', ':scope > li > ul[role=group] > li > [role=menuitem]'];
+const LEVEL_ITEMS = LEVEL.join(', ');
+const LEVEL_ENABLED = LEVEL.map((sel) => sel + ':not([aria-disabled])').join(', ');
+/** Where the focus lands in a menu that opens: the first item that can be picked, else the first one. */
+const firstOf = (list: Element | null | undefined): HTMLElement | null | undefined => list?.querySelector<HTMLElement>(LEVEL_ENABLED) ?? list?.querySelector<HTMLElement>(LEVEL_ITEMS);
 // the trigger's part that takes focus and carries aria-haspopup / aria-expanded / aria-controls
 const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
 // the pointer moving across other items on its way into an open submenu does not switch it at once
@@ -281,7 +284,7 @@ function MenuList({ items, menu, selectedKeys, onPick, parentKeys = [], nested =
 
   // A submenu opened with ArrowRight takes the focus as soon as it is in the DOM.
   useLayoutEffect(() => {
-    if (autoFocus) listRef.current?.querySelector<HTMLElement>(LEVEL_ITEMS)?.focus();
+    if (autoFocus) firstOf(listRef.current)?.focus();
   }, [autoFocus]);
 
   // A submenu that would leave the screen opens to the left instead, and moves up when it is too low.
@@ -482,7 +485,7 @@ export default function Dropdown(props: DropdownProps) {
   const focusTrigger = () => triggerRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
   const firstItem = () => {
     const popup = popupRef.current;
-    return popup?.querySelector('[role=menu]')?.querySelector<HTMLElement>(LEVEL_ITEMS) ?? popup?.querySelector<HTMLElement>('[role=menuitem]:not([aria-disabled])');
+    return firstOf(popup?.querySelector('[role=menu]')) ?? popup?.querySelector<HTMLElement>('[role=menuitem]:not([aria-disabled])');
   };
 
   // aria-haspopup / aria-expanded / aria-controls go on the trigger's first focusable part (the element

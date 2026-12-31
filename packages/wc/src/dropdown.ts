@@ -112,7 +112,11 @@ const PLACEMENT_TYPE = "import('./dropdown.js').DropdownPlacement";
 const KEYS_TYPE = '(string | number)[]';
 const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
 // the items of one menu level, also those inside a group, not those of a submenu
-const LEVEL = ':scope > li > [data-key]:not([aria-disabled]), :scope > li > ul > li > [data-key]:not([aria-disabled])';
+// (disabled ones too: the arrow keys stop on them, so their disabledReason is read out)
+const LEVEL = ':scope > li > [data-key], :scope > li > ul > li > [data-key]';
+const LEVEL_ENABLED = ':scope > li > [data-key]:not([aria-disabled]), :scope > li > ul > li > [data-key]:not([aria-disabled])';
+/** Focuses a menu that opens: the first item that can be picked, else the first one. */
+const focusFirstOf = (list: Element | null): void => ((list?.querySelector(LEVEL_ENABLED) ?? list?.querySelector(LEVEL)) as HTMLElement | null | undefined)?.focus();
 // the pointer moving across other items on its way into an open submenu does not switch it at once
 const SUBMENU_DELAY = 150;
 
@@ -246,7 +250,7 @@ export class EuiDropdown extends EuiElement {
     this._ctl.update();
     if (this._focusFirst) {
       this._focusFirst = false;
-      (this._body.querySelector('[role=menu]')?.querySelector(LEVEL) as HTMLElement | null)?.focus();
+      focusFirstOf(this._body.querySelector('[role=menu]'));
     }
   }
 
@@ -297,7 +301,7 @@ export class EuiDropdown extends EuiElement {
           const open = this._isOpen();
           if (e.key === 'ArrowDown' || (!open && (e.key === 'Enter' || e.key === ' ') && !has('click'))) {
             e.preventDefault();
-            if (open) (this._body.querySelector('[role=menu]')?.querySelector(LEVEL) as HTMLElement | null)?.focus();
+            if (open) focusFirstOf(this._body.querySelector('[role=menu]'));
             else this._show(null, true);
           }
         },
@@ -525,7 +529,7 @@ export class EuiDropdown extends EuiElement {
       const show = info.sub.hidden || e.detail > 0;
       this._toggleSub(btn, info, show);
       // Enter / Space (detail 0) rather than a mouse click: go into the submenu
-      if (show && e.detail === 0) (info.sub.querySelector(LEVEL) as HTMLElement | null)?.focus();
+      if (show && e.detail === 0) focusFirstOf(info.sub);
       return;
     }
     this._pick(info);
@@ -559,10 +563,10 @@ export class EuiDropdown extends EuiElement {
     else if (e.key === 'ArrowUp') go(i - 1);
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(items.length - 1);
-    else if (e.key === 'ArrowRight' && info?.sub) {
+    else if (e.key === 'ArrowRight' && info?.sub && !info.item.disabled) {
       e.preventDefault();
       this._hoverItem(btn);
-      (info.sub.querySelector(LEVEL) as HTMLElement | null)?.focus();
+      focusFirstOf(info.sub);
     } else if ((e.key === 'ArrowLeft' || e.key === 'Escape') && info?.path.length) {
       // close this submenu only (one level); Esc must not reach the layer that closes the whole menu
       e.preventDefault();

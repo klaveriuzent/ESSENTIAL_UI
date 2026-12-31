@@ -106,7 +106,7 @@ describe('<eui-dropdown>', () => {
     expect(opens).toEqual([true, false]);
   });
 
-  it('keyboard: ArrowDown opens and focuses the first item; arrows skip disabled, wrap, Home / End, typeahead, submenus, Esc returns focus', async () => {
+  it('keyboard: ArrowDown opens and focuses the first item; arrows stop on disabled items too, wrap, Home / End, typeahead, submenus, Esc returns focus', async () => {
     const el = await mount(`<eui-dropdown menu='${MENU}'><button>Actions</button></eui-dropdown>`);
     const button = el.querySelector('button');
     button.focus();
@@ -115,7 +115,9 @@ describe('<eui-dropdown>', () => {
     expect(document.activeElement.dataset.key).toBe('edit');
     key('ArrowDown');
     expect(document.activeElement.dataset.key).toBe('copy');
-    key('ArrowDown'); // Archive is disabled, then into the group
+    key('ArrowDown'); // Archive is disabled: focused all the same
+    expect(document.activeElement.dataset.key).toBe('off');
+    key('ArrowDown'); // into the group
     expect(document.activeElement.dataset.key).toBe('mail');
     key('End');
     expect(document.activeElement.dataset.key).toBe('delete');

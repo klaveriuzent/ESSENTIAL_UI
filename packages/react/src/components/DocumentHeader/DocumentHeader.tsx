@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { ChevronDown, ChevronLeft, Loader2, createIcon } from '../../lib/icons.tsx';
+import { useNarrow } from '../../lib/useNarrow.ts';
+import { failureText } from '@klaveriuzent/essential-ui-core/Modal/dialog.js';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import Button from '../Button/Button.tsx';
 import Dropdown from '../Dropdown/Dropdown.tsx';
@@ -75,7 +77,7 @@ export interface DocumentHeaderAction extends HeaderAction<string> {
   type?: ButtonType;
   /** Red button / menu item */
   danger?: boolean;
-  /** Called when clicked (after the confirm dialog, if any); a returned Promise keeps the dialog's button loading */
+  /** Called when clicked (after the confirm dialog, if any); a returned Promise keeps the dialog's button loading, and a rejected one keeps the dialog open with the error's message */
   onClick?: () => void | PromiseLike<unknown>;
   /** Cannot be clicked */
   disabled?: boolean;
@@ -154,22 +156,10 @@ const DEFAULT_LOCALE: ComponentLocale<'DocumentHeader'> = {
   confirmTitle: (action, number) => `${action}${number ? ` ${number}` : ''}?`,
   confirmContent: 'This cannot be undone.',
   confirmCancel: 'Go back',
+  confirmFailed: 'That did not go through, please try again.',
 };
 
 const isText = (v: unknown): v is string | number => typeof v === 'string' || typeof v === 'number';
-
-/** Width of the header (px) under which the actions fold into one button + menu. */
-const useNarrow = (ref: RefObject<HTMLElement | null>, below: number) => {
-  const [narrow, setNarrow] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < below));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref, below]);
-  return narrow;
-};
 
 /** True while a sticky header is stuck to the top (its sentinel has scrolled out of view). */
 const useStuck = (sentinel: RefObject<HTMLElement | null>, enabled: boolean) => {
@@ -249,6 +239,7 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
   const Heading = `h${headingLevel}` as 'h1';
   const rootRef = useRef<HTMLElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  // under this width of the header the actions fold into one button + menu
   const narrow = useNarrow(rootRef, collapseBelow);
   const stuck = useStuck(sentinelRef, sticky);
   const { buttons, menu } = splitActions(actions, { status, max: maxActions, narrow });
@@ -256,6 +247,7 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
   // the action waiting in the confirm dialog, the element to focus afterwards, and the dialog's loading state
   const [pending, setPending] = useState<DocumentHeaderAction | null>(null);
   const [running, setRunning] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null); // why the confirmed action did not go through
   const returnTo = useRef<HTMLElement | null>(null);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -272,6 +264,7 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
       return;
     }
     returnTo.current = from;
+    setFailed(null);
     setPending(a);
   };
   // the dialog has opened: the safe button takes the focus (runs after the Modal has focused its panel)
@@ -291,16 +284,21 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
   const closeConfirm = () => {
     if (!running) setPending(null);
   };
+  // the dialog follows the action as it is now (a new text, handler or state); one that is gone keeps its last look
+  const asked = pending && (actions.find((a) => a.key === pending.key) ?? pending);
   const okConfirm = async () => {
-    if (!pending || running) return;
-    const result = pending.onClick?.();
+    if (!asked || running) return;
+    setFailed(null);
+    const result = asked.onClick?.();
     if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
       setRunning(true);
       try {
         await result;
         if (mountedRef.current) setPending(null);
-      } catch {
-        // a rejected promise keeps the dialog open, so the user can try again or go back
+      } catch (err) {
+        // the dialog stays open and says why, so the user can try again or go back
+        const cause = failureText(err, '').trim();
+        if (mountedRef.current) setFailed(cause ? `${cause}${/[.!?]$/.test(cause) ? '' : '.'} ${locale.confirmFailed}` : locale.confirmFailed);
       } finally {
         if (mountedRef.current) setRunning(false);
       }
@@ -308,8 +306,8 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
       setPending(null);
     }
   };
-  const confirmDef: DocumentHeaderConfirm = pending && typeof pending.confirm === 'object' ? pending.confirm : {};
-  const pendingLabel = pending?.label;
+  const confirmDef: DocumentHeaderConfirm = asked && typeof asked.confirm === 'object' ? asked.confirm : {};
+  const pendingLabel = asked?.label;
 
   const tagDef = statusTag === undefined && status != null ? statusMap?.[status] : statusTag;
   const tag =
@@ -430,7 +428,7 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
             <Button data-confirm-cancel="" disabled={running} onClick={closeConfirm}>
               {confirmDef.cancelText ?? locale.confirmCancel}
             </Button>
-            <Button type="primary" danger={pending?.danger} loading={running} onClick={okConfirm}>
+            <Button type="primary" danger={asked?.danger} loading={running || asked?.loading} disabled={!running && asked?.disabled} onClick={okConfirm}>
               {confirmDef.okText ?? pendingLabel}
             </Button>
           </>
@@ -438,6 +436,11 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
         destroyOnHidden
       >
         {confirmDef.content ?? locale.confirmContent}
+        {failed && (
+          <p role="alert" className="mt-3 text-sm text-danger dark:text-danger-light">
+            {failed}
+          </p>
+        )}
       </Modal>
     </>
   );

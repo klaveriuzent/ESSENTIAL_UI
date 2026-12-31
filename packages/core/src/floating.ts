@@ -49,12 +49,17 @@ function place(rect: AnchorRect, w: number, h: number, side: Side, align: string
 const fits = ({ top, left }: { top: number; left: number }, w: number, h: number): boolean =>
   top >= MARGIN && left >= MARGIN && top + h <= window.innerHeight - MARGIN && left + w <= window.innerWidth - MARGIN;
 
+/** Room between the trigger and the edge of the screen on that side, so the popup does not cover the trigger. */
+const hasRoom = ({ top, left }: { top: number; left: number }, w: number, h: number, side: Side): boolean =>
+  side === 'top' ? top >= MARGIN : side === 'left' ? left >= MARGIN : side === 'bottom' ? top + h <= window.innerHeight - MARGIN : left + w <= window.innerWidth - MARGIN;
+
 /**
  * Where to put a popup of size (w, h) next to `rect`.
- * Flips to the opposite side when it does not fit, then keeps it inside the viewport.
+ * Flips to the opposite side when it does not fit, then keeps it inside the viewport. With `turn`, a popup that
+ * would cover the trigger on both of those sides goes to a side at a right angle, when there is room.
  * Returns { top, left, placement, arrowX?, arrowY } (arrow offsets are relative to the popup).
  */
-export function computePosition(rect: AnchorRect, w: number, h: number, placement: Placement | (string & {}) = 'top', gap = 8): PopupPosition {
+export function computePosition(rect: AnchorRect, w: number, h: number, placement: Placement | (string & {}) = 'top', gap = 8, turn = false): PopupPosition {
   let [side, align] = split(placement);
   let pos = place(rect, w, h, side, align, gap);
   if (!fits(pos, w, h)) {
@@ -62,6 +67,22 @@ export function computePosition(rect: AnchorRect, w: number, h: number, placemen
     if (fits(flipped, w, h)) {
       side = OPPOSITE[side];
       pos = flipped;
+    } else if (!hasRoom(pos, w, h, side)) {
+      // moving it along the edge would lay it over the trigger: any side with room is better
+      if (hasRoom(flipped, w, h, OPPOSITE[side])) {
+        side = OPPOSITE[side];
+        pos = flipped;
+      } else if (turn) {
+        const across: Side[] = side === 'top' || side === 'bottom' ? ['right', 'left'] : ['top', 'bottom'];
+        for (const s of across) {
+          const turned = place(rect, w, h, s, '', gap);
+          if (!hasRoom(turned, w, h, s)) continue;
+          side = s;
+          align = '';
+          pos = turned;
+          break;
+        }
+      }
     }
   }
   const left = Math.max(MARGIN, Math.min(pos.left, window.innerWidth - w - MARGIN));

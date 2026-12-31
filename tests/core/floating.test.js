@@ -39,6 +39,25 @@ describe('computePosition', () => {
     assert.equal(p.top, 40 + 8);
   });
 
+  it('flips when only the opposite side leaves the trigger free, though the popup then has to shift', () => {
+    const p = computePosition(rect(0, 10), 300, 40, 'top');
+    assert.equal(p.side, 'bottom');
+    assert.equal(p.top, 48);
+    assert.equal(p.left, 8);
+  });
+
+  it('turn: no room above or below, so it goes beside the trigger; without turn it stays', () => {
+    const p = computePosition(rect(400, 400), 200, 500, 'topLeft', 8, true);
+    assert.equal(p.placement, 'right');
+    assert.equal(p.left, 508);
+    assert.equal(p.arrowX, undefined);
+    assert.ok(p.arrowY > 0);
+    assert.equal(computePosition(rect(880, 400), 200, 500, 'top', 8, true).side, 'left');
+    assert.equal(computePosition(rect(400, 400), 700, 40, 'left', 8, true).side, 'top');
+    assert.equal(computePosition(rect(400, 400), 200, 500, 'top').side, 'top');
+    assert.equal(computePosition(rect(400, 400), 900, 500, 'top', 8, true).side, 'top'); // no side has room
+  });
+
   it('keeps the popup inside the viewport and still points the arrow at the trigger', () => {
     const p = computePosition(rect(0, 400), 200, 40, 'top');
     assert.equal(p.left, 8); // clamped to the margin

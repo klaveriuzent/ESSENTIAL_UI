@@ -34,6 +34,8 @@ export interface PopupOptions {
   placement?: () => string;
   /** space between the anchor and the panel, in px. Default 8. */
   gap?: () => number;
+  /** when neither the chosen side nor its opposite has room, try the sides at a right angle. Default false. */
+  turn?: boolean;
   /** a new position was worked out (draw the panel and its arrow there) */
   onPosition?: (pos: PopupPosition) => void;
   /** Esc while this popup is the top layer */
@@ -80,10 +82,10 @@ export class Popup {
 
   /** Measures and places the panel; calls onPosition when the position changed. */
   update(): void {
-    const { panel, anchor, placement, gap, onPosition } = this.o;
+    const { panel, anchor, placement, gap, turn, onPosition } = this.o;
     const el = anchor();
     if (!panel.isConnected || !el) return;
-    const pos = computePosition(el.getBoundingClientRect(), panel.offsetWidth, panel.offsetHeight, placement?.() ?? 'top', gap?.() ?? 8);
+    const pos = computePosition(el.getBoundingClientRect(), panel.offsetWidth, panel.offsetHeight, placement?.() ?? 'top', gap?.() ?? 8, turn);
     const prev = this.pos;
     this.pos = pos;
     if (!prev || prev.top !== pos.top || prev.left !== pos.left || prev.side !== pos.side || prev.arrowX !== pos.arrowX || prev.arrowY !== pos.arrowY) onPosition?.(pos);

@@ -6795,7 +6795,7 @@ const entries = [
             'actions',
             {
               id: 'Aksi. statuses: hanya tampil pada status itu; can: false / (status) => boolean untuk izin; overflow: selalu di menu; type primary didahulukan jadi tombol dan selalu paling kanan; danger selalu paling bawah di menu, dipisah garis; confirm (true atau { title, content, okText, cancelText }) bertanya dulu dengan fokus awal di tombol aman, lalu fokus kembali ke pemicu; disabledReason menjelaskan kenapa aksi nonaktif',
-              en: 'Actions. statuses: shown only in those statuses; can: false / (status) => boolean for permissions; overflow: always in the menu; primary ones get a button first and always sit rightmost; danger items always sit at the bottom of the menu under a line; confirm (true or { title, content, okText, cancelText }) asks first with the focus on the safe button, then the focus goes back to the trigger; disabledReason says why an action is disabled',
+              en: 'Actions. statuses: shown only in those statuses; can: false / (status) => boolean for permissions; overflow: always in the menu; primary ones get a button first and always sit rightmost; danger items always sit at the bottom of the menu under a line; confirm (true or { title, content, okText, cancelText }) asks first with the focus on the safe button, then the focus goes back to the trigger; when onClick returns a Promise that fails, the dialog stays open and shows the error message; disabledReason says why an action is disabled',
             },
             '{ key, label, icon?, type?, danger?, onClick?, disabled?, disabledReason?, loading?, statuses?, can?, hidden?, overflow?, confirm? }[]',
             '[]',
@@ -6817,7 +6817,7 @@ const entries = [
             'Record<string, { label: ReactNode; color?: string }>',
             '-',
           ],
-          ['locale', { id: 'Teks: back, more, actions, confirmTitle, confirmContent, confirmCancel', en: 'Texts: back, more, actions, confirmTitle, confirmContent, confirmCancel' }, 'object', '-'],
+          ['locale', { id: 'Teks: back, more, actions, confirmTitle, confirmContent, confirmCancel, confirmFailed', en: 'Texts: back, more, actions, confirmTitle, confirmContent, confirmCancel, confirmFailed' }, 'object', '-'],
           ...custom('document-header', ['breadcrumb', 'back', 'type', 'number', 'status', 'title', 'actions', 'meta', 'meta-item', 'meta-label', 'meta-value', 'body']),
         ],
       },

@@ -143,10 +143,9 @@ describe('Transfer', () => {
     expect(rowBox('Fajar')).toHaveAccessibleDescription('Sedang cuti');
   });
 
-  it('stacks below 640 px (classes) and takes the Form.Item label as the group name', () => {
+  it('lays its lists side by side and takes the Form.Item label as the group name', () => {
     const { container } = render(<Transfer dataSource={DATA} aria-label="Anggota grup" />);
     const root = container.querySelector('[data-slot="transfer"]');
-    expect(root.className).toContain('max-sm:grid-cols-1');
     expect(screen.getByRole('group', { name: 'Anggota grup' })).toBe(root);
   });
 

@@ -1,6 +1,7 @@
 import { isValidElement, useContext, useEffect, useId, useRef, useState } from 'react';
 import ChoiceBox from '../../lib/choiceBox.tsx';
 import { ChevronLeft, ChevronRight, Search, X } from '../../lib/icons.tsx';
+import { useNarrow } from '../../lib/useNarrow.ts';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { announce } from '@klaveriuzent/essential-ui-core/Button/a11y.js';
@@ -106,6 +107,9 @@ export interface TransferProps<T extends TransferItem = TransferItem>
 
 // built-in icons; a ConfigProvider `icons` map may replace them
 const ICONS = { ChevronLeft, ChevronRight, Search, X };
+
+// px: a Transfer narrower than this puts its lists above each other
+const STACK_BELOW = 520;
 
 const DEFAULT_LOCALE: ComponentLocale<'Transfer'> = {
   items: (n) => `${n} ${n === 1 ? 'item' : 'items'}`,
@@ -217,6 +221,7 @@ export default function Transfer<T extends TransferItem = TransferItem>(props: T
   const [notice, setNotice] = useState<(TransferMove & { text: string }) | null>(null);
   const baseId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+  const stacked = useNarrow(rootRef, STACK_BELOW);
   const bodyRefs = useRef<(HTMLUListElement | null)[]>([null, null]);
   const searchRefs = useRef<(HTMLInputElement | null)[]>([null, null]);
   // where focus goes after the next render: a row index in a list (-1: its search box or the list itself)
@@ -492,7 +497,7 @@ export default function Transfer<T extends TransferItem = TransferItem>(props: T
     return (
       <Button
         type="primary"
-        icon={<Icon className="max-sm:rotate-90" />}
+        icon={<Icon className={stacked ? 'rotate-90' : undefined} />}
         aria-label={label}
         title={blocked ? undefined : label}
         disabled={disabled || blocked}
@@ -510,10 +515,10 @@ export default function Transfer<T extends TransferItem = TransferItem>(props: T
       role="group"
       {...nameProps(ariaLabel, ariaLabelledby, field.labelId)}
       aria-describedby={[ariaDescribedby, item.describedBy].filter(Boolean).join(' ') || undefined}
-      {...slot('root', 'grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 max-sm:grid-cols-1')}
+      {...slot('root', cx('grid w-full items-center gap-3', stacked ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'))}
     >
       {renderList(0)}
-      <div {...slot('operation', 'flex flex-col gap-2 max-sm:flex-row max-sm:justify-center')}>
+      <div {...slot('operation', cx('flex gap-2', stacked ? 'justify-center' : 'flex-col'))}>
         {moveButton(1, leftChosen)}
         {!oneWay && moveButton(0, rightChosen)}
       </div>

@@ -584,6 +584,7 @@ export const idID = {
     confirmTitle: (action: string, number: string) => `${action}${number ? ` ${number}` : ''}?`,
     confirmContent: 'Tindakan ini tidak bisa dibatalkan.',
     confirmCancel: 'Kembali',
+    confirmFailed: 'Belum berhasil, silakan coba lagi.',
   },
   Drawer: { close: 'Tutup', label: 'Panel' },
   Dropdown: { more: 'Aksi lainnya' },

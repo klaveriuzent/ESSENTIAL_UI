@@ -44,7 +44,7 @@ export function dropdownItemClass(danger?: boolean, active?: boolean, disabled?:
   return cx(
     'flex w-full items-center gap-2 rounded px-3 py-1.5 text-left transition-colors outline-none pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0',
     disabled
-      ? 'cursor-not-allowed opacity-40'
+      ? 'cursor-not-allowed opacity-40 focus-visible:bg-black/5 focus-visible:opacity-65 focus-visible:ring-1 focus-visible:ring-current focus-visible:ring-inset dark:focus-visible:bg-white/10'
       : danger
         ? 'cursor-pointer text-danger dark:text-danger-light hover:bg-danger/10 focus-visible:bg-danger/10'
         : cx('cursor-pointer hover:bg-black/5 focus-visible:bg-black/5 dark:hover:bg-white/10 dark:focus-visible:bg-white/10', active && 'bg-primary/10 font-medium text-primary-strong dark:text-primary-light')

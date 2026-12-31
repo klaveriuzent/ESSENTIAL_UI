@@ -100,6 +100,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `<eui-chat>`: `allow-retry="false"` leaves out the Retry button on failed messages. Core: `treemapBeside` in
   `Chart/chartShapes.js`.
 - SmartFilter: Ctrl+Z or an Undo button brings back a sentence cleared with Esc or ×. Texts `cleared` and `undoClear`.
+- DocumentHeader: when the `onClick` of a confirmed action returns a Promise that fails, the dialog stays open and shows the
+  error's message with "please try again" (text `confirmFailed`). Core: `computePosition` takes `turn`.
 
 ### Changed
 - BottomSheet: at most 640 px wide and centered on a wide screen (it spanned the whole width).
@@ -187,6 +189,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - With "reduce motion" on, every loading spinner now turns slowly; those of Button, Upload, Tree, Image, ExtractReview,
   FlowDiagram, AISuggestion and a round Progress stood still.
 - EuiChat (Blazor): no Retry button without an `OnRetry` handler, as in React.
+- Dropdown (all packages): the arrow keys, Home, End and typing also stop on disabled items, so screen readers read their
+  `disabledReason`. A menu still opens on the first item that can be picked.
+- Transfer: the lists go above each other when the Transfer itself is narrower than 520 px; it followed the window (640 px).
+- Docs: the figures on the Changelog page are named "Total releases" and "Total changes" (were "Versions" and "Changes"), and
+  the full page example of AdminLayout is in Indonesian.
 
 ### Fixed
 - Templates, Booking ruang, and the room booking example of Scheduler: the end time is checked again when the start time
@@ -324,6 +331,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   shade also covers the sticky cells.
 - Carousel: on right-to-left pages the slides, a swipe, the arrows and the left / right keys follow the reading direction;
   after the first slide the view was empty there.
+- Tooltip, Popover, Popconfirm (all packages): with no room on the chosen side or its opposite, the bubble goes beside the
+  element instead of covering it. Every popup now also flips when it has to shift sideways to fit; it covered its trigger
+  then. When no side has room it still overlaps.
+- DocumentHeader: an open confirm dialog follows its action, so a changed text, handler or state shows at once.
 
 ## [0.8.2] - 2026-12-30
 
@@ -3606,23 +3617,14 @@ Problems that are still open (checked against the code on 2026-12-31). Limits an
 
 - Table (React): with `virtual`, a focused clickable row that scrolls far out of view is not kept drawn; there and in
   Web Components the arrows move only between drawn rows.
-- Dropdown: disabled items are still skipped by the arrow keys, so a screen reader user reaches
-  `disabledReason` only in browse mode.
 - Button `disabledReason`: the reason shows as a native title on hover, not a Tooltip.
 - Upload: picture-card shows the failure reason only as a tooltip and to screen readers (the 104 px tile has
   no room for the text); the text and picture lists show it in full.
-- Transfer: the stacked layout follows the window width (media query), not the width of the box the Transfer
-  sits in.
 - Charts (all of them): SVG text stays 12 px and its width is estimated, so it does not grow with the user's text size
 - FlowDiagram: with several outputs, the touch area of the + after each one is 32 px, not 44 (they would overlap)
 - Typography: `aria-disabled` on disabled Text, Paragraph and Title (span, div, heading) has no effect for
   screen readers.
 - TaxSummary: label patterns differ ("PPN 11%" vs "PPh 23 (2%)") and the PPh label does not name its base.
-- Tooltip: when neither the chosen side nor its opposite fits, the bubble shifts instead of trying a side at
-  a right angle, and can cover the element.
-- DocumentHeader: a `confirm` copies the action when it is clicked, so its dialog cannot show an error or a retry.
-- AdminLayout: the full page demo is still in English, while the charts it shares with the chart pages now have Indonesian
-  labels.
 
 ### Limits
 

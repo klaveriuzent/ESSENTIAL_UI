@@ -208,7 +208,7 @@ export function FloatingTrigger({
       const rect = target?.getBoundingClientRect();
       // a panel that holds the focus stays, so nobody types into something invisible
       setAway(!!target && !!rect && !panel?.contains(document.activeElement) && scrolledAway(target, rect));
-      if (rect && panel) setPos(computePosition(rect, panel.offsetWidth, panel.offsetHeight, placement, arrow ? 10 : 6));
+      if (rect && panel) setPos(computePosition(rect, panel.offsetWidth, panel.offsetHeight, placement, arrow ? 10 : 6, true));
     };
     update();
     window.addEventListener('resize', update);

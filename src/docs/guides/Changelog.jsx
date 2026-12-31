@@ -29,8 +29,8 @@ const TYPE_LABEL = {
 const TEXT = {
   latest: { id: 'Versi terbaru', en: 'Latest version' },
   released: { id: 'Dirilis', en: 'Released' },
-  versions: { id: 'Jumlah versi', en: 'Versions' },
-  changes: { id: 'Total perubahan', en: 'Changes' },
+  versions: { id: 'Jumlah rilis', en: 'Total releases' },
+  changes: { id: 'Total perubahan', en: 'Total changes' },
   all: { id: 'Semua', en: 'All' },
   search: { id: 'Cari perubahan, mis. Table atau keamanan', en: 'Search changes, e.g. Table or security' },
   searchLabel: { id: 'Cari di catatan perubahan', en: 'Search the changelog' },

@@ -189,6 +189,7 @@ export default function Carousel(props: CarouselProps) {
   const currentRef = useRef(active);
   currentRef.current = active;
   const moving = useRef(false);
+  const queued = useRef<{ target: number; dontAnimate: boolean } | null>(null);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const viewportRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; dx: number; started: boolean } | null>(null);
@@ -203,7 +204,11 @@ export default function Carousel(props: CarouselProps) {
 
   /** Moves to slide `target` (-1 / count allowed: they wrap when infinite). */
   const go = (target: number, dontAnimate = false) => {
-    if (moving.current) return;
+    if (moving.current) {
+      // runs once this move has ended (the last request wins)
+      queued.current = { target, dontAnimate };
+      return;
+    }
     const from = currentRef.current;
     const t = !loop && infinite ? wrap(target, count) : target;
     const p = plan(t, { current: from, count, loop });
@@ -226,7 +231,18 @@ export default function Carousel(props: CarouselProps) {
       setAnimated(false);
       setPos(restPos(p.index, loop));
       afterChange?.(p.index);
+      const next = queued.current;
+      queued.current = null;
+      // two frames: the track is drawn at rest first, so the next move does not start from a loop copy
+      if (next) requestAnimationFrame(() => requestAnimationFrame(() => goRef.current(next.target, next.dontAnimate)));
     });
+  };
+  /** The slide `by` steps from the one shown, or from the one already asked for while a move runs. */
+  const beside = (by: number): number => {
+    const waiting = queued.current;
+    if (!waiting) return currentRef.current + by;
+    const from = infinite ? wrap(waiting.target, count) : waiting.target;
+    return infinite ? from + by : Math.min(count - 1, Math.max(0, from + by));
   };
   /** A move started by the user (arrow, dot, swipe, key): stops autoplay so they read at their own pace. */
   const userGo = (target: number) => {
@@ -238,8 +254,8 @@ export default function Carousel(props: CarouselProps) {
 
   useImperativeHandle(ref, () => ({
     goTo: (index, dontAnimate) => goRef.current(index, dontAnimate),
-    next: () => goRef.current(currentRef.current + 1),
-    prev: () => goRef.current(currentRef.current - 1),
+    next: () => goRef.current(beside(1)),
+    prev: () => goRef.current(beside(-1)),
   }));
 
   // ---- autoplay: a Web Animation is the timer, so pausing keeps the time already spent
@@ -317,8 +333,8 @@ export default function Carousel(props: CarouselProps) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     // only from the carousel itself or its own buttons, so arrow keys inside slide content still work
     if (e.target !== e.currentTarget && !(e.target as HTMLElement | SVGElement).dataset?.carouselNav) return;
-    if (e.key === 'ArrowLeft') userGo(active - 1);
-    else if (e.key === 'ArrowRight') userGo(active + 1);
+    if (e.key === 'ArrowLeft') userGo(beside(-1));
+    else if (e.key === 'ArrowRight') userGo(beside(1));
     else return;
     e.preventDefault();
   };
@@ -460,7 +476,7 @@ export default function Carousel(props: CarouselProps) {
             data-carousel-nav="prev"
             aria-label={locale.prev}
             disabled={!canPrev}
-            onClick={() => userGo(active - 1)}
+            onClick={() => userGo(beside(-1))}
             {...slot('arrow', cx(navButton, 'absolute top-1/2 left-2 z-10 -translate-y-1/2'))}
           >
             {prevArrow ?? <ChevronLeft className="size-5" />}
@@ -470,7 +486,7 @@ export default function Carousel(props: CarouselProps) {
             data-carousel-nav="next"
             aria-label={locale.next}
             disabled={!canNext}
-            onClick={() => userGo(active + 1)}
+            onClick={() => userGo(beside(1))}
             {...slot('arrow', cx(navButton, 'absolute top-1/2 right-2 z-10 -translate-y-1/2'))}
           >
             {nextArrow ?? <ChevronRight className="size-5" />}

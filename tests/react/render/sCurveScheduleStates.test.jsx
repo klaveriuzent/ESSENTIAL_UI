@@ -1,6 +1,7 @@
+import { useState } from 'react';
 // SCurveSchedule: undo after an edit, loading / empty / error states, editor checks, keyboard tooltip, deviation in words.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import SCurveSchedule from '@/components/Chart/SCurveSchedule.tsx';
 
 let x = 0;
@@ -48,6 +49,25 @@ describe('SCurveSchedule undo', () => {
     fireEvent.keyDown(container.querySelector('button[data-edit="1"]'), { key: 'z', ctrlKey: true });
     expect(onItemsChange).toHaveBeenCalledTimes(4);
   }, T);
+
+  it('starts over when other items come in, not when its own edit comes back as a copy', () => {
+    let setOuter;
+    function Page() {
+      const [list, setList] = useState(items);
+      setOuter = setList;
+      return <SCurveSchedule items={list} editable onItemsChange={(next) => setList(JSON.parse(JSON.stringify(next)))} />;
+    }
+    const { container, getByRole, queryByRole } = render(<Page />);
+    const cell = container.querySelector('tbody tr:nth-child(1) td[data-period="0"]');
+    fireEvent.pointerDown(cell.querySelector('div'), { button: 0, clientX: 100, pointerId: 1 });
+    fireEvent.pointerMove(cell, { clientX: 155, pointerId: 1 });
+    fireEvent.pointerUp(cell, { clientX: 155, pointerId: 1 });
+    expect(getByRole('button', { name: 'Undo' })).toBeTruthy();
+    act(() => setOuter([{ ...items[0], name: 'Fencing' }]));
+    expect(queryByRole('button', { name: 'Undo' })).toBeNull();
+    fireEvent.keyDown(container.firstChild, { key: 'z', ctrlKey: true });
+    expect(container.textContent).toContain('Fencing');
+  });
 
   it('Save in the dialog can be undone too', async () => {
     const onItemsChange = vi.fn();

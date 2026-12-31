@@ -219,7 +219,7 @@ describe('TimePicker messages and keys', { timeout: 20000 }, () => {
     render(id(<TimePicker aria-label="Jam" min="08:00" />));
     await user.type(screen.getByRole('combobox'), '07:30');
     await user.keyboard('{Tab}');
-    expect(screen.getByRole('alert')).toHaveTextContent('Paling awal 08:00.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Paling awal 08.00.');
   });
 
   it('Home / End / PageDown move in the column', async () => {

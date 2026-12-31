@@ -62,6 +62,7 @@ const DEFAULT_LOCALE = {
   minDate: (date: string) => `Earliest date: ${date}.`,
   maxDate: (date: string) => `Latest date: ${date}.`,
   unavailable: (date: string) => `${date} cannot be picked.`,
+  endBeforeStart: 'The end date is before the start date.',
   chooseView: 'Choose month and year',
   prevYears: 'Previous 12 years',
   nextYears: 'Next 12 years',
@@ -327,7 +328,11 @@ export default function RangePicker(props: DatePickerRangePickerProps) {
     }
     const ra = readTypedDate(a, format, rules, locale);
     const rb = readTypedDate(b, format, rules, locale);
-    if (ra.iso && rb.iso) {
+    // one end moved past the other one, which was not touched: say so instead of swapping them behind the user's back
+    const oneEnd = !!value && (a === show(value[0]) || b === show(value[1]));
+    if (ra.iso && rb.iso && ra.iso > rb.iso && oneEnd) {
+      setError(locale.endBeforeStart);
+    } else if (ra.iso && rb.iso) {
       const next = orderRange(ra.iso, rb.iso);
       if (next[0] !== value?.[0] || next[1] !== value?.[1]) change(next);
       setTexts([show(next[0]), show(next[1])]);

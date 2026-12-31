@@ -442,6 +442,17 @@ interface Geometry {
   height: number;
 }
 
+/** The same items by content: dates by time, lists and plain objects by their fields, the rest by identity. */
+function sameItems(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => sameItems(v, b[i]));
+  const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype && !('$$typeof' in v);
+  if (!plain(a) || !plain(b)) return false;
+  // a field set to undefined counts as left out (a JSON round trip drops it)
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => sameItems(a[k], b[k]));
+}
+
 /**
  * S-curve schedule ("time schedule + kurva S"): the work items with their weight (%) and duration, their
  * weight spread over the weeks they run, the S-curve of the running plan (and actual) drawn over the table,
@@ -502,7 +513,6 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   const slot = slots('s-curve-schedule', { className, style, classNames, styles });
   // edits made here (until new items come in), and the move being dragged (shown before it is dropped)
   const [edited, setEdited] = useState<ScheduleItem[] | null>(null);
-  useEffect(() => setEdited(null), [items]);
   const data = edited ?? items ?? [];
   const [drag, setDrag] = useState<{ key: string; mode: 'move' | 'start' | 'end'; delta: number } | null>(null);
   const moveItem = (it: ScheduleItem, mode: 'move' | 'start' | 'end', delta: number): ScheduleItem => {
@@ -519,11 +529,22 @@ export default function SCurveSchedule(props: SCurveScheduleProps): ReactNode {
   const [notice, setNotice] = useState<'changed' | 'undone' | null>(null);
   const noticeRef = useRef<HTMLSpanElement>(null);
   const refocus = useRef(false);
+  // new items from the parent: the edits made here end. Unless they are those edits handed back, Undo starts over too,
+  // or it would bring back items from before the outside change
+  const sent = useRef<readonly ScheduleItem[] | undefined>(items);
+  useEffect(() => {
+    setEdited(null);
+    if (sameItems(items, sent.current)) return;
+    sent.current = items;
+    setUndoStack([]);
+    setNotice(null);
+  }, [items]);
   const commit = (next: ScheduleItem[], record = true) => {
     if (record) {
       setUndoStack((st) => [...st.slice(-19), data]);
       setNotice('changed');
     }
+    sent.current = next;
     setEdited(next);
     onItemsChange?.(next);
   };

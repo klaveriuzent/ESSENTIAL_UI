@@ -35,6 +35,8 @@ export const DEFAULT_LOCALE = {
   now: 'Now',
   ok: 'OK',
   clear: 'Clear',
+  /** Between hours and minutes in the field: ':' or '.' (both can be typed; values keep ':') */
+  separator: ':',
   invalid: (text: string) => `${text} is not a valid time. Example: 08:30.`,
   minTime: (time: string) => `Earliest time: ${time}.`,
   maxTime: (time: string) => `Latest time: ${time}.`,

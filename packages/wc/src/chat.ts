@@ -242,6 +242,7 @@ export class EuiChat extends EuiElement {
   declare _typingEl: HTMLDivElement;
   declare _typingText: Text;
   declare _jump: HTMLButtonElement;
+  declare _jumpBox: HTMLDivElement;
   declare _jumpText: Text;
   declare _editor: HTMLDivElement;
   declare _replyBox: HTMLDivElement;
@@ -566,6 +567,7 @@ export class EuiChat extends EuiElement {
     ]);
     this._jumpText = document.createTextNode('');
     this._jump = h('button', { attrs: { type: 'button' }, on: { click: () => this._toBottom(true) } }, [svgIcon(ArrowDown), this._jumpText]);
+    this._jumpBox = h('div', { className: CHAT_PARTS.jumpBox }, [this._jump]);
     // composer
     this._replyWho = h('span', { className: CHAT_PARTS.replyWho });
     this._replyText = h('span', { className: CHAT_PARTS.replyText });
@@ -852,7 +854,9 @@ export class EuiChat extends EuiElement {
     this._typingText.data = typingNames.length ? (texts.typing as (n: string[]) => string)(typingNames) : '';
     this.applyPart(this._empty, part('empty', CHAT_PARTS.empty));
     if (!this._empty.firstChild) this._empty.append(svgIcon(MessagesSquare), document.createTextNode(''));
-    (this._empty.lastChild as Text).data = texts.empty;
+    // nobody can write here: do not invite to (an app's own text wins)
+    const own = p.locale as { empty?: string; emptyReadOnly?: string } | undefined;
+    (this._empty.lastChild as Text).data = composer && !disabled ? texts.empty : (own?.emptyReadOnly ?? own?.empty ?? texts.emptyReadOnly);
 
     const skeleton = !!p.loading && !rowEls.length;
     const listKids = [
@@ -942,7 +946,7 @@ export class EuiChat extends EuiElement {
 
     const root = this._root as HTMLDivElement;
     this.applyPart(root, part('root', CHAT_PARTS.root));
-    const rootKids = [hasHeader ? this._header : null, this._list, this._status, this._unseen > 0 ? this._jump : null, composer ? this._editor : null].filter((x): x is HTMLElement => !!x);
+    const rootKids = [hasHeader ? this._header : null, this._list, this._status, this._unseen > 0 ? this._jumpBox : null, composer ? this._editor : null].filter((x): x is HTMLElement => !!x);
     if (rootKids.length !== root.children.length || rootKids.some((k, i) => root.children[i] !== k)) root.replaceChildren(...rootKids);
 
     // scrolling after the rows changed; a count change shows or hides the jump button on the next render

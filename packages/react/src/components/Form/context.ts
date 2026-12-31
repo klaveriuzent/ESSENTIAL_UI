@@ -1,4 +1,5 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import type { RefObject } from 'react';
 import { ConfigContext } from '../ConfigProvider/context.ts';
 import type { ComponentSize, FieldStatus, FieldVariant } from '../ConfigProvider/context.ts';
 
@@ -121,6 +122,23 @@ export const nameProps = (ariaLabel?: string, ariaLabelledby?: string, labelId?:
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledby ?? (ariaLabel ? undefined : labelId),
 });
+
+/**
+ * The text of a plain <label htmlFor={id}> elsewhere on the page, for a control that is not a native input. A click on
+ * that label focuses the control, as it does for an input. Without an id nothing is looked up.
+ */
+export function useLabelFor(id: string | undefined, ref: RefObject<HTMLElement | null>): string | undefined {
+  const [text, setText] = useState<string>();
+  useEffect(() => {
+    const label = id ? [...document.querySelectorAll('label')].find((l) => l.htmlFor === id) : undefined;
+    setText(label?.textContent?.trim() || undefined);
+    if (!label) return undefined;
+    const focus = () => ref.current?.focus();
+    label.addEventListener('click', focus);
+    return () => label.removeEventListener('click', focus);
+  }, [id, ref]);
+  return text;
+}
 
 /** Controlled when `value` is not undefined (null counts as controlled and empty), otherwise internal state. */
 export function useControlled<T>(value: T | undefined, defaultValue: T): [T, (next: T) => void] {

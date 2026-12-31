@@ -24,6 +24,7 @@ export default {
   minDate: (date: string) => `Earliest date: ${date}.`,
   maxDate: (date: string) => `Latest date: ${date}.`,
   unavailable: (date: string) => `${date} cannot be picked.`,
+  endBeforeStart: 'The end date is before the start date.',
   chooseView: 'Choose month and year',
   prevYears: 'Previous 12 years',
   nextYears: 'Next 12 years',

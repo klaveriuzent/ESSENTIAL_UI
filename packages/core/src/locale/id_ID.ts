@@ -382,6 +382,7 @@ export const idID = {
     failed: 'Gagal terkirim',
     retry: 'Coba lagi',
     empty: 'Belum ada pesan. Mulai percakapan.',
+    emptyReadOnly: 'Belum ada pesan.',
     sendFailed: 'Pesan belum terkirim. Teks masih tersimpan — coba kirim lagi.',
     loadMoreFailed: 'Pesan lama gagal dimuat.',
     loadedMore: (n: number) => `${n} pesan lama dimuat`,
@@ -1123,6 +1124,7 @@ export const idID = {
     months: MONTHS_SHORT,
     weekdays: ['Mg', 'Sn', 'Sl', 'Rb', 'Km', 'Jm', 'Sb'],
     ...DATE_FIELD,
+    endBeforeStart: 'Tanggal akhir lebih awal dari tanggal mulai.',
     rangeLabel: 'Rentang tanggal',
     presets: {
       today: 'Hari ini',
@@ -1157,6 +1159,7 @@ export const idID = {
     tooShort: (n: number) => `Tulis minimal ${n} karakter`,
     failed: 'Gagal menyimpan. Isian Anda masih ada, silakan coba lagi.',
     cancel: 'Batal',
+    busy: 'Masih menyimpan, mohon tunggu.',
   },
   Result: {
     success: 'Berhasil',
@@ -1580,7 +1583,8 @@ export const idID = {
     now: 'Sekarang',
     ok: 'OK',
     clear: 'Hapus',
-    invalid: (text: string) => `${text} bukan jam yang benar. Contoh: 08:30.`,
+    separator: '.',
+    invalid: (text: string) => `${text} bukan jam yang benar. Contoh: 08.30.`,
     minTime: (time: string) => `Paling awal ${time}.`,
     maxTime: (time: string) => `Paling akhir ${time}.`,
     unavailable: (time: string) => `${time} tidak bisa dipilih.`,

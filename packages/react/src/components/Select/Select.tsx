@@ -4,7 +4,7 @@ import { Check, ChevronDown, CircleX, Loader2, Search, X } from '../../lib/icons
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useEscapeLayer } from '../../lib/overlay.ts';
-import { FormItemContext, nameProps, useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
+import { FormItemContext, nameProps, useControlled, useFieldPreset, useFieldProps, useLabelFor } from '../Form/context.ts';
 import {
   cellValue,
   columnFilter,
@@ -305,6 +305,8 @@ export default function Select<O extends SelectOptionType = SelectOptionType>(pr
   const triggerRef = useRef<HTMLDivElement>(null);
   // the combobox of a select without search (the search input is the combobox otherwise)
   const comboRef = useRef<HTMLSpanElement>(null);
+  // a <label for> does not reach the combobox (not a native field): read its text and act on its click here
+  const forLabel = useLabelFor(searchable || ariaLabel || ariaLabelledby || labelId ? undefined : id, comboRef);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // focus put back on the search input after a remove / clear must not open the list
@@ -644,7 +646,7 @@ export default function Select<O extends SelectOptionType = SelectOptionType>(pr
         role="listbox"
         aria-multiselectable={multiple || undefined}
         aria-busy={loading || undefined}
-        {...nameProps(ariaLabel, ariaLabelledby, labelId)}
+        {...nameProps(ariaLabel ?? forLabel, ariaLabelledby, labelId)}
         {...slot('list', SELECT_PARTS.list, { maxHeight: (pos?.maxHeight ?? listHeight) - 2 - (table ? 33 : 0) })}
       >
         {filtered.length === 0
@@ -738,7 +740,7 @@ export default function Select<O extends SelectOptionType = SelectOptionType>(pr
             id={id}
             tabIndex={disabled ? -1 : 0}
             {...combo}
-            {...nameProps(ariaLabel, ariaLabelledby, labelId)}
+            {...nameProps(ariaLabel ?? forLabel, ariaLabelledby, labelId)}
             aria-disabled={disabled || undefined}
             className={SELECT_PARTS.combo}
           >

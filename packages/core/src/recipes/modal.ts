@@ -67,7 +67,8 @@ export function modalLook({ visible = true, centered = false, variant = 'section
     close: cx(
       'absolute flex cursor-pointer items-center justify-center text-ink/65 transition-colors hover:bg-black/5 hover:text-ink dark:text-ink-dark/65 dark:hover:bg-white/10 dark:hover:text-ink-dark',
       classic ? 'top-3.5 right-3.5 size-7 rounded' : 'top-3 right-3 size-8 rounded-md',
-      fs && 'max-sm:z-20' // above the header that stays in view
+      // phones: stays in view above the header that does; the margins cancel its height, so the header keeps its place
+      fs && cx('max-sm:sticky max-sm:z-20 max-sm:shrink-0 max-sm:self-end', classic ? 'max-sm:mt-3.5 max-sm:mr-3.5 max-sm:right-auto max-sm:-mb-10.5' : 'max-sm:mt-3 max-sm:mr-3 max-sm:right-auto max-sm:-mb-11')
     ),
     header: cx(
       classic ? cx('pt-5 pb-2 pl-6', showClose ? 'pr-12' : 'pr-6') : cx('border-b border-line py-4 pl-6 dark:border-line-dark', showClose ? 'pr-14' : 'pr-6'),

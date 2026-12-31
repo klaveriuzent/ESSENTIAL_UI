@@ -69,6 +69,24 @@ describe('smart filter parsing', () => {
     assert.deepEqual(both.parts, [{ text: 'hari ini atau kemarin', filter: 0 }]);
   });
 
+  it('reads counted periods and quarters', () => {
+    // today is Friday 4 December 2026
+    const range = (text) => parse(text).filters.map((f) => f.value)[0];
+    assert.deepEqual(range('3 hari terakhir'), ['2026-12-02', '2026-12-04']);
+    assert.deepEqual(range('last 14 days'), ['2026-11-21', '2026-12-04']);
+    assert.deepEqual(range('2 bulan terakhir'), ['2026-10-05', '2026-12-04']);
+    assert.equal(range('7 hari lalu'), '2026-11-27');
+    assert.equal(range('3 days ago'), '2026-12-01');
+    assert.deepEqual(range('2 minggu yang lalu'), ['2026-11-16', '2026-11-22']);
+    assert.deepEqual(range('1 bulan lalu'), ['2026-11-01', '2026-11-30']);
+    assert.deepEqual(range('kuartal ini'), ['2026-10-01', '2026-12-31']);
+    assert.deepEqual(range('last quarter'), ['2026-07-01', '2026-09-30']);
+    assert.deepEqual(range('minggu lalu'), ['2026-11-23', '2026-11-29']);
+    // the length of a shorter month
+    const feb = parseQuery('1 bulan terakhir', [{ key: 'date', label: 'Tanggal', type: 'date' }], { now: new Date(2026, 2, 31) });
+    assert.deepEqual(feb.filters[0].value, ['2026-03-01', '2026-03-31']);
+  });
+
   it('keeps the named period in for "sejak" / "sampai" and leaves it out for "setelah" / "sebelum"', () => {
     const now = new Date(2026, 10, 20); // 20 November 2026
     const fields = [{ key: 'date', label: 'Tanggal', type: 'date' }];

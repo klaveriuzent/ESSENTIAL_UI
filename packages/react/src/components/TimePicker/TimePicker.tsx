@@ -32,7 +32,7 @@ export interface TimePickerProps
   value?: string | null;
   /** 24-hour time 'HH:mm' ('HH:mm:ss' with showSeconds). @default null */
   defaultValue?: string | null;
-  /** Receives the value, or null when cleared; timeString = the text shown in the field */
+  /** Receives the value, or null when cleared; timeString = the time as text, always with ':' */
   onChange?: (value: string | null, timeString: string) => void;
   /** Text when empty. @default 'Select time' */
   placeholder?: string;
@@ -43,7 +43,7 @@ export interface TimePickerProps
  * The value is a 24-hour string 'HH:mm' ('HH:mm:ss' with showSeconds), or null.
  *
  * @param {string|null} value / defaultValue
- * @param {(value: string|null, timeString: string) => void} onChange  timeString is the text shown in the field
+ * @param {(value: string|null, timeString: string) => void} onChange  timeString is the time as text, always with ':'
  * @param {boolean} showSeconds
  * @param {boolean} use12Hours       show 12-hour text and an AM/PM column (the value stays 24-hour)
  * @param {number} hourStep / minuteStep / secondStep

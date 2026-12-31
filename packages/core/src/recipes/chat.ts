@@ -45,6 +45,8 @@ export const CHAT_PARTS = {
   typingDots: 'inline-flex gap-0.5 rounded-full bg-black/[0.05] px-2 py-1.5 dark:bg-white/10',
   typingDot: 'size-1.5 animate-bounce rounded-full bg-current motion-reduce:animate-none',
   empty: `flex h-full flex-col items-center justify-center gap-2 py-8 text-center text-sm [&_svg]:size-8 [&_svg]:opacity-60 ${MUTED}`,
+  // no height of its own: keeps the jump button just above the composer, however tall that grows
+  jumpBox: 'relative h-0 shrink-0',
   editor: 'shrink-0 border-t border-line p-2 dark:border-line-dark',
   sendError: 'mb-2 flex items-start gap-1.5 px-1 text-xs text-danger dark:text-danger-light [&_svg]:mt-px [&_svg]:size-3.5 [&_svg]:shrink-0',
   hint: `mt-1 hidden px-1 text-[11px] sm:block ${MUTED}`,
@@ -123,10 +125,10 @@ export const chatFileIconClass = (mine: boolean): string =>
 export const chatFileSizeClass = (mine: boolean): string => cx('block text-xs', mine ? 'text-white' : MUTED);
 
 /** The "new messages" button, above the composer when there is one. */
-export const chatJumpClass = (withEditor: boolean): string =>
+export const chatJumpClass = (_withEditor?: boolean): string =>
   cx(
     'absolute left-1/2 z-[3] inline-flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-white shadow-lg transition-colors hover:bg-primary-strong [&_svg]:size-3.5',
-    withEditor ? 'bottom-20' : 'bottom-4'
+    'bottom-3'
   );
 
 /** Fixed classes of the Conversations parts. */

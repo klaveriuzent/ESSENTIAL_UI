@@ -409,8 +409,11 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
       </div>
 
       {/* top bar: caption, counter, close */}
-      <div className="absolute inset-x-0 top-0 flex h-14 items-center gap-3 px-4">
-        <span className="min-w-0 flex-1 truncate text-sm text-white/80">{item.alt}</span>
+      <div className="absolute inset-x-0 top-0 flex min-h-14 items-start gap-3 px-4 py-2">
+        {/* a long caption wraps (and scrolls past a quarter of the screen) on a dark strip, so it stays readable over the picture */}
+        <span className="max-h-[25vh] min-w-0 flex-1 self-center overflow-y-auto text-sm break-words text-white/80">
+          {item.alt && <span className="rounded bg-black/50 box-decoration-clone px-1.5 py-0.5">{item.alt}</span>}
+        </span>
         {count > 1 && (
           <span className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-sm tabular-nums" aria-hidden="true">
             {locale.counter(index + 1, count)}
@@ -422,7 +425,7 @@ function ImagePreview({ open, onClose, items, index, onIndexChange, loop = false
             {item.alt ? `${locale.counter(index + 1, count)}: ${item.alt}` : locale.counter(index + 1, count)}
           </span>
         )}
-        <span className="flex flex-1 justify-end">
+        <span className="flex shrink-0 justify-end sm:flex-1">
           <button type="button" aria-label={locale.close} title={locale.close} onClick={onClose} className={toolButton}>
             <X />
           </button>

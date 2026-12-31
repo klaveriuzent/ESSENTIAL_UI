@@ -4,7 +4,7 @@
  * description: Tampilan hari: ruang ke bawah, jam ke samping, dengan garis merah "sekarang". Klik slot kosong (atau seret beberapa slot dengan mouse) membuka form booking di Modal dengan ruang dan jam sudah terisi; form menolak jam yang bentrok. slotDisabled menutup slot yang sudah lewat, dan slotDisabledReason menyebut alasannya saat slot itu diklik. Jadwal yang tumpang tindih (permintaan menunggu persetujuan di Ruang Rapat B) ditumpuk dalam lajur. Keyboard: Tab masuk ke grid slot, panah berpindah ruang dan jam, Shift+panah kiri/kanan memperpanjang rentang, Enter membuka form; setiap jadwal adalah tombol dengan nama lengkap.
  * description.en: The day view: rooms down, hours across, with a red "now" line. Clicking a free slot (or dragging across slots with the mouse) opens the booking form in a Modal with the room and time filled in; the form refuses clashing times. slotDisabled closes slots that have passed, and slotDisabledReason says why when such a slot is clicked. Overlapping bookings (a pending request in Ruang Rapat B) stack in lanes. Keyboard: Tab enters the slot grid, arrows move between rooms and hours, Shift+Left/Right extends the range, Enter opens the form; every booking is a button with its full name.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Form, Input, message, Modal, Scheduler, Select } from '@/components';
 import { ID_LOCALE, ROOMS, ROOM_EVENTS, dayISO } from './_data.js';
 
@@ -20,11 +20,17 @@ export default function Demo() {
   const [date, setDate] = useState(dayISO(0));
   const [draft, setDraft] = useState(null); // { id, date, values: { resource, start, end, title } }
   const [form] = Form.useForm();
+  const clashRef = useRef(null);
 
   const v = draft?.values ?? {};
-  const clash = v.resource && v.start && v.end ? events.filter((e) => e.resource === v.resource && e.start < `${draft.date}T${v.end}` && `${draft.date}T${v.start}` < e.end) : [];
+  const clash = v.resource && v.start && v.end ? events.filter((e) => e.status !== 'cancelled' && e.resource === v.resource && e.start < `${draft.date}T${v.end}` && `${draft.date}T${v.start}` < e.end) : [];
 
   const save = (val) => {
+    // the button stays active: pressing it with a clash leads to the message that says what clashes
+    if (clash.length > 0) {
+      clashRef.current?.focus();
+      return;
+    }
     setEvents((list) => [
       ...list,
       {
@@ -74,7 +80,6 @@ export default function Demo() {
         title="Booking ruang"
         okText="Pesan"
         cancelText="Batal"
-        okButtonProps={{ disabled: clash.length > 0 }}
         onOk={() => form.submit()}
         onCancel={() => setDraft(null)}
         destroyOnHidden
@@ -115,7 +120,11 @@ export default function Demo() {
                 <Select options={TIMES.slice(1).map((t) => ({ label: t, value: t }))} />
               </Form.Item>
             </div>
-            {clash.length > 0 && <Alert type="error" showIcon message={`Bentrok dengan ${clash.map((e) => `${e.title} (${e.start.slice(11)}–${e.end.slice(11)})`).join(', ')}`} />}
+            {clash.length > 0 && (
+              <div ref={clashRef} tabIndex={-1}>
+                <Alert type="error" showIcon message={`Bentrok dengan ${clash.map((e) => `${e.title} (${e.start.slice(11)}–${e.end.slice(11)})`).join(', ')}`} />
+              </div>
+            )}
           </Form>
         )}
       </Modal>

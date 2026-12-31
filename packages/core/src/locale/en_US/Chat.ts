@@ -25,6 +25,7 @@ export default {
   failed: 'Not sent',
   retry: 'Retry',
   empty: 'No messages yet. Say hello.',
+  emptyReadOnly: 'No messages yet.',
   sendFailed: 'Message not sent. Your text is kept — try sending again.',
   loadMoreFailed: 'Earlier messages could not be loaded.',
   loadedMore: (n: number) => (n === 1 ? '1 earlier message loaded' : `${n} earlier messages loaded`),

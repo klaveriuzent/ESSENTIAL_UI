@@ -150,7 +150,7 @@ export const cardBodyClass = ({ small, maximized }: { small: boolean; maximized:
  */
 export function cardActionsClass(filled: boolean): string {
   return cx(
-    'flex divide-x border-t',
+    'flex flex-wrap divide-x border-t',
     filled ? 'divide-black/5 border-black/5 dark:divide-white/10 dark:border-white/10' : 'divide-line border-line bg-page/60 dark:divide-line-dark dark:border-line-dark dark:bg-page-dark/60'
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { readableTextOn } from '@klaveriuzent/essential-ui-core/Calendar/calendarUtils.js';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
@@ -369,7 +370,7 @@ export default function SwipeAction(props: SwipeActionProps) {
 
   // built-in color (any CSS color when not a named one), then styles.action, then the action's own style
   const actionStyle = (a: SwipeActionItem) => {
-    const base = (a.color && COLORS[a.color]) || !a.color ? undefined : { background: a.color, color: '#fff' };
+    const base = (a.color && COLORS[a.color]) || !a.color ? undefined : { background: a.color, color: readableTextOn(a.color) };
     const s = slot.sty('action', base);
     return a.style ? { ...s, ...a.style } : s;
   };

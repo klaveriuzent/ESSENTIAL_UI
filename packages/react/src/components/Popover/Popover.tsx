@@ -84,6 +84,22 @@ export interface FloatingTriggerProps {
   children?: ReactNode;
 }
 
+/** Whether an element has left the window, or a scroll box around it, completely. */
+function scrolledAway(el: Element, rect: DOMRect): boolean {
+  if (!rect.width && !rect.height) return false; // nothing measured (no layout)
+  const outside = (top: number, left: number, bottom: number, right: number) => rect.bottom <= top || rect.top >= bottom || rect.right <= left || rect.left >= right;
+  if (outside(0, 0, window.innerHeight, window.innerWidth)) return true;
+  for (let box: Element | null = el; box && box !== document.body; box = box.parentElement) {
+    const { overflowX, overflowY, position } = getComputedStyle(box);
+    if (box !== el && /auto|scroll|hidden|clip/.test(overflowX + overflowY)) {
+      const b = box.getBoundingClientRect();
+      if (outside(b.top, b.left, b.bottom, b.right)) return true;
+    }
+    if (position === 'fixed') return false; // the boxes further out do not clip it
+  }
+  return false;
+}
+
 /** Elements that take keyboard focus (enabled, not taken out of the Tab order). */
 const FOCUSABLE_ENABLED =
   'button:not(:disabled), a[href], input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [contenteditable=""], [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
@@ -123,6 +139,7 @@ export function FloatingTrigger({
   const [innerOpen, setInnerOpen] = useState(false);
   const open = !disabled && (openProp ?? innerOpen) && popup !== null && popup !== undefined && popup !== '';
   const [pos, setPos] = useState<PopupPosition | null>(null);
+  const [away, setAway] = useState(false); // the trigger is scrolled out of view
   const triggerRef = useRef<HTMLSpanElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -178,12 +195,16 @@ export function FloatingTrigger({
   // Position once the panel has a size, and follow the trigger on scroll / resize.
   useLayoutEffect(() => {
     if (!open) {
+      setAway(false);
       setPos(null);
       return;
     }
     const panel = panelRef.current;
     const update = () => {
-      const rect = anchor()?.getBoundingClientRect();
+      const target = anchor();
+      const rect = target?.getBoundingClientRect();
+      // a panel that holds the focus stays, so nobody types into something invisible
+      setAway(!!target && !!rect && !panel?.contains(document.activeElement) && scrolledAway(target, rect));
       if (rect && panel) setPos(computePosition(rect, panel.offsetWidth, panel.offsetHeight, placement, arrow ? 10 : 6));
     };
     update();
@@ -340,7 +361,7 @@ export function FloatingTrigger({
             }}
             onBlur={closeOnBlur ? onBlurClose : undefined}
             style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, zIndex, ...panelStyle }}
-            className={cx('transition-opacity duration-100 starting:opacity-0', !pos && 'invisible', panelClassName)}
+            className={cx('transition-opacity duration-100 starting:opacity-0', (!pos || away) && 'invisible', panelClassName)}
           >
             {arrow && (
               <span

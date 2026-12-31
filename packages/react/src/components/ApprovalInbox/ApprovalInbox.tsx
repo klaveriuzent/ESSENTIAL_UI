@@ -18,7 +18,7 @@ import { useComponentLocale, useFormatLocale } from '../ConfigProvider/context.t
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { formatAmount } from '@klaveriuzent/essential-ui-core/BudgetMeter/amount.js';
 import { countTabs, filterInbox, isUrgent, selectionState, toggleAll } from '@klaveriuzent/essential-ui-core/ApprovalInbox/inboxUtils.js';
-import type { HTMLAttributes, KeyboardEvent, ReactNode } from 'react';
+import type { HTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
 import type { ComponentLocale, ComponentLocaleProp } from '../ConfigProvider/context.ts';
 import type { InboxTab } from '@klaveriuzent/essential-ui-core/ApprovalInbox/inboxUtils.js';
@@ -167,6 +167,9 @@ type Notice = { tone: 'success' | 'error'; text: ReactNode; undo?: { keys: Array
 
 /** Width of the tab bar (px) under which the search box moves to its own line. */
 const NARROW = 480;
+
+/** How long (ms) clicks on row buttons are dropped after a row left the list. */
+const ROW_LEFT_MS = 500;
 
 const DEFAULT_LOCALE = {
   tabs: { all: 'All', urgent: 'Urgent', delegated: 'Delegated' },
@@ -404,11 +407,17 @@ export default function ApprovalInbox<T extends ApprovalInboxItem = ApprovalInbo
       });
     }
     if (done.length) {
+      leftAt.current = Date.now();
       pendingFocus.current = { keys: done, index };
       setFocusTick((t) => t + 1);
     }
     return failed.length ? 'partial' : 'ok';
   };
+
+  // a row just left and the next one moved under the pointer: a mouse or touch click meant for the row before is dropped
+  // (keys act on the focused row, so they are not held back)
+  const leftAt = useRef(0);
+  const tooSoon = (e: MouseEvent) => e.detail > 0 && Date.now() - leftAt.current < ROW_LEFT_MS;
 
   const approveNow = (keys: Key[]) => {
     const present = keys.filter((k) => itemsRef.current.some((i) => i.key === k));
@@ -509,7 +518,7 @@ export default function ApprovalInbox<T extends ApprovalInboxItem = ApprovalInbo
             aria-label={locale.approveOne(item.number)}
             aria-keyshortcuts="A"
             disabled={!!busy}
-            onClick={() => approveNow([item.key])}
+            onClick={(e) => !tooSoon(e) && approveNow([item.key])}
             {...slot('action', cx(iconButton, 'text-success hover:bg-success/10 dark:text-success-light'))}
           >
             <Check className="size-4" />
@@ -522,7 +531,7 @@ export default function ApprovalInbox<T extends ApprovalInboxItem = ApprovalInbo
             aria-label={locale.rejectOne(item.number)}
             aria-keyshortcuts="R"
             disabled={!!busy}
-            onClick={() => openReject([item.key])}
+            onClick={(e) => !tooSoon(e) && openReject([item.key])}
             {...slot('action', cx(iconButton, 'text-danger hover:bg-danger/10 dark:text-danger-light'))}
           >
             <X className="size-4" />

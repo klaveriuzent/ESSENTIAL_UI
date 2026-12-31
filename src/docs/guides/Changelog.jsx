@@ -22,6 +22,8 @@ const TYPE_LABEL = {
   Deprecated: { id: 'Usang', en: 'Deprecated' },
   Removed: { id: 'Dihapus', en: 'Removed' },
   'Known issues': { id: 'Masalah yang diketahui', en: 'Known issues' },
+  Limits: { id: 'Batasan', en: 'Limits' },
+  'Ideas for later': { id: 'Rencana', en: 'Ideas for later' },
 };
 
 const TEXT = {

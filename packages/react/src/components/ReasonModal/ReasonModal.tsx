@@ -66,6 +66,7 @@ const DEFAULT_LOCALE = {
   tooShort: (n: number) => `Write at least ${n} characters`,
   failed: 'Could not save. Your input is still here, please try again.',
   cancel: 'Cancel',
+  busy: 'Still saving. Please wait.',
 };
 
 // parts that belong to the Modal underneath and are passed on to it
@@ -132,6 +133,7 @@ export default function ReasonModal(props: ReasonModalProps) {
   const [error, setError] = useState<'required' | 'short' | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [waiting, setWaiting] = useState(false); // closing was tried while saving
   const noteId = useId();
   const requiredId = useId();
   const minId = useId();
@@ -156,6 +158,7 @@ export default function ReasonModal(props: ReasonModalProps) {
       setError(null);
       setFailed(null);
       setLoading(false);
+      setWaiting(false);
       busy.current = false;
     }
   }, [open]);
@@ -197,6 +200,7 @@ export default function ReasonModal(props: ReasonModalProps) {
       return;
     }
     if (result && typeof result.then === 'function') {
+      setWaiting(false);
       setLoading(true);
       try {
         await result;
@@ -222,10 +226,11 @@ export default function ReasonModal(props: ReasonModalProps) {
       open={open}
       title={title}
       onOk={ok}
-      onCancel={onCancel}
+      // the save cannot be taken back halfway: closing waits for it and says so
+      onCancel={(e) => (loading ? setWaiting(true) : onCancel?.(e))}
       okText={okText}
       // typed or picked input is not lost by a slip: a click outside does nothing, Cancel / × / Esc ask first
-      dirty={hasInput}
+      dirty={hasInput && !loading}
       cancelText={locale.cancel}
       confirmLoading={loading}
       okButtonProps={{ danger }}
@@ -252,6 +257,7 @@ export default function ReasonModal(props: ReasonModalProps) {
                 key={r}
                 size="small"
                 shape="round"
+                disabled={loading}
                 variant={picked.includes(r) ? 'filled' : 'outlined'}
                 color={picked.includes(r) ? (danger ? 'danger' : 'primary') : 'default'}
                 aria-pressed={picked.includes(r)}
@@ -276,6 +282,7 @@ export default function ReasonModal(props: ReasonModalProps) {
       <Input.TextArea
         id={noteId}
         rows={3}
+        readOnly={loading}
         value={note}
         onChange={(e) => {
           setNote(e.target.value);
@@ -295,6 +302,9 @@ export default function ReasonModal(props: ReasonModalProps) {
           {errorText}
         </div>
       )}
+      <div role="status" className="mt-2 text-sm text-ink/70 empty:mt-0 dark:text-ink-dark/70">
+        {loading && waiting ? locale.busy : null}
+      </div>
     </Modal>
   );
 }

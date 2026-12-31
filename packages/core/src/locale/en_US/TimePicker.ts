@@ -15,6 +15,7 @@ export default {
   now: 'Now',
   ok: 'OK',
   clear: 'Clear',
+  separator: ':',
   invalid: (text: string) => `${text} is not a valid time. Example: 08:30.`,
   minTime: (time: string) => `Earliest time: ${time}.`,
   maxTime: (time: string) => `Latest time: ${time}.`,

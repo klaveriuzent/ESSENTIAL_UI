@@ -13,4 +13,5 @@ export default {
   tooShort: (n: number) => `Write at least ${n} characters`,
   failed: 'Could not save. Your input is still here, please try again.',
   cancel: 'Cancel',
+  busy: 'Still saving. Please wait.',
 } satisfies NonNullable<LocalePack['ReasonModal']>;

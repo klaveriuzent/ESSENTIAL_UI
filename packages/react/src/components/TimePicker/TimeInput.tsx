@@ -95,7 +95,7 @@ export default function TimeInput({
 }: TimeInputProps) {
   const { onKeyDown: onKeyDownProp, onBlur: onBlurProp, 'aria-describedby': ownDescribedBy, 'aria-invalid': ownInvalid, ...rest } = inputProps;
   const item = useContext(FormItemContext);
-  const fmt = useMemo(() => ({ showSeconds, use12Hours, am: texts.am, pm: texts.pm }), [showSeconds, use12Hours, texts.am, texts.pm]);
+  const fmt = useMemo(() => ({ showSeconds, use12Hours, am: texts.am, pm: texts.pm, separator: texts.separator }), [showSeconds, use12Hours, texts.am, texts.pm, texts.separator]);
   const steps = { hourStep, minuteStep, secondStep, showSeconds };
   const valueSec = parseValue(value ?? '');
   const shown = formatTime(valueSec, fmt);

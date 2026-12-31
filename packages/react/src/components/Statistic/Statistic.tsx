@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { ArrowDownRight, ArrowUpRight, Minus } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
@@ -101,6 +102,28 @@ const DEFAULT_LOCALE = {
 const THEME: readonly string[] = ['primary', 'secondary', 'success', 'danger', 'warning', 'info'];
 const colorVar = (c: string): string => (THEME.includes(c) ? `var(--color-${c})` : c);
 
+/** A number as digits: no exponent (1e21) and no rounding noise (0.1 + 0.2 = 0.30000000000000004). */
+function plainNumber(num: number, digits: number | undefined): string {
+  if (!Number.isFinite(num)) return String(num);
+  if (Math.abs(num) >= 1e21) return BigInt(num).toString() + (digits ? `.${'0'.repeat(digits)}` : '');
+  if (digits !== undefined) return num.toFixed(digits);
+  if (Number.isInteger(num)) return String(num);
+  const text = String(Number(num.toPrecision(15)));
+  return text.includes('e') ? num.toFixed(20).replace(/\.?0+$/, '') : text;
+}
+
+/** Break points after the thousands separators, so a number too long for its tile never splits inside a group. */
+const breakable = (int: ReactNode, separator: string): ReactNode =>
+  typeof int === 'string' && separator && int.includes(separator)
+    ? int.split(separator).map((group, i, all) => (
+        <Fragment key={i}>
+          {group}
+          {i < all.length - 1 && separator}
+          {i < all.length - 1 && <wbr />}
+        </Fragment>
+      ))
+    : int;
+
 /** Formats numbers: precision + thousands separator. Non-numeric values are shown as-is. */
 function formatValue(
   value: number | string | undefined,
@@ -112,7 +135,7 @@ function formatValue(
   if (Number.isNaN(num)) return { int: value, decimal: '' };
   // toFixed only accepts 0..100; anything else (negative, NaN) would throw and break the page
   const digits = precision !== undefined && Number.isFinite(precision) ? Math.min(100, Math.max(0, Math.trunc(precision))) : undefined;
-  const fixed = digits !== undefined ? num.toFixed(digits) : String(num);
+  const fixed = plainNumber(num, digits);
   const [intPart, decimalPart] = fixed.split('.');
   const sign = intPart.startsWith('-') ? '-' : '';
   const grouped = intPart.replace('-', '').replace(/\B(?=(\d{3})+(?!\d))/g, groupSeparator);
@@ -211,7 +234,7 @@ function Statistic(props: StatisticProps) {
             dash(t.empty)
           ) : (
             <span>
-              {int}
+              {breakable(int, groupSeparator)}
               {decimal && <span className="text-base">{decimal}</span>}
             </span>
           )}

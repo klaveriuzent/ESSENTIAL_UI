@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
+import { readableTextOn } from '@klaveriuzent/essential-ui-core/Calendar/calendarUtils.js';
 import { cx, tw } from '@klaveriuzent/essential-ui-core/cx.js';
 import Button from '../Button/Button.tsx';
 import { useControlled } from '../Form/context.ts';
@@ -105,8 +106,8 @@ const grow = (px: number) => `max(${px}px, ${px / 16}rem)`;
 function eventLook(color: string | undefined): { className: string | undefined; style?: CSSProperties } {
   if (color && !COLORS[color])
     return {
-      className: 'text-white border-black/20',
-      style: { background: color },
+      className: 'border-black/20',
+      style: { background: color, color: readableTextOn(color) },
     };
   return { className: COLORS[color ?? 'primary'] };
 }

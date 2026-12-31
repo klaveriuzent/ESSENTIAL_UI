@@ -75,17 +75,17 @@ export const to12 = (h: number): { hour: number; pm: boolean } => ({ hour: h % 1
 /** 12-hour clock back to 0..23. */
 export const from12 = (hour: number, pm: boolean): number => (hour % 12) + (pm ? 12 : 0);
 
-/** seconds -> text shown in the field ('08:30', '08:30:15', '08:30 PM'). */
+/** seconds -> text shown in the field ('08:30', '08:30:15', '08:30 PM'); separator '.' writes '08.30'. */
 export function formatTime(
   sec: number | null | undefined,
-  { showSeconds = false, use12Hours = false, am = 'AM', pm = 'PM' }: { showSeconds?: boolean; use12Hours?: boolean; am?: string; pm?: string } = {},
+  { showSeconds = false, use12Hours = false, am = 'AM', pm = 'PM', separator = ':' }: { showSeconds?: boolean; use12Hours?: boolean; am?: string; pm?: string; separator?: string } = {},
 ): string {
   if (sec === null || sec === undefined) return '';
   const { h, m, s } = parts(sec);
-  const tail = showSeconds ? `:${pad(s)}` : '';
-  if (!use12Hours) return `${pad(h)}:${pad(m)}${tail}`;
+  const tail = showSeconds ? `${separator}${pad(s)}` : '';
+  if (!use12Hours) return `${pad(h)}${separator}${pad(m)}${tail}`;
   const t = to12(h);
-  return `${pad(t.hour)}:${pad(m)}${tail} ${t.pm ? pm : am}`;
+  return `${pad(t.hour)}${separator}${pad(m)}${tail} ${t.pm ? pm : am}`;
 }
 
 /**

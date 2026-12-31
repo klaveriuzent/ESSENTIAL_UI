@@ -75,6 +75,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   page address, and each order keeps its own draft.
 - Templates, Halaman error 404: the page shows the address that was asked for.
 - Templates, Halaman masuk, Lupa kata sandi and the error pages without the app frame set the browser tab title.
+- SmartFilter: counted periods and quarters: "3 hari terakhir", "last 14 days", "2 minggu lalu", "3 days ago", "kuartal ini",
+  "last quarter".
+- TimePicker: locale text `separator` (":" or ".") between hours and minutes in the field. Core: `formatTime` option `separator`.
+- Chat (React, Web Components, Vue, Blazor): locale text `emptyReadOnly`, shown instead of "Say hello" when nobody can write.
+- RangePicker: locale text `endBeforeStart`. ReasonModal: locale text `busy`.
 
 ### Changed
 - BottomSheet: at most 640 px wide and centered on a wide screen (it spanned the whole width).
@@ -135,6 +140,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Templates, Detail tiket: only the technician who holds the ticket can work on it or resolve it; someone else takes it over
   first. Times show the year and "WIB"; "Ekst." and "Tiket 12 bulan terakhir" are written out.
 - Templates, Pemesanan ruang: times are written "09.00".
+- TimePicker with the Indonesian texts writes "09.00". The value and `timeString` keep the colon, and both forms can be typed.
+- SmartFilter: "7 hari lalu" is the day seven days ago, no longer the last seven days (that is "7 hari terakhir").
+- Known issues are split into problems, limits and ideas; five entries that no longer applied are gone.
 
 ### Fixed
 - Templates, Booking ruang, and the room booking example of Scheduler: the end time is checked again when the start time
@@ -218,6 +226,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Templates, Halaman masuk: the slogan in the brand panel is no longer a heading before the page h1, and the sample password
   sits in its own preview note, marked in the code to be removed before going live.
 - Templates, error pages in the app frame: the title is said once, as the page h1.
+- RangePicker: typing one end past the other keeps both dates and says that the end is before the start, instead of swapping
+  them.
+- Modal (React, Web Components, Vue, Blazor): in the full-screen phone layout the × button stays in view.
+- Chat (all versions): the "new messages" button sits just above the composer, however tall it grows.
+- Carousel: a click during the slide animation is done afterwards instead of being ignored.
+- Card (all versions): many or long actions wrap onto a second line.
+- Statistic: no rounding noise (0.1 + 0.2 shows 0.3) or exponents (1e21), and a long number only breaks between its groups.
+- Image: a long caption in the preview wraps, on a dark strip.
+- Timeline: long text in a compact time chip wraps.
+- SwipeAction, Scheduler: text on a custom hex or rgb color is black or white, whichever is easier to read.
+- DocumentHeader: a loading action is locked and shows a spinner in the menu too.
+- ReasonModal: while saving, the reasons and the note are locked, and closing says that saving is still running.
+- ApprovalInbox: a click that lands on the next row within half a second after a row left the list is dropped.
+- SCurveSchedule: Undo starts over when other items come in from the page.
+- Popover, Tooltip, Popconfirm: the panel hides while its trigger is scrolled out of view, unless the focus is inside it.
+- Select: a plain `<label htmlFor>` names it, and a click on the label focuses it.
+- Scheduler, room booking example: the button stays active with a clash and leads to the message; cancelled bookings no longer
+  count as clashes.
 
 ## [0.8.2] - 2026-12-30
 
@@ -3496,134 +3522,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Known issues
 
-Still open (2026-12-23):
+Problems that are still open (checked against the code on 2026-12-30). Limits and wishes have their own lists below.
 
-- Table: filters are not kept in the URL (an app can keep them from `onChange` itself).
-- Table (Web Components): with `virtual`, a focused clickable row that scrolls far out of view is not kept
-  drawn for arrow-key moves past the drawn rows (React the same); arrows move only between drawn rows.
-- Table (Blazor): no `HiddenColumns` parameter yet (`Columns[].Hidden` only); `getRowLabel`,
-  `disabledReason` and `responsive` need JS properties (not passed from .NET).
-- Tabs (React): the app's own choice of active tab made inside `onEdit` is overridden by the library's
-  neighbour (`onChange` comes after `onEdit`); leave the choice to the library or return `false` and handle
-  the close yourself.
-- Tabs (Blazor): `OnEdit` cannot cancel a close (events reach .NET after the fact); the element's `edit` is
-  cancelable only from script.
-- Tabs: React `destroyOnHidden` still unmounts panes (input state is lost); documented rather than changed,
-  since keeping them would change the prop's meaning.
-- Dropdown: the default trigger is still hover (changing it would break existing menus); the docs recommend
-  click.
-- Dropdown: a menu level that has submenus does not scroll (scrolling would cut off the submenus beside it);
-  keep long lists flat or in a submenu.
+- Table (React): with `virtual`, a focused clickable row that scrolls far out of view is not kept drawn; there and in
+  Web Components the arrows move only between drawn rows.
 - Dropdown: disabled items are still skipped by the arrow keys, so a screen reader user reaches
   `disabledReason` only in browse mode.
-- Dropdown (Web Components): no `popupRender`, no per-item `onClick`, and Blazor takes one `Trigger`
-  (unchanged from 0.7.0: needs new API).
-- Pagination: no item count by default (opt in with `showTotal={true}`); turning it on by default would
-  change every Table pager.
-- Blazor Pagination still has no `ItemRender` (unchanged; the element builds its buttons in the browser).
-- Blazor Pagination has no boolean for the locale item count; use `ShowTotalTemplate="true"`.
-- Affix: still React only (no `<eui-affix>`, Vue or Blazor version); the docs now say so and suggest
-  `position: sticky` with a scroll-padding of your own. A new element needs index, size-budget and Blazor
-  work.
-- Anchor: `replace` still defaults to `false` (a history entry per click) to keep behaviour; Back now
-  scrolls to the section, and a repeat click on the same link adds no entry.
-- FloatButton: a name is still not required by the types (that would break existing code); only the
-  development warning.
 - Button `disabledReason`: the hover look of the variant still shows on the focusable disabled button; the
   reason shows as a native title, not a Tooltip.
-- FloatButton: still React only (no Web Components / Vue / Blazor version).
-- Form (Web Components, Vue, Blazor): still no FormDraft, no `shouldUpdate`, no reset Undo; Blazor also has no
-  `dependencies` (its rules live in the EditForm);
-  `valuePropName` is detected, not set.
-- Blazor `EuiForm`: does not add `DataAnnotationsValidator` itself (adding it would double the messages in
-  apps that already add one); the error summary and the submit wait of `<eui-form>` do not apply because the
-  EditForm submits.
-- Form.Item: a library field that renders its own `aria-describedby` can drop the help / error ids until the
-  item renders again (the item adds them to the element after render); Select now merges them itself.
+- Form.Item: InputNumber and CurrencyInput build their own `aria-describedby` and can drop the help / error ids until
+  the item renders again (the other library fields merge them themselves).
 - LineItems: the summary label cells are `<td>`, not `<th scope="row">`: Table.Summary.Cell cannot render a
   header cell yet.
-- LineItems: there is no Web Components / Vue / Blazor version yet (needs a new element in each package and
-  a size budget change).
 - Upload: picture-card shows the failure reason only as a tooltip and to screen readers (the 104 px tile has
   no room for the text); the text and picture lists show it in full.
-- Upload: there is no built-in hint slot under the trigger yet (limits are only shown when a file is
-  refused); use Form.Item `extra`.
-- Upload: still React only (Web Components, Vue and Blazor have no Upload).
-- Slider: no Web Components / Vue / Blazor version yet (needs a new element).
-- InputNumber: in a field with no min / max, Home / End move the caret (they only jump to a bound that
-  exists).
-- DatePicker: `picker="week"`, `picker="time"` and `showTime` still use the browser's input (an own week
-  panel and a date + time panel need their own design; the browser inputs work with keyboard and screen
-  readers).
-- DatePicker (Web Components): `picker="month"` still uses the browser's input.
-- RangePicker (React): typing a start date after the current end swaps the two, so the old end becomes the start and
-  has to be typed again.
-- DatePicker / RangePicker (Blazor): no `DisabledDate` (a function; it lives in the browser).
-- Select: undo of a remove / clear is keyboard-only (Ctrl+Z, announced); there is no visible "Undo" button
-  yet.
-- Select (Web Components / Blazor): the "Try again" button shows whenever `load-error` is set (the element
-  cannot tell whether a `retry` listener exists).
-- Switch (Blazor): no async-save hook like `waitUntil`; use `Loading` and set `Checked` back yourself.
 - Rate: a custom `character` is told apart from an empty one by color only; the outline shape works only for
   the built-in star.
-- TreeSelect: no type-ahead in the tree yet (typing first letters to move to a row; Tree has none either).
-- Cascader: clearing cannot be undone (no undo step); use `allowClear={false}` where that matters.
-- Cascader: a `loadData` that returns nothing and never changes `options` keeps its spinner (there is no
-  signal that it ended); return a Promise.
-- Cascader: still only in React (no Web Components, Vue or Blazor version) and has no `multiple` mode.
 - Transfer: the stacked layout follows the window width (media query), not the width of the box the Transfer
   sits in.
-- Transfer: Web Components, Vue and Blazor have no Transfer yet.
-- Table: the selection bar does not take a server total (`pagination.total` is not part of Table's
-  pagination config; Table has no server-side mode).
-- SelectionBar: not yet in Web Components, Vue or Blazor (Table there has no bulk-action bar either).
-- Tree: no `*` key (open all siblings) and no type-ahead (typing first letters to move to a row).
-- Tree: no development warning when the tree has neither `aria-label` nor `aria-labelledby`.
-- Tree: the search mark covers only the first match in a title, and none when `titleRender` is used; no
-  helper for custom titles.
-- Card: the action bar does not wrap on narrow screens with many or long actions
-- Card: `hoverable` without `href` still lifts the card on hover, kept for backward compatibility
 - Statistic: title and value are not tied together (`role="group"` + `aria-labelledby`)
 - Statistic.Countdown: the time is read as "02:05:33" instead of words, no `role="timer"`
-- Statistic: long numbers can wrap between digits (`break-words`)
 - Statistic docs: groupSeparator / decimalSeparator defaults read ',' / '.' though they come from the locale
-- Statistic: without `precision`, values like 0.1+0.2 or 1e21 show as-is
-- Collapse: no Arrow Up/Down and Home/End keys between panel titles.
-- Collapse: the panel border `#dee2e6` is about 1.3:1; not checked in high contrast mode.
-- Collapse: no Web Components, Vue or Blazor version yet.
 - Carousel: a slide change is only announced through `aria-hidden` changes; no hidden "Slide N of M" status
   yet
-- Carousel: a click while the slide animation runs is ignored instead of queued
 - Carousel: no Home / End keys, and left / right are not swapped for right-to-left pages
-- Carousel: Web Components, Vue and Blazor have no Carousel yet.
 - Image: the preview dialog and its toolbar share the generic name "Image preview"; not tied to the caption
   yet
-- Image: a long caption in the preview is cut off with an ellipsis instead of wrapping
-- Image: no `aria-busy` on the root while loading and `loading="lazy"` is not the default
 - Image: no separate keyboard shortcut list in the docs (shortcuts are only described in the preview prop
   row)
 - Charts (all of them): SVG text stays 12 px and its width is estimated, so it does not grow with the user's text size
 - Charts: the sample data shared by the docs examples (`column/_data.js`) still has English department, status and month names
-- Waterfall: the running total shows only in the tooltip and table, not at the connector ends
-- SCurveSchedule: at 375 px the left columns scroll away, so the work item names leave the screen
-- SCurveSchedule: undo history is kept across new `items` from the parent; an outside change and then Ctrl+Z
-  goes back to the items before the last edit made in the schedule
 - Treemap: the arrow keys follow the data order, not the position of the tiles
 - Descriptions: `extra` button name without context in the basic demo ("Edit")
-- Descriptions: no `copyable` option per item to copy a value
-- Descriptions: bordered lines ≈ 1.3:1 contrast; no strong line token for high contrast mode
-- Descriptions: small uppercase 12 px labels; no option for normal-case labels
-- Descriptions: exists only in React (no Web Components / Vue / Blazor version yet).
-- Timeline: the horizontal list is focusable and named but keeps the list role instead of `role="region"`,
-  so list semantics are not lost.
 - Timeline: `li` with `display:contents` in the horizontal layout has no explicit `role="listitem"`
 - Timeline: demos do not show labels as `<time dateTime>` yet
-- Timeline: long words in compact time chips (`whitespace-nowrap`) can overflow
-- Timeline: the gray line #dee2e6 is about 1.3:1 against the page (decorative)
 - ApprovalFlow: the horizontal layout does not show the approver description (position)
 - ApprovalFlow: the approver name is read twice by screen readers (avatar alt plus name text)
-- ApprovalFlow: notes of rejected / revision levels have no "Reason:" prefix
-- ApprovalFlow: Web Components, Vue and Blazor still have no ApprovalFlow
 - CommentThread: the empty text "No comments yet. Start the conversation." also shows for an empty Activity
   filter and without `onSubmit`
 - CommentThread: the Ctrl + Enter hint is hidden below `sm`, is not linked by `aria-describedby`, and says
@@ -3639,44 +3573,21 @@ Still open (2026-12-23):
 - FlowDiagram: Small targets (the + after an output is 20 px, toolbar buttons 32 px)
 - FlowDiagram: The minimap works by pointer only and is not marked decorative
 - FlowDiagram: The number of validation issues is not announced when it changes
-- FlowDiagram: Only in React; Web Components, Vue and Blazor have no FlowDiagram yet.
 - Calendar: with `headerRender` the month change is not announced; no live region in the grid
 - Calendar: year view cells are named only by the short month ("Jan"), without year and event count
-- Calendar: no "Today" button in the small calendar
 - Calendar: focus ring `ring-primary/50` may be under 3:1
 - Calendar: wording mixes "agenda" (locale) and "jadwal" (demos)
-- Calendar: not available in Web Components, Vue and Blazor yet, so the fixes are React only.
-- Scheduler: the "now" line has no visible time label.
-- Scheduler: the "Today" button is disabled while today is shown instead of jumping back to the current
-  time.
-- Scheduler: a week cell with many bookings grows without limit (no "+N more").
-- Scheduler: white text on a custom CSS event color does not pick a readable text color automatically.
 - Scheduler: group heading rows are rows in the grid but are not counted in `aria-rowcount`.
-- Scheduler: the room booking demo disables the submit button on a clash instead of checking on submit, and
-  counts cancelled bookings as clashes.
-- Scheduler: the room booking demo only shows a toast when a booking is clicked; no details dialog with
-  edit, delete and undo.
-- Scheduler: no Web Components, Vue or Blazor version yet.
 - Ribbon: long text is cut with an ellipsis and there is no way to read it in full (no title or aria-label
   with the full text).
-- Badge: the custom badge demo pulses without respecting reduced motion.
 - SlaBadge: Indonesian texts mix lower case ("sisa") and capitalised ("Terlambat") starts.
-- Badge: the docs do not explain how to name a badge count for screen readers beyond the `label` prop row.
 - Typography: a Link with `target="_blank"` has no visible or spoken hint that it opens a new tab.
 - Typography: `aria-disabled` on disabled Text, Paragraph and Title (span, div, heading) has no effect for
   screen readers.
-- Typography: Paragraph has no option to limit the line length (for example 70 characters).
-- Typography: editable text (an edit button, a labelled textarea, Enter to save, Esc to cancel) does not
-  exist yet.
-- CodeBlock: the language of the code is not shown in the header and is not part of the code area's name.
-- CodeBlock: long code has no "Show all / Collapse" control; only `maxHeight` with scrolling.
-- CodeBlock: copying again while "Copied" is still shown is not announced a second time.
 - CodeBlock: the tab list is always named "Languages", even when the tabs are npm / yarn.
 - Compare: the controlled demo lists its buttons as After / Middle / Before and does not mark the active
   position.
 - Compare: the docs do not yet say that the content in before / after needs its own accessible name.
-- Compare: the line-only divider (default) still has no visible grip mark; `handle` stays off by default so
-  nothing covers the content.
 - Icon: the default size is a fixed 24 px; the docs do not yet suggest `size="1em"` next to text.
 - Icon: the spinning icon and other spinners treat reduced motion differently (one keeps spinning, others
   stop).
@@ -3687,10 +3598,6 @@ Still open (2026-12-23):
   function of the list name).
 - DocumentHeader: only the document number is in the h1; the type and title line are not part of the page
   heading.
-- DocumentHeader: an action's `loading` shows on its button but not on its menu item, and the menu item is
-  not locked while it runs.
-- ApprovalInbox: the time-left badge uses the same icon for "on time" and "almost out of time" (a SlaBadge
-  matter).
 - ApprovalMatrix: the band list has no column headings ("Amount" / "Approvers"); the `amount` and
   `approvers` locale texts are unused there.
 - ApprovalMatrix: the Indonesian band labels use the symbol ">" ("> Rp 50.000.000") instead of words such as
@@ -3698,21 +3605,13 @@ Still open (2026-12-23):
 - ApprovalMatrix: button names repeat across bands ("Remove step 1" in every band) and the rule remove
   button does not name the rule.
 - ApprovalMatrix: an empty matrix without `dimensions` offers no way to add a rule.
-- BudgetMeter: the legend does not say that "This request" is not approved yet.
 - BudgetMeter: the near-limit / over warning is not announced when the amounts change while the page is
   open.
-- BudgetMeter: there is no prop for the date or period the amounts are from.
-- ThreeWayMatch: without `formatter` or a currency in ConfigProvider, prices show as plain numbers without
-  "Rp".
 - ThreeWayMatch: the tolerance note does not mention `priceAbsolute`.
-- ThreeWayMatch: the small text buttons in the action column are below 44 px on touch screens.
 - VendorScorecard: grade C uses a fixed amber text color instead of a theme token, and the yellow score ring
   is low in contrast (the number stays readable).
-- VendorScorecard: the vendor name is always an `h3`; there is no prop for the heading level.
 - VendorScorecard.Compare: the sticky rank and vendor cells keep their own background, so the row hover
   shade does not reach them.
-- PrintLayout: page numbers and `footerNote` use @page margin boxes, which not every browser prints yet;
-  there is no in-flow fallback.
 - PrintLayout: the document title is a `div`, not a heading with a settable level.
 - PrintLayout: a logo given as an image URL has an empty `alt`, even when the company name is empty.
 - PrintLayout demos: the purchase order title is in English, and dates are written in mixed formats ("02
@@ -3722,27 +3621,14 @@ Still open (2026-12-23):
 - PrintLayout: an empty signature date is shown as underscores, which screen readers read out.
 - TaxSummary: the summary has no group role or accessible name of its own.
 - TaxSummary: label patterns differ ("PPN 11%" vs "PPh 23 (2%)") and the PPh label does not name its base.
-- AmountInWords: no `prefix` or `wrap` option for the "# Satu juta rupiah #" form used on some invoices.
-- AmountInWords: the words are italic by default, which is hard to read for long upper-case text.
 - AmountInWords: the docs do not yet show the `id` + `aria-describedby` pattern that links the figure to its
   words for screen readers.
-- AmountInWords: copying the line also copies the label and colon; there is no copy button for the words
-  alone.
 - AmountInWords: the root is a `<p>`, so a block element passed as `label` makes the HTML invalid.
-- SmartFilter: chips cannot be edited in place; apply them and change them in FilterBar.
 - SmartFilter: Esc clears the whole sentence at once, without an undo.
-- SmartFilter: the clear-text button and the chip remove buttons share the name "Remove".
+- SmartFilter: the clear-text button is just named "Remove", without saying what it clears.
 - SmartFilter: the link between a marked word and its chip lights up only on hover, not on keyboard focus.
-- SmartFilter: there is no slot for a privacy note such as "the text is sent to the server to be read".
-- SmartFilter: "7 hari lalu" is read as a range; "3 hari terakhir", "2 minggu lalu" and "kuartal ini" are
-  not recognized.
 - SmartFilter: the long default placeholder is cut off on narrow screens (375 px).
 - SmartFilter: Apply is disabled while the box is empty, without a hint why.
-- AISummary sources are listed under the summary only; there are no per-point references ([1]) that tie a
-  sentence to its source.
-- AISummary long summaries cannot be collapsed (no `collapsible` with `aria-expanded`).
-- AISummary the title is always an h3 and summary headings h4; there is no `headingLevel` prop.
-- AISummary the top accent line uses fixed sky and violet colors instead of theme tokens.
 - AISummary the icon buttons are 28 px and the thumb icons 14 px; on narrow screens the touch area is below
   40 px.
 - AISummary the "AI-generated" badge text is 11 px, below 12 px.
@@ -3750,118 +3636,244 @@ Still open (2026-12-23):
   and review status.
 - ExtractReview: the `fieldRender` docs example shows the confidence only as a colored tag, without the
   screen-reader text of the built-in row.
-- AISuggestion: a dismissed suggestion shows again after a reload or remount; the app has to remember the
-  rejection.
 - AISuggestion: the "old → new" correction uses `del`/`ins`, which screen readers do not announce as "from …
   to …".
 - AISuggestion.Group: the reason button of a row is icon-only, without the visible word.
+- SwipeAction: the round Reject / Approve / Undo buttons in the card stack demo show icons only, without
+  text.
+- SwipeAction: the docs have no accessibility notes section.
+- PullToRefresh: the arrow starts at 40% opacity, below 3:1 contrast at the start of a pull.
+- PullToRefresh: the second docs demo uses its own indicator texts instead of the built-in locale.
+- Chat: messages are plain `div`s (no `role="article"`), and the log has no fallback name without a text
+  title.
+- Chat (`<eui-chat>`): Retry always shows on failed messages, while React shows it only with `onRetry`.
+- Chat: the default height is a fixed 480 px; filling a phone screen (`height="100%"` in a `100dvh` box) is not shown
+  or documented.
+- Conversations: without a `title` the list has no accessible name, and there is no landmark (`nav`).
+- Conversations: short times ("Mon", "3/12/26") are ambiguous and `<time>` has no `dateTime`; the full time
+  is only in a hover tooltip.
+- Conversations: disabled rows are dimmed with `opacity-50` and give no reason why they cannot be opened.
+- Conversations: the search box is 36 px high, below the 44 px touch target on touch screens.
+- Alert: the close button has no own visible focus style that also stands out on `solid` boxes.
+- Alert: some docs demos still use English texts and errors without a reason and next step.
+- Progress: the remaining track is only about 1.2:1 against the surface; a stronger mix or an outline is
+  still to come.
+- Progress: status="active" shows only through motion; the read text does not say "in progress" and the
+  sweep runs over the inner text.
+- Progress: the inner text is a fixed 11 px and the circle text size is in px, not em / rem.
+- LoadingBar: `aria-busy` is still set on the progressbar itself; it belongs on the content area that is
+  loading.
+- LoadingBar: with `percent`, `aria-valuenow` changes every frame, which can make screen readers chatty.
+- Spin: the demo tips are still in English ("Loading vendor data...", "Saving purchase order...").
+- Empty: without a ConfigProvider locale the default text stays "No data"; the API table does not mention
+  the Indonesian text.
+- Tooltip: when the hint text equals the element's aria-label, screen readers read it twice.
+- Tooltip: when neither the chosen side nor its opposite fits, the bubble shifts instead of trying a side at
+  a right angle, and can cover the element.
+- Popconfirm: the danger icon differs from the normal one only by its red color; the shape stays the same.
+- Modal: the × button is 28-32 px, below a 44 px touch target on touch screens.
+- Modal: the form demo labels ("Save") and the confirm demo titles ("Info", "Failed") are generic; they
+  should name the action and the item.
+- ReasonModal: the default label "Note" and placeholder "Explain what needs to change" fit a revision, not a
+  rejection without quick reasons.
+- Tour: when a step's target is missing, or disappears during a step, the step moves to the center without
+  any hint or console warning.
+- DocumentViewer: the file position reads "2 of 3" instead of "File 2 of 3".
+- DocumentViewer: with a single picture the focusable area has no accessible name (with several files the tab names
+  it).
+- DocumentViewer: docs do not yet say that page numbers, page jump, thumbnails and printing come from the
+  browser's PDF viewer, and that scanned PDFs are not read by screen readers (download them).
+- QRCode: the root has no `aria-busy` while the status is loading.
+- Barcode: the asset label demo uses a blank margin of 6 bar widths, below the recommended 10.
+- DocumentHeader: the document number is always an h1 and there is no heading-level prop; a `confirm` copies
+  the action when it is clicked, so its dialog cannot show an error or a retry.
+- Chat, messenger example: on a phone the list and the conversation stay side by side, so the conversation is a few
+  letters wide.
+- Image: on a phone (390 px) the preview toolbar is wider than the screen, so its last button is cut off.
+
+### Limits
+
+Left this way on purpose, for backward compatibility, or because the browser sets the limit.
+
+- Tabs (React): the app's own choice of active tab made inside `onEdit` is overridden by the library's
+  neighbour (`onChange` comes after `onEdit`); leave the choice to the library or return `false` and handle
+  the close yourself.
+- Tabs (Blazor): `OnEdit` cannot cancel a close (events reach .NET after the fact); the element's `edit` is
+  cancelable only from script.
+- Tabs: React `destroyOnHidden` still unmounts panes (input state is lost); documented rather than changed,
+  since keeping them would change the prop's meaning.
+- Dropdown: the default trigger is still hover (changing it would break existing menus); the docs recommend
+  click.
+- Dropdown: a menu level that has submenus does not scroll (scrolling would cut off the submenus beside it);
+  keep long lists flat or in a submenu.
+- Pagination: no item count by default (opt in with `showTotal={true}`); turning it on by default would
+  change every Table pager.
+- Blazor Pagination has no boolean for the locale item count; use `ShowTotalTemplate="true"`.
+- Anchor: `replace` still defaults to `false` (a history entry per click) to keep behaviour; Back now
+  scrolls to the section, and a repeat click on the same link adds no entry.
+- FloatButton: a name is still not required by the types (that would break existing code); only the
+  development warning.
+- Blazor `EuiForm`: does not add `DataAnnotationsValidator` itself (adding it would double the messages in
+  apps that already add one); the error summary and the submit wait of `<eui-form>` do not apply because the
+  EditForm submits.
+- InputNumber: in a field with no min / max, Home / End move the caret (they only jump to a bound that
+  exists).
+- DatePicker: `picker="week"`, `picker="time"` and `showTime` still use the browser's input (an own week
+  panel and a date + time panel need their own design; the browser inputs work with keyboard and screen
+  readers).
+- Select (Web Components / Blazor): the "Try again" button shows whenever `load-error` is set (the element
+  cannot tell whether a `retry` listener exists).
+- Cascader: a `loadData` that returns nothing and never changes `options` keeps its spinner (there is no
+  signal that it ended); return a Promise.
+- Card: `hoverable` without `href` still lifts the card on hover, kept for backward compatibility
+- Collapse: the panel border `#dee2e6` is about 1.3:1; not checked in high contrast mode.
+- SCurveSchedule: at 375 px the left columns scroll away, so the work item names leave the screen
+- Descriptions: bordered lines ≈ 1.3:1 contrast; no strong line token for high contrast mode
+- Timeline: the horizontal list is focusable and named but keeps the list role instead of `role="region"`,
+  so list semantics are not lost.
+- Timeline: the gray line #dee2e6 is about 1.3:1 against the page (decorative)
+- Compare: the line-only divider (default) still has no visible grip mark; `handle` stays off by default so
+  nothing covers the content.
+- ThreeWayMatch: without `formatter` or a currency in ConfigProvider, prices show as plain numbers without
+  "Rp".
+- PrintLayout: page numbers and `footerNote` use @page margin boxes, which not every browser prints yet;
+  there is no in-flow fallback.
+- AmountInWords: the words are italic by default, which is hard to read for long upper-case text.
+- AISummary the top accent line uses fixed sky and violet colors instead of theme tokens.
+- AISuggestion: a dismissed suggestion shows again after a reload or remount; the app has to remember the
+  rejection.
+- SwipeAction: on desktop there is no hint that rows can be dragged, and the row text cannot be selected or
+  copied.
+- BottomSheet: only Tab is kept inside the open sheet; the page behind is not made inert, so screen readers that ignore
+  `aria-modal` can still leave it. Left this way on purpose for now: inert would also silence messages (toasts) shown
+  while the sheet is open.
+- Conversations (React): built-in texts are English without a ConfigProvider locale.
+- Alert: the border of the `soft` boxes is only about 1.3-1.5:1 against the page.
+- Progress: the classic look replaces the number with the ✓ / ✕ icon instead of showing both.
+- Spin: the default status text is English ("Loading"); the docs app does not set the Indonesian locale for
+  it by default.
+- Skeleton: the shapes are faint against their background (about 1.3:1 light, 1.6:1 dark).
+- Tooltip: the hint is linked to the element only while it is open; text that must always be read belongs in
+  the aria-label.
+- Popover: the bubble border is faint (about 1.3:1 in light, 1.9:1 in dark mode); the shadow carries the
+  edge.
+- Popover: hover mode closes 0.1 s after the pointer leaves, which is short for crossing the 10 px gap to
+  the panel.
+- Modal: the default OK text is still "OK"; the docs now ask for a verb + noun label ("Save item"), but the
+  default was kept so existing apps do not change text.
+- Tour: after Next, focus moves to the panel, so keyboard users need several Tab presses to get back to the
+  Next button.
+- Web Components: `svgIcon` gives the icon no title, so an icon-only use has no text alternative unless the
+  caller adds one.
+
+### Ideas for later
+
+Nothing is broken here: features and components that do not exist yet.
+
+- Table: filters are not kept in the URL (an app can keep them from `onChange` itself).
+- Table (Blazor): no `HiddenColumns` parameter yet (`Columns[].Hidden` only); `getRowLabel`,
+  `disabledReason` and `responsive` need JS properties (not passed from .NET).
+- Dropdown (Web Components): no `popupRender`, no per-item `onClick`, and Blazor takes one `Trigger`
+  (unchanged from 0.7.0: needs new API).
+- Blazor Pagination still has no `ItemRender` (unchanged; the element builds its buttons in the browser).
+- Affix: still React only (no `<eui-affix>`, Vue or Blazor version); the docs now say so and suggest
+  `position: sticky` with a scroll-padding of your own. A new element needs index, size-budget and Blazor
+  work.
+- FloatButton: still React only (no Web Components / Vue / Blazor version).
+- Form (Web Components, Vue, Blazor): still no FormDraft, no `shouldUpdate`, no reset Undo; Blazor also has no
+  `dependencies` (its rules live in the EditForm);
+  `valuePropName` is detected, not set.
+- LineItems: there is no Web Components / Vue / Blazor version yet (needs a new element in each package and
+  a size budget change).
+- Upload: there is no built-in hint slot under the trigger yet (limits are only shown when a file is
+  refused); use Form.Item `extra`.
+- Upload: still React only (Web Components, Vue and Blazor have no Upload).
+- Slider: no Web Components / Vue / Blazor version yet (needs a new element).
+- DatePicker (Web Components): `picker="month"` still uses the browser's input.
+- DatePicker / RangePicker (Blazor): no `DisabledDate` (a function; it lives in the browser).
+- Select: undo of a remove / clear is keyboard-only (Ctrl+Z, announced); there is no visible "Undo" button
+  yet.
+- Switch (Blazor): no async-save hook like `waitUntil`; use `Loading` and set `Checked` back yourself.
+- TreeSelect: no type-ahead in the tree yet (typing first letters to move to a row; Tree has none either).
+- Cascader: clearing cannot be undone (no undo step); use `allowClear={false}` where that matters.
+- Cascader: still only in React (no Web Components, Vue or Blazor version) and has no `multiple` mode.
+- Transfer: Web Components, Vue and Blazor have no Transfer yet.
+- Table: the selection bar does not take a server total (`pagination.total` is not part of Table's
+  pagination config; Table has no server-side mode).
+- SelectionBar: not yet in Web Components, Vue or Blazor (Table there has no bulk-action bar either).
+- Tree: no `*` key (open all siblings) and no type-ahead (typing first letters to move to a row).
+- Tree: no development warning when the tree has neither `aria-label` nor `aria-labelledby`.
+- Tree: the search mark covers only the first match in a title, and none when `titleRender` is used; no
+  helper for custom titles.
+- Collapse: no Arrow Up/Down and Home/End keys between panel titles.
+- Collapse: no Web Components, Vue or Blazor version yet.
+- Carousel: Web Components, Vue and Blazor have no Carousel yet.
+- Image: no `aria-busy` on the root while loading and `loading="lazy"` is not the default
+- Waterfall: the running total shows only in the tooltip and table, not at the connector ends
+- Descriptions: no `copyable` option per item to copy a value
+- Descriptions: small uppercase 12 px labels; no option for normal-case labels
+- Descriptions: exists only in React (no Web Components / Vue / Blazor version yet).
+- ApprovalFlow: notes of rejected / revision levels have no "Reason:" prefix
+- ApprovalFlow: Web Components, Vue and Blazor still have no ApprovalFlow
+- FlowDiagram: Only in React; Web Components, Vue and Blazor have no FlowDiagram yet.
+- Calendar: no "Today" button in the small calendar
+- Calendar: not available in Web Components, Vue and Blazor yet, so the fixes are React only.
+- Scheduler: the "now" line has no visible time label.
+- Scheduler: the "Today" button is disabled while today is shown instead of jumping back to the current
+  time.
+- Scheduler: a week cell with many bookings grows without limit (no "+N more").
+- Scheduler: the room booking demo only shows a toast when a booking is clicked; no details dialog with
+  edit, delete and undo.
+- Scheduler: no Web Components, Vue or Blazor version yet.
+- Typography: Paragraph has no option to limit the line length (for example 70 characters).
+- Typography: editable text (an edit button, a labelled textarea, Enter to save, Esc to cancel) does not
+  exist yet.
+- CodeBlock: the language of the code is not shown in the header and is not part of the code area's name.
+- CodeBlock: long code has no "Show all / Collapse" control; only `maxHeight` with scrolling.
+- BudgetMeter: the legend does not say that "This request" is not approved yet.
+- BudgetMeter: there is no prop for the date or period the amounts are from.
+- VendorScorecard: the vendor name is always an `h3`; there is no prop for the heading level.
+- AmountInWords: no `prefix` or `wrap` option for the "# Satu juta rupiah #" form used on some invoices.
+- AmountInWords: copying the line also copies the label and colon; there is no copy button for the words
+  alone.
+- SmartFilter: chips cannot be edited in place; apply them and change them in FilterBar.
+- SmartFilter: there is no slot for a privacy note such as "the text is sent to the server to be read".
+- AISummary sources are listed under the summary only; there are no per-point references ([1]) that tie a
+  sentence to its source.
+- AISummary long summaries cannot be collapsed (no `collapsible` with `aria-expanded`).
+- AISummary the title is always an h3 and summary headings h4; there is no `headingLevel` prop.
 - AISuggestion.Group: the title is always an `h3`; there is no prop for the heading level.
 - AISuggestion.Group: no `status` prop for loading, error or empty yet (only the single AISuggestion has
   it).
 - SwipeAction: at the long-swipe point there is no text such as "Release to reject" and nothing is announced
   to screen readers.
 - SwipeAction: right-to-left pages are not supported; the sides do not swap.
-- SwipeAction: an action with any CSS color always gets white text, even when the contrast is too low.
-- SwipeAction: on desktop there is no hint that rows can be dragged, and the row text cannot be selected or
-  copied.
-- SwipeAction: the round Reject / Approve / Undo buttons in the card stack demo show icons only, without
-  text.
-- SwipeAction: the docs have no accessibility notes section.
-- BottomSheet: only Tab is kept inside the open sheet; the page behind is not made inert, so screen readers that ignore
-  `aria-modal` can still leave it. Left this way on purpose for now: inert would also silence messages (toasts) shown
-  while the sheet is open.
-- PullToRefresh: the arrow starts at 40% opacity, below 3:1 contrast at the start of a pull.
-- PullToRefresh: the second docs demo uses its own indicator texts instead of the built-in locale.
-- Chat: the "new messages" button stays at a fixed height above the composer and can cover it when the
-  composer grows tall.
-- Chat: with `disabled`, the empty text still says "Say hello" though the composer is off.
-- Chat: messages are plain `div`s (no `role="article"`), and the log has no fallback name without a text
-  title.
 - Chat: a picture attachment uses the file name as its alt text; there is no `alt` field on attachments.
-- Chat (`<eui-chat>`): Retry always shows on failed messages, while React shows it only with `onRetry`.
-- Chat: the default height is a fixed 480 px; filling a phone screen (`height="100%"` with `100dvh`) is not
-  documented or shown in a demo.
-- Conversations: without a `title` the list has no accessible name, and there is no landmark (`nav`).
 - Conversations: no grouping by date ("Today", "Yesterday", "Last 7 days" headings).
-- Conversations: short times ("Mon", "3/12/26") are ambiguous and `<time>` has no `dateTime`; the full time
-  is only in a hover tooltip.
 - Conversations: no jump to a row by typing its first letters, and arrow down in the search box does not
   move to the first row.
-- Conversations: disabled rows are dimmed with `opacity-50` and give no reason why they cannot be opened.
-- Conversations: the search box is 36 px high, below the 44 px touch target on touch screens.
-- Conversations (React): built-in texts are English without a ConfigProvider locale.
 - Conversations: no inline rename of a conversation (rename can be offered through `actions`).
 - Alert: the message has no heading level option (e.g. an `<h3>` title part), so page heading navigation
   skips it.
-- Alert: the border of the `soft` boxes is only about 1.3-1.5:1 against the page.
-- Alert: the close button has no own visible focus style that also stands out on `solid` boxes.
-- Alert: some docs demos still use English texts and errors without a reason and next step.
 - Message: Blazor has no `action` option yet (it needs a callback from the browser).
 - Message: no `aria-busy` is set on the area a loading message is about.
-- Progress: the remaining track is only about 1.2:1 against the surface; a stronger mix or an outline is
-  still to come.
-- Progress: status="active" shows only through motion; the read text does not say "in progress" and the
-  sweep runs over the inner text.
 - Progress: with `steps` the read text does not say "3 of 5 steps" by default (use `valueText`).
 - Progress: the `success` segment has no built-in text like "45% received / 80%".
-- Progress: the classic look replaces the number with the ✓ / ✕ icon instead of showing both.
-- Progress: the inner text is a fixed 11 px and the circle text size is in px, not em / rem.
 - Progress: no development warning when a bar has no name of its own (the built-in name is used).
-- LoadingBar: `aria-busy` is still set on the progressbar itself; it belongs on the content area that is
-  loading.
-- LoadingBar: with `percent`, `aria-valuenow` changes every frame, which can make screen readers chatty.
-- Spin: the default status text is English ("Loading"); the docs app does not set the Indonesian locale for
-  it by default.
-- Skeleton: the shapes are faint against their background (about 1.3:1 light, 1.6:1 dark).
 - Skeleton: `Skeleton.Image` is fixed at 96 px and has no width / height props.
 - Skeleton: there is no Web Components, Vue or Blazor version yet.
-- Spin: the demo tips are still in English ("Loading vendor data...", "Saving purchase order...").
-- Empty: without a ConfigProvider locale the default text stays "No data"; the API table does not mention
-  the Indonesian text.
 - Empty: no optional live region (`role="status"`) for an Empty that replaces results outside Table.
-- Tooltip: when the hint text equals the element's aria-label, screen readers read it twice.
-- Tooltip: the hint is linked to the element only while it is open; text that must always be read belongs in
-  the aria-label.
-- Tooltip: when neither the chosen side nor its opposite fits, the bubble shifts instead of trying a side at
-  a right angle, and can cover the element.
-- Popover: the bubble border is faint (about 1.3:1 in light, 1.9:1 in dark mode); the shadow carries the
-  edge.
-- Popover: the panel stays open when its trigger scrolls out of view.
-- Popover: hover mode closes 0.1 s after the pointer leaves, which is short for crossing the 10 px gap to
-  the panel.
 - Popover: the contextMenu trigger exists only in the Web Components version.
-- Popconfirm: the danger icon differs from the normal one only by its red color; the shape stays the same.
-- Modal: the default OK text is still "OK"; the docs now ask for a verb + noun label ("Save item"), but the
-  default was kept so existing apps do not change text.
-- Modal: in the full-screen phone layout the × button scrolls away with the content (the header and footer
-  stay in view, Cancel and Esc still work).
-- Modal: the × button is 28-32 px, below a 44 px touch target on touch screens.
-- Modal: the form demo labels ("Save") and the confirm demo titles ("Info", "Failed") are generic; they
-  should name the action and the item.
-- ReasonModal: the default label "Note" and placeholder "Explain what needs to change" fit a revision, not a
-  rejection without quick reasons.
-- ReasonModal: while saving, the quick reasons, the note and Cancel stay usable and nothing says what
-  cancelling does.
 - Drawer: there is no `push` option to shift a parent drawer when a nested one opens.
 - Drawer: `placement` left / right is physical, so right-to-left pages are not mirrored.
 - Drawer (Web Components, Vue, Blazor): `dirty` asks only for ×, Esc and the mask; a Cancel button the app puts in the
   footer closes without asking (React has `footer={(requestClose) => ...}`).
-- Tour: when a step's target is missing, or disappears during a step, the step moves to the center without
-  any hint or console warning.
 - Tour: screen readers are not told which part of the page a step points at; there is no option to read the
   target's name.
-- Tour: after Next, focus moves to the panel, so keyboard users need several Tab presses to get back to the
-  Next button.
-- DocumentViewer: the file position reads "2 of 3" instead of "File 2 of 3".
 - DocumentViewer: no keyboard shortcuts for zoom (+ / - / 0) or rotating left.
-- DocumentViewer: the focusable picture area has no accessible name.
-- DocumentViewer: docs do not yet say that page numbers, page jump, thumbnails and printing come from the
-  browser's PDF viewer, and that scanned PDFs are not read by screen readers (download them).
 - DocumentViewer: no hint that a large file may load slowly.
-- QRCode: the root has no `aria-busy` while the status is loading.
 - Barcode: the value text sits inside the SVG image and there is no copy button, so it is hard to select and
   copy.
-- Barcode: the asset label demo uses a blank margin of 6 bar widths, below the recommended 10.
 - Table: there is no export-only column and no time zone option for exported dates, so the audit log page
   converts times to a WIB wall-clock Date itself (a local time inside a daylight-saving gap could still
   shift by an hour).
@@ -3871,23 +3883,14 @@ Still open (2026-12-23):
   saved after a draft is saved to the server, so pages that save drafts keep their own leave warning.
 - Form: the error summary lists form fields only, not errors in EditableGrid or LineItems cells, so pages
   with a grid build their own combined summary.
-- DocumentHeader: the document number is always an h1 and there is no heading-level prop; a `confirm` copies
-  the action when it is clicked, so its dialog cannot show an error or a retry.
 - ImportWizard: no step-change or "has a file" callback, so a page that guards closing must watch the file
   input itself.
 - CommentThread: no draft-change callback for the main reply box, so a page that guards leaving reads the
   textarea itself.
 - SlaBadge: has no paused state (for a ticket waiting on the requester); the page writes "dijeda" itself.
-- ApprovalInbox: no short lock after a row leaves the list, so the next row's buttons can take a click meant
-  for the row that just left (the approval inbox template adds a 1-second lock itself).
 - Blazor: `EuiCompare` has no `Handle` parameter yet.
-- Web Components: `svgIcon` gives the icon no title, so an icon-only use has no text alternative unless the
-  caller adds one.
 - Size: the React budgets were raised to just above the current sizes (Table 77.8 of 80 kB, everything 577.3
   of 580 kB); what Table and the form fields pull in has not been trimmed yet.
-- Select (React): a `<label htmlFor>` pointing at the Select's `id` does not name it for screen readers; use `aria-label`,
-  `aria-labelledby` or a Form.Item.
-- TimePicker: the field always writes "09:00"; the Indonesian "09.00" cannot be chosen.
 - Templates, Pemesanan ruang: a weekly booking can only be changed or cancelled one date at a time, not as a whole series.
 
 ## [0.7.0] - 2026-12-18

@@ -8594,7 +8594,7 @@ const entries = [
         name: 'TimePicker',
         props: [
           ['value / defaultValue', { id: "Jam 24 jam 'HH:mm' ('HH:mm:ss' dengan showSeconds)", en: "24-hour time 'HH:mm' ('HH:mm:ss' with showSeconds)" }, 'string | null', '-'],
-          ['onChange', { id: 'Menerima nilai, atau null bila dihapus; timeString = teks yang tampil di field', en: 'Receives the value, or null when cleared; timeString = the text shown in the field' }, '(value, timeString) => void', '-'],
+          ['onChange', { id: 'Menerima nilai, atau null bila dihapus; timeString = teks jamnya, selalu dengan titik dua ("09:00")', en: 'Receives the value, or null when cleared; timeString = the time as text, always with a colon ("09:00")' }, '(value, timeString) => void', '-'],
           ['showSeconds', { id: 'Tambah kolom detik', en: 'Adds a seconds column' }, 'boolean', 'false'],
           ['use12Hours', { id: 'Teks 12 jam dengan kolom AM/PM; nilainya tetap 24 jam', en: '12-hour text with an AM/PM column; the value stays 24-hour' }, 'boolean', 'false'],
           ['hourStep / minuteStep / secondStep', { id: 'Jarak pilihan di tiap kolom, mis. minuteStep={15}; jam yang diketik dibulatkan ke langkah terdekat', en: 'Spacing of the options in each column, e.g. minuteStep={15}; typed times round to the nearest step' }, 'number', '1'],
@@ -8619,8 +8619,8 @@ const entries = [
           [
             'locale',
             {
-              id: 'Teks: placeholder, startPlaceholder, endPlaceholder, selectTime (nama panel), hour, minute, second, period, am, pm, now, ok, clear',
-              en: 'Texts: placeholder, startPlaceholder, endPlaceholder, selectTime (panel name), hour, minute, second, period, am, pm, now, ok, clear',
+              id: 'Teks: placeholder, startPlaceholder, endPlaceholder, selectTime (nama panel), hour, minute, second, period, am, pm, now, ok, clear, separator (":" atau "." di antara jam dan menit; id_ID memakai ".")',
+              en: 'Texts: placeholder, startPlaceholder, endPlaceholder, selectTime (panel name), hour, minute, second, period, am, pm, now, ok, clear, separator (":" or "." between hours and minutes; id_ID uses ".")',
             },
             'object',
             "{ placeholder: 'Select time', now: 'Now', ... }",

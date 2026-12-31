@@ -331,7 +331,7 @@ export default function Timeline(props: TimelineProps) {
           )}
         >
           {item.label != null && (
-            <span {...slot('label', 'rounded bg-black/5 px-1.5 py-px text-xs whitespace-nowrap text-ink/70 tabular-nums dark:bg-white/10 dark:text-ink-dark/70')}>{item.label}</span>
+            <span {...slot('label', 'rounded bg-black/5 max-w-full px-1.5 py-px text-xs break-words text-ink/70 tabular-nums dark:bg-white/10 dark:text-ink-dark/70')}>{item.label}</span>
           )}
           {text}
         </div>

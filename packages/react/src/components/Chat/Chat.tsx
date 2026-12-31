@@ -196,6 +196,7 @@ const DEFAULT_LOCALE = {
   failed: 'Not sent',
   retry: 'Retry',
   empty: 'No messages yet. Say hello.',
+  emptyReadOnly: 'No messages yet.',
   sendFailed: 'Message not sent. Your text is kept — try sending again.',
   loadMoreFailed: 'Earlier messages could not be loaded.',
   loadedMore: (n: number) => (n === 1 ? '1 earlier message loaded' : `${n} earlier messages loaded`),
@@ -675,7 +676,8 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
         ) : rows.length === 0 && !typingNames.length ? (
           <div {...slot('empty', CHAT_PARTS.empty)}>
             <icons.MessagesSquare />
-            {locale.empty}
+            {/* nobody can write here: do not invite to (an app's own text wins) */}
+            {onSend && !disabled ? locale.empty : (localeProp?.emptyReadOnly ?? localeProp?.empty ?? locale.emptyReadOnly)}
           </div>
         ) : (
           rows.map((row) => {
@@ -720,14 +722,12 @@ export default function Chat<T extends ChatMessage = ChatMessage>(props: ChatPro
         {showSkeleton ? locale.loading : announce}
       </span>
       {unseen > 0 && (
-        <button
-          type="button"
-          onClick={() => toBottom(true)}
-          {...slot('jump', chatJumpClass(!!onSend))}
-        >
-          <icons.ArrowDown />
-          {locale.newMessages(unseen)}
-        </button>
+        <div className={CHAT_PARTS.jumpBox}>
+          <button type="button" onClick={() => toBottom(true)} {...slot('jump', chatJumpClass(!!onSend))}>
+            <icons.ArrowDown />
+            {locale.newMessages(unseen)}
+          </button>
+        </div>
       )}
       {onSend && (
         <Composer

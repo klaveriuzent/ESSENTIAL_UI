@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
-import { ChevronDown, ChevronLeft, createIcon } from '../../lib/icons.tsx';
+import { ChevronDown, ChevronLeft, Loader2, createIcon } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import Button from '../Button/Button.tsx';
 import Dropdown from '../Dropdown/Dropdown.tsx';
@@ -259,7 +259,7 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
   }, []);
 
   const runAction = (a: DocumentHeaderAction, from: HTMLElement | null) => {
-    if (a.disabled) return;
+    if (a.disabled || a.loading) return;
     if (!a.confirm) {
       a.onClick?.();
       return;
@@ -317,7 +317,7 @@ export default function DocumentHeader(props: DocumentHeaderProps) {
   // danger items come last (splitActions); a line keeps them apart from the rest
   const firstDanger = menu.findIndex((a) => a.danger);
   const menuItems = menu.flatMap((a, i) => {
-    const item = { key: a.key, label: a.label, icon: a.icon, danger: a.danger, disabled: a.disabled, disabledReason: a.disabled ? a.disabledReason : undefined };
+    const item = { key: a.key, label: a.label, icon: a.loading ? <Loader2 className="animate-spin" /> : a.icon, danger: a.danger, disabled: a.disabled || a.loading, disabledReason: a.disabled ? a.disabledReason : undefined };
     return i === firstDanger && i > 0 ? [{ type: 'divider' as const, key: `${a.key}-divider` }, item] : [item];
   });
   const onMenu = ({ key }: DropdownMenuClickInfo) => {

@@ -90,7 +90,7 @@ function relativeRanges(now: Date): [string[], DayRange][] {
   const year = today.getFullYear();
   const r = (a: Date, b: Date): DayRange => [a, b];
   return [
-    [['7 hari terakhir', 'last 7 days', '7 hari lalu'], r(addDays(today, -6), today)],
+    [['7 hari terakhir', 'last 7 days'], r(addDays(today, -6), today)],
     [['30 hari terakhir', 'last 30 days'], r(addDays(today, -29), today)],
     [['minggu ini', 'pekan ini', 'this week'], r(weekStart, addDays(weekStart, 6))],
     [['minggu lalu', 'pekan lalu', 'last week'], r(addDays(weekStart, -7), addDays(weekStart, -1))],
@@ -102,6 +102,57 @@ function relativeRanges(now: Date): [string[], DayRange][] {
     [['kemarin', 'yesterday'], r(addDays(today, -1), addDays(today, -1))],
     [['besok', 'tomorrow'], r(addDays(today, 1), addDays(today, 1))],
   ];
+}
+
+type DateUnit = 'day' | 'week' | 'month' | 'quarter' | 'year';
+const DATE_UNITS: Partial<Record<string, DateUnit>> = {
+  hari: 'day', day: 'day', days: 'day', minggu: 'week', pekan: 'week', week: 'week', weeks: 'week', bulan: 'month', month: 'month', months: 'month',
+  kuartal: 'quarter', triwulan: 'quarter', quarter: 'quarter', quarters: 'quarter', tahun: 'year', year: 'year', years: 'year',
+};
+
+/** The day, week (from Monday), month, quarter or year `back` units before `today`, whole. */
+function periodBack(today: Date, unit: DateUnit, back: number): DayRange {
+  const y = today.getFullYear();
+  const m = today.getMonth();
+  if (unit === 'day') return [addDays(today, -back), addDays(today, -back)];
+  if (unit === 'week') {
+    const monday = addDays(today, -((today.getDay() + 6) % 7) - 7 * back);
+    return [monday, addDays(monday, 6)];
+  }
+  const size = unit === 'month' ? 1 : unit === 'quarter' ? 3 : 12;
+  const from = Math.floor(m / size) * size - back * size;
+  return [new Date(y, from, 1), new Date(y, from + size, 0)];
+}
+
+/**
+ * Counted periods at tokens[i]: "3 hari terakhir" / "last 3 days" run until today, "2 minggu lalu" / "2 weeks ago" are
+ * that one day, week, month, quarter or year; also "kuartal ini", "last quarter".
+ */
+function countedRangeAt(tokens: QueryToken[], i: number, now: Date): { len: number; range: DayRange } | null {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const word = (k: number): string => tokens[i + k]?.word ?? '';
+  const count = (k: number): number => (/^[1-9]\d{0,2}$/.test(word(k)) ? Number(word(k)) : 0);
+  const unit = (k: number): DateUnit | undefined => (Object.hasOwn(DATE_UNITS, word(k)) ? DATE_UNITS[word(k)] : undefined);
+  const recent = (n: number, u: DateUnit): DayRange => {
+    if (u === 'day') return [addDays(today, 1 - n), today];
+    if (u === 'week') return [addDays(today, 1 - 7 * n), today];
+    const months = n * (u === 'month' ? 1 : u === 'quarter' ? 3 : 12);
+    const first = new Date(today.getFullYear(), today.getMonth() - months, 1);
+    // the same day of that month, or its last day when it is shorter
+    const day = Math.min(today.getDate(), new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate());
+    return [addDays(new Date(first.getFullYear(), first.getMonth(), day), 1), today];
+  };
+  const n = count(0);
+  const u = unit(1);
+  if (n && u) {
+    if (word(2) === 'terakhir') return { len: 3, range: recent(n, u) };
+    if (word(2) === 'lalu' || word(2) === 'ago') return { len: 3, range: periodBack(today, u, n) };
+    if (word(2) === 'yang' && word(3) === 'lalu') return { len: 4, range: periodBack(today, u, n) };
+  }
+  if ((word(0) === 'last' || word(0) === 'past') && count(1) && unit(2)) return { len: 3, range: recent(count(1), unit(2)!) };
+  if (unit(0) === 'quarter' && (word(1) === 'ini' || word(1) === 'lalu')) return { len: 2, range: periodBack(today, 'quarter', word(1) === 'ini' ? 0 : 1) };
+  if (unit(1) === 'quarter' && (word(0) === 'this' || word(0) === 'last')) return { len: 2, range: periodBack(today, 'quarter', word(0) === 'this' ? 0 : 1) };
+  return null;
 }
 
 // common status words in both languages; an option matches when its label or value is in the same group
@@ -348,6 +399,8 @@ export function parseQuery(
       const hit = longestAt(tokens, i, phrases);
       if (hit && (!rel || hit.len > rel.len)) rel = { len: hit.len, range };
     }
+    const counted = countedRangeAt(tokens, i, now);
+    if (counted && (!rel || counted.len > rel.len)) rel = counted;
     const abs = rel ? null : absoluteDateAt(tokens, i, now);
     const dateHit = rel ?? abs;
     if (dateHit) {

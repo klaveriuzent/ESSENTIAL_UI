@@ -697,5 +697,25 @@ describe('<eui-table>: cell slots, expandable rows, summary, resizable columns, 
       expect([...el.querySelectorAll('tbody input')].every((i) => i.checked)).toBe(true);
       expect(drawn(el)).toEqual([true, false, false, false]);
     });
+
+    it('is drawn however long the app takes before the rows are built again; not in a render after the next frame', async () => {
+      const el = await mount(tableHtml());
+      const slow = (selectedRowKeys) => {
+        const end = performance.now() + 80;
+        while (performance.now() < end);
+        el.rowSelection = { ...el.rowSelection, selectedRowKeys };
+      };
+      el.rowSelection = { selectedRowKeys: [], onChange: slow };
+      await el.updateComplete;
+      el.querySelectorAll('tbody input')[1].click();
+      await el.updateComplete;
+      await el.updateComplete;
+      expect(drawn(el)).toEqual([false, false, true, false]);
+      await new Promise((r) => requestAnimationFrame(r));
+      el.requestUpdate();
+      await el.updateComplete;
+      expect(el.querySelectorAll('tbody input')[1].checked).toBe(true);
+      expect(drawn(el)).toEqual([false, false, false, false]);
+    });
   });
 });

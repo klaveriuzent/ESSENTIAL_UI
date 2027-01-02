@@ -471,8 +471,8 @@ export class EuiTable extends EuiElement {
   declare _page: number | null;
   /** the selection while rowSelection.selectedRowKeys is not set */
   declare _selected: (string | number)[] | null;
-  /** the checkbox the user just ticked, and when: the boxes are built again, and the new one still draws its check */
-  declare _ticked: { key: string; at: number } | null;
+  /** the checkbox the user just ticked, until the next frame: the boxes are built again, and the new one still draws its check */
+  declare _ticked: string | null;
   /** measured widths of the header cells (fixed columns) */
   declare _widths: number[];
   /** the edge shadows of fixed columns */
@@ -1312,11 +1312,12 @@ export class EuiTable extends EuiElement {
     input.addEventListener('click', (e) => e.stopPropagation());
     input.addEventListener('change', () => {
       drawCheck(input);
-      this._ticked = key && input.checked ? { key, at: performance.now() } : null;
+      this._ticked = key && input.checked ? key : null;
+      // every render before the next frame (ours, and the app passing its keys back) is part of this press
+      requestAnimationFrame(() => (this._ticked = null));
       onChange();
     });
-    // the app's own update often renders once more right away: still just ticked then
-    if (type === 'checkbox' && checked && key && this._ticked?.key === key && performance.now() - this._ticked.at < 50) drawCheck(input);
+    if (type === 'checkbox' && checked && key && this._ticked === key) drawCheck(input);
     const marks =
       type === 'radio'
         ? [h('span', { className: CHOICE_PARTS.dot, attrs: { 'aria-hidden': 'true' } })]

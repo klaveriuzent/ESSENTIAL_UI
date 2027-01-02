@@ -471,6 +471,10 @@ export class EuiTable extends EuiElement {
   declare _page: number | null;
   /** the selection while rowSelection.selectedRowKeys is not set */
   declare _selected: (string | number)[] | null;
+  /** the checkboxes of the last render by key: false, or when it was ticked (0: it was there from the start) */
+  declare _ticks: Map<string, number | false>;
+  /** the same, of the render before: tells which check is new and gets drawn */
+  declare _ticksBefore: Map<string, number | false>;
   /** measured widths of the header cells (fixed columns) */
   declare _widths: number[];
   /** the edge shadows of fixed columns */
@@ -546,6 +550,8 @@ export class EuiTable extends EuiElement {
     this._seeded = null;
     this._page = null;
     this._selected = null;
+    this._ticks = new Map();
+    this._ticksBefore = this._ticks;
     this._widths = [];
     this._ping = { left: false, right: false };
     this._popup = null;
@@ -658,6 +664,8 @@ export class EuiTable extends EuiElement {
     const cols = this._screenCols(dataCols);
     const data = Array.isArray(p.dataSource) ? p.dataSource : [];
     const getKey = this._keyOf(p);
+    this._ticksBefore = this._ticks;
+    this._ticks = new Map();
 
     // remember the focused control, so it can be focused again after the parts are rebuilt
     const active = document.activeElement as Keyed | null;
@@ -1299,7 +1307,8 @@ export class EuiTable extends EuiElement {
   }
 
   /**
-   * The library's checkbox / radio box (same look as Checkbox and Radio).
+   * The library's checkbox / radio box (same look as Checkbox and Radio). The boxes are built again on every render,
+   * so a check that is new since the last one gets the class that still draws it.
    */
   _choice(type: 'checkbox' | 'radio', { label, title, checked, indeterminate = false, disabled = false, key, onChange }: ChoiceOptions): HTMLSpanElement {
     const input = h('input', { className: choiceInputClass(type), attrs: { type, 'aria-label': label, title: title || null, disabled } });
@@ -1308,10 +1317,19 @@ export class EuiTable extends EuiElement {
     (input as Keyed)._euiKey = key;
     input.addEventListener('click', (e) => e.stopPropagation());
     input.addEventListener('change', onChange);
+    let fresh = false;
+    if (type === 'checkbox' && key) {
+      const before = this._ticksBefore.get(key);
+      const on = checked && !indeterminate;
+      const since = !on ? false : before === false ? performance.now() : (before ?? 0);
+      // the app's own update often renders once more right away: still new then
+      fresh = since !== false && since > 0 && performance.now() - since < 50;
+      this._ticks.set(key, since);
+    }
     const marks =
       type === 'radio'
         ? [h('span', { className: CHOICE_PARTS.dot, attrs: { 'aria-hidden': 'true' } })]
-        : [svgIcon(Check, { className: CHOICE_PARTS.check, strokeWidth: 3.5 }), svgIcon(Minus, { className: CHOICE_PARTS.dash, strokeWidth: 3.5 })];
+        : [svgIcon(Check, { className: cx(CHOICE_PARTS.check, fresh && CHOICE_PARTS.checkStart), strokeWidth: 3.5 }), svgIcon(Minus, { className: CHOICE_PARTS.dash, strokeWidth: 3.5 })];
     return h('span', { className: cx(CHOICE_PARTS.wrapper, 'align-middle', disabled && 'opacity-40') }, [input, ...marks]);
   }
 

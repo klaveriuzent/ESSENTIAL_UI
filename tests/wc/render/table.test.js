@@ -675,4 +675,24 @@ describe('<eui-table>: cell slots, expandable rows, summary, resizable columns, 
       expect(plain.querySelector('tbody tr').hasAttribute('tabindex')).toBe(false);
     });
   });
+
+  describe('the check of a row box', () => {
+    const drawn = (el) => [...el.querySelectorAll('input[type="checkbox"]')].map((i) => i.nextElementSibling.getAttribute('class').includes('starting:'));
+
+    it('is drawn when it is new, also after the app passes the keys back at once; not for rows ticked from the start', async () => {
+      const el = await mount(tableHtml());
+      el.rowSelection = { selectedRowKeys: ['po1'], onChange: (selectedRowKeys) => (el.rowSelection = { ...el.rowSelection, selectedRowKeys }) };
+      await el.updateComplete;
+      expect(drawn(el)).toEqual([false, false, false, false]);
+      el.querySelectorAll('tbody input')[1].click();
+      await el.updateComplete;
+      await el.updateComplete;
+      expect(el.querySelectorAll('tbody input')[1].checked).toBe(true);
+      expect(drawn(el)).toEqual([false, false, true, false]);
+      await new Promise((r) => setTimeout(r, 70));
+      el.requestUpdate();
+      await el.updateComplete;
+      expect(drawn(el)).toEqual([false, false, false, false]);
+    });
+  });
 });

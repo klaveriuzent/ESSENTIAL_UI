@@ -2,13 +2,14 @@
  * CHANGELOG.md (Keep a Changelog format) as data, for the docs Changelog page and the MCP server.
  * Plain module, no JSX: node tests import it too.
  *
- *   parseChangelog(text) -> [{ version: '0.3.0', date: '2026-12-07', sections: [{ type: 'Added', items: ['...'] }] }]
+ *   parseChangelog(text) -> [{ version: '0.3.0', date: '2026-12-07', sections: [{ type: 'Added', items: ['...'], note: '' }] }]
  *
  * "Unreleased" comes first when it has items. A list item may run over several indented lines; they are
- * joined with spaces. Link reference lines at the bottom ([0.3.0]: https://...) are left out.
+ * joined with spaces. Text between a section's heading and its first item is the section's `note`.
+ * Link reference lines at the bottom ([0.3.0]: https://...) are left out.
  */
 
-/** @typedef {{ type: string, items: string[] }} ChangelogSection */
+/** @typedef {{ type: string, items: string[], note: string }} ChangelogSection */
 /** @typedef {{ version: string, date: string | null, sections: ChangelogSection[] }} ChangelogRelease */
 
 /**
@@ -37,7 +38,7 @@ export function parseChangelog(text) {
     if (!release) continue;
     const sub = /^### (.+)$/.exec(line);
     if (sub) {
-      section = { type: sub[1].trim(), items: [] };
+      section = { type: sub[1].trim(), items: [], note: '' };
       release.sections.push(section);
       open = -1;
       continue;
@@ -54,6 +55,7 @@ export function parseChangelog(text) {
       continue;
     }
     if (!line.trim()) open = -1;
+    else if (section && section.items.length === 0) section.note = `${section.note} ${line.trim()}`.trim();
   }
   return releases.filter((r) => r.sections.some((s) => s.items.length > 0));
 }

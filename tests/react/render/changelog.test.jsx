@@ -37,6 +37,16 @@ describe('docs Changelog page', () => {
     expect(document.activeElement).toBe(section.querySelectorAll('li')[before]);
   }, 30000);
 
+  it('known issues: the current list comes first, an older list says which release it belongs to', async () => {
+    const user = userEvent.setup();
+    render(<Changelog />);
+    await user.click(screen.getByRole('radio', { name: 'Known issues' }));
+    const old = screen.getByText('Known issues when v0.7.0 was released');
+    expect(screen.getByText(/the current list is at the top, under Unreleased/)).toBeTruthy();
+    const current = screen.getByText('Unreleased');
+    expect(current.compareDocumentPosition(old) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }, 30000);
+
   it('filters by kind of change and searches; nothing found shows the empty state', async () => {
     const user = userEvent.setup();
     const { container } = render(<Changelog />);

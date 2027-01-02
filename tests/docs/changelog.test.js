@@ -32,6 +32,23 @@ describe('changelog page data', () => {
     assert.equal(r[0].sections[0].items.length, 2);
   });
 
+  it('text before the first item of a section is its note, also when the section has no items', () => {
+    const [r] = parseChangelog('## [Unreleased]\n\n### Known issues\n\nNone right now.\n\n### Limits\n\nOn purpose,\nfor now.\n\n- One.\n\nLoose text.\n');
+    assert.deepEqual(r.sections, [
+      { type: 'Known issues', items: [], note: 'None right now.' },
+      { type: 'Limits', items: ['One.'], note: 'On purpose, for now.' },
+    ]);
+  });
+
+  it('the current known issues, limits and ideas stay under Unreleased when a version is released', () => {
+    const r = parseChangelog(readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8'));
+    const where = (type) => r.filter((x) => x.sections.some((s) => s.type === type)).map((x) => x.version);
+    assert.deepEqual(where('Limits'), ['Unreleased']);
+    assert.deepEqual(where('Ideas for later'), ['Unreleased']);
+    // 0.7.0 keeps its own list as history
+    assert.deepEqual(where('Known issues'), ['Unreleased', '0.7.0']);
+  });
+
   it('inline markdown: code, bold and links as tokens', () => {
     assert.deepEqual(inlineTokens('a `b` **c** [d](https://e.f)'), [
       { kind: 'text', text: 'a ' },
@@ -49,7 +66,7 @@ describe('changelog page data', () => {
     const first = r.find((x) => /^\d/.test(x.version));
     assert.equal(first.version, pkg.version);
     assert.ok(first.date === null || /^\d{4}-\d{2}-\d{2}$/.test(first.date));
-    assert.ok(first.sections.every((s) => s.items.length > 0));
+    assert.ok(first.sections.every((s) => s.items.length > 0 || s.note));
     // every version below it is a dated release
     assert.ok(r.filter((x) => /^\d/.test(x.version) && x !== first).every((x) => x.date));
   });

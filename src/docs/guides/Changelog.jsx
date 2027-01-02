@@ -26,6 +26,10 @@ const TYPE_LABEL = {
   'Ideas for later': { id: 'Rencana', en: 'Ideas for later' },
 };
 
+// Lists of how things stand, not of what changed: they do not count as changes. The current ones are under Unreleased.
+const STATUS_TYPES = ['Known issues', 'Limits', 'Ideas for later'];
+const countChanges = (sections) => sections.reduce((n, s) => n + (STATUS_TYPES.includes(s.type) ? 0 : s.items.length), 0);
+
 const TEXT = {
   latest: { id: 'Versi terbaru', en: 'Latest version' },
   released: { id: 'Dirilis', en: 'Released' },
@@ -41,6 +45,8 @@ const TEXT = {
   latestTag: { id: 'Terbaru', en: 'Latest' },
   none: { id: 'Tidak ada perubahan yang cocok.', en: 'No change matches.' },
   more: { id: (n) => `Tampilkan ${n} perubahan lainnya`, en: (n) => `Show ${n} more ${n === 1 ? 'change' : 'changes'}` },
+  moreItems: { id: (n) => `Tampilkan ${n} poin lainnya`, en: (n) => `Show ${n} more ${n === 1 ? 'item' : 'items'}` },
+  atRelease: { id: (v) => `saat v${v} dirilis`, en: (v) => `when v${v} was released` },
   count: { id: (n) => `${n} perubahan`, en: (n) => `${n} ${n === 1 ? 'change' : 'changes'}` },
 };
 
@@ -57,8 +63,8 @@ function Item({ text }) {
 // Items a section shows at first: the changelog has thousands, and drawing them all makes the page slow to open.
 const FIRST = 8;
 
-/** The changes of one kind: the first few, and a button for the rest. */
-function Items({ items }) {
+/** The items of one section: the first few, and a button for the rest. */
+function Items({ items, more }) {
   const { lang } = useLang();
   const [all, setAll] = useState(false);
   const nextRef = useRef(null);
@@ -79,7 +85,7 @@ function Items({ items }) {
       </ul>
       {cut && (
         <Button size="small" className="mt-2" onClick={() => setAll(true)}>
-          {TEXT.more[lang === 'id' ? 'id' : 'en'](items.length - FIRST)}
+          {more[lang === 'id' ? 'id' : 'en'](items.length - FIRST)}
         </Button>
       )}
     </>
@@ -96,7 +102,7 @@ export default function Changelog() {
   const types = useMemo(() => [...new Set(releases.flatMap((r) => r.sections.map((s) => s.type)))], []);
   const published = releases.filter((r) => r.date);
   const latest = published[0];
-  const total = releases.reduce((n, r) => n + r.sections.reduce((m, s) => m + s.items.length, 0), 0);
+  const total = releases.reduce((n, r) => n + countChanges(r.sections), 0);
 
   const q = query.trim().toLowerCase();
   const shown = releases
@@ -105,7 +111,7 @@ export default function Changelog() {
       sections: r.sections
         .filter((s) => type === 'all' || s.type === type)
         .map((s) => ({ ...s, items: q ? s.items.filter((i) => i.toLowerCase().includes(q)) : s.items }))
-        .filter((s) => s.items.length > 0),
+        .filter((s) => s.items.length > 0 || (s.note && s.note.toLowerCase().includes(q))),
     }))
     .filter((r) => r.sections.length > 0);
 
@@ -153,7 +159,7 @@ export default function Changelog() {
       ) : (
         <div className="space-y-5">
           {shown.map((r) => {
-            const count = r.sections.reduce((n, s) => n + s.items.length, 0);
+            const count = countChanges(r.sections);
             const isLatest = latest && r.version === latest.version;
             return (
               <Card
@@ -166,7 +172,7 @@ export default function Changelog() {
                     {!r.date && /^\d/.test(r.version) && <Tag color="warning">{t(TEXT.unreleased)}</Tag>}
                     {isLatest && <Tag color="processing">{t(TEXT.latestTag)}</Tag>}
                     {r.date && <span className="text-sm font-normal text-ink/65 dark:text-ink-dark/65">{formatDate(r.date, lang)}</span>}
-                    <span className="text-sm font-normal text-ink/65 dark:text-ink-dark/65">· {TEXT.count[lang === 'id' ? 'id' : 'en'](count)}</span>
+                    {count > 0 && <span className="text-sm font-normal text-ink/65 dark:text-ink-dark/65">· {TEXT.count[lang === 'id' ? 'id' : 'en'](count)}</span>}
                   </span>
                 }
                 extra={
@@ -181,9 +187,15 @@ export default function Changelog() {
                   <section key={s.type} className="mb-4 last:mb-0">
                     <Tag color={TYPE_COLOR[s.type] ?? 'default'} className="mb-2">
                       {TYPE_LABEL[s.type] ? t(TYPE_LABEL[s.type]) : s.type}
+                      {r.date && STATUS_TYPES.includes(s.type) && ` ${TEXT.atRelease[lang === 'id' ? 'id' : 'en'](r.version)}`}
                     </Tag>
+                    {s.note && (
+                      <p className="mb-2 text-sm leading-relaxed text-gray-700 dark:text-gray-300">
+                        <Item text={s.note} />
+                      </p>
+                    )}
                     {/* a new search starts short again */}
-                    <Items key={q} items={s.items} />
+                    {s.items.length > 0 && <Items key={q} items={s.items} more={STATUS_TYPES.includes(s.type) ? TEXT.moreItems : TEXT.more} />}
                   </section>
                 ))}
               </Card>

@@ -85,7 +85,8 @@ the docs and the changelog under **Deprecated**, then remove it in the next majo
    `npm run visual:update`.
 3. **Changelog:** move the items under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) into a new
    `## [x.y.z] - YYYY-MM-DD` section (Upgrading first, when apps have to check something, then Added / Changed / Deprecated / Removed / Fixed), and update the
-   compare links at the bottom.
+   compare links at the bottom. **Known issues**, **Limits** and **Ideas for later** stay under `## [Unreleased]`: they
+   say how things stand now, so they are neither moved nor copied into the version.
 4. **Version:** `npm version <major|minor|patch> --workspaces --include-workspace-root --no-git-tag-version`
    raises the project root and the npm packages (`packages/core`, `packages/react`, `packages/wc`,
    `packages/vue`). Then raise by hand the exact versions they depend on (`@klaveriuzent/essential-ui-core` in

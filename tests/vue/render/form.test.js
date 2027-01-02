@@ -82,4 +82,29 @@ describe('Vue form', () => {
     expect(form.value.getFieldsValue()).toEqual({ qty: '1', note: '' });
     expect(form.value.el.localName).toBe('eui-form');
   });
+
+  it('disabled reaches native fields placed directly in the form; the app keeps its own disabled', async () => {
+    const off = ref(true);
+    const locked = ref(false);
+    const more = ref(false);
+    const root = mount(() => h(EuiForm, { disabled: off.value }, () => [h('input', { class: 'a', disabled: locked.value }), h('select', { class: 'b' }), more.value ? h('textarea', { class: 'c' }) : null]));
+    const states = () => [...root.querySelectorAll('input,select,textarea')].map((e) => e.disabled);
+    await settle();
+    expect(states()).toEqual([true, true]);
+    more.value = true;
+    locked.value = true;
+    await settle();
+    expect(states()).toEqual([true, true, true]);
+    off.value = false;
+    await settle();
+    expect(states()).toEqual([true, false, false]);
+    off.value = true;
+    await settle();
+    locked.value = false;
+    await settle();
+    expect(states()).toEqual([true, true, true]);
+    off.value = false;
+    await settle();
+    expect(states()).toEqual([false, false, false]);
+  });
 });

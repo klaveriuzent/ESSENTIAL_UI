@@ -27,7 +27,8 @@
  *   validate-trigger (default for the items), scroll-to-first-error, error-summary (default true),
  *   required-hint (the line "Fields marked * are required"; default true except inline), dirty-guard
  *   (warn before leaving the page with unsaved changes), item-class-names / item-styles (for every
- *   item inside), locale (validation texts). Native fields inside follow `disabled` too.
+ *   item inside), locale (validation texts). Native fields inside (input, select, textarea) follow
+ *   `disabled` too, in a form item or not; buttons do not, like <eui-button>.
  *   Events: finish, finish-failed, values-change (detail { changedValues, allValues }).
  *   Methods: validate(names?) (resolves with the values, rejects with { values, errorFields }; also
  *   validateFields), validateField(name), getFieldsValue(), getFieldValue(name), getFieldError(name),
@@ -129,6 +130,7 @@ export type FormValidateTrigger = 'change' | 'blur' | 'submit' | false | ('chang
 const FORM = 'eui-form';
 const ITEM = 'eui-form-item';
 const NATIVE = 'input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]),select,textarea';
+type NativeField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const EUI_FIELDS = 'eui-input,eui-input-password,eui-input-search,eui-textarea,eui-input-number,eui-select,eui-date-picker,eui-range-picker,eui-checkbox-group,eui-radio-group,eui-checkbox,eui-radio,eui-radio-button,eui-switch';
 const FIELD = `${EUI_FIELDS},${NATIVE}`;
 /** fields whose value is their checked state */
@@ -257,6 +259,10 @@ export class EuiForm extends EuiElement {
   declare _summaryList: HTMLUListElement;
   declare _hint: HTMLParagraphElement | undefined;
   declare _unload: ((e: BeforeUnloadEvent) => void) | undefined;
+  /** native fields outside the items that `disabled` switched off (switched on again when it goes) */
+  declare _formDisabled: Set<NativeField> | undefined;
+  /** while the form is disabled: fields that come and go, and the app's own changes of their `disabled` */
+  declare _watch: MutationObserver | undefined;
   /** name -> the item of that field */
   declare _fields: Map<string, EuiFormItem>;
   declare _seenValues: unknown;
@@ -337,6 +343,7 @@ export class EuiForm extends EuiElement {
       for (const el of live) if (el !== this && this.contains(el)) el.requestUpdate?.();
     }
     for (const item of this._items()) item.requestUpdate();
+    this._followDisabled(!!p.disabled);
     this._renderTop();
     // leaving the page with unsaved changes asks first
     if (p.dirtyGuard && !this._unload && typeof window !== 'undefined') {
@@ -351,6 +358,48 @@ export class EuiForm extends EuiElement {
 
   override disconnected(): void {
     this._dropUnload();
+    this._watch?.disconnect();
+  }
+
+  /**
+   * Native fields of this form outside its items (an item handles its own), also in the content of a card or
+   * another element; not the inner fields of <eui-*> elements, nor those of another form.
+   */
+  _natives(): NativeField[] {
+    return [...this.querySelectorAll<NativeField>(NATIVE)].filter((el) => {
+      if (el.closest(`${ITEM},${FORM}`) !== this) return false;
+      // a <form> of the app inside this one (our own is a child of the host), or a field tied to another form
+      const near = el.closest('form');
+      if (near && near.parentElement !== this && this.contains(near)) return false;
+      if (el.hasAttribute('form') && el.getAttribute('form') !== near?.id) return false;
+      for (let host = el.closest('[data-eui-host]'); host && host !== this; host = host.parentElement?.closest('[data-eui-host]') ?? null) {
+        const inner = host;
+        if (inner instanceof EuiElement && ![...inner._slotMap.keys()].some((name) => inner.slotted(name).some((n) => n.contains(el)))) return false;
+      }
+      return true;
+    });
+  }
+
+  /** `disabled` reaches those native fields; one the app disabled itself stays disabled when the form is enabled. */
+  _followDisabled(disabled: boolean, records: MutationRecord[] = this._watch?.takeRecords() ?? []): void {
+    if (!disabled && !this._formDisabled) return;
+    const off = (this._formDisabled ??= new Set());
+    // the app wrote `disabled` on a field meanwhile: what it says now is the field's own state
+    for (const r of records) if (r.type === 'attributes') off.delete(r.target as NativeField);
+    const now = disabled ? this._natives() : [];
+    for (const el of now) {
+      if (el.disabled) continue;
+      el.disabled = true;
+      off.add(el);
+    }
+    for (const el of off) {
+      if (now.includes(el)) continue;
+      el.disabled = false;
+      off.delete(el);
+    }
+    this._watch ??= new MutationObserver((list) => this._followDisabled(!!this.prop('disabled'), list));
+    this._watch.disconnect(); // also drops the records of the changes above
+    if (disabled) this._watch.observe(this, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
   }
 
   _dropUnload(): void {
@@ -704,7 +753,7 @@ export class EuiFormItem extends EuiElement {
   /** native fields / inner controls: the aria attributes they had before */
   declare _nativeAria: WeakMap<Element, { invalid: string | null; describedby: string | null; required: string | null }>;
   /** native fields the form's `disabled` switched off (switched on again when it goes) */
-  declare _formDisabled: Set<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>;
+  declare _formDisabled: Set<NativeField>;
   declare _listening: boolean;
   /** required at the last render (the form shows its "* required" line while some item is) */
   declare _wasRequired: boolean;
@@ -946,10 +995,10 @@ export class EuiFormItem extends EuiElement {
   }
 
   /** Native fields of this item (not those inside a nested element). */
-  _natives(): (HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)[] {
+  _natives(): NativeField[] {
     // the content box may not be in the item yet (first render): a field with no host above it is ours too
     const box = this._content ?? this;
-    return [...box.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(NATIVE)].filter((el) => {
+    return [...box.querySelectorAll<NativeField>(NATIVE)].filter((el) => {
       const host = el.parentElement?.closest('[data-eui-host]');
       return !host || host === this;
     });

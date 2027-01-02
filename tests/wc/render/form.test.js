@@ -8,6 +8,8 @@ import '@klaveriuzent/essential-ui-wc/select.js';
 import '@klaveriuzent/essential-ui-wc/input-number.js';
 import '@klaveriuzent/essential-ui-wc/radio.js';
 import '@klaveriuzent/essential-ui-wc/button.js';
+import '@klaveriuzent/essential-ui-wc/card.js';
+import '@klaveriuzent/essential-ui-wc/config-provider.js';
 
 const settle = async () => {
   for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
@@ -394,5 +396,75 @@ describe('<eui-form> submit flow', () => {
     await settle();
     expect(note.disabled).toBe(false);
     expect(kept.disabled).toBe(true);
+  });
+
+  describe('native fields outside a form item', () => {
+    const states = (form) => Object.fromEntries([...form.querySelectorAll('[id]')].filter((e) => 'disabled' in e && e.id.length === 1).map((e) => [e.id, e.disabled]));
+
+    it('follow the form disabled; fields the app disabled itself stay disabled after', async () => {
+      const form = await mount(`<eui-form disabled>
+        <input id="a" value="1" /><p><select id="b"><option>x</option></select></p><textarea id="c">text</textarea><input type="checkbox" id="d" checked />
+        <input id="e" disabled />
+      </eui-form>`);
+      expect(states(form)).toEqual({ a: true, b: true, c: true, d: true, e: true });
+      form.disabled = false;
+      await settle();
+      expect(states(form)).toEqual({ a: false, b: false, c: false, d: false, e: true });
+      expect([form.querySelector('#a').value, form.querySelector('#c').value, form.querySelector('#d').checked]).toEqual(['1', 'text', true]);
+      form.disabled = true;
+      await settle();
+      expect(states(form)).toEqual({ a: true, b: true, c: true, d: true, e: true });
+    });
+
+    it('buttons stay usable, like eui-button and the Button of a disabled React form', async () => {
+      const form = await mount('<eui-form disabled><button id="a">Close</button><input type="submit" id="b" /><eui-button>Save</eui-button></eui-form>');
+      expect(states(form)).toEqual({ a: false, b: false });
+      expect(form.querySelector('eui-button button').disabled).toBe(false);
+    });
+
+    it('fields added later, and removed ones, while the form is disabled', async () => {
+      const form = await mount('<eui-form disabled><div class="box"><input id="a" /></div></eui-form>');
+      const box = form.querySelector('.box');
+      box.insertAdjacentHTML('beforeend', '<span><input id="b" /><input id="c" disabled /></span>');
+      const a = form.querySelector('#a');
+      await settle();
+      expect(states(form)).toEqual({ a: true, b: true, c: true });
+      document.body.append(a); // moved out of the form
+      await settle();
+      expect(a.disabled).toBe(false);
+      form.disabled = false;
+      await settle();
+      expect(states(form)).toEqual({ b: false, c: true });
+    });
+
+    it('the app changes disabled while the form is disabled: it holds once the form is enabled', async () => {
+      const form = await mount('<eui-form disabled><input id="a" /><input id="b" disabled /><input id="c" /><input id="d" disabled /></eui-form>');
+      const at = (id) => form.querySelector(`#${id}`);
+      at('a').setAttribute('disabled', '');
+      at('b').disabled = false;
+      await settle();
+      expect(states(form)).toEqual({ a: true, b: true, c: true, d: true });
+      // in the same turn as the form itself
+      at('c').setAttribute('disabled', '');
+      at('d').disabled = false;
+      form.disabled = false;
+      await settle();
+      expect(states(form)).toEqual({ a: true, b: false, c: true, d: false });
+    });
+
+    it('inside a card or a settings provider too, but not the inner fields of other elements', async () => {
+      const form = await mount(`<eui-form disabled><eui-card title="Notes"><input id="a" /></eui-card>
+        <eui-config-provider><input id="b" /></eui-config-provider><eui-input disabled="false"></eui-input></eui-form>`);
+      expect(states(form)).toEqual({ a: true, b: true });
+      expect(form.querySelector('eui-input input').disabled).toBe(false);
+    });
+
+    it('leaves the fields of another form alone', async () => {
+      const wrap = await mount(`<div><form id="other"></form><eui-form disabled class="outer"><input id="a" form="other" /><input id="b" />
+        <eui-form class="inner"><input id="c" /></eui-form></eui-form></div>`);
+      expect(states(wrap)).toEqual({ a: false, b: true, c: false });
+      const inner = await mount('<form><input id="a" /><eui-form disabled><input id="b" /></eui-form></form>');
+      expect(states(inner)).toEqual({ a: false, b: true });
+    });
   });
 });

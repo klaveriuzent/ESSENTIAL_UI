@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Calendar: the month / year switch has a name, "View" / "Tampilan" (text `view` in `locale`).
 
 ### Fixed
+- Form (Web Components, Vue, Blazor): `disabled` on the form also reaches native inputs, selects and textareas outside a
+  form item, including ones added later. A field the app disabled itself stays disabled when the form is enabled again.
+  Buttons stay usable, as before.
 - FlowDiagram: the title of a group in the `info` color was just under the contrast limit (4.49:1, needs 4.5:1). The
   tint of every group is a little lighter.
 - Docs: the slides in the Carousel examples are darker, so the white text on them is readable (it was 2.25:1 at worst).
@@ -31,8 +34,6 @@ wishes have their own lists below.
 - Web Components: an app that bundles the package itself still gets the whole icon set in its main file (about 12 kB
   gzip, also when it imports only one element), because the bundler cannot split a file that the elements also import
   directly. Only the ready-made dist file loads the set on demand.
-- Form (Web Components, Vue, Blazor): `disabled` on the form reaches native inputs only inside a form item; a native
-  input placed directly in the form stays enabled.
 - SCurveSchedule Excel export: the file and its chart have not been opened in Excel or LibreOffice yet. The `SUMIF`
   formulas that very large schedules with progress use are checked only by our own test, not by a spreadsheet program.
 

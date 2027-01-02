@@ -28,7 +28,7 @@
  *   Events: `change` (detail { value }: the checked values in the options' order), cancelable. The
  *   checkboxes inside fire no change of their own. Preset key: 'Checkbox.Group'.
  */
-import { CHOICE_GROUP_CLASS, CHOICE_PARTS, choiceInputClass, choiceRootClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
+import { CHOICE_GROUP_CLASS, CHOICE_PARTS, checkDrawn, choiceInputClass, choiceRootClass, drawCheck } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
 import { Check, Minus } from '@klaveriuzent/essential-ui-core/icons.js';
 import { EuiElement } from './base.ts';
 import type { ElementProps, EventDefs, PartClassNames, PartStyles, PropDefs } from './base.ts';
@@ -122,12 +122,14 @@ export class EuiCheckbox extends EuiElement {
     this._input = h('input', { attrs: { type: 'checkbox' } });
     this._input.addEventListener('change', (e) => {
       e.stopPropagation();
+      drawCheck(this._input);
       this._onToggle();
     });
     this._input.addEventListener('input', (e) => e.stopPropagation());
     this._check = svgIcon(Check, { strokeWidth: 3.5 });
     this._dash = svgIcon(Minus, { strokeWidth: 3.5 });
     this._box = h('span', { className: CHOICE_PARTS.wrapper }, [this._input, this._check, this._dash]);
+    this._box.addEventListener('animationend', () => checkDrawn(this._input));
     this._label = h('span');
     this._text = h('span');
     this._desc = choiceDescription.make();

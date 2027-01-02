@@ -677,9 +677,9 @@ describe('<eui-table>: cell slots, expandable rows, summary, resizable columns, 
   });
 
   describe('the check of a row box', () => {
-    const drawn = (el) => [...el.querySelectorAll('input[type="checkbox"]')].map((i) => i.nextElementSibling.getAttribute('class').includes('starting:'));
+    const drawn = (el) => [...el.querySelectorAll('input[type="checkbox"]')].map((i) => i.hasAttribute('data-drawn'));
 
-    it('is drawn when it is new, also after the app passes the keys back at once; not for rows ticked from the start', async () => {
+    it('is drawn for the box that was ticked, also after the app passes the keys back at once; not for the rows select all ticks', async () => {
       const el = await mount(tableHtml());
       el.rowSelection = { selectedRowKeys: ['po1'], onChange: (selectedRowKeys) => (el.rowSelection = { ...el.rowSelection, selectedRowKeys }) };
       await el.updateComplete;
@@ -689,10 +689,13 @@ describe('<eui-table>: cell slots, expandable rows, summary, resizable columns, 
       await el.updateComplete;
       expect(el.querySelectorAll('tbody input')[1].checked).toBe(true);
       expect(drawn(el)).toEqual([false, false, true, false]);
-      await new Promise((r) => setTimeout(r, 70));
-      el.requestUpdate();
-      await el.updateComplete;
+      // the end of the animation takes the mark off
+      el.querySelectorAll('tbody input')[1].nextElementSibling.dispatchEvent(new Event('animationend', { bubbles: true }));
       expect(drawn(el)).toEqual([false, false, false, false]);
+      el.querySelector('thead input').click();
+      await el.updateComplete;
+      expect([...el.querySelectorAll('tbody input')].every((i) => i.checked)).toBe(true);
+      expect(drawn(el)).toEqual([true, false, false, false]);
     });
   });
 });

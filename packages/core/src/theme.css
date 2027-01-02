@@ -168,6 +168,21 @@
   }
 }
 
+/*
+ * The check of a box the user just ticked (recipes/choice.ts): drawn from its short left end to the top right. Its line
+ * is about 22.6 long (in the icon's 24 units), so one dash of 23 covers it; -23 moves that dash past the end.
+ */
+@keyframes check-draw {
+  from {
+    stroke-dasharray: 23;
+    stroke-dashoffset: -23;
+  }
+  to {
+    stroke-dasharray: 23;
+    stroke-dashoffset: 0;
+  }
+}
+
 /* Skeleton active: a soft light sweep over the placeholder blocks. */
 @layer components {
   .skeleton-active {

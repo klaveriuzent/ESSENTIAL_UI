@@ -10,8 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - LineItems: the table has a name for screen readers, "Line items" / "Daftar barang" (text `table` in `locale`).
   `aria-label` and `aria-labelledby` now name the table instead of the box around it.
 - Calendar: the month / year switch has a name, "View" / "Tampilan" (text `view` in `locale`).
-- Checkbox, and the checkboxes of Table and Transfer: the check is drawn in a short stroke (0.2 s) when a box is ticked.
-  A box that is already ticked when the page opens stands still, and with "reduce motion" on the check appears at once.
+- Checkbox, and the checkboxes of Table, Transfer, Tree and TreeSelect: the check is drawn in a short stroke (0.2 s) when
+  a box is ticked. Only the box you tick moves: the rows that follow "select all" or a parent in a tree show their check
+  at once, so long lists stay calm and fast. A box that is already ticked when the page opens stands still, and with
+  "reduce motion" on the check appears at once.
 
 ### Fixed
 - Form (Web Components, Vue, Blazor): `disabled` on the form also reaches native inputs, selects and textareas outside a

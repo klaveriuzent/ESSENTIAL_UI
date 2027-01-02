@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { Check, ChevronRight, Loader2, Minus } from '../../lib/icons.tsx';
 import { useIcons } from '../ConfigProvider/icons.ts';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
+import { CHOICE_PARTS } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import { useControlled } from '../Form/context.ts';
 import { conductCheck, indexTree, parentKeys, searchTree, textOfTitle, toggleCheck, visibleRows } from '@klaveriuzent/essential-ui-core/Tree/treeUtils.js';
@@ -154,9 +155,16 @@ function Highlight({ title, search }: { title: ReactNode; search: string }) {
   );
 }
 
+/** The check of a ticked row; `draw` (read when it appears) draws it in a short stroke, as in a Checkbox. */
+function DrawnCheck({ draw }: { draw: boolean }) {
+  const { Check } = useIcons(ICONS);
+  const [drawing, setDrawing] = useState(draw);
+  return <Check strokeWidth={3.5} className={cx('size-3', drawing && CHOICE_PARTS.draw)} onAnimationEnd={() => setDrawing(false)} />;
+}
+
 /** Checkbox look drawn without an input: the whole row is the control for screen readers. */
-function CheckMark({ state, disabled, slot }: { state: boolean | 'mixed' | undefined; disabled: boolean | undefined; slot: Slot<TreePart> }) {
-  const { Check, Minus } = useIcons(ICONS);
+function CheckMark({ state, disabled, draw, slot }: { state: boolean | 'mixed' | undefined; disabled: boolean | undefined; draw: boolean; slot: Slot<TreePart> }) {
+  const { Minus } = useIcons(ICONS);
   const on = state === true;
   const mixed = state === 'mixed';
   return (
@@ -173,7 +181,7 @@ function CheckMark({ state, disabled, slot }: { state: boolean | 'mixed' | undef
         )
       )}
     >
-      {on && <Check strokeWidth={3.5} className="size-3" />}
+      {on && <DrawnCheck draw={draw} />}
       {mixed && <Minus strokeWidth={3.5} className="size-3" />}
     </span>
   );
@@ -358,6 +366,12 @@ export default function Tree<N extends TreeDataNode = TreeDataNode>(props: TreeP
     if (active != null && !index.byKey.has(active) && !rows.some((r) => r.key === active)) setActive(null);
   }, [active, index, rows]);
 
+  // the row the user just ticked: only its check is drawn, not those of the rows that follow it
+  const tickedRef = useRef<TreeKey | null>(null);
+  useEffect(() => {
+    tickedRef.current = null;
+  });
+
   const nodeDisabled = (node: N) => disabled || !!node.disabled;
 
   const toggleExpand = (row: TreeRow<N>) => {
@@ -390,6 +404,7 @@ export default function Tree<N extends TreeDataNode = TreeDataNode>(props: TreeP
     const on = !checkState.checked.has(row.key);
     const next = toggleCheck(index, checkedList ?? [], row.key, on, checkStrictly);
     const keys = index.order.filter((k) => next.checked.has(k));
+    if (on) tickedRef.current = row.key;
     setChecked(keys);
     onCheck?.(keys, { checked: on, node, halfCheckedKeys: index.order.filter((k) => next.half.has(k)) });
   };
@@ -620,7 +635,7 @@ export default function Tree<N extends TreeDataNode = TreeDataNode>(props: TreeP
                   }
                 }}
               >
-                <CheckMark state={state} disabled={off || node.disableCheckbox} slot={slot} />
+                <CheckMark state={state} disabled={off || node.disableCheckbox} draw={tickedRef.current === key} slot={slot} />
               </span>
             )}
             <span className="flex min-w-0 flex-1 items-center gap-2 py-1">

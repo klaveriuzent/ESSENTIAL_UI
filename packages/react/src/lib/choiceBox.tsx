@@ -1,7 +1,7 @@
 import { forwardRef } from 'react';
-import type { InputHTMLAttributes } from 'react';
+import type { ChangeEvent, InputHTMLAttributes } from 'react';
 import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
-import { CHOICE_PARTS, choiceInputClass } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
+import { CHOICE_PARTS, checkDrawn, choiceInputClass, drawCheck } from '@klaveriuzent/essential-ui-core/recipes/choice.js';
 import { Check, Minus } from './icons.tsx';
 import type { Slot } from '../components/ConfigProvider/componentProps.ts';
 
@@ -22,11 +22,20 @@ export interface ChoiceBoxProps extends Omit<InputHTMLAttributes<HTMLInputElemen
  * `slot` (optional, from slots() of the component using it) marks the input as part 'control' and the
  * mark as part 'indicator', so their classNames / styles reach them.
  */
-const ChoiceBox = forwardRef<HTMLInputElement, ChoiceBoxProps>(function ChoiceBox({ type = 'checkbox', className, slot, ...props }, ref) {
+const ChoiceBox = forwardRef<HTMLInputElement, ChoiceBoxProps>(function ChoiceBox({ type = 'checkbox', className, slot, onChange, ...props }, ref) {
   const part = (name: 'control' | 'indicator', base: string) => (slot ? slot(name, base) : { className: base });
   return (
-    <span className={cx(CHOICE_PARTS.wrapper, className)}>
-      <input ref={ref} type={type} {...part('control', choiceInputClass(type))} {...props} />
+    <span className={cx(CHOICE_PARTS.wrapper, className)} onAnimationEnd={(e) => checkDrawn(e.currentTarget.querySelector('input'))}>
+      <input
+        ref={ref}
+        type={type}
+        {...part('control', choiceInputClass(type))}
+        {...props}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => {
+          drawCheck(e.currentTarget);
+          onChange?.(e);
+        }}
+      />
       {type === 'radio' ? (
         <span aria-hidden="true" {...part('indicator', CHOICE_PARTS.dot)} />
       ) : (

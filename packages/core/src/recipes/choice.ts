@@ -21,20 +21,20 @@ const SHAPE = {
   checkbox: 'rounded-[5px] indeterminate:border-primary indeterminate:bg-primary',
   radio: 'rounded-full',
 };
-const MARK = 'pointer-events-none absolute inset-0 m-auto text-white opacity-0';
-const FADE = 'transition-opacity';
+const MARK = 'pointer-events-none absolute inset-0 m-auto text-white opacity-0 transition-opacity';
 
-/*
- * The check is drawn from its short left end to the top right. Its line is about 22.6 long (in the icon's 24 units),
- * so one dash of 23 covers it, and an offset of -23 moves that dash past the end: nothing to see. Checked brings it
- * back in 200 ms. Unchecked fades out whole, and the offset goes back only after that (the delay). A box that starts
- * checked has nothing to change from, so it stands still; the reduce-motion rule in theme.css shows the check at once.
+/**
+ * Marks the input the user just ticked: its check is drawn in a short stroke (check-draw in theme.css). Only that box;
+ * one that changes along with it (select all, a value from the app, ticked from the start) just shows its check, so a
+ * long list stays calm and light. Call it from the input's change event.
  */
-const DRAW = cx(
-  '[stroke-dasharray:23] [stroke-dashoffset:-23] [transition:opacity_150ms,stroke-dashoffset_0s_150ms]',
-  'peer-[:checked:not(:indeterminate)]:opacity-100 peer-[:checked:not(:indeterminate)]:[stroke-dashoffset:0]',
-  'peer-[:checked:not(:indeterminate)]:[transition:opacity_50ms,stroke-dashoffset_200ms_ease-out]'
-);
+export function drawCheck(input: HTMLInputElement): void {
+  if (input.type !== 'checkbox') return;
+  input.toggleAttribute('data-drawn', input.checked);
+}
+
+/** Takes the mark of drawCheck() off again, so the check is not drawn once more when a hidden box comes back. Call it when the animation ends. */
+export const checkDrawn = (input: HTMLInputElement | null | undefined): void => input?.removeAttribute('data-drawn');
 
 export const CHOICE_PARTS = {
   /**
@@ -49,13 +49,17 @@ export const CHOICE_PARTS = {
   /** the parts that fade while disabled, when the root itself does not (it has a description) */
   dimmed: 'opacity-50',
   /** radio: the white dot */
-  dot: cx(MARK, FADE, 'size-1.5 rounded-full bg-white peer-checked:opacity-100'),
+  dot: cx(MARK, 'size-1.5 rounded-full bg-white peer-checked:opacity-100'),
   /** checkbox: the check (shown when checked and not indeterminate) */
-  check: cx(MARK, DRAW, 'size-3'),
-  /** checkbox: added to the check of a box that is built already ticked (rows drawn again), so it is still drawn */
-  checkStart: 'starting:opacity-0! starting:[stroke-dashoffset:-23]!',
+  check: cx(
+    MARK,
+    'size-3 peer-[:checked:not(:indeterminate)]:opacity-100',
+    'peer-[[data-drawn]:checked]:animate-[check-draw_200ms_ease-out] peer-[[data-drawn]:checked]:transition-none'
+  ),
+  /** a check without an input before it (Tree), while it is drawn */
+  draw: 'animate-[check-draw_200ms_ease-out]',
   /** checkbox: the dash (shown when indeterminate) */
-  dash: cx(MARK, FADE, 'size-3 peer-indeterminate:opacity-100'),
+  dash: cx(MARK, 'size-3 peer-indeterminate:opacity-100'),
 };
 
 /** Classes of the native input. */

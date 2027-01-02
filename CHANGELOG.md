@@ -25,7 +25,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Known issues
 
-None right now (checked against the code on 2026-12-31). Limits and wishes have their own lists below.
+Checked against the code on 2026-12-31; the entries of the 0.7.0 list were checked again on 2027-01-02. Limits and
+wishes have their own lists below.
+
+- Web Components: an app that bundles the package itself still gets the whole icon set in its main file (about 12 kB
+  gzip, also when it imports only one element), because the bundler cannot split a file that the elements also import
+  directly. Only the ready-made dist file loads the set on demand.
+- Form (Web Components, Vue, Blazor): `disabled` on the form reaches native inputs only inside a form item; a native
+  input placed directly in the form stays enabled.
+- SCurveSchedule Excel export: the file and its chart have not been opened in Excel or LibreOffice yet. The `SUMIF`
+  formulas that very large schedules with progress use are checked only by our own test, not by a spreadsheet program.
 
 ### Limits
 
@@ -101,11 +110,27 @@ Left this way on purpose, for backward compatibility, or because the browser set
   Next button.
 - Web Components: `svgIcon` gives the icon no title, so an icon-only use has no text alternative unless the
   caller adds one.
+- Vue: a one-way `:open="true"` on a modal or drawer cannot reopen it after the user closed it (the value did not
+  change, so Vue passes nothing on; a development warning says so). Use `v-model:open`, or set it to false first.
+- Table: `virtual` does not turn the pager off; use `pagination={false}` (`pagination="false"` on the element) to
+  scroll through every row.
+- Table (Blazor): cell and expanded-row templates follow the browser's page, filter and sort through its `change`
+  events, so they arrive just after the rows.
+- Tooltip (Web Components, Vue, Blazor): `id` and `aria-*` stay on the element and are not passed to the bubble, which
+  has an id of its own (React passes them on).
+- Dropdown and Breadcrumb (Web Components): labels and titles are text, or DOM nodes set from JavaScript.
+- Dropdown: with the hover trigger, keyboard focus alone does not open the menu; ArrowDown, Enter or Space does.
+- Notification (Blazor): an action's `OnClick` cannot keep the card open (it reaches .NET after the fact); use
+  `CloseOnClick = false`.
+- SCurveSchedule: zoom changes only the width of the period columns; row height and text size stay.
 
 ### Ideas for later
 
 Nothing is broken here: features and components that do not exist yet.
 
+- Web Components, Vue, Blazor: many React components do not exist there yet, also beyond the ones named below: the
+  admin layout and menu, the charts, Tree, TreeSelect, AutoComplete, TimePicker, Progress, Timeline and most business
+  components.
 - Table: filters are not kept in the URL (an app can keep them from `onChange` itself).
 - Table (Blazor): no `HiddenColumns` parameter yet (`Columns[].Hidden` only); `getRowLabel`,
   `disabledReason` and `responsive` need JS properties (not passed from .NET).
@@ -192,6 +217,8 @@ Nothing is broken here: features and components that do not exist yet.
 - Alert: the message has no heading level option (e.g. an `<h3>` title part), so page heading navigation
   skips it.
 - Message: Blazor has no `action` option yet (it needs a callback from the browser).
+- Message: Blazor `MessageOptions` has no `Icon` and no `OnClick` yet; in Web Components `icon` takes a DOM node only,
+  not an icon name.
 - Message: no `aria-busy` is set on the area a loading message is about.
 - Progress: with `steps` the read text does not say "3 of 5 steps" by default (use `valueText`).
 - Progress: the `success` segment has no built-in text like "45% received / 80%".
@@ -199,6 +226,7 @@ Nothing is broken here: features and components that do not exist yet.
 - Skeleton: `Skeleton.Image` is fixed at 96 px and has no width / height props.
 - Skeleton: there is no Web Components, Vue or Blazor version yet.
 - Empty: no optional live region (`role="status"`) for an Empty that replaces results outside Table.
+- Tooltip and Popover (Blazor): `Trigger` takes one value, not a list.
 - Popover: the contextMenu trigger exists only in the Web Components version.
 - Drawer: there is no `push` option to shift a parent drawer when a nested one opens.
 - Drawer: `placement` left / right is physical, so right-to-left pages are not mirrored.

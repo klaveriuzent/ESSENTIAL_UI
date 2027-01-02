@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Upgrading
+- Tree, TreeSelect with `treeCheckable`: rows that cannot be pressed (`disabled`, `disableCheckbox`) now take part in the
+  check state. Look at this when your app checks such rows or saves what `onCheck` / `onChange` gives:
+  - A locked row your app checks is shown as checked and stays in `onCheck`. Before, it looked unchecked, and its key was
+    gone after the first press anywhere in the tree.
+  - A parent is partly checked, and in `halfCheckedKeys`, when only a locked child is checked. Before, it was empty.
+  - A locked parent can change through its children: it is checked when all children that can change are, and partly
+    checked when some are. Its key then comes and goes in `onCheck` and `halfCheckedKeys`, also when your app never
+    checked it, and the parents above count it.
+  - With `checkStrictly` parents and children have nothing to do with each other: every row keeps exactly the state you
+    give it. Use it when a locked parent must never change.
+
 ### Added
 - LineItems: the table has a name for screen readers, "Line items" / "Daftar barang" (text `table` in `locale`).
   `aria-label` and `aria-labelledby` now name the table instead of the box around it.
@@ -16,6 +28,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   "reduce motion" on the check appears at once.
 
 ### Fixed
+- Tree, TreeSelect: a row with `disabled` or `disableCheckbox` that the app checks is shown as checked, also to screen
+  readers, and its key no longer disappears from `onCheck` / `onChange`. Checking or unchecking its parent leaves it as it
+  is. See Upgrading for what changes for parents.
+- TreeSelect with `treeCheckable`: a value whose row is locked has no remove button on its tag, and Backspace and Clear
+  leave it. A checked parent whose children are all locked stays in the value.
 - Form (Web Components, Vue, Blazor): `disabled` on the form also reaches native inputs, selects and textareas outside a
   form item, including ones added later. A field the app disabled itself stays disabled when the form is enabled again.
   Buttons stay usable, as before.

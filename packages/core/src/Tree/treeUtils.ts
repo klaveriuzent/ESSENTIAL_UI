@@ -77,44 +77,59 @@ export function indexTree<N extends TreeNode>(treeData: N[] | null | undefined =
 /** Every key that has children (for "expand all"). */
 export const parentKeys = (index: TreeIndex): TreeKey[] => index.order.filter((k) => index.byKey.get(k)!.children.length > 0);
 
-/** A node takes part in check cascading unless it (or its checkbox) is disabled. */
-const checkable = (entry: TreeEntry): boolean => !entry.node.disabled && !entry.node.disableCheckbox && entry.node.checkable !== false;
+/** Its checkbox cannot be pressed (the app may still check it). */
+const isLocked = (node: TreeNode): boolean => !!node.disabled || !!node.disableCheckbox;
+
+/**
+ * The keys no press can change: a locked node (disabled, disableCheckbox), unless a node below it can be pressed;
+ * then it follows its children, like any parent.
+ */
+export function lockedKeys(index: TreeIndex): Set<TreeKey> {
+  const locked = new Set<TreeKey>();
+  // children before parents: walk the reading order backwards
+  for (let i = index.order.length - 1; i >= 0; i--) {
+    const { node, children } = index.byKey.get(index.order[i])!;
+    if (node.checkable === false || (isLocked(node) && children.every((c) => locked.has(c)))) locked.add(node.key);
+  }
+  return locked;
+}
 
 /**
  * Full check state from a list of checked keys, with cascading: a checked node checks its
- * descendants, and a parent is checked when all its checkable children are, half-checked when some are.
- * Returns { checked: Set, half: Set }.
+ * descendants, except the locked ones, and a parent is checked when all its children that can change are,
+ * half-checked when some are or when only locked ones are. A locked node in the list stays checked; one with
+ * children that can change follows them. Returns { checked: Set, half: Set }.
  */
 export function conductCheck(index: TreeIndex, keys: Iterable<TreeKey> | null | undefined): CheckState {
   const checked = new Set<TreeKey>();
-  const down = (key: TreeKey): void => {
+  const locked = lockedKeys(index);
+  const down = (key: TreeKey, given: boolean): void => {
     const e = index.byKey.get(key);
     if (!e) return;
-    if (checkable(e)) checked.add(key);
-    e.children.forEach(down);
+    if (e.node.checkable !== false && (given || !isLocked(e.node))) checked.add(key);
+    for (const c of e.children) down(c, false);
   };
-  for (const k of keys ?? []) down(k);
+  for (const k of keys ?? []) down(k, true);
   const half = new Set<TreeKey>();
-  // children before parents: walk the reading order backwards
+  // children before parents, as above
   for (let i = index.order.length - 1; i >= 0; i--) {
     const key = index.order[i];
-    const e = index.byKey.get(key)!;
-    const kids = e.children.map((c) => index.byKey.get(c)!).filter(checkable);
-    if (!kids.length || !checkable(e)) continue;
-    const all = kids.every((c) => checked.has(c.node.key));
-    const some = kids.some((c) => checked.has(c.node.key) || half.has(c.node.key));
-    if (all) checked.add(key);
-    else {
-      checked.delete(key);
-      if (some) half.add(key);
+    const { node, children } = index.byKey.get(key)!;
+    if (!children.length || node.checkable === false) continue;
+    const free = children.filter((c) => !locked.has(c));
+    // without a child that can change, the node is checked on its own
+    if (free.length) {
+      if (free.every((c) => checked.has(c))) checked.add(key);
+      else checked.delete(key);
     }
+    if (!checked.has(key) && children.some((c) => checked.has(c) || half.has(c))) half.add(key);
   }
   return { checked, half };
 }
 
 /**
- * Checks or unchecks `key` (with its subtree when cascading). Returns the new { checked, half }.
- * strict: no cascading, the key alone toggles.
+ * Checks or unchecks `key` (with its subtree when cascading; locked nodes keep their state). Returns the new
+ * { checked, half }. strict: no cascading, the key alone toggles.
  */
 export function toggleCheck(index: TreeIndex, checkedKeys: Iterable<TreeKey> | null | undefined, key: TreeKey, on: boolean, strict = false): CheckState {
   if (strict) {
@@ -124,30 +139,29 @@ export function toggleCheck(index: TreeIndex, checkedKeys: Iterable<TreeKey> | n
     return { checked: next, half: new Set<TreeKey>() };
   }
   const { checked } = conductCheck(index, checkedKeys);
-  const set = (k: TreeKey): void => {
-    const e = index.byKey.get(k);
-    if (!e) return;
-    if (checkable(e)) {
-      if (on) checked.add(k);
-      else checked.delete(k);
-    }
-    e.children.forEach(set);
+  if (on) return conductCheck(index, [...checked, key]);
+  const locked = lockedKeys(index);
+  const clear = (k: TreeKey): void => {
+    if (!locked.has(k)) checked.delete(k);
+    index.byKey.get(k)?.children.forEach(clear);
   };
-  set(key);
+  clear(key);
   // an unchecked node also unchecks its ancestors before they are recomputed
-  if (!on) for (const p of index.byKey.get(key)?.path ?? []) checked.delete(p);
-  return conductCheck(index, [...checked]);
+  for (const p of index.byKey.get(key)?.path ?? []) checked.delete(p);
+  return conductCheck(index, checked);
 }
 
 /**
  * The fewest keys that describe a check state: a fully checked parent stands for its subtree
- * ('parent'), or only the checked leaves ('child'), or every checked key ('all').
+ * ('parent'), or only the checked leaves ('child'), or every checked key ('all'). What the short form would lose
+ * stays in it: a locked node under a checked parent, and a parent that is checked on its own ('child').
  */
 export function summarizeChecked(index: TreeIndex, checked: ReadonlySet<TreeKey>, strategy: 'all' | 'parent' | 'child' = 'all'): TreeKey[] {
   const list = index.order.filter((k) => checked.has(k));
-  if (strategy === 'child') return list.filter((k) => index.byKey.get(k)!.children.length === 0);
-  if (strategy === 'parent') return list.filter((k) => !index.byKey.get(k)!.path.some((p) => checked.has(p)));
-  return list;
+  if (strategy === 'all') return list;
+  const locked = lockedKeys(index);
+  if (strategy === 'child') return list.filter((k) => index.byKey.get(k)!.children.every((c) => locked.has(c)));
+  return list.filter((k) => locked.has(k) || !index.byKey.get(k)!.path.some((p) => checked.has(p)));
 }
 
 /**

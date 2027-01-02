@@ -6,7 +6,7 @@ import { cx } from '@klaveriuzent/essential-ui-core/cx.js';
 import { useEscapeLayer } from '../../lib/overlay.ts';
 import { FIELD_SIZES, fieldBox, nameProps, useControlled, useFieldPreset, useFieldProps } from '../Form/context.ts';
 import Tree from '../Tree/Tree.tsx';
-import { conductCheck, indexTree, parentKeys, searchTree, summarizeChecked, textOfTitle, toggleCheck } from '@klaveriuzent/essential-ui-core/Tree/treeUtils.js';
+import { conductCheck, indexTree, lockedKeys, parentKeys, searchTree, summarizeChecked, textOfTitle, toggleCheck } from '@klaveriuzent/essential-ui-core/Tree/treeUtils.js';
 import { useComponentLocale } from '../ConfigProvider/context.ts';
 import { slots, useComponentProps } from '../ConfigProvider/componentProps.ts';
 import type { PartProps } from '../ConfigProvider/componentProps.ts';
@@ -218,7 +218,13 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
   const index = useMemo(() => indexTree(treeData), [treeData]);
   const [expanded, setExpanded] = useState<TreeKey[]>(() => treeDefaultExpandedKeys ?? (treeDefaultExpandAll ? parentKeys(index) : []));
   // checkable: the full check state behind the (possibly summarized) value
-  const fullChecked = useMemo(() => (treeCheckable ? index.order.filter((k) => conductCheck(index, chosen).checked.has(k)) : []), [treeCheckable, index, chosen]);
+  const fullChecked = useMemo(() => {
+    if (!treeCheckable) return [];
+    const { checked } = conductCheck(index, chosen);
+    return index.order.filter((k) => checked.has(k));
+  }, [treeCheckable, index, chosen]);
+  // values no press can change (their row is disabled): the tags have no remove button, and Clear keeps them
+  const locked = useMemo(() => (treeCheckable ? lockedKeys(index) : new Set<TreeKey>()), [treeCheckable, index]);
 
   const [open, setOpen] = useState(false);
   useEscapeLayer(open);
@@ -350,7 +356,7 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
 
   const remove = (k: TreeKey, e?: { stopPropagation(): void }, refocus = false) => {
     e?.stopPropagation();
-    const at = shownTags.indexOf(k);
+    const at = shownTags.filter((x) => !locked.has(x)).indexOf(k);
     if (treeCheckable) {
       const next = toggleCheck(index, fullChecked, k, false);
       emit(summarizeChecked(index, next.checked, showCheckedStrategy));
@@ -361,7 +367,7 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
 
   const clear = (e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    if (multiple) emit([]);
+    if (multiple) emit(summarizeChecked(index, new Set(fullChecked.filter((k) => locked.has(k))), showCheckedStrategy));
     else {
       setValue(null);
       onChange?.(undefined, undefined);
@@ -388,7 +394,10 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
       e.preventDefault();
       focusPopup();
     } else if (open && (e.key === 'Escape' || e.key === 'Tab')) close();
-    else if (e.key === 'Backspace' && multiple && !search && chosen.length) remove(chosen.at(-1)!, e);
+    else if (e.key === 'Backspace' && multiple && !search) {
+      const last = chosen.findLast((k) => !locked.has(k));
+      if (last !== undefined) remove(last, e);
+    }
   };
 
   // keys typed in the dropdown that belong to the field
@@ -419,7 +428,7 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
   const hiddenTags = chosen.slice(shownTags.length);
   const hiddenNames = hiddenTags.map(textOf).join(', ');
   const matcher = filterTreeNode ? (node: N) => filterTreeNode(search, node) : (node: N) => textOfTitle(node.title).toLowerCase().includes(search.trim().toLowerCase());
-  const showClear = allowClear && hasValue && !disabled;
+  const showClear = allowClear && !disabled && chosen.some((k) => !locked.has(k));
   const shown = open && !!pos;
 
   // the combobox role and its state sit on the div, or on the search input when there is one;
@@ -518,10 +527,10 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
         {multiple &&
           shownTags.map((k) => (
             <span key={String(k)} {...slot('tag', 'flex h-6 max-w-full items-center gap-0.5 rounded bg-black/5 pl-2 text-sm dark:bg-white/10')}>
-              <span className={cx('truncate', disabled && 'pr-2')} title={textOf(k)}>
+              <span className={cx('truncate', (disabled || locked.has(k)) && 'pr-2')} title={textOf(k)}>
                 {labelOf(k)}
               </span>
-              {!disabled && (
+              {!disabled && !locked.has(k) && (
                 <button
                   type="button"
                   data-tag-remove
@@ -548,7 +557,7 @@ export default function TreeSelect<N extends TreeSelectDataNode = TreeSelectData
               aria-label={locale.moreLabel(hiddenTags.length, hiddenNames)}
               onClick={(e) => {
                 e.stopPropagation();
-                focusTagAt.current = shownTags.length;
+                focusTagAt.current = shownTags.filter((k) => !locked.has(k)).length;
                 setShowAll(true);
               }}
               {...slot(

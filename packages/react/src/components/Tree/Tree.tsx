@@ -26,9 +26,9 @@ export interface TreeDataNode extends CoreTreeNode {
   children?: this[] | null;
   /** Icon before the title (wins over the Tree's icon) */
   icon?: ReactNode | ((node: TreeDataNode) => ReactNode);
-  /** Cannot be selected or checked */
+  /** Cannot be selected or checked by the user; checkedKeys may still check it. A parent follows its children */
   disabled?: boolean;
-  /** Its checkbox cannot be changed */
+  /** Its checkbox cannot be pressed; checkedKeys may still check it. A parent follows its children */
   disableCheckbox?: boolean;
   /** false: clicking the row does not select it */
   selectable?: boolean;

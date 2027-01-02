@@ -25,6 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Docs: the tables, the tree, the comparison and the option group in the examples have a name for screen readers.
 - Accessibility check (`npm run a11y`): text over a gradient is now measured, against the worst of its colors, instead of
   skipped. No more false warnings for Select, Slider, Collapse, InputOTP and plain separators.
+- Development: a run of the render tests no longer fails now and then with every test green ("window is not defined"):
+  work React still had queued at the end of a test file now runs before its browser environment is taken down.
 - Development: `ws` 8.23.4, which closes four security reports. It is used by the tests only and was never part of a
   published package.
 - Docs: the Changelog page shows the current known issues, limits and ideas at the top, and says that they are about now,

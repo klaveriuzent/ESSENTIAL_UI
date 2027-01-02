@@ -1,7 +1,7 @@
 // Test setup for the render tests: browser APIs that happy-dom lacks, and cleanup between tests.
 // Test files marked `// @vitest-environment node` (server rendering) have no window: no shims there,
 // so a component that touches a browser API while rendering on the server still fails.
-import { afterEach } from 'vitest';
+import { afterAll, afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
@@ -51,4 +51,13 @@ if (browser && globalThis.Animation?.prototype.cancel) {
 
 afterEach(() => {
   if (browser) cleanup();
+});
+
+// A root that cleanup() does not know (Modal.confirm, message, notification) can still have React work queued when
+// the last test of a file ends. Run after the window is gone, it throws "window is not defined", and the whole run
+// fails with every test green. React queues that work with setImmediate, so let it run first; work that queues more
+// work gets its turn too. The real setImmediate: a file may have left fake timers on.
+const nextTurn = globalThis.setImmediate;
+afterAll(async () => {
+  if (browser) for (let i = 0; i < 10; i++) await new Promise((r) => nextTurn(r));
 });

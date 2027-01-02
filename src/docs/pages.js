@@ -218,8 +218,8 @@ const entries = [
     group: 'guides',
     title: { id: 'Catatan Perubahan', en: 'Changelog' },
     description: {
-      id: 'Semua perubahan penting per versi (ditambahkan, keamanan, diubah, diperbaiki), diambil langsung dari CHANGELOG.md, dengan tautan ke halaman rilis di GitHub. Isi catatannya ditulis dalam bahasa Inggris.',
-      en: 'Every notable change per version (added, security, changed, fixed), from CHANGELOG.md, with links to the release pages on GitHub.',
+      id: 'Semua perubahan penting per versi sejak 0.9.0 (ditambahkan, keamanan, diubah, diperbaiki), diambil langsung dari CHANGELOG.md, dengan tautan ke halaman rilis di GitHub. Isi catatannya ditulis dalam bahasa Inggris.',
+      en: 'Every notable change per version since 0.9.0 (added, security, changed, fixed), from CHANGELOG.md, with links to the release pages on GitHub.',
     },
     guide: { id: 'Changelog', en: 'Changelog' },
   },

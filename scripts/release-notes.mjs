@@ -12,7 +12,8 @@ export function sectionOf(changelog, version) {
   const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const start = lines.findIndex((l) => new RegExp(`^## \\[${escaped}\\]`).test(l));
   if (start < 0) return null;
-  let end = lines.findIndex((l, i) => i > start && /^## \[/.test(l));
+  // the next version, or the rule before the note on older history at the end of the file
+  let end = lines.findIndex((l, i) => i > start && /^(## \[|---$)/.test(l));
   if (end < 0) end = lines.length;
   // link references at the bottom ([0.2.0]: https://...) are not part of the section
   const body = lines.slice(start + 1, end).filter((l) => !/^\[[^\]]+\]:\s/.test(l));

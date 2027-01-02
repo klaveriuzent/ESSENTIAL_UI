@@ -37,24 +37,24 @@ describe('docs Changelog page', () => {
     expect(document.activeElement).toBe(section.querySelectorAll('li')[before]);
   }, 30000);
 
-  it('known issues: the current list comes first, an older list says which release it belongs to', async () => {
+  it('known issues say that they are about now, the latest release included; the older history is linked', async () => {
     const user = userEvent.setup();
-    render(<Changelog />);
+    const { container } = render(<Changelog />);
     await user.click(screen.getByRole('radio', { name: 'Known issues' }));
-    const old = screen.getByText('Known issues when v0.7.0 was released');
-    expect(screen.getByText(/the current list is at the top, under Unreleased/)).toBeTruthy();
-    const current = screen.getByText('Unreleased');
-    expect(current.compareDocumentPosition(old) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const latest = parseChangelog(readFileSync('CHANGELOG.md', 'utf8')).find((r) => r.date).version;
+    expect(screen.getByText(`Known issues right now (including v${latest})`)).toBeTruthy();
+    expect(container.querySelectorAll('section')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: /History before 0\.9\.0/ }).getAttribute('href')).toBe('https://github.com/klaveriuzent/ESSENTIAL_UI/blob/v0.9.0/CHANGELOG.md');
   }, 30000);
 
   it('filters by kind of change and searches; nothing found shows the empty state', async () => {
     const user = userEvent.setup();
     const { container } = render(<Changelog />);
     const before = container.querySelectorAll('li').length;
-    await user.click(screen.getByRole('radio', { name: 'Security' }));
-    const security = container.querySelectorAll('li').length;
-    expect(security).toBeGreaterThan(0);
-    expect(security).toBeLessThan(before);
+    await user.click(screen.getByRole('radio', { name: 'Upgrading' }));
+    const upgrading = container.querySelectorAll('li').length;
+    expect(upgrading).toBeGreaterThan(0);
+    expect(upgrading).toBeLessThan(before);
     await user.click(screen.getByRole('radio', { name: 'All' }));
     // pasted in one go: typing it key by key filters the whole changelog once per letter
     await user.click(screen.getByRole('searchbox', { name: 'Search the changelog' }));

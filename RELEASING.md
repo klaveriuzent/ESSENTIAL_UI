@@ -107,7 +107,8 @@ the docs and the changelog under **Deprecated**, then remove it in the next majo
    the four npm packages, installs them in a scratch app and checks the contents, Node imports, server
    rendering, strict types, Vite builds with the CSS, and React 19.0 / Vue 3.4. `npm run smoke -- --keep`
    keeps the scratch app.
-6. **Tag:** `git tag vX.Y.Z && git push origin main --tags`.
+6. **Tag:** `git tag vX.Y.Z && git push origin main vX.Y.Z`. Not `--tags`: that would also send old tags that were removed from
+   GitHub but are still on your computer.
 7. **Publish:** pushing the tag starts the Release workflow, which publishes the core package, then the
    Web Components, Vue and React packages to GitHub Packages, the Blazor package to NuGet, and creates the
    GitHub Release page. Watch it under the repo's Actions tab. If the tag does not match every package version,

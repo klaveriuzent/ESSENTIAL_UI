@@ -10,6 +10,8 @@ import { parseChangelog, inlineTokens } from './changelogParse.js';
 import { A, C, H2, P } from './ui.jsx';
 
 const RELEASES_URL = 'https://github.com/klaveriuzent/ESSENTIAL_UI/releases';
+// the changelog was cut at 0.9.0; the file at that tag still has every version before it
+const HISTORY_URL = 'https://github.com/klaveriuzent/ESSENTIAL_UI/blob/v0.9.0/CHANGELOG.md';
 const releases = parseChangelog(changelogText);
 
 const TYPE_COLOR = { Upgrading: 'error', Added: 'success', Security: 'error', Changed: 'processing', Fixed: 'warning', Deprecated: 'default', Removed: 'default' };
@@ -26,15 +28,21 @@ const TYPE_LABEL = {
   'Ideas for later': { id: 'Rencana', en: 'Ideas for later' },
 };
 
-// Lists of how things stand, not of what changed: they do not count as changes. The current ones are under Unreleased.
+// Lists of how things stand, not of what changed: they do not count as changes. They are under Unreleased.
 const STATUS_TYPES = ['Known issues', 'Limits', 'Ideas for later'];
 const countChanges = (sections) => sections.reduce((n, s) => n + (STATUS_TYPES.includes(s.type) ? 0 : s.items.length), 0);
+
+// In the card "Unreleased" these two would read as being about the next version only: say that they hold now.
+const NOW_LABEL = {
+  'Known issues': { id: (v) => `Masalah yang diketahui saat ini (termasuk v${v})`, en: (v) => `Known issues right now (including v${v})` },
+  Limits: { id: (v) => `Batasan saat ini (termasuk v${v})`, en: (v) => `Limits right now (including v${v})` },
+};
 
 const TEXT = {
   latest: { id: 'Versi terbaru', en: 'Latest version' },
   released: { id: 'Dirilis', en: 'Released' },
-  versions: { id: 'Jumlah rilis', en: 'Total releases' },
-  changes: { id: 'Total perubahan', en: 'Total changes' },
+  versions: { id: 'Rilis di halaman ini', en: 'Releases on this page' },
+  changes: { id: 'Perubahan di halaman ini', en: 'Changes on this page' },
   all: { id: 'Semua', en: 'All' },
   search: { id: 'Cari perubahan, mis. Table atau keamanan', en: 'Search changes, e.g. Table or security' },
   searchLabel: { id: 'Cari di catatan perubahan', en: 'Search the changelog' },
@@ -46,7 +54,7 @@ const TEXT = {
   none: { id: 'Tidak ada perubahan yang cocok.', en: 'No change matches.' },
   more: { id: (n) => `Tampilkan ${n} perubahan lainnya`, en: (n) => `Show ${n} more ${n === 1 ? 'change' : 'changes'}` },
   moreItems: { id: (n) => `Tampilkan ${n} poin lainnya`, en: (n) => `Show ${n} more ${n === 1 ? 'item' : 'items'}` },
-  atRelease: { id: (v) => `saat v${v} dirilis`, en: (v) => `when v${v} was released` },
+  history: { id: 'Riwayat sebelum 0.9.0', en: 'History before 0.9.0' },
   count: { id: (n) => `${n} perubahan`, en: (n) => `${n} ${n === 1 ? 'change' : 'changes'}` },
 };
 
@@ -60,7 +68,7 @@ function Item({ text }) {
   });
 }
 
-// Items a section shows at first: the changelog has thousands, and drawing them all makes the page slow to open.
+// Items a section shows at first: a release can have hundreds, and drawing them all makes the page slow to open.
 const FIRST = 8;
 
 /** The items of one section: the first few, and a button for the rest. */
@@ -186,8 +194,7 @@ export default function Changelog() {
                 {r.sections.map((s) => (
                   <section key={s.type} className="mb-4 last:mb-0">
                     <Tag color={TYPE_COLOR[s.type] ?? 'default'} className="mb-2">
-                      {TYPE_LABEL[s.type] ? t(TYPE_LABEL[s.type]) : s.type}
-                      {r.date && STATUS_TYPES.includes(s.type) && ` ${TEXT.atRelease[lang === 'id' ? 'id' : 'en'](r.version)}`}
+                      {!r.date && latest && NOW_LABEL[s.type] ? NOW_LABEL[s.type][lang === 'id' ? 'id' : 'en'](latest.version) : TYPE_LABEL[s.type] ? t(TYPE_LABEL[s.type]) : s.type}
                     </Tag>
                     {s.note && (
                       <p className="mb-2 text-sm leading-relaxed text-gray-700 dark:text-gray-300">
@@ -203,6 +210,10 @@ export default function Changelog() {
           })}
         </div>
       )}
+
+      <Button type="link" href={HISTORY_URL} target="_blank" icon={<ExternalLinkIcon />} className="mt-4">
+        {t(TEXT.history)}
+      </Button>
 
       <H2>{lang === 'id' ? 'Tentang penomoran versi' : 'About version numbers'}</H2>
       <P>

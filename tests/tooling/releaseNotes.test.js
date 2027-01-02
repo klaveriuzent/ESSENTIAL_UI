@@ -26,6 +26,12 @@ describe('release notes', () => {
     assert.equal(sectionOf(SAMPLE, '0.1.0'), '### Added\n- First thing.');
   });
 
+  it('the note on older history at the end of the file is not part of the last version', () => {
+    assert.equal(sectionOf(SAMPLE.replace('\n[0.2.0]:', '\n---\n\nOlder versions: elsewhere.\n\n[0.2.0]:'), '0.1.0'), '### Added\n- First thing.');
+    const text = readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8');
+    assert.ok(!sectionOf(text, '0.9.0').includes('The history before'));
+  });
+
   it('null for a version without a section', () => {
     assert.equal(sectionOf(SAMPLE, '9.9.9'), null);
   });

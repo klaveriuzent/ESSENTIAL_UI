@@ -45,8 +45,15 @@ describe('changelog page data', () => {
     const where = (type) => r.filter((x) => x.sections.some((s) => s.type === type)).map((x) => x.version);
     assert.deepEqual(where('Limits'), ['Unreleased']);
     assert.deepEqual(where('Ideas for later'), ['Unreleased']);
-    // 0.7.0 keeps its own list as history
-    assert.deepEqual(where('Known issues'), ['Unreleased', '0.7.0']);
+    assert.deepEqual(where('Known issues'), ['Unreleased']);
+  });
+
+  it('ends with a link to the history before 0.9.0, which is not read as a change', () => {
+    const text = readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8');
+    assert.match(text, /\n---\n\nThe history before 0\.9\.0 is in \[[^\]]+\]\(https:\/\/github\.com\/klaveriuzent\/ESSENTIAL_UI\/blob\/v0\.9\.0\/CHANGELOG\.md\)\.\n/);
+    const r = parseChangelog(text);
+    assert.equal(r.at(-1).version, '0.9.0');
+    assert.ok(!JSON.stringify(r).includes('The history before'));
   });
 
   it('inline markdown: code, bold and links as tokens', () => {
